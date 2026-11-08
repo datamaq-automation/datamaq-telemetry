@@ -50,6 +50,11 @@ def list_dispositivos(
         if organizacion_id is None:
             # Sin organización asignada: no hay nada que listar (fail-closed).
             return []
+        if planta_id is None:
+            # Con alguna planta permitida, `resolver_planta_permitida` devuelve siempre una (la activa). Un None
+            # acá quiere decir "ninguna permitida" (fail-close, #85), no "todas": el repositorio lee None como
+            # "todas las plantas de la organización" (datamaq#125).
+            return []
     return use_case.listar_dispositivos(planta_id, organizacion_id=organizacion_id)
 
 
@@ -164,16 +169,31 @@ def _es_superadmin_o_sin_auth(claims: dict | None) -> bool:
     return (claims or {}).get("rol") == "superadmin" or not get_settings().AUTH_REQUIRED
 
 
-@router.put("/{device_id}", response_model=DispositivoResponseDTO, dependencies=[Depends(requiere_rol_escritura)])
-@router.patch("/{device_id}", response_model=DispositivoResponseDTO, dependencies=[Depends(requiere_rol_escritura)])
+# Primero el rol, después la propiedad del medidor (organización y planta, como el resto de las rutas /{device_id}):
+# sin esto un usuario restringido a una planta editaba un medidor de otra (datamaq#133). Las dependencias van en línea
+# en cada decorador: el generador de la matriz de roles solo lee listas literales.
+@router.put(
+    "/{device_id}",
+    response_model=DispositivoResponseDTO,
+    dependencies=[Depends(requiere_rol_escritura), Depends(verificar_propiedad_dispositivo)],
+)
+@router.patch(
+    "/{device_id}",
+    response_model=DispositivoResponseDTO,
+    dependencies=[Depends(requiere_rol_escritura), Depends(verificar_propiedad_dispositivo)],
+)
 def update_dispositivo(
     device_id: str,
     dto: DispositivoUpdateDTO,
     use_case: Annotated[GestionarDispositivosUseCase, Depends(get_dispositivos_use_case)],
+    acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
     claims: Annotated[dict | None, Depends(get_usuario_actual)] = None,
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
     request: Request = None,  # type: ignore[assignment]
 ):
+    # Mover el medidor a otra planta: la de destino también tiene que ser una planta permitida del usuario.
+    if dto.planta_id is not None and not _es_superadmin_o_sin_auth(claims):
+        resolver_planta_permitida(claims=claims or {}, acceso_plantas=acceso_plantas, planta_id=dto.planta_id)
     try:
         dev_previo = None
         if audit_use_case is not None:
@@ -194,7 +214,12 @@ def update_dispositivo(
         manejar_error_http(e)
 
 
-@router.post("/{device_id}/realtime", dependencies=[Depends(requiere_rol_escritura)])
+@router.post(
+    "/{device_id}/realtime",
+    # Primero el rol, después la propiedad (organización y planta, como el resto de las rutas /{device_id}): sin
+    # esto un usuario restringido a una planta ordenaba una ráfaga sobre un medidor de otra (datamaq#126).
+    dependencies=[Depends(requiere_rol_escritura), Depends(verificar_propiedad_dispositivo)],
+)
 def activate_realtime_mode(
     device_id: str,
     use_case: Annotated[GestionarDispositivosUseCase, Depends(get_dispositivos_use_case)],

@@ -1,6 +1,5 @@
 """src/infrastructure/fastapi/dependencies.py."""
 
-from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Annotated, Any
 
@@ -56,6 +55,7 @@ from src.domain.telemetria.ports import (
 from src.infrastructure.auth.email_service import SmtpEmailService
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.acceso_oauth import integracion_oauth_vigente
+from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
@@ -96,6 +96,10 @@ _mqtt_listener_registrado: MQTTListener | None = None
 def repo_dispositivos_resuelto(db: Session) -> RepositorioDispositivosPort:
     """Repositorio de dispositivos con la precedencia del YAML aplicada (instalación y contrato)."""
     return DispositivosConDatosMaestrosGateway(MySQLDispositivosRepository(db), YamlOrganizacionesRepository())
+
+
+def get_dispositivos_repository(db: Annotated[Session, Depends(get_db_session)]) -> RepositorioDispositivosPort:
+    return repo_dispositivos_resuelto(db)
 
 
 def registrar_mqtt_listener(listener: MQTTListener) -> None:
@@ -223,7 +227,7 @@ def get_procesar_pregunta_asistente_use_case(
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> ProcesarPreguntaAsistenteUseCase:
     from src.infrastructure.asistente.clasificador_reglas import (
-        ClasificadorIntencionReglasAdapter,
+        ClasificadorIntencionPorReglas,
     )
     from src.infrastructure.groq.groq_adapter import GroqRespuestaAdapter
     from src.infrastructure.sqlalchemy.repositories.asistente_repository import (
@@ -231,7 +235,7 @@ def get_procesar_pregunta_asistente_use_case(
     )
 
     return ProcesarPreguntaAsistenteUseCase(
-        clasificador=ClasificadorIntencionReglasAdapter(),
+        clasificador=ClasificadorIntencionPorReglas(),
         generador=GroqRespuestaAdapter(),
         repo_conversaciones=MySQLConversacionesAsistenteRepository(db),
         gestor_alertas=get_alertas_use_case(db),
@@ -458,7 +462,7 @@ def get_usuario_actual(
 ) -> dict[str, Any]:
     settings = get_settings()
     if not settings.AUTH_REQUIRED:
-        return {"sub": "anon", "rol": "admin"}
+        return {"sub": "anon", "rol": "superadmin"}
     token = extraer_token(datamaq_token, authorization)
     if token is None:
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
@@ -468,28 +472,10 @@ def get_usuario_actual(
     if claims is None:
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
-    sub = str(claims.get("sub", ""))
-    iat = int(claims.get("iat", 0))
-
-    # Verificación de revocación de sesión por cambio de contraseña o logout en memoria
-    revocation = get_token_revocation_service()
-    if revocation.esta_revocado(sub, iat):
+    # Revocación en memoria, baja y cambio de contraseña (datamaq#127, ISO 27001 A.5.15). Lo mismo chequea
+    # /ws/live en cada latido (Issue #141).
+    if not sesion_vigente(claims, repo_usuarios, get_token_revocation_service()):
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
-
-    # Verificación de revocación global persistida en base de datos (ISO 27001 A.5.15)
-    if repo_usuarios is not None and sub:
-        usuario = repo_usuarios.obtener_por_id(sub)
-        # Una cuenta dada de baja no autentica aunque su token siga vigente (datamaq#127). `esta_activo` solo se
-        # comprobaba al iniciar sesión: la baja no cortaba las sesiones abiertas hasta que vencía el token.
-        if usuario is not None and not usuario.esta_activo:
-            raise HTTPException(status_code=401, detail="credenciales_invalidas")
-        if usuario is not None and usuario.sesiones_revocadas_antes_de is not None:
-            rev_dt = usuario.sesiones_revocadas_antes_de
-            if rev_dt.tzinfo is None:
-                rev_dt = rev_dt.replace(tzinfo=timezone.utc)
-            token_iat = datetime.fromtimestamp(iat, tz=timezone.utc)
-            if token_iat < rev_dt:
-                raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
     # Access token OAuth (lleva client_id): vale solo mientras la integración siga conectada (Issue #33).
     if not integracion_oauth_vigente(claims, repo_oauth):
@@ -513,24 +499,14 @@ def requiere_rol_superadmin(claims: Annotated[dict[str, Any], Depends(get_usuari
 
 
 def requiere_rol_admin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if claims.get("rol") not in ("admin", "superadmin"):
+    # Redirigido a superadmin (decisión 2026-11-05, datamaq#170): endpoints de administración exclusivos de superadmin.
+    if claims.get("rol") != "superadmin":
         raise HTTPException(status_code=403, detail="forbidden")
-    return claims
-
-
-# TODO(#65): compatibilidad temporal de roles retirados; quitar con el Issue.
-def no_permitido_para_invitados_2fa(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    # TODO(#65): quitar con los roles de compatibilidad.
-    # Inline: el generador de la matriz evalúa esta condición sin constantes de módulo.
-    # solo_lectura (decisión 2026-10-29, D3): la cuenta de la copia tampoco activa 2FA.
-    if claims.get("rol") in ("invitado", "invitado_global", "solo_lectura"):
-        raise HTTPException(status_code=403, detail="2fa_no_disponible_para_invitado")
-    return claims
+    return requiere_rol_superadmin(claims)
 
 
 def requiere_rol_escritura(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    # Allowlist: un rol retirado (p. ej. invitado en un token viejo) no escribe.
-    if claims.get("rol") not in ("superadmin", "admin", "operador", "mantenimiento", "ingeniero"):
+    if claims.get("rol") not in ("superadmin", "operador"):
         raise HTTPException(status_code=403, detail="forbidden")
     return claims
 
