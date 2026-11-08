@@ -185,7 +185,7 @@ def test_asistente_incluye_telemetria_en_contexto():
     ],
 )
 def test_clasificador_equivalencia_con_y_sin_acentos(pregunta, intencion_esperada):
-    clasificador = ClasificadorIntencionReglasAdapter()
+    clasificador = ClasificadorIntencionPorReglas()
 
     resultado = clasificador.clasificar(pregunta)
 
