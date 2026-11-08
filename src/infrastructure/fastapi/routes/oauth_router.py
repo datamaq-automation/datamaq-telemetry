@@ -40,6 +40,7 @@ from src.infrastructure.fastapi.dependencies import (
     get_usuario_actual,
     get_usuarios_repository,
     requiere_rol_escritura,
+    requiere_rol_superadmin,
 )
 from src.infrastructure.settings.config import Settings, get_settings
 
@@ -96,11 +97,13 @@ def metadata_oauth_protected_resource(
     "/oauth/register",
     response_model=OAuthClientRegistrationResponseDTO,
     status_code=201,
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 @router.post(
     "/api/v1/oauth/register",
     response_model=OAuthClientRegistrationResponseDTO,
     status_code=201,
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 def registrar_cliente_dinamico_oauth(
     dto: OAuthClientRegistrationRequestDTO,

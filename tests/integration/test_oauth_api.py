@@ -42,6 +42,15 @@ def _crear_app_test() -> tuple[Any, str]:
             is_active=True,
         )
         db.add(nuevo)
+        admin = UserModel(
+            id=ID_SUPERADMIN_TEST,
+            username="superadmin_test@datamaq.com",
+            password_hash="hash",
+            role="superadmin",
+            organization_id=None,
+            is_active=True,
+        )
+        db.add(admin)
         db.commit()
 
     app = create_app()
@@ -52,6 +61,39 @@ def _crear_app_test() -> tuple[Any, str]:
 
     app.dependency_overrides[get_db_session] = _override_db
     return app, user_id
+
+
+ID_SUPERADMIN_TEST = "superadmin-test-id"
+
+
+def _token_login(user_id: str) -> str:
+    """JWT de login normal (sin client_id), firmado con la clave de la app bajo test."""
+    return JwtTokenService(get_settings().API_SECRET_KEY).generar(
+        usuario_id=user_id,
+        usuario="oauth_test@datamaq.com",
+        expira_en=datetime.now(timezone.utc) + timedelta(hours=1),
+        rol="operador",
+        organizacion_id="org_durax_1",
+    )
+
+
+def _headers_login(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {_token_login(user_id)}"}
+
+
+def _token_login_superadmin(user_id: str = ID_SUPERADMIN_TEST) -> str:
+    """JWT con rol superadmin firmado con la clave de la app bajo test."""
+    return JwtTokenService(get_settings().API_SECRET_KEY).generar(
+        usuario_id=user_id,
+        usuario="superadmin_test@datamaq.com",
+        expira_en=datetime.now(timezone.utc) + timedelta(hours=1),
+        rol="superadmin",
+        organizacion_id="org_durax_1",
+    )
+
+
+def _headers_login_superadmin(user_id: str = ID_SUPERADMIN_TEST) -> dict[str, str]:
+    return {"Authorization": f"Bearer {_token_login_superadmin(user_id)}"}
 
 
 def test_oauth_metadata_discovery_rfc8414():
@@ -74,8 +116,8 @@ def test_oauth_metadata_discovery_rfc8414():
 
 
 def test_oauth_dynamic_client_registration_rfc7591():
-    """Valida el registro dinámico de clientes OAuth 2.0 (RFC 7591) usado por Claude.ai."""
-    app, _ = _crear_app_test()
+    """Valida el registro dinámico de clientes OAuth 2.0 (RFC 7591) restringido a superadmin (Issue #135)."""
+    app, user_id = _crear_app_test()
     with TestClient(app) as client:
         # Petición de auto-registro típica de Claude.ai
         reg_payload = {
@@ -84,19 +126,40 @@ def test_oauth_dynamic_client_registration_rfc7591():
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
         }
-        res = client.post("/oauth/register", json=reg_payload)
+        # 1. Petición anónima (sin token) devuelve 401
+        res_anon = client.post("/oauth/register", json=reg_payload)
+        assert res_anon.status_code == 401
+
+        # 2. Petición con rol operador devuelve 403
+        res_operador = client.post(
+            "/oauth/register",
+            json=reg_payload,
+            headers=_headers_login(user_id),
+        )
+        assert res_operador.status_code == 403
+
+        # 3. Petición con rol superadmin devuelve 201 y registra cliente
+        res = client.post(
+            "/oauth/register",
+            json=reg_payload,
+            headers=_headers_login_superadmin(),
+        )
         assert res.status_code == 201
         data = res.json()
         assert data["client_id"] == "claude-ai"
         assert "https://claude.ai/api/mcp/oauth/callback" in data["redirect_uris"]
         assert data["token_endpoint_auth_method"] == "none"
 
-        # También debe responder en el alias /api/v1/oauth/register
+        # También debe responder en el alias /api/v1/oauth/register con superadmin
         reg_payload_alias = {
             "client_name": "Otro Cliente",
             "redirect_uris": ["http://localhost:3000/oauth/cb"],
         }
-        res_alias = client.post("/api/v1/oauth/register", json=reg_payload_alias)
+        res_alias = client.post(
+            "/api/v1/oauth/register",
+            json=reg_payload_alias,
+            headers=_headers_login_superadmin(),
+        )
         assert res_alias.status_code == 201
         data_alias = res_alias.json()
         assert data_alias["client_id"].startswith("dyn-")
@@ -308,21 +371,6 @@ REDIRECT_URIS = {
     "datamaq-mcp-client": "http://localhost:8000/callback",
 }
 VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-
-
-def _token_login(user_id: str) -> str:
-    """JWT de login normal (sin client_id), firmado con la clave de la app bajo test."""
-    return JwtTokenService(get_settings().API_SECRET_KEY).generar(
-        usuario_id=user_id,
-        usuario="oauth_test@datamaq.com",
-        expira_en=datetime.now(timezone.utc) + timedelta(hours=1),
-        rol="operador",
-        organizacion_id="org_durax_1",
-    )
-
-
-def _headers_login(user_id: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {_token_login(user_id)}"}
 
 
 def _headers_bearer(access_token: str) -> dict[str, str]:
