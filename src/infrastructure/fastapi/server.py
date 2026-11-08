@@ -15,27 +15,35 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroadcaster
-from src.adapters.gateways.mqtt_comando_rafaga import MqttComandoRafagaGateway
-from src.application.use_cases.caracterizar_carga import CaracterizarCargaUseCase
-from src.application.use_cases.ingesta.registro_campanas import registro_campanas_activas
 from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorDispositivoIngesta
+from src.domain.telemetria.exceptions import EstructuraUnifilarInvalidaError
 from src.domain.telemetria.services import debe_recibir_evento
 from src.domain.telemetria.servicios.alcance_tiempo_real import alcance_de_clientes
+from src.domain.telemetria.servicios.pro15_payload import PREFIJO_PRO15
 from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.acceso_oauth import integracion_oauth_vigente_ws
 from src.infrastructure.fastapi.auth_cookies import ORIGENES_CORS_CYBERSYN
+from src.infrastructure.fastapi.campanas_sosten import loop_campanas_activas as _loop_campanas_activas
 from src.infrastructure.fastapi.dependencies import (
     extraer_token,
     get_mqtt_listener,
+    get_token_revocation_service,
     global_event_broadcaster,
     global_telemetria_buffer,
     registrar_mqtt_listener,
 )
 from src.infrastructure.fastapi.duracion_requests import DuracionRequestMiddleware
-from src.infrastructure.fastapi.error_handler import manejar_404
+from src.infrastructure.fastapi.error_handler import manejar_404, manejar_estructura_unifilar_invalida
 from src.infrastructure.fastapi.headers_historico import HEADER_DATOS_DESDE, HEADER_POTENCIA_REFERENCIA
-from src.infrastructure.fastapi.middleware import RequestIdMiddleware, registrar_guard_solo_lectura
+from src.infrastructure.fastapi.middleware import (
+    NormalizarMcpRutaMiddleware,
+    RequestIdMiddleware,
+    registrar_guard_solo_lectura,
+)
+from src.infrastructure.fastapi.planta_ownership import (
+    resolver_plantas_permitidas_ws as _resolver_plantas_permitidas_ws,
+)
 from src.infrastructure.fastapi.renovacion_tiempo_real import marca_renovacion, renovar_modo_tiempo_real_medidores
 from src.infrastructure.fastapi.routes.admin_router import router as admin_router
 from src.infrastructure.fastapi.routes.alertas_router import router as alertas_router
@@ -43,7 +51,6 @@ from src.infrastructure.fastapi.routes.analitica_router import router as analiti
 from src.infrastructure.fastapi.routes.asistente_router import router as asistente_router
 from src.infrastructure.fastapi.routes.audit_router import router as audit_router
 from src.infrastructure.fastapi.routes.auth_router import router as auth_router
-from src.infrastructure.fastapi.routes.billing_router import router as billing_router
 from src.infrastructure.fastapi.routes.cargas_router import router as cargas_router
 from src.infrastructure.fastapi.routes.disponibilidad_router import router as disponibilidad_router
 from src.infrastructure.fastapi.routes.dispositivos_router import router as dispositivos_router
@@ -59,6 +66,7 @@ from src.infrastructure.fastapi.routes.telemetria_router import router as teleme
 from src.infrastructure.fastapi.routes.usuarios_router import router as usuarios_router
 from src.infrastructure.fastapi.security_headers import SecurityHeadersMiddleware
 from src.infrastructure.fastapi.seguridad_rutas import RateLimit404Middleware, RechazoPathInseguroMiddleware
+from src.infrastructure.fastapi.vigencia_sesion import sesion_ws_vigente
 from src.infrastructure.fastapi.vigilancia_conectividad import loop_vigilancia_conectividad
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
@@ -67,11 +75,6 @@ from src.infrastructure.sqlalchemy.database import (
     create_tables_if_needed,
     get_session_factory,
     verificar_estado_migraciones,
-)
-from src.infrastructure.sqlalchemy.mysql_repositories import (
-    MySQLCampanasRepository,
-    MySQLCargasRepository,
-    MySQLDispositivosRepository,
 )
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 from tools.mcp.server import mcp as datamaq_mcp
@@ -87,12 +90,16 @@ class ConnectedClient:
 
     `organizacion_id` es None para superadmin (ve todo) o cuando el usuario no tiene
     organización asociada (en ese caso, `es_superadmin` decide si ve algo: ver
-    `debe_recibir_evento`).
+    `debe_recibir_evento`). `plantas_permitidas` acota los eventos a un conjunto de plantas;
+    None significa sin restricción dentro de su organización.
     """
 
     websocket: WebSocket
     organizacion_id: str | None
     es_superadmin: bool
+    plantas_permitidas: frozenset[str] | None = None
+    # Claims del token con el que se conectó (None si AUTH_REQUIRED está apagado). El latido los revalida (#141).
+    claims: dict[str, Any] | None = None
 
 
 active_websockets: list[ConnectedClient] = []
@@ -155,36 +162,56 @@ def obtener_metricas_ws() -> dict[str, Any]:
     return ws_metrics.to_dict(len(active_websockets))
 
 
-def _resolver_organizacion_evento(topico: str) -> str | None:
-    """Resuelve la organizacion_id del dispositivo que originó `topico` (formato `.../{mac}/{subtopico}`).
+def _segmento_mac_del_topico(partes: list[str]) -> str | None:
+    """Segmento de la MAC según la familia del tópico.
+
+    Pro15 publica `pro15/{MAC}/{sub}/v1` y `pro15/{MAC}/ka`: la MAC es el segmento 1. El resto de
+    familias (`pow/.../{MAC}/{sub}`, `m/wifi/{MAC}/...`) la tienen en el segmento 2. Tomar el 2 para
+    Pro15 devolvía el subtópico (`inst`) como MAC y dejaba el evento solo para superadmin.
+    """
+    if len(partes) < 3:
+        return None
+    if partes[0] == PREFIJO_PRO15:
+        return partes[1]
+    return partes[2]
+
+
+def _resolver_contexto_evento(topico: str) -> tuple[str | None, str | None]:
+    """Resuelve (organizacion_id, planta_id) del dispositivo que originó `topico` (formato `.../{mac}/{subtopico}`).
 
     Usa la caché en memoria de `ResolvedorDispositivoIngesta` (poblada por el worker de ingesta,
     mismo proceso) y solo abre una sesión de DB en el cache-miss de planta->organización.
-    Cualquier fallo se trata como "sin organización resuelta" (fail-closed: solo superadmin la ve).
+    Cualquier fallo se trata como (None, None) (fail-closed: solo superadmin la ve).
     """
     try:
-        partes = topico.split("/")
-        if len(partes) < 3:
-            return None
-        mac_raw = partes[2]
+        mac_raw = _segmento_mac_del_topico(topico.split("/"))
+        if mac_raw is None:
+            return None, None
         mac_vo = MacAddress(mac_raw)
         dispositivo = ResolvedorDispositivoIngesta._device_cache.get(mac_vo.valor)
         if dispositivo is None or not dispositivo.planta_id:
-            return None
+            return None, None
         planta_id = dispositivo.planta_id
         if planta_id in ResolvedorDispositivoIngesta._organizacion_cache:
-            return ResolvedorDispositivoIngesta._organizacion_cache[planta_id]
+            return ResolvedorDispositivoIngesta._organizacion_cache[planta_id], planta_id
 
         session_factory = get_session_factory()
         db = session_factory()
         try:
             repo = YamlOrganizacionesRepository()
-            return ResolvedorDispositivoIngesta.resolver_organizacion_id(mac_raw, repo)
+            org_id = ResolvedorDispositivoIngesta.resolver_organizacion_id(mac_raw, repo)
+            return org_id, planta_id
         finally:
             db.close()
     except Exception as exc:
-        logger.warning("resolver_organizacion_evento_fallido", topico=topico, error=str(exc))
-        return None
+        logger.warning("resolver_contexto_evento_fallido", topico=topico, error=str(exc))
+        return None, None
+
+
+def _resolver_organizacion_evento(topico: str) -> str | None:
+    """Resuelve la organizacion_id del dispositivo que originó `topico`."""
+    org_id, _ = _resolver_contexto_evento(topico)
+    return org_id
 
 
 def websocket_broadcast_callback(topico: str, datos: dict):
@@ -205,13 +232,19 @@ def websocket_broadcast_callback(topico: str, datos: dict):
         logger.warning("ws_broadcast_sin_loop", topico=topico)
         return
 
-    organizacion_evento = _resolver_organizacion_evento(topico)
+    organizacion_evento, planta_evento = _resolver_contexto_evento(topico)
 
     enviados_ok = 0
     fallidos = 0
     omitidos_aislamiento = 0
     for cliente in list(active_websockets):
-        if not debe_recibir_evento(cliente.es_superadmin, cliente.organizacion_id, organizacion_evento):
+        if not debe_recibir_evento(
+            cliente.es_superadmin,
+            cliente.organizacion_id,
+            organizacion_evento,
+            cliente.plantas_permitidas,
+            planta_evento,
+        ):
             omitidos_aislamiento += 1
             continue
         try:
@@ -247,57 +280,26 @@ def _renovar_modo_tiempo_real_medidores(listener: Any, clientes: list[ConnectedC
     )
 
 
-INTERVALO_SOSTEN_CAMPANAS_S = 45.0
-"""Menor que los 120 s de duración de la ráfaga, con margen para un reintento perdido."""
-
-
-def _sostener_campanas() -> tuple[int, int]:
-    """Renueva la ráfaga de las campañas vivas y cierra las vencidas.
-
-    Corre con su propia sesión de base y en un hilo aparte porque `CaracterizarCargaUseCase`
-    es síncrono; el bucle que lo invoca vive en el event loop y no debe bloquearse.
-    """
-    session_factory = get_session_factory()
-    db = session_factory()
-    try:
-        use_case = CaracterizarCargaUseCase(
-            repo_campanas=MySQLCampanasRepository(db),
-            repo_cargas=MySQLCargasRepository(db),
-            repo_dispositivos=MySQLDispositivosRepository(db),
-            registro=registro_campanas_activas,
-            comando_rafaga=MqttComandoRafagaGateway(get_mqtt_listener()),
-        )
-        return use_case.sostener_campanas_activas()
-    finally:
-        db.close()
-
-
-async def _loop_campanas_activas() -> None:
-    """Mantiene vivas las campañas de caracterización.
-
-    Independiente de `_ws_heartbeat_loop`, que solo renueva la ráfaga mientras haya un
-    navegador conectado: una campaña puede correr de madrugada sin nadie mirando, y en
-    ese caso este bucle es lo único que impide que el medidor vuelva a 5 minutos en
-    medio de la medición.
-
-    También cierra las campañas vencidas, para que una olvidada no deje al medidor
-    publicando en ráfaga y escribiendo muestras indefinidamente.
-    """
-    while True:
+async def _revalidar_sesiones_ws(app: FastAPI) -> None:
+    """Cierra las conexiones cuya sesión ya no es vigente: cuenta dada de baja, sesión revocada o token vencido
+    (Issue #141). El cierre usa 4401, igual que un token inválido al conectar."""
+    revocation = get_token_revocation_service()
+    for cliente in list(active_websockets):
+        if cliente.claims is None:
+            continue
+        vigente = await asyncio.to_thread(sesion_ws_vigente, app, cliente.claims, revocation)
+        if vigente:
+            continue
+        if cliente in active_websockets:
+            active_websockets.remove(cliente)
+        logger.warning("ws_sesion_no_vigente_cerrada", organizacion_id=cliente.organizacion_id)
         try:
-            await asyncio.sleep(INTERVALO_SOSTEN_CAMPANAS_S)
-            # Se consulta la base aunque el registro en memoria esté vacío: tras un
-            # reinicio del servicio arranca vacío y las campañas siguen vivas en la tabla.
-            renovadas, cerradas = await asyncio.to_thread(_sostener_campanas)
-            if renovadas or cerradas:
-                logger.info("campanas_sostenidas", renovadas=renovadas, cerradas=cerradas)
-        except asyncio.CancelledError:
-            break
-        except Exception as e:
-            logger.warning("campanas_sosten_fallido", error=str(e))
+            await cliente.websocket.close(code=WS_CLOSE_TOKEN_INVALIDO, reason="sesion_no_vigente")
+        except Exception:
+            pass
 
 
-async def _ws_heartbeat_loop() -> None:
+async def _ws_heartbeat_loop(app: FastAPI | None = None) -> None:
     """Mantiene activa la conexión a través de Cloudflare o Nginx ante períodos de inactividad
     y renueva el modo de tiempo real en medidores mientras haya clientes WebSocket conectados."""
     while True:
@@ -312,6 +314,9 @@ async def _ws_heartbeat_loop() -> None:
                     except Exception:
                         if cliente in active_websockets:
                             active_websockets.remove(cliente)
+
+                if app is not None:
+                    await _revalidar_sesiones_ws(app)
 
                 # Renovación periódica de sampleo rápido (cada 60 segundos si hay clientes activos)
                 ahora_ts = time.time()
@@ -370,7 +375,7 @@ async def lifespan(app: FastAPI):
     _iniciar_mqtt_si_habilitado(get_settings().MQTT_HABILITADO, global_event_broadcaster)
 
     # Iniciar heartbeat para Cloudflare / proxies
-    heartbeat_task = asyncio.create_task(_ws_heartbeat_loop())
+    heartbeat_task = asyncio.create_task(_ws_heartbeat_loop(app))
     campanas_task = asyncio.create_task(_loop_campanas_activas())
     conectividad_task = asyncio.create_task(loop_vigilancia_conectividad())
 
@@ -405,7 +410,7 @@ async def _autenticar_cliente_ws(websocket: WebSocket, settings: Settings, clien
     Devuelve None (y ya cerró la conexión) si el token es inválido/falta con AUTH_REQUIRED activo.
     """
     if not settings.AUTH_REQUIRED:
-        return ConnectedClient(websocket=websocket, organizacion_id=None, es_superadmin=True)
+        return ConnectedClient(websocket=websocket, organizacion_id=None, es_superadmin=True, plantas_permitidas=None)
 
     cookie_token = websocket.cookies.get(settings.AUTH_COOKIE_NOMBRE)
     auth_header = websocket.headers.get("authorization")
@@ -422,7 +427,16 @@ async def _autenticar_cliente_ws(websocket: WebSocket, settings: Settings, clien
 
     es_superadmin = claims.get("rol") == "superadmin"
     organizacion_id = None if es_superadmin else claims.get("org")
-    return ConnectedClient(websocket=websocket, organizacion_id=organizacion_id, es_superadmin=es_superadmin)
+    plantas_permitidas: frozenset[str] | None = None
+    if not es_superadmin:
+        plantas_permitidas = await asyncio.to_thread(_resolver_plantas_permitidas_ws, websocket.app, claims)
+
+    return ConnectedClient(
+        websocket=websocket,
+        organizacion_id=organizacion_id,
+        es_superadmin=es_superadmin,
+        plantas_permitidas=plantas_permitidas,
+    )
 
 
 def _registrar_cliente_ws(cliente: ConnectedClient, client_host: str) -> None:
@@ -460,20 +474,6 @@ def _desconectar_cliente_ws(cliente: ConnectedClient, client_host: str, evento: 
     ws_metrics.total_desconexiones += 1
     log_fn = logger.info if evento == "ws_cliente_desconectado" else logger.warning
     log_fn(evento, client=client_host, total_activos=len(active_websockets), **detalle)
-
-
-class NormalizarMcpRutaMiddleware:
-    """Normaliza /mcp a /mcp/ en memoria para responder directamente sin redirección 307."""
-
-    def __init__(self, app: Any) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope.get("type") == "http" and scope.get("path") == "/mcp":
-            scope = dict(scope)
-            scope["path"] = "/mcp/"
-            scope["raw_path"] = b"/mcp/"
-        await self.app(scope, receive, send)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -517,11 +517,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RateLimit404Middleware, settings=settings)
     app.add_middleware(RechazoPathInseguroMiddleware)
     app.add_middleware(RequestIdMiddleware)
+    app.add_exception_handler(EstructuraUnifilarInvalidaError, manejar_estructura_unifilar_invalida)
     app.add_exception_handler(Exception, manejar_excepcion_no_mapeada)
     app.add_exception_handler(StarletteHTTPException, manejar_404)
 
     # Register Routers (asistente aislado según decisions/2026-09-24_bot-conversacional-aislamiento.md)
-    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, billing_router, produccion_router, notificador_router, oauth_router, asistente_router)  # fmt: skip
+    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router)  # fmt: skip
     for r in routers:
         app.include_router(r)
 

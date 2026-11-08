@@ -24,7 +24,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 RUTAS_DIR = ROOT_DIR / "src" / "infrastructure" / "fastapi" / "routes"
 FASTAPI_DIR = ROOT_DIR / "src" / "infrastructure" / "fastapi"
 DEPENDENCIAS = FASTAPI_DIR / "dependencies.py"
-ROLES_FUENTE = ROOT_DIR / "src" / "application" / "use_cases" / "autenticar_usuario.py"
+ROLES_FUENTE = ROOT_DIR / "src" / "application" / "dtos" / "auth_dto.py"
 SALIDA = ROOT_DIR / "docs" / "matriz-roles-permisos.md"
 
 METODOS_HTTP = {"get", "post", "put", "patch", "delete"}
@@ -33,29 +33,22 @@ GUARDS_DE_ROL = {
     "requiere_rol_auditor_o_superadmin",
     "requiere_rol_admin",
     "requiere_rol_escritura",
-    "no_permitido_para_invitados_2fa",
 }
 DEPENDENCIA_AUTH = "get_usuario_actual"
 NOMBRES_DE_ROL_EN_CODIGO = {
     "superadmin",
-    "admin",
     "operador",
-    "mantenimiento",
-    "ingeniero",
-    "auditor",
 }
 
 
 def leer_roles_validos() -> list[str]:
     arbol = ast.parse(ROLES_FUENTE.read_text(encoding="utf-8"))
     for nodo in ast.walk(arbol):
-        if isinstance(nodo, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "ROLES_VALIDOS" for t in nodo.targets
-        ):
+        if isinstance(nodo, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "RolUsuario" for t in nodo.targets):
             return sorted(
                 c.value for c in ast.walk(nodo.value) if isinstance(c, ast.Constant) and isinstance(c.value, str)
             )
-    raise RuntimeError("No se encontró ROLES_VALIDOS en autenticar_usuario.py")
+    raise RuntimeError("No se encontró RolUsuario en auth_dto.py")
 
 
 def roles_que_pasan(funcion: ast.FunctionDef, roles: list[str]) -> set[str]:
@@ -253,7 +246,7 @@ def generar() -> str:
         'real del guard). Si la columna "Chequeo manual" dice `sí`, el cuerpo de la ruta o de una dependencia propia '
         "compara el rol o usa `ROLES_ACCESO_GLOBAL`: ese recorte no está en la columna y hay que leer la ruta para saberlo.",
         "",
-        'Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol": "admin"}`: '
+        'Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol": "superadmin"}`: '
         "todos los guards dejan pasar y la matriz no aplica. Es un comportamiento de desarrollo.",
         "",
         "## Resumen por guard",
