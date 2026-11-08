@@ -732,3 +732,57 @@ def test_oauth_consent_con_state_largo_mcp():
         redirect_url = res.json()["redirect_url"]
         assert "code=" in redirect_url
         assert f"state={state_largo}" in redirect_url
+
+
+def test_oauth_token_solo_lectura_rechaza_escritura_y_administracion():
+    """Issue #134: Un access token OAuth puede leer, pero es rechazado con 403 en endpoints de escritura y administración."""
+    app, user_id = _crear_app_test()
+    with TestClient(app) as client:
+        # Emitir tokens OAuth para un usuario operador
+        tokens = _emitir_tokens_oauth(client, _headers_login(user_id), client_id="claude-ai")
+        access_token = tokens["access_token"]
+        oauth_bearer = _headers_bearer(access_token)
+
+        # 1. Endpoints de lectura autorizados responden 200
+        lectura_res = client.get("/api/v1/usuarios/integraciones", headers=oauth_bearer)
+        assert lectura_res.status_code == 200
+
+        consent_res = client.get("/api/v1/oauth/consent-info?client_id=claude-ai", headers=oauth_bearer)
+        assert consent_res.status_code == 200
+
+        # 2. Endpoints de escritura (requiere_rol_escritura) son rechazados con 403 Forbidden
+        escritura_res = client.delete("/api/v1/usuarios/integraciones/claude-ai", headers=oauth_bearer)
+        assert escritura_res.status_code == 403
+        assert escritura_res.json()["detail"] == "forbidden"
+
+        # 3. Endpoints de administración (requiere_rol_superadmin) son rechazados con 403 Forbidden
+        admin_res = client.post(
+            "/oauth/register",
+            headers=oauth_bearer,
+            json={"client_name": "Atacante", "redirect_uris": ["https://evil.com/cb"]},
+        )
+        assert admin_res.status_code == 403
+        assert admin_res.json()["detail"] == "forbidden"
+
+        planes_res = client.post(
+            "/api/v1/planes",
+            headers=oauth_bearer,
+            json={"nombre": "Plan Ilegítimo", "codigo": "HACK", "precio_mensual_usd": 0},
+        )
+        assert planes_res.status_code == 403
+        assert planes_res.json()["detail"] == "forbidden"
+
+        # 4. Token OAuth emitido desde cuenta superadmin también es rechazado en escritura/administración
+        admin_tokens = _emitir_tokens_oauth(client, _headers_login_superadmin(), client_id="claude-ai")
+        admin_oauth_bearer = _headers_bearer(admin_tokens["access_token"])
+
+        assert client.get("/api/v1/usuarios/integraciones", headers=admin_oauth_bearer).status_code == 200
+        assert client.delete("/api/v1/usuarios/integraciones/claude-ai", headers=admin_oauth_bearer).status_code == 403
+        assert (
+            client.post(
+                "/oauth/register",
+                headers=admin_oauth_bearer,
+                json={"client_name": "x", "redirect_uris": ["https://evil.com/cb"]},
+            ).status_code
+            == 403
+        )
