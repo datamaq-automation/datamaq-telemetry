@@ -1,6 +1,5 @@
 """src/infrastructure/fastapi/dependencies.py."""
 
-from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Annotated, Any
 
@@ -56,6 +55,7 @@ from src.domain.telemetria.ports import (
 from src.infrastructure.auth.email_service import SmtpEmailService
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.acceso_oauth import integracion_oauth_vigente
+from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
@@ -98,6 +98,10 @@ def repo_dispositivos_resuelto(db: Session) -> RepositorioDispositivosPort:
     return DispositivosConDatosMaestrosGateway(MySQLDispositivosRepository(db), YamlOrganizacionesRepository())
 
 
+def get_dispositivos_repository(db: Annotated[Session, Depends(get_db_session)]) -> RepositorioDispositivosPort:
+    return repo_dispositivos_resuelto(db)
+
+
 def registrar_mqtt_listener(listener: MQTTListener) -> None:
     """Registra el listener MQTT activo para que /health consulte su estado."""
     global _mqtt_listener_registrado
@@ -133,20 +137,16 @@ def get_rate_limiter() -> RateLimiterService:
 
 def get_telemetria_use_case(
     db: Annotated[Session, Depends(get_db_session)],
-    settings: Annotated[Settings, Depends(get_settings_dep)],
+    settings: Annotated[Settings, Depends(get_settings_dep)] | None = None,
 ) -> ConsultarTelemetriaUseCase:
-    repo_disp = repo_dispositivos_resuelto(db)
-    repo_telem = MySQLTelemetriaRepository(db)
-    repo_org = YamlOrganizacionesRepository()
-    repo_planes = MySQLPlanesRepository(db)
     return ConsultarTelemetriaUseCase(
-        repo_telem,
-        repo_disp,
-        repo_org,
-        repo_planes,
+        MySQLTelemetriaRepository(db),
+        repo_dispositivos_resuelto(db),
+        YamlOrganizacionesRepository(),
+        MySQLPlanesRepository(db),
         buffer_en_vivo=global_telemetria_buffer,
         repo_suscripciones=MySQLSuscripcionesRepository(db),
-        billing_habilitado=settings.BILLING_HABILITADO,
+        billing_habilitado=False,
     )
 
 
@@ -161,8 +161,7 @@ def get_exportar_telemetria_use_case(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ExportarTelemetriaUseCase:
     return ExportarTelemetriaUseCase(
-        repo_telemetria=MySQLTelemetriaRepository(db),
-        repo_dispositivos=repo_dispositivos_resuelto(db),
+        repo_telemetria=MySQLTelemetriaRepository(db), repo_dispositivos=repo_dispositivos_resuelto(db)
     )
 
 
@@ -170,8 +169,7 @@ def get_exportar_disponibilidad_use_case(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ExportarDisponibilidadUseCase:
     return ExportarDisponibilidadUseCase(
-        repo_maquinas=MySQLMaquinasRepository(db),
-        repo_eventos=MySQLEventosDisponibilidadRepository(db),
+        repo_maquinas=MySQLMaquinasRepository(db), repo_eventos=MySQLEventosDisponibilidadRepository(db)
     )
 
 
@@ -179,8 +177,7 @@ def get_exportar_cargas_use_case(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ExportarCargasUseCase:
     return ExportarCargasUseCase(
-        repo_cargas=MySQLCargasRepository(db),
-        repo_intervalos=MySQLIntervalosActividadRepository(db),
+        repo_cargas=MySQLCargasRepository(db), repo_intervalos=MySQLIntervalosActividadRepository(db)
     )
 
 
@@ -230,7 +227,7 @@ def get_procesar_pregunta_asistente_use_case(
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> ProcesarPreguntaAsistenteUseCase:
     from src.infrastructure.asistente.clasificador_reglas import (
-        ClasificadorIntencionReglasAdapter,
+        ClasificadorIntencionPorReglas,
     )
     from src.infrastructure.groq.groq_adapter import GroqRespuestaAdapter
     from src.infrastructure.sqlalchemy.repositories.asistente_repository import (
@@ -238,7 +235,7 @@ def get_procesar_pregunta_asistente_use_case(
     )
 
     return ProcesarPreguntaAsistenteUseCase(
-        clasificador=ClasificadorIntencionReglasAdapter(),
+        clasificador=ClasificadorIntencionPorReglas(),
         generador=GroqRespuestaAdapter(),
         repo_conversaciones=MySQLConversacionesAsistenteRepository(db),
         gestor_alertas=get_alertas_use_case(db),
@@ -465,7 +462,7 @@ def get_usuario_actual(
 ) -> dict[str, Any]:
     settings = get_settings()
     if not settings.AUTH_REQUIRED:
-        return {"sub": "anon", "rol": "admin"}
+        return {"sub": "anon", "rol": "superadmin"}
     token = extraer_token(datamaq_token, authorization)
     if token is None:
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
@@ -475,24 +472,10 @@ def get_usuario_actual(
     if claims is None:
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
-    sub = str(claims.get("sub", ""))
-    iat = int(claims.get("iat", 0))
-
-    # Verificación de revocación de sesión por cambio de contraseña o logout en memoria
-    revocation = get_token_revocation_service()
-    if revocation.esta_revocado(sub, iat):
+    # Revocación en memoria, baja y cambio de contraseña (datamaq#127, ISO 27001 A.5.15). Lo mismo chequea
+    # /ws/live en cada latido (Issue #141).
+    if not sesion_vigente(claims, repo_usuarios, get_token_revocation_service()):
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
-
-    # Verificación de revocación global persistida en base de datos (ISO 27001 A.5.15)
-    if repo_usuarios is not None and sub:
-        usuario = repo_usuarios.obtener_por_id(sub)
-        if usuario is not None and usuario.sesiones_revocadas_antes_de is not None:
-            rev_dt = usuario.sesiones_revocadas_antes_de
-            if rev_dt.tzinfo is None:
-                rev_dt = rev_dt.replace(tzinfo=timezone.utc)
-            token_iat = datetime.fromtimestamp(iat, tz=timezone.utc)
-            if token_iat < rev_dt:
-                raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
     # Access token OAuth (lleva client_id): vale solo mientras la integración siga conectada (Issue #33).
     if not integracion_oauth_vigente(claims, repo_oauth):
@@ -502,7 +485,9 @@ def get_usuario_actual(
 
 
 def requiere_rol_auditor_o_superadmin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if claims.get("rol") not in ("superadmin", "auditor"):
+    # El rol auditor se retiró (decisión 2026-10-31, datamaq#122): el registro de auditoría es solo del superadmin.
+    # El nombre se conserva por compatibilidad con la matriz de roles y los tests que lo importan.
+    if claims.get("rol") != "superadmin":
         raise HTTPException(status_code=403, detail="forbidden")
     return claims
 
@@ -514,24 +499,14 @@ def requiere_rol_superadmin(claims: Annotated[dict[str, Any], Depends(get_usuari
 
 
 def requiere_rol_admin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if claims.get("rol") not in ("admin", "superadmin"):
+    # Redirigido a superadmin (decisión 2026-11-05, datamaq#170): endpoints de administración exclusivos de superadmin.
+    if claims.get("rol") != "superadmin":
         raise HTTPException(status_code=403, detail="forbidden")
-    return claims
-
-
-# TODO(#65): compatibilidad temporal de roles retirados; quitar con el Issue.
-def no_permitido_para_invitados_2fa(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    # TODO(#65): quitar con los roles de compatibilidad.
-    # Inline: el generador de la matriz evalúa esta condición sin constantes de módulo.
-    # solo_lectura (decisión 2026-10-29, D3): la cuenta de la copia tampoco activa 2FA.
-    if claims.get("rol") in ("invitado", "invitado_global", "solo_lectura"):
-        raise HTTPException(status_code=403, detail="2fa_no_disponible_para_invitado")
-    return claims
+    return requiere_rol_superadmin(claims)
 
 
 def requiere_rol_escritura(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    # Allowlist: un rol retirado (p. ej. invitado en un token viejo) no escribe.
-    if claims.get("rol") not in ("superadmin", "admin", "operador", "mantenimiento", "ingeniero", "auditor"):
+    if claims.get("rol") not in ("superadmin", "operador"):
         raise HTTPException(status_code=403, detail="forbidden")
     return claims
 
@@ -544,6 +519,4 @@ def get_monitorear_potencia_use_case(
     )
 
     # Lectura pura: sin publisher, el GET no publica ni instancia TuyaPublisher (Issue #98).
-    repo_org = YamlOrganizacionesRepository()
-    buffer = global_telemetria_buffer
-    return MonitorearPotenciaYAlarmaUseCase(repo_org, buffer)
+    return MonitorearPotenciaYAlarmaUseCase(YamlOrganizacionesRepository(), global_telemetria_buffer)

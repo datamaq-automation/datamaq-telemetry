@@ -5,7 +5,6 @@ from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Cookie, Depends, Request, Response
-from fastapi.responses import JSONResponse
 
 from src.application.dtos.audit_dto import RegistrarAuditLogDTO
 from src.application.dtos.auth_dto import (
@@ -65,7 +64,6 @@ from src.infrastructure.fastapi.auth_dependencies import (
     get_setup_2fa_use_case,
     get_verificar_2fa_use_case,
 )
-from src.infrastructure.fastapi.compat_roles_invitado import construir_me_compat, es_rol_compat
 from src.infrastructure.fastapi.dependencies import (
     get_registrar_auditoria_use_case,
     get_restablecer_contrasena_use_case,
@@ -74,7 +72,6 @@ from src.infrastructure.fastapi.dependencies import (
     get_token_revocation_service,
     get_usuario_actual,
     get_usuarios_repository,
-    no_permitido_para_invitados_2fa,
 )
 from src.infrastructure.fastapi.dependencies_cambio_contrasena import (
     get_confirmar_cambio_contrasena_use_case,
@@ -168,22 +165,39 @@ def login(
 def logout(
     response: Response,
     settings: Annotated[Settings, Depends(get_settings_dep)],
+    repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
     request: Request = None,  # type: ignore[assignment]
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
 ) -> dict[str, str]:
     _eliminar_cookie(response, settings, request=request)
-    if audit_use_case is not None and request is not None:
+    ahora = datetime.now(timezone.utc)
+    usuario_id = None
+    ip = ""
+    user_agent = ""
+    if request is not None:
         try:
             ip = _obtener_ip_cliente(request)
             user_agent = request.headers.get("User-Agent", "")
             token = request.cookies.get(settings.AUTH_COOKIE_NOMBRE) or request.headers.get(
                 "Authorization", ""
             ).replace("Bearer ", "")
-            usuario_id = None
             if token:
                 c = JwtTokenService(settings.API_SECRET_KEY).verificar(token)
                 if c:
                     usuario_id = str(c.get("sub", ""))
+        except Exception:
+            pass
+
+    if usuario_id:
+        if repo_usuarios is not None:
+            usuario = repo_usuarios.obtener_por_id(usuario_id)
+            if usuario is not None:
+                usuario.sesiones_revocadas_antes_de = ahora
+                repo_usuarios.guardar(usuario)
+        get_token_revocation_service().revocar_usuario(usuario_id, int(ahora.timestamp()))
+
+    if audit_use_case is not None and request is not None:
+        try:
             audit_use_case.ejecutar(
                 RegistrarAuditLogDTO(
                     categoria="AUTH",
@@ -255,11 +269,7 @@ def me(
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     use_case: Annotated[AutenticarUsuarioUseCase, Depends(get_auth_use_case)],
     repo_usuarios: Annotated[RepositorioUsuariosPort, Depends(get_usuarios_repository)],
-) -> MeResponseDTO | JSONResponse:
-    # TODO(#65): un token con rol retirado no pasa por el caso de uso: no obtiene plantas
-    # ni permisos. Ver compat_roles_invitado.py. Quitar con el Issue #65.
-    if es_rol_compat(claims.get("rol")):
-        return JSONResponse(content=construir_me_compat(claims, repo_usuarios))
+) -> Any:
     try:
         return use_case.me(claims)
     except Exception as e:
@@ -331,7 +341,6 @@ def verificar_2fa(
 @router.post(
     "/2fa/setup",
     response_model=Setup2FAResponseDTO,
-    dependencies=[Depends(no_permitido_para_invitados_2fa)],
 )
 def setup_2fa(
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
@@ -347,7 +356,6 @@ def setup_2fa(
 @router.post(
     "/2fa/activar",
     response_model=Operacion2FAResponseDTO,
-    dependencies=[Depends(no_permitido_para_invitados_2fa)],
 )
 def activar_2fa(
     dto: Activar2FARequestDTO,
@@ -389,7 +397,6 @@ def activar_2fa(
 @router.post(
     "/2fa/desactivar",
     response_model=Operacion2FAResponseDTO,
-    dependencies=[Depends(no_permitido_para_invitados_2fa)],
 )
 def desactivar_2fa(
     dto: Desactivar2FARequestDTO,
