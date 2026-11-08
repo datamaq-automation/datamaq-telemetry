@@ -88,7 +88,7 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | POST | `/api/v1/oauth/authorize` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/oauth_router.py:autorizar_consentimiento_oauth` |
 | POST | `/api/v1/oauth/consent` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/oauth_router.py:procesar_consentimiento_oauth` |
 | GET | `/api/v1/oauth/consent-info` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/oauth_router.py:obtener_consent_info_oauth` |
-| POST | `/api/v1/oauth/register` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:registrar_cliente_dinamico_oauth` |
+| POST | `/api/v1/oauth/register` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/oauth_router.py:registrar_cliente_dinamico_oauth` |
 | POST | `/api/v1/oauth/revoke` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:revocar_token_oauth` |
 | POST | `/api/v1/oauth/token` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:canjear_token_oauth` |
 | GET | `/api/v1/organizaciones` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/organizaciones_router.py:list_organizaciones` |
@@ -134,6 +134,6 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | GET | `/health/build` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/system_router.py:health_build` |
 | GET | `/health/live` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/system_router.py:liveness_check` |
 | GET | `/health/ready` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/system_router.py:readiness_check` |
-| POST | `/oauth/register` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:registrar_cliente_dinamico_oauth` |
+| POST | `/oauth/register` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/oauth_router.py:registrar_cliente_dinamico_oauth` |
 | POST | `/oauth/revoke` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:revocar_token_oauth` |
 | POST | `/oauth/token` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:canjear_token_oauth` |
