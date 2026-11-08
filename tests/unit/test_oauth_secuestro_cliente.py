@@ -9,9 +9,11 @@ SQLite en memoria; solo el repositorio de usuarios es un doble y la víctima ya 
 import base64
 import hashlib
 from collections.abc import Iterator
+from typing import Annotated, Any
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from fastapi import Cookie, Header, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -29,6 +31,7 @@ URI_OFICIAL = "https://claude.ai/api/mcp/oauth_callback"
 URI_ATACANTE = "https://evil.example/cb?src=claude.ai"
 VERIFICADOR = "v" * 64
 DESAFIO = base64.urlsafe_b64encode(hashlib.sha256(VERIFICADOR.encode()).digest()).decode().rstrip("=")
+SUPERADMIN = {"sub": "u-admin", "usuario": "admin@org-v", "rol": "superadmin", "org": "org-v"}
 VICTIMA = {"sub": "u-victima", "usuario": "gerente@org-v", "rol": "operador", "org": "org-v"}
 
 
@@ -61,20 +64,48 @@ def db() -> Iterator[Session]:
 @pytest.fixture()
 def cliente(db: Session) -> TestClient:
     victima = UsuarioAuth(
-        id="u-victima", usuario="gerente@org-v", hash_contrasena="x", rol="admin", organizacion_id="org-v"
+        id="u-victima", usuario="gerente@org-v", hash_contrasena="x", rol="operador", organizacion_id="org-v"
+    )
+    admin = UsuarioAuth(
+        id="u-admin", usuario="admin@org-v", hash_contrasena="x", rol="superadmin", organizacion_id="org-v"
     )
     app = create_app()
     app.dependency_overrides[get_db_session] = lambda: db
-    app.dependency_overrides[get_usuarios_repository] = lambda: _RepoUsuarios([victima])
-    app.dependency_overrides[get_usuario_actual] = lambda: VICTIMA
+    app.dependency_overrides[get_usuarios_repository] = lambda: _RepoUsuarios([victima, admin])
+
+    def _get_usuario(
+        authorization: Annotated[str | None, Header()] = None,
+        datamaq_token: Annotated[str | None, Cookie()] = None,
+    ) -> dict[str, Any]:
+        if authorization == "Bearer token-superadmin":
+            return SUPERADMIN
+        if authorization == "Bearer token-operador":
+            return VICTIMA
+        if authorization is None and datamaq_token is None:
+            raise HTTPException(status_code=401, detail="credenciales_invalidas")
+        return VICTIMA
+
+    app.dependency_overrides[get_usuario_actual] = _get_usuario
     return TestClient(app)
 
 
-def _registrar(c: TestClient, uris: list[str], nombre: str = "Claude"):
-    return c.post("/oauth/register", json={"client_name": nombre, "redirect_uris": uris})
+def _registrar(
+    c: TestClient,
+    uris: list[str],
+    nombre: str = "Claude",
+    headers: dict[str, str] | None = None,
+):
+    h = headers if headers is not None else {"Authorization": "Bearer token-superadmin"}
+    return c.post("/oauth/register", json={"client_name": nombre, "redirect_uris": uris}, headers=h)
 
 
-def _autorizar(c: TestClient, redirect_uri: str, state: str | None = "s", client_id: str = "claude-ai"):
+def _autorizar(
+    c: TestClient,
+    redirect_uri: str,
+    state: str | None = "s",
+    client_id: str = "claude-ai",
+    headers: dict[str, str] | None = None,
+):
     cuerpo = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
@@ -84,7 +115,8 @@ def _autorizar(c: TestClient, redirect_uri: str, state: str | None = "s", client
     }
     if state is not None:
         cuerpo["state"] = state
-    return c.post("/api/v1/oauth/authorize", json=cuerpo)
+    h = headers if headers is not None else {"Authorization": "Bearer token-operador"}
+    return c.post("/api/v1/oauth/authorize", json=cuerpo, headers=h)
 
 
 def test_registro_con_uri_ajena_no_obtiene_el_client_id_fijo(cliente):
@@ -139,6 +171,7 @@ def test_cancelar_el_consentimiento_no_redirige_a_una_uri_no_registrada(cliente)
 
     r = cliente.post(
         "/api/v1/oauth/consent",
+        headers={"Authorization": "Bearer token-operador"},
         json={
             "client_id": "claude-ai",
             "redirect_uri": "https://evil.example/phishing",
@@ -189,3 +222,18 @@ def test_el_flujo_legitimo_de_claude_sigue_funcionando(cliente):
 
     assert r.status_code == 200
     assert r.json()["refresh_token"]
+
+
+def test_registro_oauth_anonimo_rechaza_401(cliente):
+    r = cliente.post("/oauth/register", json={"client_name": "Claude", "redirect_uris": [URI_OFICIAL]})
+    assert r.status_code == 401
+
+
+def test_registro_oauth_operador_rechaza_403(cliente):
+    r = cliente.post(
+        "/oauth/register",
+        headers={"Authorization": "Bearer token-operador"},
+        json={"client_name": "Claude", "redirect_uris": [URI_OFICIAL]},
+    )
+    assert r.status_code == 403
+    assert r.json()["detail"] == "forbidden"

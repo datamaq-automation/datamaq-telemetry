@@ -8,6 +8,7 @@ from src.infrastructure.fastapi.routes import (
     alertas_router,
     disponibilidad_router,
     dispositivos_router,
+    oauth_router,
     organizaciones_router,
     planes_router,
 )
@@ -86,3 +87,12 @@ def test_requiere_rol_admin_rechaza_invitado():
 def test_post_planes_exige_rol_superadmin():
     ruta = _ruta(planes_router.router, "POST", "/api/v1/planes")
     assert deps.requiere_rol_superadmin in _dependencias(ruta)
+
+
+# P7 — POST /oauth/register exige rol superadmin (datamaq#135)
+def test_post_oauth_register_exige_rol_superadmin():
+    ruta = _ruta(oauth_router.router, "POST", "/oauth/register")
+    assert deps.requiere_rol_superadmin in _dependencias(ruta)
+
+    ruta_alias = _ruta(oauth_router.router, "POST", "/api/v1/oauth/register")
+    assert deps.requiere_rol_superadmin in _dependencias(ruta_alias)
