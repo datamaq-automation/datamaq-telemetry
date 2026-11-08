@@ -2,11 +2,12 @@
 
 from typing import Annotated, Any
 
+import structlog
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
-from src.domain.telemetria.exceptions import PlantaNoEncontradaError
+from src.domain.telemetria.exceptions import MacAddressInvalidaError, PlantaNoEncontradaError
 from src.domain.telemetria.services import debe_recibir_evento
 from src.domain.telemetria.servicios.identificador_medidor import parsear_identificador_medidor
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
@@ -21,6 +22,8 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
 from src.infrastructure.yaml.repositories.organizaciones_repository import (
     YamlOrganizacionesRepository,
 )
+
+logger = structlog.get_logger()
 
 
 def _resolver_organizacion_planta(planta_id: str | None) -> str | None:
@@ -72,7 +75,12 @@ def verificar_propiedad_dispositivo(
         try:
             ident = parsear_identificador_medidor(id_dispositivo)
             dispositivo = repo_dispositivos.obtener_por_uid(ident.mac, ident.medidor_id)
-        except Exception:
+        except (MacAddressInvalidaError, ValueError) as err:
+            logger.debug(
+                "fallo_parseo_identificador_medidor",
+                identificador=id_dispositivo,
+                error=str(err),
+            )
             dispositivo = None
     if dispositivo is None:
         raise HTTPException(status_code=404, detail="dispositivo_no_encontrado")
@@ -138,6 +146,7 @@ def get_verificador_propiedad_dispositivo(
 def verificar_propiedad_maquina(
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     db: Annotated[Session, Depends(get_db_session)],
+    acceso_plantas: Annotated[GestionarAccesoPlantasUseCase | None, Depends(get_acceso_plantas_use_case)] = None,
     maquina_id: str | None = None,
 ) -> None:
     """Rechaza con 404 si la máquina pedida no pertenece a la organización del usuario
@@ -159,10 +168,25 @@ def verificar_propiedad_maquina(
     if not debe_recibir_evento(False, claims.get("org"), organizacion_maquina):
         raise HTTPException(status_code=404, detail="maquina_no_encontrada")
 
+    if acceso_plantas is not None and maquina.dispositivo_id:
+        repo_dispositivos = repo_dispositivos_resuelto(db)
+        dispositivo = repo_dispositivos.obtener_por_id(maquina.dispositivo_id)
+        if dispositivo is not None and dispositivo.planta_id:
+            try:
+                acceso_plantas.resolver_planta_permitida(
+                    usuario_id=str(claims.get("sub") or "") or None,
+                    rol=str(claims.get("rol") or ""),
+                    organizacion_id=claims.get("org"),
+                    planta_id=dispositivo.planta_id,
+                )
+            except PlantaNoEncontradaError as err:
+                raise HTTPException(status_code=404, detail="maquina_no_encontrada") from err
+
 
 def verificar_propiedad_alerta(
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     db: Annotated[Session, Depends(get_db_session)],
+    acceso_plantas: Annotated[GestionarAccesoPlantasUseCase | None, Depends(get_acceso_plantas_use_case)] = None,
     alerta_id: int | None = None,
 ) -> None:
     """Rechaza con 404 si la alerta pedida no pertenece a la organización del usuario
@@ -184,10 +208,25 @@ def verificar_propiedad_alerta(
     if not debe_recibir_evento(False, claims.get("org"), organizacion_alerta):
         raise HTTPException(status_code=404, detail="alerta_no_encontrada")
 
+    if acceso_plantas is not None and alerta.dispositivo_id:
+        repo_dispositivos = repo_dispositivos_resuelto(db)
+        dispositivo = repo_dispositivos.obtener_por_id(alerta.dispositivo_id)
+        if dispositivo is not None and dispositivo.planta_id:
+            try:
+                acceso_plantas.resolver_planta_permitida(
+                    usuario_id=str(claims.get("sub") or "") or None,
+                    rol=str(claims.get("rol") or ""),
+                    organizacion_id=claims.get("org"),
+                    planta_id=dispositivo.planta_id,
+                )
+            except PlantaNoEncontradaError as err:
+                raise HTTPException(status_code=404, detail="alerta_no_encontrada") from err
+
 
 def verificar_propiedad_evento_disponibilidad(
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     db: Annotated[Session, Depends(get_db_session)],
+    acceso_plantas: Annotated[GestionarAccesoPlantasUseCase | None, Depends(get_acceso_plantas_use_case)] = None,
     evento_id: int | None = None,
 ) -> None:
     """Rechaza con 404 si el evento de disponibilidad pedido no pertenece a la organización
@@ -213,3 +252,17 @@ def verificar_propiedad_evento_disponibilidad(
     organizacion_evento = _organizacion_de_dispositivo(db, maquina.dispositivo_id)
     if not debe_recibir_evento(False, claims.get("org"), organizacion_evento):
         raise HTTPException(status_code=404, detail="evento_no_encontrado")
+
+    if acceso_plantas is not None and maquina.dispositivo_id:
+        repo_dispositivos = repo_dispositivos_resuelto(db)
+        dispositivo = repo_dispositivos.obtener_por_id(maquina.dispositivo_id)
+        if dispositivo is not None and dispositivo.planta_id:
+            try:
+                acceso_plantas.resolver_planta_permitida(
+                    usuario_id=str(claims.get("sub") or "") or None,
+                    rol=str(claims.get("rol") or ""),
+                    organizacion_id=claims.get("org"),
+                    planta_id=dispositivo.planta_id,
+                )
+            except PlantaNoEncontradaError as err:
+                raise HTTPException(status_code=404, detail="evento_no_encontrado") from err

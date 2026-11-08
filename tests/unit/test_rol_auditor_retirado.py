@@ -25,10 +25,10 @@ from src.infrastructure.fastapi.dependencies import (
 )
 from src.infrastructure.fastapi.server import create_app
 
-ROLES_VIGENTES = {"superadmin", "admin", "operador", "mantenimiento", "ingeniero", "solo_lectura"}
+ROLES_VIGENTES = {"superadmin", "operador"}
 
 
-def test_roles_validos_son_seis_y_no_incluyen_auditor():
+def test_roles_validos_son_dos_y_no_incluyen_auditor():
     assert ROLES_VALIDOS == ROLES_VIGENTES
     assert "auditor" not in ROLES_VALIDOS
 
@@ -53,8 +53,8 @@ def test_guard_de_auditoria_solo_deja_pasar_superadmin():
         assert exc.value.status_code == 403, rol
 
 
-def test_previsualizacion_sge_solo_para_superadmin_y_admin():
-    assert ROLES_PREVIEW_PERMITIDOS == {"superadmin", "admin"}
+def test_previsualizacion_sge_solo_para_superadmin():
+    assert ROLES_PREVIEW_PERMITIDOS == {"superadmin"}
 
 
 def test_ruta_de_auditoria_rechaza_auditor():
