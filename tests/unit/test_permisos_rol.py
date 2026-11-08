@@ -96,3 +96,45 @@ def test_post_oauth_register_exige_rol_superadmin():
 
     ruta_alias = _ruta(oauth_router.router, "POST", "/api/v1/oauth/register")
     assert deps.requiere_rol_superadmin in _dependencias(ruta_alias)
+
+
+# P8 — Tokens OAuth (con client_id) son rechazados en guards de escritura y administración (Issue #134)
+def test_token_oauth_superadmin_rechazado_en_escritura_y_administracion():
+    claims_oauth_superadmin = {
+        "sub": "u-admin",
+        "rol": "superadmin",
+        "client_id": "claude-ai",
+    }
+    for guard in (
+        deps.requiere_rol_escritura,
+        deps.requiere_rol_superadmin,
+        deps.requiere_rol_admin,
+        deps.requiere_rol_auditor_o_superadmin,
+    ):
+        with pytest.raises(HTTPException) as e:
+            guard(claims_oauth_superadmin)
+        assert e.value.status_code == 403
+        assert e.value.detail == "forbidden"
+
+
+def test_token_oauth_operador_rechazado_en_escritura():
+    claims_oauth_operador = {
+        "sub": "u-operador",
+        "rol": "operador",
+        "client_id": "claude-ai",
+    }
+    with pytest.raises(HTTPException) as e:
+        deps.requiere_rol_escritura(claims_oauth_operador)
+    assert e.value.status_code == 403
+    assert e.value.detail == "forbidden"
+
+
+def test_token_sesion_ordinario_sin_client_id_pasa_exitosamente():
+    claims_superadmin = {"sub": "u-admin", "rol": "superadmin"}
+    assert deps.requiere_rol_superadmin(claims_superadmin) == claims_superadmin
+    assert deps.requiere_rol_admin(claims_superadmin) == claims_superadmin
+    assert deps.requiere_rol_auditor_o_superadmin(claims_superadmin) == claims_superadmin
+    assert deps.requiere_rol_escritura(claims_superadmin) == claims_superadmin
+
+    claims_operador = {"sub": "u-operador", "rol": "operador"}
+    assert deps.requiere_rol_escritura(claims_operador) == claims_operador
