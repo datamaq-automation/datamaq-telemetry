@@ -28,9 +28,12 @@ class CalculadorEnpiHibridoService:
         sec = round(energia_kwh / unidades_produccion, 6) if unidades_produccion > 0 else None
 
         if config.es_medicion_dedicada:
-            potencia_med = (
-                potencia_media_kw if potencia_media_kw is not None else (energia_kwh / max(horas_activas_proceso, 1e-3))
-            )
+            if potencia_media_kw is not None:
+                potencia_med = potencia_media_kw
+            elif horas_activas_proceso > 0:
+                potencia_med = energia_kwh / horas_activas_proceso
+            else:
+                potencia_med = 0.0
             energia_prod = round(potencia_med * horas_activas_proceso, 3)
             energia_prod = min(energia_prod, energia_kwh)
             energia_no_prod = round(max(0.0, energia_kwh - energia_prod), 3)
