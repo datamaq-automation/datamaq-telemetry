@@ -6,6 +6,7 @@ utilizando FastMCP sobre transporte stdio y cliente HTTP httpx.
 
 import math
 import os
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -98,13 +99,50 @@ async def _obtener_cliente_http() -> AsyncIterator[httpx.AsyncClient]:
         yield client
 
 
+_LIMITE_PETICIONES_PAT_POR_MINUTO = 60
+_VENTANA_RATE_LIMIT_PAT_SEGUNDOS = 60.0
+_historial_peticiones_pat: dict[str, list[float]] = {}
+
+
+def _verificar_rate_limit_pat(token: str | None) -> None:
+    """Aplica rate limit defensivo en memoria (60 req/min) por token PAT (dmk_live_...)."""
+    if not token or not token.startswith("dmk_live_"):
+        return
+
+    clave = token[:16]
+    ahora = time.monotonic()
+    ventana_inicio = ahora - _VENTANA_RATE_LIMIT_PAT_SEGUNDOS
+
+    historial = _historial_peticiones_pat.get(clave, [])
+    historial = [t for t in historial if t > ventana_inicio]
+
+    if len(historial) >= _LIMITE_PETICIONES_PAT_POR_MINUTO:
+        _historial_peticiones_pat[clave] = historial
+        raise RuntimeError(
+            f"Error 429 (Límite excedido): Se ha superado el límite defensivo de {_LIMITE_PETICIONES_PAT_POR_MINUTO} "
+            "solicitudes por minuto para este token PAT."
+        )
+
+    historial.append(ahora)
+    _historial_peticiones_pat[clave] = historial
+
+
+def _limpiar_rate_limit_pat() -> None:
+    """Limpia el registro de rate limit de tokens PAT (uso exclusivo en tests)."""
+    _historial_peticiones_pat.clear()
+
+
 async def _ejecutar_peticion(
     metodo: str,
     ruta: str,
     token: str | None = None,
+    _skip_rate_limit: bool = False,
     **kwargs: Any,
 ) -> Any:
     """Ejecuta una petición HTTP contra la API de DataMaq gestionando errores."""
+    if not _skip_rate_limit:
+        _verificar_rate_limit_pat(token)
+
     headers = dict(kwargs.pop("headers", {}) or {})
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -128,7 +166,7 @@ async def _ejecutar_peticion(
                 )
             elif codigo == 403:
                 mensaje = (
-                    f"Error 403 (Acceso denegado): No posee permisos suficientes para acceder a {ruta}. "
+                    f"Error 403 (Acceso denegado): No posee permisos suficientes para acceder a la planta o recurso en {ruta}. "
                     f"Detalle: {detalle}"
                 )
             elif codigo == 404:

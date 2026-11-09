@@ -15,6 +15,7 @@ from mcp.server.fastmcp import Context
 from tools.mcp.server import (
     _advertencias_calidad,
     _cobertura_fases,
+    _limpiar_rate_limit_pat,
     datamaq_analizar_capacitores,
     datamaq_auditar_balance_factura,
     datamaq_consultar_alertas,
@@ -1078,3 +1079,58 @@ async def test_datamaq_diagnosticar_anomalias_electricas():
     assert diag["anomalias_subtension_count"] == 1
     assert diag["alertas_abiertas_count"] == 1
     assert "degradada" in diag["diagnostico"].lower()
+
+
+@pytest.mark.asyncio
+async def test_aislamiento_multitenant_rechaza_planta_ajena():
+    def handler(request: httpx.Request) -> httpx.Response:
+        # La API de DataMaq valida planta_ownership y retorna 403 ante una planta ajena
+        if request.url.params.get("planta_id") == "planta-ajena-no-autorizada":
+            return httpx.Response(
+                403,
+                json={"detail": "acceso_denegado_planta: la planta no pertenece a la organización del usuario"},
+            )
+        return httpx.Response(200, json=[])
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await datamaq_consultar_alertas(planta_id="planta-ajena-no-autorizada")
+
+    assert "403" in str(exc_info.value)
+    assert "Acceso denegado" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_defensivo_pat_60_req_min():
+    _limpiar_rate_limit_pat()
+    token_pat = "dmk_live_testrate1234567890abcdef"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("authorization") == f"Bearer {token_pat}"
+        return httpx.Response(200, json=[{"id": "planta-alpha"}])
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    # Creamos un Context simulado con el token Bearer PAT
+    mock_request = MagicMock()
+    mock_request.headers = {"authorization": f"Bearer {token_pat}"}
+    mock_context = MagicMock()
+    mock_context.request_context.request = mock_request
+
+    # Ejecutar 60 peticiones exitosas
+    for _ in range(60):
+        plantas = await datamaq_listar_plantas(ctx=mock_context)
+        assert len(plantas) == 1
+
+    # La petición 61 debe ser rechazada por 429
+    with pytest.raises(RuntimeError) as exc_info:
+        await datamaq_listar_plantas(ctx=mock_context)
+
+    assert "429" in str(exc_info.value)
+    assert "Límite excedido" in str(exc_info.value)
+
+    # Limpiar y verificar que vuelve a permitir peticiones
+    _limpiar_rate_limit_pat()
+    plantas_tras_limpieza = await datamaq_listar_plantas(ctx=mock_context)
+    assert len(plantas_tras_limpieza) == 1
