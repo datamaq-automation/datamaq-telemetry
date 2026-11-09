@@ -92,7 +92,8 @@ class AnalizadorMetrologicoService:
         th_vr, th_vs, th_vt = 0.0, -2.0 * math.pi / 3.0, 2.0 * math.pi / 3.0
 
         def _calc_phi(p: float | None, q: float | None) -> float:
-            return math.atan2(q, p) if p and q else 0.0
+            # Ausencia es None; P=0 o Q=0 son valores válidos (carga puramente reactiva o resistiva).
+            return math.atan2(q, p) if p is not None and q is not None else 0.0
 
         phi_r = _calc_phi(pr, qr)
         phi_s = _calc_phi(ps, qs)
