@@ -170,3 +170,21 @@ def test_env_example_es_seguro():
     assert "CORS_ORIGINS=*" not in contenido
     assert "DEBUG=False" in contenido
     assert "AUTH_REQUIRED=True" in contenido
+    assert "Contraseña123" not in contenido
+    assert "DEFAULT_USER_PASSWORD=" in contenido
+
+
+def test_default_user_password_es_obligatoria(monkeypatch):
+    monkeypatch.delenv("DEFAULT_USER_PASSWORD", raising=False)
+    with pytest.raises(pydantic.ValidationError):
+        Settings(_env_file=None)
+
+
+def test_default_user_password_no_puede_ser_vacia():
+    with pytest.raises(pydantic.ValidationError):
+        Settings(_env_file=None, DEFAULT_USER_PASSWORD="")
+
+
+def test_default_user_password_no_tiene_valor_hardcodeado():
+    assert Settings.model_fields["DEFAULT_USER_PASSWORD"].default != "Contraseña123"
+    assert Settings.model_fields["DEFAULT_USER_PASSWORD"].default == ""
