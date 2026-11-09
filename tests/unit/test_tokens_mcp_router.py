@@ -1,3 +1,5 @@
+"""tests/unit/test_tokens_mcp_router.py — Pruebas de integración de endpoints para tokens PAT de MCP."""
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

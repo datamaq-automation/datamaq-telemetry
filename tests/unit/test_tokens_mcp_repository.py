@@ -1,3 +1,5 @@
+"""tests/unit/test_tokens_mcp_repository.py — Repositorio SQLAlchemy de tokens PAT para MCP."""
+
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 
