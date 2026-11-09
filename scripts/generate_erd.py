@@ -9,7 +9,10 @@ if ROOT_DIR not in sys.path:
 
 # `models_cargas` se importa aunque no se use por nombre: registra las tablas del
 # contexto de cargas en `Base.metadata`. Mismo motivo que en `alembic/env.py`.
-from src.infrastructure.sqlalchemy import models_cargas  # noqa: E402,F401
+from src.infrastructure.sqlalchemy import (  # noqa: E402
+    models_cargas,  # noqa: F401
+    models_facturas,  # noqa: F401
+)
 from src.infrastructure.sqlalchemy.models import Base  # noqa: E402
 
 

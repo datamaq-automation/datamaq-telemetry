@@ -21,6 +21,9 @@ from src.domain.telemetria.entities import (
     Suscripcion,
     ZonaPlanta,
 )
+from src.domain.telemetria.factura_distribuidora import (
+    FacturaDistribuidora as FacturaDistribuidoraSQL,
+)
 from src.domain.telemetria.servicios.harmonics_thd import ThdFase
 from src.domain.telemetria.value_objects import (
     EstadoDispositivo,
@@ -436,4 +439,25 @@ class NotificadoresFactoryPort(ABC):
     @abstractmethod
     def publicador_eventos(self) -> PublicadorEventosPort:
         """Crea o provee el publicador de eventos y telemetría en tiempo real."""
+        pass
+
+
+class RepositorioFacturasDistribuidoraPort(ABC):
+    """Puerto de persistencia para facturas de distribuidora eléctrica (Fase 2)."""
+
+    @abstractmethod
+    def guardar(self, factura: FacturaDistribuidoraSQL) -> FacturaDistribuidoraSQL:
+        """Guarda o actualiza una factura de distribuidora."""
+        pass
+
+    @abstractmethod
+    def obtener_por_planta_y_periodo(
+        self, planta_id: str, periodo: str, acometida_id: str | None = None
+    ) -> FacturaDistribuidoraSQL | None:
+        """Obtiene una factura por planta y período (opcionalmente acometida)."""
+        pass
+
+    @abstractmethod
+    def listar_por_planta(self, planta_id: str) -> list[FacturaDistribuidoraSQL]:
+        """Obtiene las facturas de una planta ordenadas descendentemente por período."""
         pass
