@@ -12,8 +12,10 @@ from src.domain.telemetria.value_objects import (
     CoordenadasZona,
     Corriente,
     DiagnosticoInstalacion,
+    DistribuidoraElectrica,
     EnergiaActiva,
     EnergiaReactiva,
+    EsquemaPotencia,
     EstadoDispositivo,
     FactorPotencia,
     InterruptorCabecera,
@@ -135,6 +137,9 @@ class NodoUnifilar:
     # Contrato con la distribuidora: solo tiene sentido en la `acometida` (punto de
     # suministro). Los medidores aguas abajo lo heredan por el árbol.
     categoria_tarifaria: str | None = None
+    distribuidora: str | None = None
+    esquema_potencia: str | None = None
+    capacidad_convenida_kw: float | None = None
     potencia_contratada_punta_kw: float | None = None
     potencia_contratada_fuera_punta_kw: float | None = None
     penalizacion_reactiva_aplica: bool | None = None
@@ -146,6 +151,39 @@ class NodoUnifilar:
     es_pasante: bool = False
     creado_en: datetime = field(default_factory=ahora_utc)
     actualizado_en: datetime = field(default_factory=ahora_utc)
+
+    @property
+    def esquema_acometida(self) -> "EsquemaAcometida | None":
+        if self.tipo != TipoNodoUnifilar.ACOMETIDA:
+            return None
+        dist = self.distribuidora or "edesur"
+        esq = self.esquema_potencia or (
+            EsquemaPotencia.CAPACIDAD_UNICA.value
+            if self.capacidad_convenida_kw is not None
+            else EsquemaPotencia.POR_FRANJA.value
+        )
+        return EsquemaAcometida(
+            distribuidora=dist,
+            esquema_potencia=esq,
+            capacidad_convenida_kw=self.capacidad_convenida_kw,
+            potencia_contratada_punta_kw=self.potencia_contratada_punta_kw,
+            potencia_contratada_fuera_punta_kw=self.potencia_contratada_fuera_punta_kw,
+            categoria_tarifaria=self.categoria_tarifaria,
+            penalizacion_reactiva_aplica=self.penalizacion_reactiva_aplica is not False,
+        )
+
+
+@dataclass(frozen=True)
+class EsquemaAcometida:
+    """Esquema de potencia contractual de acometida/suministro (M-1)."""
+
+    distribuidora: DistribuidoraElectrica | str
+    esquema_potencia: EsquemaPotencia | str
+    capacidad_convenida_kw: float | None = None
+    potencia_contratada_punta_kw: float | None = None
+    potencia_contratada_fuera_punta_kw: float | None = None
+    categoria_tarifaria: str | None = None
+    penalizacion_reactiva_aplica: bool = True
 
 
 @dataclass(frozen=True)
