@@ -1,7 +1,7 @@
 <!-- Generado por scripts/generate_matriz_roles.py. No editar a mano: regenerar. -->
 # Matriz de roles y permisos (generada desde el código)
 
-Endpoints analizados: **118**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
+Endpoints analizados: **121**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
 
 Cómo se lee: "Roles que pasan" es lo que deja el guard de rol que la ruta declara (evaluado con la condición real del guard). Si la columna "Chequeo manual" dice `sí`, el cuerpo de la ruta o de una dependencia propia compara el rol o usa `ROLES_ACCESO_GLOBAL`: ese recorte no está en la columna y hay que leer la ruta para saberlo.
 
@@ -47,6 +47,9 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | POST | `/api/v1/auth/recuperar-contrasena` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/auth_router.py:solicitar_recuperacion` |
 | PATCH | `/api/v1/auth/request-password-change-code` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/auth_router.py:request_password_change_code` |
 | POST | `/api/v1/auth/restablecer-contrasena` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/auth_router.py:restablecer_contrasena` |
+| GET | `/api/v1/auth/tokens-mcp` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/tokens_mcp_router.py:listar_tokens_mcp` |
+| POST | `/api/v1/auth/tokens-mcp` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/tokens_mcp_router.py:crear_token_mcp` |
+| DELETE | `/api/v1/auth/tokens-mcp/{token_id}` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/tokens_mcp_router.py:revocar_token_mcp` |
 | GET | `/api/v1/cargas` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/cargas_router.py:listar_cargas` |
 | POST | `/api/v1/cargas` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/cargas_router.py:registrar_carga` |
 | POST | `/api/v1/cargas/analisis` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/cargas_router.py:disparar_analisis` |
