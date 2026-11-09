@@ -352,6 +352,11 @@ class CostoEstimadoResponseDTO(BaseModel):
         validation_alias="motivoPotenciaSinDato",
         serialization_alias="motivoPotenciaSinDato",
     )
+    penalizacion_estimada_ars: float | None = Field(
+        default=None,
+        validation_alias="penalizacionEstimadaArs",
+        serialization_alias="penalizacionEstimadaArs",
+    )
 
     model_config = ConfigDict(
         populate_by_name=True,
