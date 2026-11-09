@@ -217,7 +217,12 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
         vencimiento_m = re.search(
             r"Vencimientos Recargo\s*1[ºo°]\s*(?:2[ºo°]\s*)?\d{2}/\d{2}/\d{4}\s+([\d.]+,\d{2})", texto
         )
-        importe_total = _numero_ar(vencimiento_m.group(1)) if vencimiento_m else 0.0
+        if vencimiento_m is None:
+            # #180: un total no hallado jamás se completa con 0.0: falla fuerte y se corrige el parser/PDF.
+            raise FacturaDistribuidoraIlegibleError(
+                f"No se pudo extraer el total a pagar (Vencimientos Recargo) de '{ruta_pdf}' con el parser de EdeLAP."
+            )
+        importe_total = _numero_ar(vencimiento_m.group(1))
         energia = _energia_registrada(texto, ruta_pdf)
 
         return FacturaDistribuidora(
@@ -327,7 +332,7 @@ def _extraer_otros_cargos_mem(palabras: list[dict], top_desde: float, top_hasta:
 
 def _extraer_neto_total_impuestos(
     palabras: list[dict], fila_fn, top_transp: float | None
-) -> tuple[float | None, float, float | None]:
+) -> tuple[float | None, float | None, float | None]:
     subtotal_neto_lbl = next(
         (p for p in palabras if p["text"] == "SUBTOTAL" and (top_transp is None or p["top"] > top_transp)),
         None,
@@ -341,7 +346,7 @@ def _extraer_neto_total_impuestos(
             imp_neto = _numero_ar(cand_neto["text"])
 
     total_lbl = next((p for p in palabras if p["text"] == "TOTAL"), None)
-    imp_total = 0.0
+    imp_total: float | None = None
     if total_lbl is not None:
         candidatos = [
             p
@@ -371,7 +376,7 @@ def _extraer_neto_total_impuestos(
                         filas_imp[top_k] = p
         if filas_imp:
             imp_impuestos = round(sum(_numero_ar(p["text"]) for p in filas_imp.values()), 2)
-        elif imp_neto is not None and imp_total > imp_neto:
+        elif imp_neto is not None and imp_total is not None and imp_total > imp_neto:
             imp_impuestos = round(imp_total - imp_neto, 2)
 
     return imp_neto, imp_total, imp_impuestos
@@ -440,6 +445,10 @@ class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
 
         top_transp = transp_lbl["top"] if transp_lbl is not None else None
         imp_neto, imp_total, imp_impuestos = _extraer_neto_total_impuestos(palabras, _fila, top_transp)
+        if imp_total is None:
+            raise FacturaDistribuidoraIlegibleError(
+                f"No se pudo extraer el importe total de la liquidación de '{ruta_pdf}' con el parser de CAMMESA."
+            )
 
         return FacturaDistribuidora(
             id=f"{planta_id}-{periodo}-energia",
