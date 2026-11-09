@@ -20,11 +20,19 @@ def mock_get_usuario_actual():
     }
 
 
+def _resolver_planta_fixture(planta_id: str | None = None) -> str | None:
+    if planta_id == "planta-prohibida":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="planta_no_permitida")
+    return planta_id
+
+
 def test_obtener_banco_capacitores_planta_exito():
     """Valida que /banco-capacitores/planta retorna datos reales (no simulados)."""
     app = create_app(get_settings())
     app.dependency_overrides[get_usuario_actual] = mock_get_usuario_actual
-    app.dependency_overrides[resolver_planta_permitida] = lambda planta_id=None: planta_id
+    app.dependency_overrides[resolver_planta_permitida] = _resolver_planta_fixture
 
     client = TestClient(app)
     response = client.get("/api/v1/analitica/banco-capacitores/planta?planta_id=planta-garin")
@@ -40,7 +48,7 @@ def test_obtener_banco_capacitores_planta_exito():
 def test_obtener_penalizaciones_planta_exito():
     app = create_app(get_settings())
     app.dependency_overrides[get_usuario_actual] = mock_get_usuario_actual
-    app.dependency_overrides[resolver_planta_permitida] = lambda planta_id=None: planta_id
+    app.dependency_overrides[resolver_planta_permitida] = _resolver_planta_fixture
 
     client = TestClient(app)
     response = client.get("/api/v1/analitica/penalizaciones/planta?planta_id=planta-garin")
@@ -60,7 +68,7 @@ def test_obtener_penalizaciones_planta_exito():
 def test_obtener_penalizaciones_planta_parametro_periodo_dias():
     app = create_app(get_settings())
     app.dependency_overrides[get_usuario_actual] = mock_get_usuario_actual
-    app.dependency_overrides[resolver_planta_permitida] = lambda planta_id=None: planta_id
+    app.dependency_overrides[resolver_planta_permitida] = _resolver_planta_fixture
 
     client = TestClient(app)
     response = client.get("/api/v1/analitica/penalizaciones/planta?planta_id=planta-garin&periodo_dias=14")

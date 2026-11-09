@@ -183,7 +183,15 @@ def _cliente_dispositivo() -> tuple[TestClient, MagicMock]:
     use_case.historico_instantaneas.return_value = HistoricoInstantaneasDTO(lecturas=[], datos_desde=INICIO)
     app.dependency_overrides[get_telemetria_use_case] = lambda: use_case
     app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "u1", "rol": "operador", "org": "org-1"}
-    app.dependency_overrides[verificar_propiedad_dispositivo] = lambda: None
+
+    def _mock_propiedad(device_id: str | None = None, dispositivo_id: str | None = None) -> None:
+        target = device_id or dispositivo_id
+        if target == "dev-inexistente":
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=404, detail="dispositivo_no_encontrado")
+
+    app.dependency_overrides[verificar_propiedad_dispositivo] = _mock_propiedad
     return TestClient(app), use_case
 
 
@@ -192,7 +200,15 @@ def _cliente_nodo() -> tuple[TestClient, MagicMock]:
     use_case = MagicMock()
     use_case.historico.return_value = HistoricoNodoUnifilarDTO(puntos=[], datos_desde=INICIO)
     app.dependency_overrides[get_consultar_nodo_unifilar_use_case] = lambda: use_case
-    app.dependency_overrides[resolver_planta_permitida] = lambda planta_id=None: planta_id
+
+    def _mock_resolver_planta(planta_id: str | None = None) -> str | None:
+        if planta_id == "planta-prohibida":
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=403, detail="planta_no_permitida")
+        return planta_id
+
+    app.dependency_overrides[resolver_planta_permitida] = _mock_resolver_planta
     app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "u1", "rol": "operador", "org": "org-1"}
     return TestClient(app), use_case
 
