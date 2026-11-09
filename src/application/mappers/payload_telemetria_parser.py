@@ -15,7 +15,22 @@ from src.application.mappers.fase_parser import (
     sanear_entero,
     sanear_ip,
 )
-from src.application.mappers.payload_helpers import _calcular_totales_potencia, _calcular_totales_thd
+from src.application.mappers.payload_helpers import (
+    _calcular_totales_potencia,
+    _calcular_totales_thd,
+)
+from src.application.mappers.payload_helpers import (
+    _extraer_fp_total as _helpers_extraer_fp_total,
+)
+from src.application.mappers.payload_helpers import (
+    _extraer_potencia_activa_total as _helpers_extraer_potencia_activa_total,
+)
+from src.application.mappers.payload_helpers import (
+    _extraer_potencia_aparente_total as _helpers_extraer_potencia_aparente_total,
+)
+from src.application.mappers.payload_helpers import (
+    _extraer_potencia_reactiva_total as _helpers_extraer_potencia_reactiva_total,
+)
 from src.domain.telemetria.entities import (
     AcumuladoEnergia,
     AlertaDispositivo,
@@ -26,7 +41,6 @@ from src.domain.telemetria.entities import (
 )
 from src.domain.telemetria.services import (
     AnalizadorCalidadEnergiaService,
-    CalculadoraPotenciaService,
 )
 from src.domain.telemetria.servicios.evaluador_diagnostico_instalacion import (
     EvaluadorDiagnosticoInstalacionService,
@@ -138,6 +152,14 @@ class TelemetriaPayloadParser:
             for item in payload["f"]:
                 if isinstance(item, dict) and "n" in item:
                     phases_dict[str(item["n"]).strip().upper()] = item
+        elif isinstance(payload.get("phases"), dict):
+            for k, item in payload["phases"].items():
+                if isinstance(item, dict):
+                    phases_dict[str(k).strip().upper()] = item
+        elif isinstance(payload.get("fases"), dict):
+            for k, item in payload["fases"].items():
+                if isinstance(item, dict):
+                    phases_dict[str(k).strip().upper()] = item
 
         root_n = payload.get("n")
         if isinstance(root_n, str) and root_n.strip():
@@ -186,20 +208,7 @@ class TelemetriaPayloadParser:
         fase_t: MedicionFase,
         has_phases_dict: bool,
     ) -> float | None:
-        p_tot = (
-            total_data.get("net_active_power_W")
-            or total_data.get("m_p_tot")
-            or total_data.get("total_active_power")
-            or total_data.get("p_tot")
-            or total_data.get("P_tot")
-        )
-        if p_tot is None and not has_phases_dict:
-            p_tot = total_data.get("p")
-        if p_tot is None:
-            p_vals = [f.potencia_activa.vatios for f in (fase_r, fase_s, fase_t) if f.potencia_activa is not None]
-            if p_vals:
-                p_tot = sum(p_vals)
-        return float(p_tot) if p_tot is not None else None
+        return _helpers_extraer_potencia_activa_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
 
     @staticmethod
     def _extraer_potencia_reactiva_total(
@@ -209,20 +218,7 @@ class TelemetriaPayloadParser:
         fase_t: MedicionFase,
         has_phases_dict: bool,
     ) -> float | None:
-        q_tot = (
-            total_data.get("net_reactive_power_VAR")
-            or total_data.get("m_q_tot")
-            or total_data.get("total_reactive_power")
-            or total_data.get("q_tot")
-            or total_data.get("Q_tot")
-        )
-        if q_tot is None and not has_phases_dict:
-            q_tot = total_data.get("q")
-        if q_tot is None:
-            q_vals = [f.potencia_reactiva.var for f in (fase_r, fase_s, fase_t) if f.potencia_reactiva is not None]
-            if q_vals:
-                q_tot = sum(q_vals)
-        return float(q_tot) if q_tot is not None else None
+        return _helpers_extraer_potencia_reactiva_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
 
     @staticmethod
     def _extraer_potencia_aparente_total(
@@ -232,20 +228,7 @@ class TelemetriaPayloadParser:
         fase_t: MedicionFase,
         has_phases_dict: bool,
     ) -> float | None:
-        s_tot = (
-            total_data.get("net_apparent_power_VA")
-            or total_data.get("m_s_tot")
-            or total_data.get("total_apparent_power")
-            or total_data.get("s_tot")
-            or total_data.get("S_tot")
-        )
-        if s_tot is None and not has_phases_dict:
-            s_tot = total_data.get("s")
-        if s_tot is None:
-            s_tot = CalculadoraPotenciaService.calcular_potencia_aparente_total(
-                *(f.potencia_aparente.va if f.potencia_aparente is not None else None for f in (fase_r, fase_s, fase_t))
-            )
-        return float(s_tot) if s_tot is not None else None
+        return _helpers_extraer_potencia_aparente_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
 
     @staticmethod
     def _extraer_fp_total(
@@ -254,21 +237,7 @@ class TelemetriaPayloadParser:
         s_tot: float | None,
         has_phases_dict: bool,
     ) -> float | None:
-        fp_tot = (
-            total_data.get("power_factor")
-            or total_data.get("m_pf_tot")
-            or total_data.get("total_power_factor")
-            or total_data.get("fp_tot")
-            or total_data.get("pf_tot")
-        )
-        if fp_tot is None and not has_phases_dict:
-            fp_tot = total_data.get("fp") or total_data.get("pf")
-        if fp_tot is None:
-            fp_tot = CalculadoraPotenciaService.calcular_factor_potencia(
-                float(p_tot) if p_tot is not None else None,
-                float(s_tot) if s_tot is not None else None,
-            )
-        return float(fp_tot) if fp_tot is not None else None
+        return _helpers_extraer_fp_total(total_data, p_tot, s_tot, has_phases_dict)
 
     @classmethod
     def parsear_instantanea(

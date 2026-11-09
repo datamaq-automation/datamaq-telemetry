@@ -65,11 +65,29 @@ def _cliente(
         claims["org"] = org
     app.dependency_overrides[get_usuario_actual] = lambda: claims
 
-    # Mock resolver_planta_permitida para retornar la planta permitida (o None para todas)
-    app.dependency_overrides[resolver_planta_permitida] = lambda planta_id=None: planta_id_permitida or planta_id
+    # Fixture representativa de resolver_planta_permitida con validación real
+    def _mock_resolver_planta(planta_id: str | None = None) -> str | None:
+        if planta_id and planta_id_permitida and planta_id != planta_id_permitida:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=403, detail="planta_no_permitida")
+        return planta_id_permitida or planta_id
+
+    app.dependency_overrides[resolver_planta_permitida] = _mock_resolver_planta
 
     if mock_propiedad:
-        app.dependency_overrides[verificar_propiedad_dispositivo] = lambda: None
+
+        def _mock_verificar_propiedad(
+            device_id: str | None = None,
+            dispositivo_id: str | None = None,
+        ) -> None:
+            target = device_id or dispositivo_id
+            if target == "dispositivo-denegado":
+                from fastapi import HTTPException
+
+                raise HTTPException(status_code=404, detail="dispositivo_no_encontrado")
+
+        app.dependency_overrides[verificar_propiedad_dispositivo] = _mock_verificar_propiedad
 
     return TestClient(app), mocks
 
