@@ -14,7 +14,7 @@ from src.application.use_cases.gestionar_2fa import Verificar2FAUseCase
 from src.application.use_cases.gestionar_dispositivos_confiables import (
     RevocarDispositivosConfiablesUseCase,
 )
-from src.domain.auth.entities import DispositivoConfiable, UsuarioAuth, ahora_utc
+from src.domain.auth.entities import DeviceToken, DispositivoConfiable, UsuarioAuth, ahora_utc
 from src.domain.auth.ports import RepositorioDispositivosConfiablesPort, RepositorioUsuariosPort
 from src.domain.auth.services import (
     HashContrasenaService,
@@ -108,6 +108,11 @@ def test_entidad_dispositivo_confiable_coincidencia_red_y_validez():
     assert disp.coincide_red("192.168.2.50") is False
     # Valido sin revocar y no expirado
     assert disp.es_valido("192.168.1.10", ahora) is True
+
+    # Invalido si IP es nula (no omitir validacion de red ante ausencia de IP)
+    assert disp.es_valido(None, ahora) is False
+    assert disp.es_valido(ip=None) is False
+    assert DeviceToken is DispositivoConfiable
 
     # Invalido si expirado
     disp_expirado = DispositivoConfiable(

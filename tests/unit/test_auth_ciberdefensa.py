@@ -177,3 +177,20 @@ async def test_security_headers_middleware_defensivos():
     assert headers["Cross-Origin-Opener-Policy"] == "same-origin"
     assert headers["Cross-Origin-Resource-Policy"] == "same-origin"
     assert "default-src" in headers["Content-Security-Policy"]
+
+
+def test_device_token_es_valido_ip_nula_retorna_false():
+    from datetime import timedelta
+
+    from src.domain.auth.entities import DeviceToken, ahora_utc
+
+    ahora = ahora_utc()
+    token = DeviceToken(
+        id="disp-ip-nula",
+        usuario_id="user-1",
+        token_hash="hash_ip_nula",
+        ip_origen="192.168.1.50",
+        expira_en=ahora + timedelta(days=30),
+    )
+    assert token.es_valido(ip=None) is False
+    assert token.es_valido(ip=None, ahora=ahora) is False

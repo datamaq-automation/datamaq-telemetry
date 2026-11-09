@@ -192,6 +192,8 @@ def test_restablecer_contrasena_exito(jwt_service, hash_service):
     # Certeza aprobada: 2FA permanece intacto y exigible en el próximo login
     assert usuario_act.totp_enabled is True
     assert usuario_act.totp_secret == "SECRETO_2FA_EXISTENTE"
+    assert usuario_act.sesiones_revocadas_antes_de is not None
+    assert usuario_act.sesiones_revocadas_antes_de >= ahora
 
 
 def test_restablecer_contrasena_un_solo_uso(jwt_service, hash_service):
@@ -332,3 +334,60 @@ def test_endpoints_fastapi_recuperacion(jwt_service, hash_service):
     )
     assert res_reusado.status_code == 400
     assert res_reusado.json()["detail"] == "token_recuperacion_invalido"
+
+
+def test_restablecer_contrasena_revocacion_durable_sesion_vigente(jwt_service, hash_service):
+    from src.domain.auth.services import TokenRevocationService
+    from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente
+
+    hash_viejo = HashContrasenaService.generar_hash("claveVieja123")
+    usuario = UsuarioAuth(
+        id="user-revocacion",
+        usuario="operador@datamaq.com.ar",
+        hash_contrasena=hash_viejo,
+        esta_activo=True,
+    )
+    repo = MockRepoUsuarios([usuario])
+    revocation_service = TokenRevocationService()
+
+    t_antes = datetime.now(timezone.utc) - timedelta(seconds=1)
+    token_recup = jwt_service.generar_recuperacion(
+        usuario_id="user-revocacion",
+        usuario="operador@datamaq.com.ar",
+        expira_en=datetime.now(timezone.utc) + timedelta(minutes=15),
+        hash_actual=hash_viejo,
+    )
+
+    # Token de sesión previo emitido antes de la recuperación
+    iat_previo = int((datetime.now(timezone.utc) - timedelta(minutes=10)).timestamp())
+    claims_previo = {"sub": "user-revocacion", "iat": iat_previo, "exp": iat_previo + 3600}
+
+    # Previo al restablecimiento, la sesión está vigente
+    assert sesion_vigente(claims_previo, repo, revocation_service) is True
+
+    use_case = RestablecerContrasenaUseCase(
+        repositorio_usuarios=repo,
+        generador_token=jwt_service,
+        hash_service=hash_service,
+        revocation_service=revocation_service,
+    )
+
+    use_case.ejecutar(RestablecerContrasenaDTO(token=token_recup, nueva_contrasena="NuevaClaveSuperSegura2026!"))
+
+    usuario_act = repo.obtener_por_id("user-revocacion")
+    assert usuario_act is not None
+    assert usuario_act.sesiones_revocadas_antes_de is not None
+    assert usuario_act.sesiones_revocadas_antes_de >= t_antes
+    assert usuario_act.actualizado_en >= t_antes
+
+    # 1. Con revocación en memoria activa: invalidado
+    assert sesion_vigente(claims_previo, repo, revocation_service) is False
+
+    # 2. Simulando reinicio del servidor (memoria de revocación vacía): invalidado de forma durable por DB
+    memoria_vacia_revocation = TokenRevocationService()
+    assert sesion_vigente(claims_previo, repo, memoria_vacia_revocation) is False
+
+    # 3. Nueva sesión posterior al restablecimiento: vigente
+    iat_posterior = int((usuario_act.sesiones_revocadas_antes_de + timedelta(seconds=5)).timestamp())
+    claims_posterior = {"sub": "user-revocacion", "iat": iat_posterior, "exp": iat_posterior + 3600}
+    assert sesion_vigente(claims_posterior, repo, memoria_vacia_revocation) is True
