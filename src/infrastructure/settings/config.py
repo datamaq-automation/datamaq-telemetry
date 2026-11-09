@@ -77,7 +77,8 @@ class Settings(BaseSettings):
     DEBUG: bool | None = None
     CORS_ORIGINS: str | None = None
     CSP_HEADER: str = ""
-    DEFAULT_USER_PASSWORD: str = "Contraseña123"
+    # Contraseña inicial para nuevos usuarios (obligatoria en entorno, sin valor por defecto).
+    DEFAULT_USER_PASSWORD: str = ""
     # Lista cerrada de redirect_uris del cliente OAuth de Claude (separadas por coma). Vacía: nadie puede conectar Claude.
     OAUTH_CLAUDE_REDIRECT_URIS: str = ",".join(URIS_REDIRECT_CLAUDE_POR_DEFECTO)
 
@@ -151,6 +152,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validar_modo_y_postura(self) -> "Settings":
+        if not self.DEFAULT_USER_PASSWORD or not self.DEFAULT_USER_PASSWORD.strip():
+            raise ValueError("DEFAULT_USER_PASSWORD debe definirse en el entorno y no puede estar vacía")
+
         # Derivación del perfil efectivo (solo campos no especificados, sentinel None)
         if self.DEBUG is None:
             object.__setattr__(self, "DEBUG", self.APP_ENV != "production")
