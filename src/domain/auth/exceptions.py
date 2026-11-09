@@ -60,3 +60,15 @@ class CodigoCambioInvalidoError(DominioAuthException):
 
 class NoSePudoEnviarCodigoError(DominioAuthException):
     """El email con el código no pudo enviarse; el usuario debe reintentar."""
+
+
+class TokenMcpNoEncontradoError(DominioAuthException):
+    """Lanzada cuando un token PAT no existe o ya no es accesible."""
+
+
+class TokenMcpAccesoDenegadoError(DominioAuthException):
+    """Lanzada cuando un usuario intenta acceder o revocar un token PAT que no le pertenece."""
+
+
+class TokenMcpInvalidoError(DominioAuthException):
+    """Lanzada cuando el formato, vigencia o secreto del token PAT es inválido."""
