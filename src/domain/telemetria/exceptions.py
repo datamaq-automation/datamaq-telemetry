@@ -1,5 +1,7 @@
 """src/domain/telemetria/exceptions.py."""
 
+from decimal import Decimal
+
 
 class DominioTelemetriaException(Exception):
     """Excepción base del dominio de telemetría."""
@@ -87,3 +89,11 @@ class OrganizacionNoEncontradaError(DominioTelemetriaException):
 
 class FacturaDistribuidoraIlegibleError(DominioTelemetriaException):
     """Lanzada cuando el parser de PDF no puede extraer un campo obligatorio de la factura."""
+
+
+class FacturaDesbalanceadaError(DominioTelemetriaException):
+    """Lanzada cuando una factura no cumple la ecuación contable de balance (tolerancia: |dif| <= 1.00 ARS)."""
+
+    def __init__(self, mensaje: str, diferencia: Decimal | None = None) -> None:
+        super().__init__(mensaje)
+        self.diferencia = diferencia
