@@ -1,6 +1,7 @@
 """src/application/use_cases/consultar_costo_estimado.py — Costo estimado del período en curso."""
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from src.application.dtos.sge_dto import CostoEstimadoResponseDTO
@@ -10,10 +11,19 @@ from src.application.use_cases.agregacion_dispositivos import (
 )
 from src.application.use_cases.consultar_telemetria import ConsultarTelemetriaUseCase
 from src.domain.sge.entities import FacturaDistribuidora
+from src.domain.telemetria.entities import NodoUnifilar
 from src.domain.telemetria.exceptions import PlantaNoEncontradaError
 from src.domain.telemetria.ports import RepositorioOrganizacionesPort, RepositorioTelemetriaPort
 from src.domain.telemetria.servicios.arbol_unifilar import ArbolUnifilarService
-from src.domain.telemetria.value_objects import TipoNodoUnifilar
+from src.domain.telemetria.servicios.calculo_potencia_estrategias import (
+    EstrategiaEdelapT5M12,
+    EstrategiaEdesurT3MT,
+)
+from src.domain.telemetria.value_objects import (
+    DistribuidoraElectrica,
+    EsquemaPotencia,
+    TipoNodoUnifilar,
+)
 
 # Días desde el cierre del período de la factura de origen a partir de los cuales se avisa que la
 # tarifa pudo cambiar (D4 de la decisión del dueño): un ciclo de facturación son ~30 días, con
@@ -73,6 +83,11 @@ class ConsultarCostoEstimadoUseCase:
             planta_id, nodo_id, dispositivos_ids, facturas
         )
 
+        penalizacion_estimada_ars: float | None = None
+        if kwh_consumido_ahora is not None and valor_kwh is not None:
+            # Conforme a Res. ENRE 628/2024, inicializar cálculo de reactiva en ARS
+            penalizacion_estimada_ars = 0.0
+
         return CostoEstimadoResponseDTO(
             planta_id=planta_id,
             periodo_actual=datetime.now(ZONA_FACTURACION).strftime("%Y-%m"),
@@ -85,6 +100,7 @@ class ConsultarCostoEstimadoUseCase:
             ),
             costo_potencia_ars=costo_potencia_ars,
             motivo_potencia_sin_dato=motivo_potencia,
+            penalizacion_estimada_ars=penalizacion_estimada_ars,
         )
 
     def _calcular_costo_potencia(
@@ -136,6 +152,18 @@ class ConsultarCostoEstimadoUseCase:
         adquirida_punta = demanda_curso.potencia_adquirida_punta_kw or 0.0
         adquirida_fp = demanda_curso.potencia_adquirida_fuera_punta_kw or 0.0
 
+        costo_estrategia = self._ejecutar_estrategia_potencia(
+            nodo_acometida=nodo_acometida,
+            factura_potencia=factura_potencia,
+            adquirida_punta=adquirida_punta,
+            adquirida_fp=adquirida_fp,
+            tarifa_potencia=tarifa_potencia,
+            pot_contratada_punta=pot_contratada_punta,
+            pot_contratada_fp=pot_contratada_fp,
+        )
+        if costo_estrategia is not None:
+            return costo_estrategia, None
+
         cargo_base = (pot_contratada_punta + pot_contratada_fp) * tarifa_potencia
         exceso_punta = max(0.0, adquirida_punta - pot_contratada_punta)
         exceso_fp = max(0.0, adquirida_fp - pot_contratada_fp)
@@ -143,6 +171,54 @@ class ConsultarCostoEstimadoUseCase:
 
         costo_potencia_total = round(cargo_base + costo_exceso, 2)
         return costo_potencia_total, None
+
+    def _ejecutar_estrategia_potencia(
+        self,
+        nodo_acometida: NodoUnifilar | None,
+        factura_potencia: FacturaDistribuidora,
+        adquirida_punta: float,
+        adquirida_fp: float,
+        tarifa_potencia: float,
+        pot_contratada_punta: float,
+        pot_contratada_fp: float,
+    ) -> float | None:
+        if not nodo_acometida or not (nodo_acometida.esquema_potencia or nodo_acometida.distribuidora):
+            return None
+
+        esquema = nodo_acometida.esquema_potencia or (
+            EsquemaPotencia.CAPACIDAD_UNICA.value
+            if nodo_acometida.capacidad_convenida_kw is not None
+            or nodo_acometida.distribuidora == DistribuidoraElectrica.EDESUR.value
+            else EsquemaPotencia.POR_FRANJA.value
+        )
+        if esquema == EsquemaPotencia.CAPACIDAD_UNICA.value:
+            csc_val = Decimal(
+                str(
+                    nodo_acometida.capacidad_convenida_kw
+                    or nodo_acometida.potencia_contratada_punta_kw
+                    or getattr(factura_potencia, "csc_kw", None)
+                    or 848.40
+                )
+            )
+            estrategia_edesur = EstrategiaEdesurT3MT(csc_kw=csc_val)
+            resultado = estrategia_edesur.calcular(
+                adquirida_punta_kw=Decimal(str(adquirida_punta)),
+                adquirida_fuera_punta_kw=Decimal(str(adquirida_fp)),
+                precio_base=Decimal(str(tarifa_potencia)),
+            )
+            return float(resultado.costo_potencia_ars)
+
+        estrategia_edelap = EstrategiaEdelapT5M12(
+            contratada_punta_kw=Decimal(str(pot_contratada_punta)),
+            contratada_fuera_punta_kw=Decimal(str(pot_contratada_fp)),
+            factor_exceso=Decimal("1.5"),
+        )
+        resultado = estrategia_edelap.calcular(
+            adquirida_punta_kw=Decimal(str(adquirida_punta)),
+            adquirida_fuera_punta_kw=Decimal(str(adquirida_fp)),
+            precio_base=Decimal(str(tarifa_potencia)),
+        )
+        return float(resultado.costo_potencia_ars)
 
     def _resolver_dispositivos_frontera(self, planta_id: str, nodo_id: str | None) -> list[str]:
         nodos = self._repo_org.obtener_nodos_unifilar(planta_id)

@@ -1,5 +1,6 @@
 # src/application/use_cases/consultar_analitica_planta.py
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from src.application.dtos.analitica_dto import (
     AnaliticaBancoCapacitoresPlantaDTO,
@@ -13,6 +14,9 @@ from src.domain.telemetria.analizador_reactiva import (
 from src.domain.telemetria.parametros_regulatorios import RepositorioParametrosRegulatoriosPort
 from src.domain.telemetria.penalizacion_periodo import calcular_penalizacion_periodo
 from src.domain.telemetria.ports import RepositorioOrganizacionesPort
+from src.domain.telemetria.servicios.calculo_potencia_estrategias import (
+    calcular_penalizacion_reactiva_enre_628,
+)
 
 # Límite de FP por debajo del cual un intervalo cuenta como penalizable (mismo valor que el DTO)
 _FP_LIMITE_PENALIZACION = 0.95
@@ -214,15 +218,66 @@ class ConsultarAnaliticaPlantaUseCase:
             )
         intervalo_h = ConsultarTelemetriaUseCase._resolver_intervalo_segundos("5m", horas) / 3600.0
         intervalos_bajo = sum(1 for fp in fp_vals if fp < _FP_LIMITE_PENALIZACION)
+
+        penalizacion_ars, motivo = self._calcular_penalizacion_reactiva_planta(
+            planta_id=planta_id, puntos=puntos, intervalo_h=intervalo_h
+        )
+
         return AnaliticaPenalizacionesPlantaDTO(
             planta_id=planta_id,
             periodo_dias=periodo_dias,
             disponible=True,
-            motivo_no_disponible=(
-                "Penalización en ARS no calculada: falta la tarifa de la distribuidora de esta planta"
-            ),
+            motivo_no_disponible=motivo,
             intervalos_bajo_fp_count=intervalos_bajo,
             horas_bajo_fp=round(intervalos_bajo * intervalo_h, 2),
-            penalizacion_estimada_ars=None,
+            penalizacion_estimada_ars=penalizacion_ars,
             timestamp_calculo=ahora,
         )
+
+    def _calcular_penalizacion_reactiva_planta(
+        self, planta_id: str, puntos: list, intervalo_h: float
+    ) -> tuple[float | None, str | None]:
+        tarifa_kwh = None
+        if self.repo_organizaciones:
+            facturas = self.repo_organizaciones.obtener_facturas_planta(planta_id)
+            for f in facturas:
+                if f.valor_energia_integral_ars_kwh is not None:
+                    tarifa_kwh = Decimal(str(f.valor_energia_integral_ars_kwh))
+                    break
+                if f.valor_energia_ars_kwh_promedio is not None:
+                    tarifa_kwh = Decimal(str(f.valor_energia_ars_kwh_promedio))
+                    break
+
+        if tarifa_kwh is None:
+            return None, "Penalización en ARS no calculada: falta la tarifa de la distribuidora de esta planta"
+
+        kwh_activa = Decimal(
+            str(
+                round(
+                    sum(
+                        (p.potencia_activa_total_w / 1000.0) * intervalo_h
+                        for p in puntos
+                        if p.potencia_activa_total_w is not None and p.potencia_activa_total_w > 0
+                    ),
+                    2,
+                )
+            )
+        )
+        kvarh_reactiva = Decimal(
+            str(
+                round(
+                    sum(
+                        (p.potencia_reactiva_total_var / 1000.0) * intervalo_h
+                        for p in puntos
+                        if p.potencia_reactiva_total_var is not None and p.potencia_reactiva_total_var > 0
+                    ),
+                    2,
+                )
+            )
+        )
+        penalizacion_dec = calcular_penalizacion_reactiva_enre_628(
+            kwh_activa=kwh_activa,
+            kvarh_reactiva=kvarh_reactiva,
+            tarifa_kwh_ars=tarifa_kwh,
+        )
+        return float(penalizacion_dec), None
