@@ -50,6 +50,7 @@ from src.domain.telemetria.parametros_regulatorios import RepositorioParametrosR
 from src.domain.telemetria.ports import (
     RepositorioDispositivosPort,
     RepositorioFactoryPort,
+    RepositorioFacturasDistribuidoraPort,
     RepositorioTelemetriaPort,
 )
 from src.infrastructure.auth.email_service import SmtpEmailService
@@ -520,3 +521,23 @@ def get_monitorear_potencia_use_case(
 
     # Lectura pura: sin publisher, el GET no publica ni instancia TuyaPublisher (Issue #98).
     return MonitorearPotenciaYAlarmaUseCase(YamlOrganizacionesRepository(), global_telemetria_buffer)
+
+
+def get_facturas_distribuidora_repository(
+    db: Annotated[Session, Depends(get_db_session)],
+) -> RepositorioFacturasDistribuidoraPort:
+    from src.infrastructure.sqlalchemy.repositories.facturas_distribuidora_repository import (
+        MySQLFacturasDistribuidoraRepository,
+    )
+
+    return MySQLFacturasDistribuidoraRepository(db)
+
+
+def get_recomendar_capacidad_convenida_use_case(
+    repo_facturas: Annotated[RepositorioFacturasDistribuidoraPort, Depends(get_facturas_distribuidora_repository)],
+) -> Any:
+    from src.application.use_cases.recomendar_capacidad_convenida import (
+        RecomendarCapacidadConvenidaUseCase,
+    )
+
+    return RecomendarCapacidadConvenidaUseCase(repo_facturas, YamlOrganizacionesRepository())
