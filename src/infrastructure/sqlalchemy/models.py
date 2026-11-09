@@ -11,6 +11,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -363,6 +364,7 @@ class UserModel(Base):
     totp_secret: Mapped[str | None] = mapped_column(String(255), nullable=True)
     totp_enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
     totp_backup_codes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    totp_last_window: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sesiones_revocadas_antes_de: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     organization_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
