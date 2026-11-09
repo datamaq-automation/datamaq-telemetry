@@ -68,3 +68,86 @@ class AnaliticaPenalizacionesPlantaDTO(BaseModel):
     tarifa: str | None = Field(default=None, description="Tarifa de la distribuidora aplicada en el período")
     fuente_archivo: str | None = Field(default=None, description="Factura real que respalda la cifra")
     concepto: str | None = Field(default=None, description="Qué mide la cifra (recargo o penalización reactiva)")
+
+
+class OptimizacionCSCResponseDTO(BaseModel):
+    """Respuesta del recomendador determinista de Capacidad de Suministro Convenida (CSC)."""
+
+    planta_id: str = Field(
+        ...,
+        description="Identificador único de la planta",
+        validation_alias="plantaId",
+        serialization_alias="plantaId",
+    )
+    distribuidora: str = Field(..., description="Distribuidora eléctrica concesionaria")
+    esquema_potencia: str = Field(
+        ...,
+        description="Esquema contractual (capacidad_unica o por_franja)",
+        validation_alias="esquemaPotencia",
+        serialization_alias="esquemaPotencia",
+    )
+    csc_actual_kw: float = Field(
+        ...,
+        description="Capacidad contratada actual (kW)",
+        validation_alias="cscActualKw",
+        serialization_alias="cscActualKw",
+    )
+    csc_recomendada_kw: float = Field(
+        ...,
+        description="Capacidad de Suministro Convenida óptima recomendada (kW)",
+        validation_alias="cscRecomendadaKw",
+        serialization_alias="cscRecomendadaKw",
+    )
+    csc_recomendada_punta_kw: float | None = Field(
+        default=None,
+        description="Capacidad óptima en horas punta (kW) si aplica franja",
+        validation_alias="cscRecomendadaPuntaKw",
+        serialization_alias="cscRecomendadaPuntaKw",
+    )
+    csc_recomendada_fuera_punta_kw: float | None = Field(
+        default=None,
+        description="Capacidad óptima fuera de punta (kW) si aplica franja",
+        validation_alias="cscRecomendadaFueraPuntaKw",
+        serialization_alias="cscRecomendadaFueraPuntaKw",
+    )
+    ahorro_anual_estimado_ars: float = Field(
+        ...,
+        description="Ahorro anual proyectado en moneda local (ARS)",
+        validation_alias="ahorroAnualEstimadoArs",
+        serialization_alias="ahorroAnualEstimadoArs",
+    )
+    costo_actual_anual_ars: float = Field(
+        ...,
+        description="Costo anual proyectado con la capacidad actual (ARS)",
+        validation_alias="costoActualAnualArs",
+        serialization_alias="costoActualAnualArs",
+    )
+    costo_optimizado_anual_ars: float = Field(
+        ...,
+        description="Costo anual proyectado con la capacidad recomendada (ARS)",
+        validation_alias="costoOptimizadoAnualArs",
+        serialization_alias="costoOptimizadoAnualArs",
+    )
+    meses_analizados: int = Field(
+        ...,
+        description="Cantidad de meses históricos evaluados",
+        validation_alias="mesesAnalizados",
+        serialization_alias="mesesAnalizados",
+    )
+    cuantil_utilizado: float = Field(
+        default=0.3333,
+        description="Cuantil ponderado determinista utilizado (1 - 1/k = 1/3)",
+        validation_alias="cuantilUtilizado",
+        serialization_alias="cuantilUtilizado",
+    )
+    descargo_legal: str = Field(
+        ...,
+        description="Aviso legal informativo",
+        validation_alias="descargoLegal",
+        serialization_alias="descargoLegal",
+    )
+
+    model_config = {
+        "populate_by_name": True,
+        "serialize_by_alias": True,
+    }
