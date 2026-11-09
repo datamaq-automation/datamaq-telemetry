@@ -15,7 +15,8 @@ from src.infrastructure.fastapi.server import (
     ConnectedClient,
     _ws_heartbeat_loop,
 )
-from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente
+from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente, sesion_ws_vigente
+from src.infrastructure.sqlalchemy.database import get_db_session
 
 ahora_ts = int(datetime.now(timezone.utc).timestamp())
 
@@ -56,6 +57,11 @@ class TestSesionVigente:
     def test_sesion_revocada_por_cambio_de_contrasena_no_es_vigente(self):
         revocadas_desde = datetime.now(timezone.utc) + timedelta(minutes=5)
         usuario = _usuario(revocadas_antes_de=revocadas_desde)
+        assert sesion_vigente(_claims(), _repo(usuario), _revocacion()) is False
+
+    def test_sesion_revocada_con_datetime_naive(self):
+        revocadas_naive = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=5)
+        usuario = _usuario(revocadas_antes_de=revocadas_naive)
         assert sesion_vigente(_claims(), _repo(usuario), _revocacion()) is False
 
     def test_usuario_inexistente_en_base_solo_depende_de_la_revocacion(self):
@@ -147,3 +153,70 @@ class TestRevalidacionEnLatido:
             assert cliente in server.active_websockets
         finally:
             server.active_websockets.clear()
+
+
+class TestSesionWsVigente:
+    def test_token_expirado_falla_inmediatamente(self):
+        from fastapi import FastAPI
+
+        app = FastAPI()
+        claims = {"sub": "u-1", "exp": ahora_ts - 100}
+        assert sesion_ws_vigente(app, claims, _revocacion()) is False
+
+    def test_sesion_ws_valida_con_db_y_oauth(self):
+        from fastapi import FastAPI
+
+        app = FastAPI()
+        claims = {"sub": "u-1", "exp": ahora_ts + 3600, "iat": ahora_ts - 60}
+        mock_db = MagicMock()
+        mock_gen = MagicMock()
+        mock_gen.__next__.return_value = mock_db
+        app.dependency_overrides[get_db_session] = lambda: mock_gen
+
+        with (
+            patch("src.infrastructure.fastapi.vigencia_sesion.MySQLUsuariosRepository") as mock_repo_cls,
+            patch(
+                "src.infrastructure.fastapi.vigencia_sesion.integracion_oauth_vigente_ws", return_value=True
+            ) as mock_oauth,
+        ):
+            mock_repo = MagicMock()
+            mock_repo.obtener_por_id.return_value = _usuario(esta_activo=True)
+            mock_repo_cls.return_value = mock_repo
+
+            res = sesion_ws_vigente(app, claims, _revocacion())
+            assert res is True
+            mock_gen.close.assert_called_once()
+            mock_oauth.assert_called_once_with(app, claims)
+
+    def test_sesion_ws_falla_si_falla_db_fail_close(self):
+        from fastapi import FastAPI
+
+        app = FastAPI()
+        claims = {"sub": "u-1", "exp": ahora_ts + 3600}
+
+        def _prov():
+            raise RuntimeError("DB caida")
+
+        app.dependency_overrides[get_db_session] = _prov
+
+        assert sesion_ws_vigente(app, claims, _revocacion()) is False
+
+    def test_sesion_ws_falla_si_oauth_no_vigente(self):
+        from fastapi import FastAPI
+
+        app = FastAPI()
+        claims = {"sub": "u-1", "exp": ahora_ts + 3600, "iat": ahora_ts - 60}
+        mock_db = MagicMock()
+        mock_gen = MagicMock()
+        mock_gen.__next__.return_value = mock_db
+        app.dependency_overrides[get_db_session] = lambda: mock_gen
+
+        with (
+            patch("src.infrastructure.fastapi.vigencia_sesion.MySQLUsuariosRepository") as mock_repo_cls,
+            patch("src.infrastructure.fastapi.vigencia_sesion.integracion_oauth_vigente_ws", return_value=False),
+        ):
+            mock_repo = MagicMock()
+            mock_repo.obtener_por_id.return_value = _usuario(esta_activo=True)
+            mock_repo_cls.return_value = mock_repo
+
+            assert sesion_ws_vigente(app, claims, _revocacion()) is False
