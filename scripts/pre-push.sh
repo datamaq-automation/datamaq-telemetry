@@ -153,7 +153,7 @@ run_unit_tests_with_coverage() {
     local status=0
 
     # Ejecutar pytest con reporte completo redirigido a archivo temporal en disco
-    $PYTEST tests/unit -n auto --cov=src --cov-report=term-missing:skip-covered --cov-fail-under=85 --tb=short > "$cov_file" 2>&1 || status=$?
+    $PYTEST tests/unit tests/domain tests/application tests/infrastructure -n auto --cov=src --cov-report=term-missing:skip-covered --cov-fail-under=85 --tb=short > "$cov_file" 2>&1 || status=$?
 
     # Si hubo fallos, aislar únicamente los tests fallidos y sus tracebacks
     if [ $status -ne 0 ]; then
