@@ -173,13 +173,23 @@ class IngestarTelemetriaUseCase:
                 self.logger.debug("mqtt_eco_comando_propio_ignorado", topico=topico)
             return
 
+        dev_info = payload.get("device_info") if isinstance(payload.get("device_info"), dict) else None
+        recorded_at = self._parse_timestamp(payload.get("timestamp") or payload.get("t") or payload.get("time"))
+        dispositivo = self._obtener_o_crear_dispositivo(mac_raw, dev_info, ahora=recorded_at)
+
+        if dispositivo is not None and not dispositivo.esta_activo:
+            if self.logger:
+                self.logger.info(
+                    "telemetria_descartada_entidad_suspendida",
+                    dispositivo_id=dispositivo.id,
+                    mensaje="Telemetría descartada: planta o entidad suspendida",
+                )
+            return
+
         # harmonics no se retransmite en vivo: no es una lectura instantánea del dispositivo.
         if self.publicador and subtopico not in ("inst", "harmonics"):
             self.publicador.publicar_telemetria_en_vivo(topico, payload)
 
-        dev_info = payload.get("device_info") if isinstance(payload.get("device_info"), dict) else None
-        recorded_at = self._parse_timestamp(payload.get("timestamp") or payload.get("t") or payload.get("time"))
-        dispositivo = self._obtener_o_crear_dispositivo(mac_raw, dev_info, ahora=recorded_at)
         if dispositivo is None:
             return
 
@@ -198,6 +208,15 @@ class IngestarTelemetriaUseCase:
 
         Lo usa el despacho Pro15, que resuelve (MAC, medidor_id) antes de llamar acá.
         """
+        if not dispositivo.esta_activo:
+            if self.logger:
+                self.logger.info(
+                    "telemetria_descartada_entidad_suspendida",
+                    dispositivo_id=dispositivo.id,
+                    mensaje="Telemetría descartada: planta o entidad suspendida",
+                )
+            return
+
         if subtopico == "inst":
             self._procesar_instantanea(topico, mac_raw, payload, dispositivo, recorded_at)
         elif subtopico in ("acc", "energyio"):
