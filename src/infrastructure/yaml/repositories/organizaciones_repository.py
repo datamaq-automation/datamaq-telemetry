@@ -190,6 +190,11 @@ def _parsear_nodo_unifilar(n: dict, planta_id: str) -> NodoUnifilar:
         variable_relevante=n.get("variable_relevante"),
         orden=int(n.get("orden", 0)),
         categoria_tarifaria=n.get("categoria_tarifaria"),
+        distribuidora=n.get("distribuidora"),
+        esquema_potencia=n.get("esquema_potencia"),
+        capacidad_convenida_kw=(
+            float(n["capacidad_convenida_kw"]) if n.get("capacidad_convenida_kw") is not None else None
+        ),
         potencia_contratada_punta_kw=(
             float(n["potencia_contratada_punta_kw"])
             if n.get("potencia_contratada_punta_kw") is not None

@@ -52,6 +52,17 @@ class TipoNodoUnifilar(str, Enum):
     CARGA = "carga"
 
 
+class DistribuidoraElectrica(str, Enum):
+    EDESUR = "edesur"
+    EDELAP = "edelap"
+    EDENOR = "edenor"
+
+
+class EsquemaPotencia(str, Enum):
+    CAPACIDAD_UNICA = "capacidad_unica"
+    POR_FRANJA = "por_franja"
+
+
 class GranularidadEnergia(str, Enum):
     DIA = "day"
     MES = "month"
