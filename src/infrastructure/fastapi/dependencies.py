@@ -11,9 +11,7 @@ from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroad
 from src.adapters.gateways.in_memory_telemetria_buffer import InMemoryTelemetriaBuffer
 from src.adapters.gateways.mqtt_comando_rafaga import MqttComandoRafagaGateway
 from src.application.use_cases.analizar_consumo import AnalizarConsumoUseCase
-from src.application.use_cases.asistente.procesar_pregunta_asistente import (
-    ProcesarPreguntaAsistenteUseCase,
-)
+from src.application.use_cases.asistente.procesar_pregunta_asistente import ProcesarPreguntaAsistenteUseCase
 from src.application.use_cases.atribuir_consumo import AtribuirConsumoUseCase
 from src.application.use_cases.caracterizar_carga import CaracterizarCargaUseCase
 from src.application.use_cases.consultar_nodo_unifilar import ConsultarNodoUnifilarUseCase
@@ -41,6 +39,7 @@ from src.application.use_cases.recuperar_contrasena import (
 from src.domain.auditoria.ports import RepositorioAuditoriaPort
 from src.domain.auth.ports import (
     GeneradorTokenPort,
+    RepositorioTokensMcpPort,
     RepositorioUsuariosPort,
     ServicioEmailPort,
 )
@@ -56,6 +55,7 @@ from src.domain.telemetria.ports import (
 from src.infrastructure.auth.email_service import SmtpEmailService
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.acceso_oauth import integracion_oauth_vigente
+from src.infrastructure.fastapi.acceso_pat import resolver_usuario_pat
 from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
@@ -80,9 +80,7 @@ from src.infrastructure.sqlalchemy.repositories.parametros_regulatorios_reposito
     RepositorioParametrosRegulatoriosSqlAlchemy,
 )
 from src.infrastructure.sqlalchemy.repository_factory import SQLAlchemyRepositorioFactory
-from src.infrastructure.yaml.repositories.organizaciones_repository import (
-    YamlOrganizacionesRepository,
-)
+from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 # Singleton in-memory broadcaster
 global_event_broadcaster = InMemoryEventBroadcaster()
@@ -359,6 +357,12 @@ def get_oauth_repository(db: Annotated[Session, Depends(get_db_session)]) -> OAu
     return MySQLOAuthRepository(db)
 
 
+def get_tokens_mcp_repository(db: Annotated[Session, Depends(get_db_session)]) -> RepositorioTokensMcpPort:
+    from src.infrastructure.sqlalchemy.repositories.tokens_mcp_repository import MySQLTokensMcpRepository
+
+    return MySQLTokensMcpRepository(db)
+
+
 def get_jwt_token_service(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> JwtTokenService:
@@ -460,6 +464,7 @@ def get_usuario_actual(
     datamaq_token: Annotated[str | None, Cookie()] = None,
     repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
     repo_oauth: Annotated[OAuthRepositoryPort | None, Depends(get_oauth_repository)] = None,
+    repo_tokens_mcp: Annotated[RepositorioTokensMcpPort | None, Depends(get_tokens_mcp_repository)] = None,
 ) -> dict[str, Any]:
     settings = get_settings()
     if not settings.AUTH_REQUIRED:
@@ -467,18 +472,19 @@ def get_usuario_actual(
     token = extraer_token(datamaq_token, authorization)
     if token is None:
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
+    if token.startswith("dmk_live_"):
+        return resolver_usuario_pat(token, repo_tokens_mcp, repo_usuarios)
     token_service = JwtTokenService(settings.API_SECRET_KEY)
     adicionales = [settings.API_SECRET_KEY_ANTERIOR] if settings.API_SECRET_KEY_ANTERIOR else None
     claims = token_service.verificar(token, adicionales)
     if claims is None:
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
-    # Revocación en memoria, baja y cambio de contraseña (datamaq#127, ISO 27001 A.5.15). Lo mismo chequea
-    # /ws/live en cada latido (Issue #141).
+    # Revocación en memoria, baja y cambio de contraseña (datamaq#127, ISO 27001 A.5.15).
     if not sesion_vigente(claims, repo_usuarios, get_token_revocation_service()):
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
-    # Access token OAuth (lleva client_id): vale solo mientras la integración siga conectada (Issue #33).
+    # Access token OAuth (lleva client_id): vale solo mientras la integración siga conectada.
     if not integracion_oauth_vigente(claims, repo_oauth):
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
