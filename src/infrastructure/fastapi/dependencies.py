@@ -487,26 +487,26 @@ def get_usuario_actual(
 def requiere_rol_auditor_o_superadmin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
     # El rol auditor se retiró (decisión 2026-10-31, datamaq#122): el registro de auditoría es solo del superadmin.
     # El nombre se conserva por compatibilidad con la matriz de roles y los tests que lo importan.
-    if claims.get("rol") != "superadmin":
+    if claims.get("client_id") is not None or claims.get("rol") != "superadmin":
         raise HTTPException(status_code=403, detail="forbidden")
     return claims
 
 
 def requiere_rol_superadmin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if claims.get("rol") != "superadmin":
+    if claims.get("client_id") is not None or claims.get("rol") != "superadmin":
         raise HTTPException(status_code=403, detail="forbidden")
     return claims
 
 
 def requiere_rol_admin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
     # Redirigido a superadmin (decisión 2026-11-05, datamaq#170): endpoints de administración exclusivos de superadmin.
-    if claims.get("rol") != "superadmin":
+    if claims.get("client_id") is not None or claims.get("rol") != "superadmin":
         raise HTTPException(status_code=403, detail="forbidden")
     return requiere_rol_superadmin(claims)
 
 
 def requiere_rol_escritura(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if claims.get("rol") not in ("superadmin", "operador"):
+    if claims.get("client_id") is not None or claims.get("rol") not in ("superadmin", "operador"):
         raise HTTPException(status_code=403, detail="forbidden")
     return claims
 

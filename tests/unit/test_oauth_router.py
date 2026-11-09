@@ -1,13 +1,16 @@
 """tests/unit/test_oauth_router.py — Tests unitarios para endpoints OAuth (C4-17, C4-20, C4-22, Issue #136)."""
 
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
+from src.domain.oauth.entities import OAuthClient
 from src.domain.oauth.exceptions import OAuthError
 from src.infrastructure.fastapi.dependencies import (
     get_jwt_token_service,
     get_oauth_repository,
+    get_usuario_actual,
     get_usuarios_repository,
 )
 from src.infrastructure.fastapi.server import create_app
@@ -141,3 +144,66 @@ def test_revocar_token_oauth_ante_excepcion_retorna_200_rfc7009():
 
     assert response.status_code == 200
     assert response.json() == {"status": "revoked"}
+
+
+def test_registro_oauth_anonimo_devuelve_401():
+    client, _ = _cliente_oauth()
+    res = client.post("/oauth/register", json={"client_name": "Test", "redirect_uris": ["https://example.com/cb"]})
+    assert res.status_code == 401
+
+    res_alias = client.post(
+        "/api/v1/oauth/register",
+        json={"client_name": "Test", "redirect_uris": ["https://example.com/cb"]},
+    )
+    assert res_alias.status_code == 401
+
+
+def test_registro_oauth_operador_devuelve_403():
+    app = create_app()
+    app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "u-op", "rol": "operador"}
+    with TestClient(app) as client:
+        res = client.post(
+            "/oauth/register",
+            json={"client_name": "Test", "redirect_uris": ["https://example.com/cb"]},
+        )
+        assert res.status_code == 403
+        assert res.json()["detail"] == "forbidden"
+
+        res_alias = client.post(
+            "/api/v1/oauth/register",
+            json={"client_name": "Test", "redirect_uris": ["https://example.com/cb"]},
+        )
+        assert res_alias.status_code == 403
+        assert res_alias.json()["detail"] == "forbidden"
+
+
+def test_registro_oauth_superadmin_registra_cliente_201():
+    app = create_app()
+    mock_repo = MagicMock()
+    mock_repo.registrar_o_actualizar_cliente.side_effect = lambda cid, name, uris: OAuthClient(
+        client_id=cid,
+        client_name=name,
+        redirect_uris=tuple(uris),
+        created_at=datetime.now(timezone.utc),
+    )
+    app.dependency_overrides[get_oauth_repository] = lambda: mock_repo
+    app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "u-admin", "rol": "superadmin"}
+    with TestClient(app) as client:
+        res = client.post(
+            "/oauth/register",
+            json={"client_name": "Test App", "redirect_uris": ["https://example.com/cb"]},
+        )
+        assert res.status_code == 201
+        data = res.json()
+        assert data["client_id"].startswith("dyn-")
+        assert data["client_name"] == "Test App"
+        assert "https://example.com/cb" in data["redirect_uris"]
+
+        res_alias = client.post(
+            "/api/v1/oauth/register",
+            json={"client_name": "Test App 2", "redirect_uris": ["https://example.com/cb2"]},
+        )
+        assert res_alias.status_code == 201
+        data_alias = res_alias.json()
+        assert data_alias["client_id"].startswith("dyn-")
+        assert data_alias["client_name"] == "Test App 2"

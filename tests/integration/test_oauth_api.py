@@ -42,6 +42,15 @@ def _crear_app_test() -> tuple[Any, str]:
             is_active=True,
         )
         db.add(nuevo)
+        admin = UserModel(
+            id=ID_SUPERADMIN_TEST,
+            username="superadmin_test@datamaq.com",
+            password_hash="hash",
+            role="superadmin",
+            organization_id=None,
+            is_active=True,
+        )
+        db.add(admin)
         db.commit()
 
     app = create_app()
@@ -52,6 +61,39 @@ def _crear_app_test() -> tuple[Any, str]:
 
     app.dependency_overrides[get_db_session] = _override_db
     return app, user_id
+
+
+ID_SUPERADMIN_TEST = "superadmin-test-id"
+
+
+def _token_login(user_id: str) -> str:
+    """JWT de login normal (sin client_id), firmado con la clave de la app bajo test."""
+    return JwtTokenService(get_settings().API_SECRET_KEY).generar(
+        usuario_id=user_id,
+        usuario="oauth_test@datamaq.com",
+        expira_en=datetime.now(timezone.utc) + timedelta(hours=1),
+        rol="operador",
+        organizacion_id="org_durax_1",
+    )
+
+
+def _headers_login(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {_token_login(user_id)}"}
+
+
+def _token_login_superadmin(user_id: str = ID_SUPERADMIN_TEST) -> str:
+    """JWT con rol superadmin firmado con la clave de la app bajo test."""
+    return JwtTokenService(get_settings().API_SECRET_KEY).generar(
+        usuario_id=user_id,
+        usuario="superadmin_test@datamaq.com",
+        expira_en=datetime.now(timezone.utc) + timedelta(hours=1),
+        rol="superadmin",
+        organizacion_id="org_durax_1",
+    )
+
+
+def _headers_login_superadmin(user_id: str = ID_SUPERADMIN_TEST) -> dict[str, str]:
+    return {"Authorization": f"Bearer {_token_login_superadmin(user_id)}"}
 
 
 def test_oauth_metadata_discovery_rfc8414():
@@ -74,8 +116,8 @@ def test_oauth_metadata_discovery_rfc8414():
 
 
 def test_oauth_dynamic_client_registration_rfc7591():
-    """Valida el registro dinámico de clientes OAuth 2.0 (RFC 7591) usado por Claude.ai."""
-    app, _ = _crear_app_test()
+    """Valida el registro dinámico de clientes OAuth 2.0 (RFC 7591) restringido a superadmin (Issue #135)."""
+    app, user_id = _crear_app_test()
     with TestClient(app) as client:
         # Petición de auto-registro típica de Claude.ai
         reg_payload = {
@@ -84,19 +126,40 @@ def test_oauth_dynamic_client_registration_rfc7591():
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
         }
-        res = client.post("/oauth/register", json=reg_payload)
+        # 1. Petición anónima (sin token) devuelve 401
+        res_anon = client.post("/oauth/register", json=reg_payload)
+        assert res_anon.status_code == 401
+
+        # 2. Petición con rol operador devuelve 403
+        res_operador = client.post(
+            "/oauth/register",
+            json=reg_payload,
+            headers=_headers_login(user_id),
+        )
+        assert res_operador.status_code == 403
+
+        # 3. Petición con rol superadmin devuelve 201 y registra cliente
+        res = client.post(
+            "/oauth/register",
+            json=reg_payload,
+            headers=_headers_login_superadmin(),
+        )
         assert res.status_code == 201
         data = res.json()
         assert data["client_id"] == "claude-ai"
         assert "https://claude.ai/api/mcp/oauth/callback" in data["redirect_uris"]
         assert data["token_endpoint_auth_method"] == "none"
 
-        # También debe responder en el alias /api/v1/oauth/register
+        # También debe responder en el alias /api/v1/oauth/register con superadmin
         reg_payload_alias = {
             "client_name": "Otro Cliente",
             "redirect_uris": ["http://localhost:3000/oauth/cb"],
         }
-        res_alias = client.post("/api/v1/oauth/register", json=reg_payload_alias)
+        res_alias = client.post(
+            "/api/v1/oauth/register",
+            json=reg_payload_alias,
+            headers=_headers_login_superadmin(),
+        )
         assert res_alias.status_code == 201
         data_alias = res_alias.json()
         assert data_alias["client_id"].startswith("dyn-")
@@ -308,21 +371,6 @@ REDIRECT_URIS = {
     "datamaq-mcp-client": "http://localhost:8000/callback",
 }
 VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-
-
-def _token_login(user_id: str) -> str:
-    """JWT de login normal (sin client_id), firmado con la clave de la app bajo test."""
-    return JwtTokenService(get_settings().API_SECRET_KEY).generar(
-        usuario_id=user_id,
-        usuario="oauth_test@datamaq.com",
-        expira_en=datetime.now(timezone.utc) + timedelta(hours=1),
-        rol="operador",
-        organizacion_id="org_durax_1",
-    )
-
-
-def _headers_login(user_id: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {_token_login(user_id)}"}
 
 
 def _headers_bearer(access_token: str) -> dict[str, str]:
@@ -684,3 +732,57 @@ def test_oauth_consent_con_state_largo_mcp():
         redirect_url = res.json()["redirect_url"]
         assert "code=" in redirect_url
         assert f"state={state_largo}" in redirect_url
+
+
+def test_oauth_token_solo_lectura_rechaza_escritura_y_administracion():
+    """Issue #134: Un access token OAuth puede leer, pero es rechazado con 403 en endpoints de escritura y administración."""
+    app, user_id = _crear_app_test()
+    with TestClient(app) as client:
+        # Emitir tokens OAuth para un usuario operador
+        tokens = _emitir_tokens_oauth(client, _headers_login(user_id), client_id="claude-ai")
+        access_token = tokens["access_token"]
+        oauth_bearer = _headers_bearer(access_token)
+
+        # 1. Endpoints de lectura autorizados responden 200
+        lectura_res = client.get("/api/v1/usuarios/integraciones", headers=oauth_bearer)
+        assert lectura_res.status_code == 200
+
+        consent_res = client.get("/api/v1/oauth/consent-info?client_id=claude-ai", headers=oauth_bearer)
+        assert consent_res.status_code == 200
+
+        # 2. Endpoints de escritura (requiere_rol_escritura) son rechazados con 403 Forbidden
+        escritura_res = client.delete("/api/v1/usuarios/integraciones/claude-ai", headers=oauth_bearer)
+        assert escritura_res.status_code == 403
+        assert escritura_res.json()["detail"] == "forbidden"
+
+        # 3. Endpoints de administración (requiere_rol_superadmin) son rechazados con 403 Forbidden
+        admin_res = client.post(
+            "/oauth/register",
+            headers=oauth_bearer,
+            json={"client_name": "Atacante", "redirect_uris": ["https://evil.com/cb"]},
+        )
+        assert admin_res.status_code == 403
+        assert admin_res.json()["detail"] == "forbidden"
+
+        planes_res = client.post(
+            "/api/v1/planes",
+            headers=oauth_bearer,
+            json={"nombre": "Plan Ilegítimo", "codigo": "HACK", "precio_mensual_usd": 0},
+        )
+        assert planes_res.status_code == 403
+        assert planes_res.json()["detail"] == "forbidden"
+
+        # 4. Token OAuth emitido desde cuenta superadmin también es rechazado en escritura/administración
+        admin_tokens = _emitir_tokens_oauth(client, _headers_login_superadmin(), client_id="claude-ai")
+        admin_oauth_bearer = _headers_bearer(admin_tokens["access_token"])
+
+        assert client.get("/api/v1/usuarios/integraciones", headers=admin_oauth_bearer).status_code == 200
+        assert client.delete("/api/v1/usuarios/integraciones/claude-ai", headers=admin_oauth_bearer).status_code == 403
+        assert (
+            client.post(
+                "/oauth/register",
+                headers=admin_oauth_bearer,
+                json={"client_name": "x", "redirect_uris": ["https://evil.com/cb"]},
+            ).status_code
+            == 403
+        )

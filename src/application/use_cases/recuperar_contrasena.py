@@ -140,8 +140,10 @@ class RestablecerContrasenaUseCase:
         if len(dto.nueva_contrasena) < 8:
             raise ContrasenaDebilError("La nueva contraseña debe tener al menos 8 caracteres.")
 
+        ahora = datetime.now(timezone.utc)
         usuario.hash_contrasena = self.hash_service.generar_hash(dto.nueva_contrasena)
-        usuario.actualizado_en = datetime.now(timezone.utc)
+        usuario.sesiones_revocadas_antes_de = ahora
+        usuario.actualizado_en = ahora
         self.repositorio_usuarios.guardar(usuario)
 
         # Revocación inmediata de todas las sesiones activas previas
