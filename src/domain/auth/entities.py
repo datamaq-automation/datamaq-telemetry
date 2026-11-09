@@ -103,3 +103,37 @@ class ValidacionCambioContrasena:
     creado_en: datetime
     intentos_fallidos: int = 0
     consumido_en: datetime | None = None
+
+
+@dataclass
+class TokenAccesoPersonal:
+    """Token de Acceso Personal (PAT) para el protocolo MCP.
+
+    Almacena únicamente el hash SHA-256 del secreto plano y el prefijo para
+    búsqueda rápida O(1).
+    """
+
+    id: str
+    usuario_id: str
+    nombre: str
+    prefijo: str
+    token_hash: str
+    scope: str = "mcp:read"
+    ultimo_uso_en: datetime | None = None
+    expira_en: datetime | None = None
+    revocado_en: datetime | None = None
+    creado_en: datetime = field(default_factory=ahora_utc)
+
+    def esta_vigente(self, ahora: datetime | None = None) -> bool:
+        if self.revocado_en is not None:
+            return False
+        momento = ahora if ahora is not None else ahora_utc()
+        if self.expira_en is not None and self.expira_en <= momento:
+            return False
+        return True
+
+    def revocar(self, ahora: datetime | None = None) -> None:
+        self.revocado_en = ahora if ahora is not None else ahora_utc()
+
+    def registrar_uso(self, ahora: datetime | None = None) -> None:
+        self.ultimo_uso_en = ahora if ahora is not None else ahora_utc()
