@@ -61,14 +61,20 @@ class DispositivoConfiable:
         return False
 
     def es_valido(self, ip: str | None = None, ahora: datetime | None = None) -> bool:
+        if ip is None:
+            return False
         if self.revocado:
             return False
         momento = ahora if ahora is not None else ahora_utc()
         if self.expira_en <= momento:
             return False
-        if ip is not None and not self.coincide_red(ip):
+        if not self.coincide_red(ip):
             return False
         return True
+
+
+# Alias de dominio para tokens de dispositivo confiable
+DeviceToken = DispositivoConfiable
 
 
 @dataclass
