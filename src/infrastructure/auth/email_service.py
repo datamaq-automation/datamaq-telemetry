@@ -1,5 +1,6 @@
 """src/infrastructure/auth/email_service.py."""
 
+import html
 import smtplib
 from datetime import datetime
 from email.message import EmailMessage
@@ -23,7 +24,7 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         port: int = 25,
         user: str = "",
         password: str = "",
-        use_tls: bool = False,
+        use_tls: bool = True,
         from_email: str = "no-reply@datamaq.com.ar",
         app_env: str = "production",
     ):
@@ -68,6 +69,7 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         )
         msg.set_content(texto_plano)
 
+        enlace_escapado = html.escape(enlace_restablecimiento)
         html_content = (
             f"<!DOCTYPE html>\n"
             f"<html lang='es'>\n"
@@ -80,9 +82,9 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
             f"    <p>Hemos recibido una solicitud para restablecer la contraseña asociada a su cuenta en la plataforma de telemetría y gestión energética Datamaq.</p>\n"
             f"    <p>Para definir una nueva contraseña de acceso segura, haga clic en el botón a continuación:</p>\n"
             f"    <div style='text-align: center; margin: 28px 0;'>\n"
-            f"      <a href='{enlace_restablecimiento}' style='display: inline-block; background-color: #0284c7; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 6px; font-weight: 600;' target='_blank'>Restablecer Contraseña</a>\n"
+            f"      <a href='{enlace_escapado}' style='display: inline-block; background-color: #0284c7; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 6px; font-weight: 600;' target='_blank'>Restablecer Contraseña</a>\n"
             f"    </div>\n"
-            f"    <p style='font-size: 13px; color: #64748b;'>Si el botón no funciona, copie y pegue la siguiente dirección en la barra de su navegador:<br><span style='word-break: break-all; color: #0284c7;'>{enlace_restablecimiento}</span></p>\n"
+            f"    <p style='font-size: 13px; color: #64748b;'>Si el botón no funciona, copie y pegue la siguiente dirección en la barra de su navegador:<br><span style='word-break: break-all; color: #0284c7;'>{enlace_escapado}</span></p>\n"
             f"    <hr style='border: none; border-top: 1px solid #e2e8f0; margin: 28px 0;'>\n"
             f"    <p style='font-size: 12px; color: #64748b; line-height: 1.5;'>\n"
             f"      <strong>Aviso de seguridad:</strong> Este enlace tiene una vigencia de <strong>15 minutos</strong> y quedará invalidado automáticamente tras su primer uso.<br>\n"
@@ -212,6 +214,15 @@ def _construir_mensaje_alerta_critica(
     )
     msg.set_content(texto_plano)
 
+    disp_nombre_html = html.escape(dispositivo.nombre)
+    disp_uid_html = html.escape(dispositivo.device_uid.valor)
+    alerta_tipo_html = html.escape(alerta.tipo_alerta)
+    alerta_msg_html = html.escape(alerta.mensaje)
+    fase_html = html.escape(fase)
+    medido_html = html.escape(medido)
+    umbral_html = html.escape(umbral)
+    fecha_utc_html = html.escape(fecha_utc)
+
     html_content = (
         f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'></head>"
         f"<body style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background-color:#f8fafc;color:#1e293b;padding:20px;'>"
@@ -219,13 +230,13 @@ def _construir_mensaje_alerta_critica(
         f"<div style='font-size:20px;font-weight:bold;color:#0284c7;margin-bottom:16px;'>⚡ Datamaq Telemetry</div>"
         f"<div style='background-color:#fee2e2;border-left:4px solid #ef4444;padding:12px 16px;border-radius:4px;margin-bottom:20px;'>"
         f"<strong style='color:#b91c1c;font-size:15px;'>🚨 Alerta Eléctrica Crítica</strong>"
-        f"<div style='color:#7f1d1d;font-size:13px;margin-top:4px;'>{alerta.mensaje}</div></div>"
+        f"<div style='color:#7f1d1d;font-size:13px;margin-top:4px;'>{alerta_msg_html}</div></div>"
         f"<table style='width:100%;border-collapse:collapse;margin-bottom:20px;font-size:14px;'>"
-        f"<tr><td style='padding:6px 0;color:#64748b;width:35%;'>Dispositivo:</td><td style='font-weight:600;'>{dispositivo.nombre} ({dispositivo.device_uid.valor})</td></tr>"
-        f"<tr><td style='padding:6px 0;color:#64748b;'>Tipo de anomalía:</td><td style='font-weight:600;color:#ef4444;'>{alerta.tipo_alerta}</td></tr>"
-        f"<tr><td style='padding:6px 0;color:#64748b;'>Fase afectada:</td><td>{fase}</td></tr>"
-        f"<tr><td style='padding:6px 0;color:#64748b;'>Valor registrado:</td><td><strong>{medido}</strong> (Umbral: {umbral})</td></tr>"
-        f"<tr><td style='padding:6px 0;color:#64748b;'>Fecha y Hora:</td><td>{fecha_utc}</td></tr></table>"
+        f"<tr><td style='padding:6px 0;color:#64748b;width:35%;'>Dispositivo:</td><td style='font-weight:600;'>{disp_nombre_html} ({disp_uid_html})</td></tr>"
+        f"<tr><td style='padding:6px 0;color:#64748b;'>Tipo de anomalía:</td><td style='font-weight:600;color:#ef4444;'>{alerta_tipo_html}</td></tr>"
+        f"<tr><td style='padding:6px 0;color:#64748b;'>Fase afectada:</td><td>{fase_html}</td></tr>"
+        f"<tr><td style='padding:6px 0;color:#64748b;'>Valor registrado:</td><td><strong>{medido_html}</strong> (Umbral: {umbral_html})</td></tr>"
+        f"<tr><td style='padding:6px 0;color:#64748b;'>Fecha y Hora:</td><td>{fecha_utc_html}</td></tr></table>"
         f"<hr style='border:none;border-top:1px solid #e2e8f0;margin:20px 0;'>"
         f"<p style='font-size:12px;color:#64748b;'>Aviso automático generado por el motor de telemetría de Datamaq. No responda a este correo.</p>"
         f"</div></body></html>"
