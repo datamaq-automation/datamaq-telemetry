@@ -7,6 +7,7 @@ from typing import Any
 from src.domain.auth.entities import (
     AccesoPlantaUsuario,
     DispositivoConfiable,
+    TokenAccesoPersonal,
     UsuarioAuth,
     ValidacionCambioContrasena,
 )
@@ -179,4 +180,33 @@ class RepositorioCambioContrasenaPort(ABC):
     def registrar_auditoria(
         self, usuario_id: str, estado: str, ip: str | None, user_agent: str | None, ahora: datetime
     ) -> None:
+        pass
+
+
+class RepositorioTokensMcpPort(ABC):
+    """Puerto de persistencia para Tokens de Acceso Personal (PAT) de MCP."""
+
+    @abstractmethod
+    def guardar(self, token: TokenAccesoPersonal) -> TokenAccesoPersonal:
+        """Persiste un nuevo token PAT."""
+        pass
+
+    @abstractmethod
+    def obtener_por_id(self, token_id: str) -> TokenAccesoPersonal | None:
+        """Obtiene un token por su identificador único."""
+        pass
+
+    @abstractmethod
+    def buscar_por_prefijo_y_hash(self, prefijo: str, token_hash: str) -> TokenAccesoPersonal | None:
+        """Busca un token activo por prefijo indexado y verificación de hash."""
+        pass
+
+    @abstractmethod
+    def listar_por_usuario(self, usuario_id: str) -> list[TokenAccesoPersonal]:
+        """Lista todos los tokens activos (no revocados) del usuario."""
+        pass
+
+    @abstractmethod
+    def actualizar(self, token: TokenAccesoPersonal) -> TokenAccesoPersonal:
+        """Actualiza el estado de un token existente (ej. revocación o último uso)."""
         pass
