@@ -1,3 +1,5 @@
+"""tests/unit/test_tokens_mcp_domain.py — Pruebas unitarias de dominio para TokenAccesoPersonal."""
+
 from datetime import datetime, timedelta, timezone
 
 from src.domain.auth.entities import TokenAccesoPersonal

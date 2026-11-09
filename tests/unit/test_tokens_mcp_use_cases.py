@@ -1,3 +1,5 @@
+"""tests/unit/test_tokens_mcp_use_cases.py — Pruebas unitarias de casos de uso para Tokens PAT de MCP."""
+
 import pytest
 
 from src.application.dtos.tokens_mcp_dtos import CrearTokenMcpRequestDTO
