@@ -206,6 +206,32 @@ erDiagram
         datetime updated_at
     }
 
+    FACTURAS_DISTRIBUIDORA {
+        int id PK
+        string distribuidora
+        string organizacion_id
+        string planta_id
+        string acometida_id
+        string periodo_facturacion
+        string numero_liquidacion
+        date fecha_emision
+        date fecha_vencimiento
+        decimal csc_kw
+        decimal adquirida_kw
+        decimal consumo_kwh_punta
+        decimal consumo_kwh_valle
+        decimal consumo_kwh_resto
+        decimal cargos_potencia_ars
+        decimal cargos_energia_ars
+        decimal recargo_exceso_ars
+        decimal penalizacion_reactiva_ars
+        decimal otros_cargos_impuestos_ars
+        decimal total_facturado_ars
+        string metodo_ingesta
+        string archivo_adjunto_hash
+        datetime creado_en
+    }
+
     LOAD_ACTIVITY_INTERVALS {
         bigint id PK
         string device_id FK
@@ -678,6 +704,37 @@ erDiagram
 | `layout_svg_url` | `VARCHAR(500)` | - | Sí |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
+
+### Tabla `facturas_distribuidora`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | **PRIMARY KEY** | No |
+| `distribuidora` | `VARCHAR(50)` | - | No |
+| `organizacion_id` | `VARCHAR(50)` | - | No |
+| `planta_id` | `VARCHAR(100)` | - | No |
+| `acometida_id` | `VARCHAR(100)` | - | No |
+| `periodo_facturacion` | `VARCHAR(7)` | - | No |
+| `numero_liquidacion` | `VARCHAR(100)` | - | Sí |
+| `fecha_emision` | `DATE` | - | Sí |
+| `fecha_vencimiento` | `DATE` | - | Sí |
+| `csc_kw` | `NUMERIC(10, 2)` | - | No |
+| `adquirida_kw` | `NUMERIC(10, 2)` | - | No |
+| `consumo_kwh_punta` | `NUMERIC(12, 2)` | - | No |
+| `consumo_kwh_valle` | `NUMERIC(12, 2)` | - | No |
+| `consumo_kwh_resto` | `NUMERIC(12, 2)` | - | No |
+| `cargos_potencia_ars` | `NUMERIC(14, 2)` | - | No |
+| `cargos_energia_ars` | `NUMERIC(14, 2)` | - | No |
+| `recargo_exceso_ars` | `NUMERIC(14, 2)` | - | No |
+| `penalizacion_reactiva_ars` | `NUMERIC(14, 2)` | - | No |
+| `otros_cargos_impuestos_ars` | `NUMERIC(14, 2)` | - | No |
+| `total_facturado_ars` | `NUMERIC(14, 2)` | - | No |
+| `metodo_ingesta` | `VARCHAR(50)` | - | No |
+| `archivo_adjunto_hash` | `VARCHAR(64)` | - | Sí |
+| `creado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_facturas_distribuidora_planta_periodo`: (`planta_id`, `periodo_facturacion`)
 
 ### Tabla `load_activity_intervals`
 
