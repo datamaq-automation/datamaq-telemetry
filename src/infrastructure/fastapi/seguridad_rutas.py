@@ -8,6 +8,7 @@ import structlog
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.ip_cliente import extraer_ip_cliente
 from src.infrastructure.settings.config import Settings
 
@@ -86,20 +87,42 @@ class RechazoPathInseguroMiddleware:
 
 
 class RateLimit404Middleware:
-    """Aplica límite de tasa a IPs no autenticadas que acumulen un pico de respuestas 404 consecutivas."""
+    """Aplica límite de tasa a IPs no autenticadas que acumulen un pico de respuestas 404."""
 
     def __init__(self, app: ASGIApp, settings: Settings) -> None:
         self.app = app
+        self._settings = settings
         self._max_intentos = settings.RATE_LIMIT_404_MAX_INTENTOS
         self._ventana_seg = settings.RATE_LIMIT_404_VENTANA_SEGUNDOS
         self._historial_404: OrderedDict[str, list[float]] = OrderedDict()
+        self._jwt_service = JwtTokenService(settings.API_SECRET_KEY)
 
     def _es_peticion_autenticada(self, scope: Scope) -> bool:
         headers = dict(scope.get("headers", []))
-        if b"authorization" in headers:
-            return True
-        cookie_header = headers.get(b"cookie", b"").decode("latin-1", "replace")
-        return "datamaq_token=" in cookie_header
+        token = None
+
+        auth_header = headers.get(b"authorization", b"").decode("latin-1", "replace").strip()
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+
+        if not token:
+            cookie_header = headers.get(b"cookie", b"").decode("latin-1", "replace")
+            cookie_nombre = self._settings.AUTH_COOKIE_NOMBRE
+            for parte in cookie_header.split(";"):
+                parte_limpia = parte.strip()
+                if parte_limpia.startswith(f"{cookie_nombre}="):
+                    token = parte_limpia[len(cookie_nombre) + 1 :].strip()
+                    break
+
+        if not token:
+            return False
+
+        try:
+            adicionales = [self._settings.API_SECRET_KEY_ANTERIOR] if self._settings.API_SECRET_KEY_ANTERIOR else None
+            claims = self._jwt_service.verificar(token, secretos_adicionales=adicionales)
+            return claims is not None
+        except Exception:
+            return False
 
     def _esta_bloqueada(self, ip: str, ahora: float) -> tuple[bool, int]:
         if self._max_intentos <= 0 or ip == "desconocido":
@@ -129,17 +152,13 @@ class RateLimit404Middleware:
         historial.append(ahora)
         self._historial_404[ip] = historial
 
-    def _limpiar_exito(self, ip: str) -> None:
-        if ip in self._historial_404:
-            del self._historial_404[ip]
-
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or self._max_intentos <= 0:
             await self.app(scope, receive, send)
             return
 
         autenticado = self._es_peticion_autenticada(scope)
-        client_ip = _extraer_ip_cliente(scope)
+        client_ip = extraer_ip_cliente(scope)
         ahora = time.monotonic()
 
         if not autenticado:
@@ -169,8 +188,5 @@ class RateLimit404Middleware:
 
         await self.app(scope, receive, send_wrapper)
 
-        if not autenticado:
-            if status_code == 404:
-                self._registrar_404(client_ip, time.monotonic())
-            elif status_code < 400:
-                self._limpiar_exito(client_ip)
+        if not autenticado and status_code == 404:
+            self._registrar_404(client_ip, time.monotonic())
