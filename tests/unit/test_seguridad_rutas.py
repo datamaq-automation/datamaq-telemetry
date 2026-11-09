@@ -1,10 +1,13 @@
 """tests/unit/test_seguridad_rutas.py — Tests para rechazo de path traversal y rate limit 404."""
 
+from datetime import datetime, timedelta, timezone
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.testclient import TestClient
 from structlog.testing import capture_logs
 
+from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.middleware import RequestIdMiddleware
 from src.infrastructure.fastapi.seguridad_rutas import (
     RateLimit404Middleware,
@@ -137,7 +140,7 @@ def test_rate_limit_404_bloquea_tras_superar_umbral():
     assert r_otra_ip.status_code == 404
 
 
-def test_rate_limit_404_resetea_con_peticion_exitosa():
+def test_rate_limit_404_no_se_resetea_con_peticion_exitosa():
     settings = Settings(
         RATE_LIMIT_404_MAX_INTENTOS=3,
         RATE_LIMIT_404_VENTANA_SEGUNDOS=60,
@@ -160,18 +163,51 @@ def test_rate_limit_404_resetea_con_peticion_exitosa():
     client.get("/no-existe")
     client.get("/no-existe")
 
-    # 1 petición 200 exitosa -> resetea contador
+    # 1 petición 200 exitosa -> NO debe resetear la ventana de 404
     r_ok = client.get("/ok")
     assert r_ok.status_code == 200
 
-    # Puede hacer 2 peticiones 404 más sin ser bloqueado
-    r1 = client.get("/no-existe")
-    assert r1.status_code == 404
-    r2 = client.get("/no-existe")
-    assert r2.status_code == 404
+    # 1 petición 404 más (total 3 en la ventana -> alcanza el límite)
+    r3 = client.get("/no-existe")
+    assert r3.status_code == 404
+
+    # La 4ta petición 404 debe ser bloqueada inmediatamente con 429
+    r_bloqueada = client.get("/no-existe")
+    assert r_bloqueada.status_code == 429
 
 
-def test_rate_limit_404_ignora_peticiones_autenticadas():
+def test_rate_limit_404_ignora_peticiones_autenticadas_con_token_valido():
+    settings = Settings(
+        RATE_LIMIT_404_MAX_INTENTOS=2,
+        RATE_LIMIT_404_VENTANA_SEGUNDOS=60,
+    )
+    jwt_service = JwtTokenService(settings.API_SECRET_KEY)
+    token_valido = jwt_service.generar(
+        usuario_id="u-1",
+        usuario="operador",
+        expira_en=datetime.now(timezone.utc) + timedelta(hours=1),
+        rol="operador",
+    )
+
+    app = FastAPI()
+    app.add_middleware(RateLimit404Middleware, settings=settings)
+
+    @app.get("/no-existe")
+    def no_existe():
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+
+    client = TestClient(app, client=("198.51.100.30", 50000))
+    headers_auth = {
+        "Authorization": f"Bearer {token_valido}",
+    }
+
+    # Peticiones 404 con token JWT válido no se bloquean
+    for _ in range(5):
+        r = client.get("/no-existe", headers=headers_auth)
+        assert r.status_code == 404
+
+
+def test_rate_limit_404_bloquea_token_invalido_o_falso():
     settings = Settings(
         RATE_LIMIT_404_MAX_INTENTOS=2,
         RATE_LIMIT_404_VENTANA_SEGUNDOS=60,
@@ -183,15 +219,20 @@ def test_rate_limit_404_ignora_peticiones_autenticadas():
     def no_existe():
         return JSONResponse(status_code=404, content={"detail": "Not Found"})
 
-    client = TestClient(app, client=("198.51.100.30", 50000))
+    client = TestClient(app, client=("198.51.100.40", 50000))
     headers_auth = {
-        "Authorization": "Bearer token_valido",
+        "Authorization": "Bearer token_falso_inventado",
     }
 
-    # Varias peticiones 404 con header Authorization nunca bloquean al usuario
-    for _ in range(5):
-        r = client.get("/no-existe", headers=headers_auth)
-        assert r.status_code == 404
+    # Intentos 404 con token falso son contabilizados
+    r1 = client.get("/no-existe", headers=headers_auth)
+    assert r1.status_code == 404
+    r2 = client.get("/no-existe", headers=headers_auth)
+    assert r2.status_code == 404
+
+    # 3er intento es bloqueado con 429
+    r3 = client.get("/no-existe", headers=headers_auth)
+    assert r3.status_code == 429
 
 
 def test_create_app_integracion_seguridad_rutas():

@@ -85,6 +85,13 @@ class ServicioTOTPPort(ABC):
         pass
 
     @abstractmethod
+    def verificar_codigo_con_ventana(
+        self, secreto: str, codigo: str, ventana_valida: int = 1
+    ) -> tuple[bool, int | None]:
+        """Verifica el código TOTP y devuelve si es válido junto con el índice de ventana temporal (timecode)."""
+        pass
+
+    @abstractmethod
     def generar_uri(self, usuario: str, secreto: str, emisor: str = "DataMaq") -> str:
         pass
 

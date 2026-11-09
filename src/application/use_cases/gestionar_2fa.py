@@ -58,6 +58,33 @@ class Verificar2FAUseCase:
         if self.rate_limiter is not None:
             self.rate_limiter.registrar_intento(clave)
 
+    def _crear_token_dispositivo(
+        self,
+        usuario_id: str,
+        nombre_dispositivo: str | None,
+        user_agent: str,
+        ip_origen: str,
+    ) -> str | None:
+        if self.repo_dispositivos is None:
+            return None
+        raw_secret = TokenDispositivoService.generar_secreto()
+        token_hash = TokenDispositivoService.calcular_hash(raw_secret)
+        ahora = ahora_utc()
+        disp = DispositivoConfiable(
+            id=str(uuid.uuid4()),
+            usuario_id=usuario_id,
+            token_hash=token_hash,
+            nombre_dispositivo=nombre_dispositivo,
+            user_agent=user_agent,
+            ip_origen=ip_origen,
+            creado_en=ahora,
+            ultimo_acceso_en=ahora,
+            expira_en=ahora + timedelta(days=30),
+            revocado=False,
+        )
+        self.repo_dispositivos.guardar(disp)
+        return raw_secret
+
     def verificar(
         self,
         dto: Verificar2FARequestDTO,
@@ -86,9 +113,15 @@ class Verificar2FAUseCase:
             raise CredencialesInvalidasError("Credenciales o configuración 2FA inválida.", usuario=usuario_nombre)
 
         secreto_plano = self.cifrador_service.descifrar(usuario.totp_secret)
-        codigo_valido = self.totp_service.verificar_codigo(secreto_plano, dto.codigo)
+        codigo_valido, ventana_consumida = self.totp_service.verificar_codigo_con_ventana(secreto_plano, dto.codigo)
 
-        if not codigo_valido and usuario.totp_backup_codes:
+        if codigo_valido and ventana_consumida is not None:
+            if usuario.totp_last_window is not None and ventana_consumida <= usuario.totp_last_window:
+                self._registrar_intento(clave)
+                raise Codigo2FAInvalidoError("Código 2FA ya utilizado.", usuario=usuario_nombre)
+            usuario.totp_last_window = ventana_consumida
+            self.repo_usuarios.guardar(usuario)
+        elif not codigo_valido and usuario.totp_backup_codes:
             codigo_valido, restantes = CodigosRespaldoService.verificar_y_consumir(
                 dto.codigo, usuario.totp_backup_codes
             )
@@ -103,25 +136,11 @@ class Verificar2FAUseCase:
         if self.rate_limiter is not None:
             self.rate_limiter.resetear(clave)
 
-        device_trust_token = None
-        if dto.recordar_dispositivo and self.repo_dispositivos is not None:
-            raw_secret = TokenDispositivoService.generar_secreto()
-            token_hash = TokenDispositivoService.calcular_hash(raw_secret)
-            ahora = ahora_utc()
-            disp = DispositivoConfiable(
-                id=str(uuid.uuid4()),
-                usuario_id=usuario.id,
-                token_hash=token_hash,
-                nombre_dispositivo=nombre_dispositivo,
-                user_agent=user_agent,
-                ip_origen=ip_origen,
-                creado_en=ahora,
-                ultimo_acceso_en=ahora,
-                expira_en=ahora + timedelta(days=30),
-                revocado=False,
-            )
-            self.repo_dispositivos.guardar(disp)
-            device_trust_token = raw_secret
+        device_trust_token = (
+            self._crear_token_dispositivo(usuario.id, nombre_dispositivo, user_agent, ip_origen)
+            if dto.recordar_dispositivo
+            else None
+        )
 
         expira_en = PoliticaExpiracionService.calcular_expiracion(ahora_utc(), self.minutos_validez)
         token = self.token_service.generar(
@@ -178,7 +197,8 @@ class Activar2FAUseCase:
         if usuario is None or not usuario.esta_activo:
             raise UsuarioInactivoError("Usuario inexistente o inactivo.", usuario=usuario_nombre)
 
-        if not self.totp_service.verificar_codigo(dto.secret, dto.codigo):
+        codigo_valido, ventana = self.totp_service.verificar_codigo_con_ventana(dto.secret, dto.codigo)
+        if not codigo_valido:
             raise Codigo2FAInvalidoError("Código TOTP inválido para activación.", usuario=usuario_nombre)
 
         hashes_backup = [CodigosRespaldoService.hashear(c) for c in dto.backup_codes]
@@ -187,6 +207,7 @@ class Activar2FAUseCase:
         usuario.totp_secret = secreto_cifrado
         usuario.totp_enabled = True
         usuario.totp_backup_codes = hashes_backup
+        usuario.totp_last_window = ventana
         self.repo_usuarios.guardar(usuario)
 
         return Operacion2FAResponseDTO(exito=True, mensaje="2FA activado correctamente.")
@@ -228,6 +249,7 @@ class Desactivar2FAUseCase:
         usuario.totp_secret = None
         usuario.totp_enabled = False
         usuario.totp_backup_codes = None
+        usuario.totp_last_window = None
         self.repo_usuarios.guardar(usuario)
 
         return Operacion2FAResponseDTO(exito=True, mensaje="2FA desactivado correctamente.")

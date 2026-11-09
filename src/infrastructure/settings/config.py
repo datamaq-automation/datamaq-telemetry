@@ -95,7 +95,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 25
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    SMTP_TLS: bool = False
+    SMTP_TLS: bool = True
     SMTP_FROM: str = "no-reply@datamaq.com.ar"
 
     FRONTEND_URL: str = "https://app.datamaq.com.ar"

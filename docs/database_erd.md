@@ -453,6 +453,7 @@ erDiagram
         string totp_secret
         boolean totp_enabled
         json totp_backup_codes
+        int totp_last_window
         datetime sesiones_revocadas_antes_de
         string organization_id FK
         datetime created_at
@@ -1030,6 +1031,7 @@ erDiagram
 | `totp_secret` | `VARCHAR(255)` | - | Sí |
 | `totp_enabled` | `BOOLEAN` | - | No |
 | `totp_backup_codes` | `JSON` | - | Sí |
+| `totp_last_window` | `INTEGER` | - | Sí |
 | `sesiones_revocadas_antes_de` | `DATETIME` | - | Sí |
 | `organization_id` | `VARCHAR(36)` | FK -> `organizations.id` | Sí |
 | `created_at` | `DATETIME` | - | No |

@@ -91,18 +91,35 @@ class MySQLCambioContrasenaRepository(RepositorioCambioContrasenaPort):
         return _a_entidad(model) if model else None
 
     def registrar_intento_fallido(self, validacion_id: int) -> int:
-        model = self.db.get(CambioContraseniaValidacionModel, validacion_id)
-        if model is None:
+        filas = (
+            self.db.query(CambioContraseniaValidacionModel)
+            .filter(CambioContraseniaValidacionModel.id == validacion_id)
+            .update(
+                {"intentos_fallidos": CambioContraseniaValidacionModel.intentos_fallidos + 1},
+                synchronize_session=False,
+            )
+        )
+        if filas == 0:
             raise ValueError(f"Validación de cambio de contraseña inexistente: {validacion_id}")
-        model.intentos_fallidos += 1
         self.db.commit()
-        return model.intentos_fallidos
+        nuevo = (
+            self.db.query(CambioContraseniaValidacionModel.intentos_fallidos)
+            .filter(CambioContraseniaValidacionModel.id == validacion_id)
+            .scalar()
+        )
+        return int(nuevo) if nuevo is not None else 0
 
     def consumir(self, validacion_id: int, ahora: datetime) -> None:
-        model = self.db.get(CambioContraseniaValidacionModel, validacion_id)
-        if model is None:
+        filas = (
+            self.db.query(CambioContraseniaValidacionModel)
+            .filter(CambioContraseniaValidacionModel.id == validacion_id)
+            .update(
+                {"consumido_en": ahora},
+                synchronize_session=False,
+            )
+        )
+        if filas == 0:
             raise ValueError(f"Validación de cambio de contraseña inexistente: {validacion_id}")
-        model.consumido_en = ahora
         self.db.commit()
 
     def registrar_auditoria(

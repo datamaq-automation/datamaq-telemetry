@@ -77,7 +77,7 @@ class TestSmtpEmailServiceInicializacion:
         assert service.port == 25
         assert service.user == ""
         assert service.password == ""
-        assert service.use_tls is False
+        assert service.use_tls is True
         assert service.from_email == "no-reply@datamaq.com.ar"
         assert service.app_env == "production"
 
@@ -617,7 +617,7 @@ class TestVariablesEntornoYFactoryDependencies:
         mock_settings.SMTP_PORT = 25
         mock_settings.SMTP_USER = ""
         mock_settings.SMTP_PASSWORD = ""
-        mock_settings.SMTP_TLS = False
+        mock_settings.SMTP_TLS = True
         mock_settings.SMTP_FROM = "no-reply@datamaq.com.ar"
         mock_settings.APP_ENV = "test"
 
@@ -628,7 +628,7 @@ class TestVariablesEntornoYFactoryDependencies:
         assert service.port == 25
         assert service.user == ""
         assert service.password == ""
-        assert service.use_tls is False
+        assert service.use_tls is True
         assert service.from_email == "no-reply@datamaq.com.ar"
         assert service.app_env == "test"
 
@@ -677,7 +677,7 @@ class TestVariablesEntornoYFactoryDependencies:
         assert settings.SMTP_PORT == 25
         assert settings.SMTP_USER == ""
         assert settings.SMTP_PASSWORD == ""
-        assert settings.SMTP_TLS is False
+        assert settings.SMTP_TLS is True
         assert settings.SMTP_FROM == "no-reply@datamaq.com.ar"
 
     def test_mqtt_destinatarios_parsing_con_espacios_y_elementos_vacios(self):
