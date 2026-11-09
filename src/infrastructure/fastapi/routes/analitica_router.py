@@ -6,12 +6,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from src.application.dtos.analitica_dto import (
     AnaliticaBancoCapacitoresPlantaDTO,
     AnaliticaPenalizacionesPlantaDTO,
+    OptimizacionCSCResponseDTO,
 )
 from src.application.use_cases.consultar_analitica_planta import (
     ConsultarAnaliticaPlantaUseCase,
 )
+from src.application.use_cases.recomendar_capacidad_convenida import (
+    RecomendarCapacidadConvenidaUseCase,
+)
+from src.domain.telemetria.exceptions import PlantaNoEncontradaError
 from src.infrastructure.fastapi.dependencies import (
     get_consultar_analitica_planta_use_case,
+    get_recomendar_capacidad_convenida_use_case,
     get_usuario_actual,
 )
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
@@ -79,4 +85,32 @@ def obtener_penalizaciones_planta(
 
     except Exception as err:
         logger.error("analitica_error_penalizaciones", exc_info=True, planta_id=planta_id, error=str(err))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=_ERROR_INTERNO) from err
+
+
+@router.get(
+    "/optimizacion-csc/{planta_id}",
+    dependencies=[Depends(resolver_planta_permitida)],
+    response_model=OptimizacionCSCResponseDTO,
+    status_code=status.HTTP_200_OK,
+    summary="Recomendación determinista de Capacidad de Suministro Convenida (CSC) y ahorro estimado",
+)
+def obtener_optimizacion_csc(
+    planta_id: str,
+    user_claims: Annotated[dict[str, Any] | None, Depends(get_usuario_actual)] = None,
+    use_case: Annotated[
+        RecomendarCapacidadConvenidaUseCase | None,
+        Depends(get_recomendar_capacidad_convenida_use_case),
+    ] = None,
+) -> OptimizacionCSCResponseDTO:
+    if use_case is None:
+        logger.error("analitica_use_case_no_inyectado", ruta="optimizacion_csc", planta_id=planta_id)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=_ERROR_INTERNO)
+
+    try:
+        return use_case.ejecutar(planta_id=planta_id)
+    except PlantaNoEncontradaError as err:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err)) from err
+    except Exception as err:
+        logger.error("analitica_error_optimizacion_csc", exc_info=True, planta_id=planta_id, error=str(err))
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=_ERROR_INTERNO) from err
