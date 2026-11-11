@@ -1,7 +1,7 @@
 <!-- Generado por scripts/generate_matriz_roles.py. No editar a mano: regenerar. -->
 # Matriz de roles y permisos (generada desde el código)
 
-Endpoints analizados: **121**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
+Endpoints analizados: **127**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
 
 Cómo se lee: "Roles que pasan" es lo que deja el guard de rol que la ruta declara (evaluado con la condición real del guard). Si la columna "Chequeo manual" dice `sí`, el cuerpo de la ruta o de una dependencia propia compara el rol o usa `ROLES_ACCESO_GLOBAL`: ese recorte no está en la columna y hay que leer la ruta para saberlo.
 
@@ -24,6 +24,12 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | GET | `/.well-known/oauth-protected-resource` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:metadata_oauth_protected_resource` |
 | GET | `/.well-known/oauth-protected-resource/mcp` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:metadata_oauth_protected_resource` |
 | GET | `/.well-known/oauth-protected-resource/{resource_path:path}` | — | todos (sin guard) | sin dependencia de auth detectada | no | `src/infrastructure/fastapi/routes/oauth_router.py:metadata_oauth_protected_resource` |
+| GET | `/api/v1/actuadores` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/actuadores_router.py:listar_actuadores` |
+| POST | `/api/v1/actuadores` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/actuadores_router.py:crear_actuador` |
+| DELETE | `/api/v1/actuadores/{actuador_id}` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/actuadores_router.py:eliminar_actuador` |
+| GET | `/api/v1/actuadores/{actuador_id}` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/actuadores_router.py:obtener_actuador` |
+| PUT | `/api/v1/actuadores/{actuador_id}` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/actuadores_router.py:actualizar_actuador` |
+| POST | `/api/v1/actuadores/{actuador_id}/conmutar` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/actuadores_router.py:conmutar_actuador` |
 | GET | `/api/v1/admin/auditoria/cambios-ti` | `requiere_rol_admin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/admin_router.py:listar_cambios_ti` |
 | GET | `/api/v1/admin/auditoria/cambios-ti/{cambio_id}` | `requiere_rol_admin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/admin_router.py:detalle_cambio_ti` |
 | GET | `/api/v1/alertas` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/alertas_router.py:list_alertas` |
