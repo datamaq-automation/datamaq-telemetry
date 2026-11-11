@@ -21,11 +21,13 @@ erDiagram
     DEVICES ||--o{ TELEMETRY_ENERGY : "FK_device_id"
     DEVICES ||--o{ TELEMETRY_INSTANTANEOUS : "FK_device_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
+    FACILITIES ||--o{ IOT_ACTUATORS : "FK_facility_id"
     LOADS ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_load_id"
     LOADS ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_load_id"
     MACHINES ||--o{ MACHINE_AVAILABILITY_EVENTS : "FK_machine_id"
     MACHINES ||--o{ SCHEDULED_STOPS : "FK_machine_id"
     ORGANIZATIONS ||--o{ FACILITIES : "FK_organization_id"
+    ORGANIZATIONS ||--o{ IOT_ACTUATORS : "FK_organization_id"
     ORGANIZATIONS ||--o{ USERS : "FK_organization_id"
     PLANS ||--o{ ORGANIZATIONS : "FK_plan_id"
     USERS ||--o{ AUDITORIA_CAMBIO_CONTRASENA : "FK_usuario_id"
@@ -231,6 +233,31 @@ erDiagram
         string metodo_ingesta
         string archivo_adjunto_hash
         datetime creado_en
+    }
+
+    IOT_ACTUATORS {
+        string id PK
+        string facility_id FK
+        string organization_id FK
+        string name
+        string manufacturer
+        string model
+        string tuya_device_id
+        string local_key
+        string ip_lan
+        string protocol_version
+        int dp_channel
+        string actuator_type
+        string status
+        string alert_type
+        string trigger_action
+        int pulse_duration_seconds
+        boolean auto_reset
+        boolean is_active
+        string unifilar_node_id
+        datetime last_command_at
+        datetime created_at
+        datetime updated_at
     }
 
     LOAD_ACTIVITY_INTERVALS {
@@ -750,6 +777,39 @@ erDiagram
 
 **Índices:**
 - `idx_facturas_distribuidora_planta_periodo`: (`planta_id`, `periodo_facturacion`)
+
+### Tabla `iot_actuators`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `facility_id` | `VARCHAR(36)` | FK -> `facilities.id` | No |
+| `organization_id` | `VARCHAR(36)` | FK -> `organizations.id` | No |
+| `name` | `VARCHAR(120)` | - | No |
+| `manufacturer` | `VARCHAR(50)` | - | No |
+| `model` | `VARCHAR(50)` | - | No |
+| `tuya_device_id` | `VARCHAR(64)` | - | No |
+| `local_key` | `VARCHAR(64)` | - | No |
+| `ip_lan` | `VARCHAR(45)` | - | Sí |
+| `protocol_version` | `VARCHAR(10)` | - | No |
+| `dp_channel` | `INTEGER` | - | No |
+| `actuator_type` | `VARCHAR(30)` | - | No |
+| `status` | `VARCHAR(20)` | - | No |
+| `alert_type` | `VARCHAR(60)` | - | No |
+| `trigger_action` | `VARCHAR(20)` | - | No |
+| `pulse_duration_seconds` | `INTEGER` | - | Sí |
+| `auto_reset` | `BOOLEAN` | - | No |
+| `is_active` | `BOOLEAN` | - | No |
+| `unifilar_node_id` | `VARCHAR(36)` | - | Sí |
+| `last_command_at` | `DATETIME` | - | Sí |
+| `created_at` | `DATETIME` | - | No |
+| `updated_at` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_actuator_alert`: (`facility_id`, `alert_type`)
+- `idx_actuator_facility`: (`facility_id`)
+- `idx_actuator_org`: (`organization_id`)
+- `ix_iot_actuators_tuya_device_id`: (`tuya_device_id`)
 
 ### Tabla `load_activity_intervals`
 

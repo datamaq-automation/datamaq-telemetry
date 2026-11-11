@@ -543,3 +543,41 @@ from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401
     OAuthCodeModel,
     OAuthRefreshTokenModel,
 )
+
+
+class IoTActuatorModel(Base):
+    """Actuador IoT (Gralf / Tuya Smart Switch / Relé) asignable a plantas y alertas."""
+
+    __tablename__ = "iot_actuators"
+    __table_args__ = (
+        Index("idx_actuator_facility", "facility_id"),
+        Index("idx_actuator_org", "organization_id"),
+        Index("idx_actuator_alert", "facility_id", "alert_type"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    facility_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("facilities.id", ondelete="CASCADE"), nullable=False
+    )
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    manufacturer: Mapped[str] = mapped_column(String(50), default="GRALF", nullable=False)
+    model: Mapped[str] = mapped_column(String(50), default="GF-SMBOX-PLUS", nullable=False)
+    tuya_device_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    local_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    ip_lan: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    protocol_version: Mapped[str] = mapped_column(String(10), default="3.4", nullable=False)
+    dp_channel: Mapped[int] = mapped_column(default=1, nullable=False)
+    actuator_type: Mapped[str] = mapped_column(String(30), default="SIRENA_BALIZA", nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="OFF", nullable=False)
+    alert_type: Mapped[str] = mapped_column(String(60), default="EXCESO_POTENCIA_CONTRATADA", nullable=False)
+    trigger_action: Mapped[str] = mapped_column(String(20), default="ACTIVAR", nullable=False)
+    pulse_duration_seconds: Mapped[int | None] = mapped_column(nullable=True)
+    auto_reset: Mapped[bool] = mapped_column(default=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    unifilar_node_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    last_command_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, onupdate=ahora_utc, nullable=False)
