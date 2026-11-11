@@ -45,6 +45,7 @@ from src.infrastructure.fastapi.planta_ownership import (
     resolver_plantas_permitidas_ws as _resolver_plantas_permitidas_ws,
 )
 from src.infrastructure.fastapi.renovacion_tiempo_real import marca_renovacion, renovar_modo_tiempo_real_medidores
+from src.infrastructure.fastapi.routes.actuadores_router import router as actuadores_router
 from src.infrastructure.fastapi.routes.admin_router import router as admin_router
 from src.infrastructure.fastapi.routes.alertas_router import router as alertas_router
 from src.infrastructure.fastapi.routes.analitica_router import router as analitica_router
@@ -343,6 +344,37 @@ def _iniciar_mqtt_si_habilitado(habilitado: bool, broadcaster: InMemoryEventBroa
     return listener
 
 
+INTERVALO_MONITOREO_POTENCIA_S = 60
+
+
+async def _loop_monitoreo_potencia() -> None:
+    """Monitorea periódicamente la potencia cuartohoraria en segundo plano."""
+    from src.infrastructure.fastapi.actuadores_dependencies import get_monitorear_potencia_use_case
+    from src.infrastructure.sqlalchemy.database import get_session_factory
+    from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
+    repo_org = YamlOrganizacionesRepository()
+    session_factory = get_session_factory()
+
+    while True:
+        try:
+            await asyncio.sleep(INTERVALO_MONITOREO_POTENCIA_S)
+            plantas = repo_org.listar_plantas()
+            for planta in plantas:
+                db = session_factory()
+                try:
+                    use_case = get_monitorear_potencia_use_case(db)
+                    await use_case.ejecutar(planta.id)
+                except Exception as e:
+                    logger.debug("monitoreo_potencia_error_planta", planta_id=planta.id, error=str(e))
+                finally:
+                    db.close()
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.warning("loop_monitoreo_potencia_fallido", error=str(e))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global async_loop
@@ -379,6 +411,7 @@ async def lifespan(app: FastAPI):
     heartbeat_task = asyncio.create_task(_ws_heartbeat_loop(app))
     campanas_task = asyncio.create_task(_loop_campanas_activas())
     conectividad_task = asyncio.create_task(loop_vigilancia_conectividad())
+    monitoreo_potencia_task = asyncio.create_task(_loop_monitoreo_potencia())
 
     logger.info("servidor_datamaq_listo", websockets_route="/ws/live", docs_route="/docs")
 
@@ -391,9 +424,9 @@ async def lifespan(app: FastAPI):
 
     # Clean shutdown
     logger.info("deteniendo_servidor_datamaq")
-    for tarea in (heartbeat_task, campanas_task, conectividad_task):
+    for tarea in (heartbeat_task, campanas_task, conectividad_task, monitoreo_potencia_task):
         tarea.cancel()
-    for tarea in (heartbeat_task, campanas_task, conectividad_task):
+    for tarea in (heartbeat_task, campanas_task, conectividad_task, monitoreo_potencia_task):
         try:
             await tarea
         except asyncio.CancelledError:
@@ -523,7 +556,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(StarletteHTTPException, manejar_404)
 
     # Register Routers (asistente aislado según decisions/2026-09-24_bot-conversacional-aislamiento.md)
-    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router, tokens_mcp_router)  # fmt: skip
+    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router, tokens_mcp_router, actuadores_router)  # fmt: skip
     for r in routers:
         app.include_router(r)
 
