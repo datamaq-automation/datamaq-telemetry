@@ -13,6 +13,8 @@ class NotificadorEstadoDTO(BaseModel):
     potencia_contratada_w: float = Field(alias="potenciaContratadaW")
     porcentaje_uso: float = Field(alias="porcentajeUso")
     ultimo_evento: datetime = Field(alias="ultimoEvento")
+    minuto_actual_bloque: int = Field(alias="minutoActualBloque", default=0)
+    penalidad_aplicada: bool = Field(alias="penalidadAplicada", default=False)
 
     model_config = ConfigDict(
         populate_by_name=True,
