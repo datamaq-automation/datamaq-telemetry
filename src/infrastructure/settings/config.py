@@ -116,6 +116,9 @@ class Settings(BaseSettings):
     ENERGY_ML_URL: str = "http://127.0.0.1:8100"
     ENERGY_ML_TIMEOUT_S: int = 120
 
+    # Alarma Tuya
+    ALARMA_EVALUAR_CUALQUIER_MINUTO: bool = False
+
     # Build info (#79)
     BUILD_INFO_PATH: str = os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
@@ -201,6 +204,8 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        if self.DB_HOST == "sqlite":
+            return f"sqlite:///./{self.DB_NAME}.db"
         pwd = f":{self.DB_PASSWORD}" if self.DB_PASSWORD else ""
         return f"mysql+pymysql://{self.DB_USER}{pwd}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset=utf8mb4"
 
