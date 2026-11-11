@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.application.dtos.notificador_dto import NotificadorEstadoDTO
 from src.application.use_cases.monitorear_potencia_y_alarma import MonitorearPotenciaYAlarmaUseCase
-from src.infrastructure.fastapi.dependencies import (
+from src.infrastructure.fastapi.actuadores_dependencies import (
     get_monitorear_potencia_use_case,
+)
+from src.infrastructure.fastapi.dependencies import (
     get_usuario_actual,
 )
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
