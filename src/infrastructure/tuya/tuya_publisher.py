@@ -1,6 +1,7 @@
 """src/infrastructure/tuya/tuya_publisher.py."""
 
 import json
+from typing import Any
 
 import paho.mqtt.client as mqtt
 
@@ -52,17 +53,19 @@ class TuyaPublisher(PublicadorAlarmaPort):
 
         return client
 
-    async def publicar_alarma_sonora(self, activar: bool) -> bool:
+    async def publicar_alarma_sonora(self, activar: bool, device_id: str | None = None) -> bool:
         """Publica comando para activar/desactivar alarma sonora.
 
         Args:
             activar: True para activar alarma, False para desactivar.
+            device_id: ID Tuya opcional.
 
         Returns:
             True si la publicación fue exitosa.
         """
+        target_id = device_id or self.DEVICE_ID
         comando = "alarma_sonora_on" if activar else "alarma_sonora_off"
-        payload = {"comando": comando, "device_id": self.DEVICE_ID}
+        payload = {"comando": comando, "device_id": target_id}
 
         try:
             if not self.client.is_connected():
@@ -75,7 +78,7 @@ class TuyaPublisher(PublicadorAlarmaPort):
 
             result = self.client.publish(self.TOPIC_CONTROL, json.dumps(payload), qos=1)
             if result.rc == 0:
-                logger.info(f"Comando publicado: {comando} (device={self.DEVICE_ID})")
+                logger.info(f"Comando publicado: {comando} (device={target_id})")
                 return True
             else:
                 logger.error(f"Error al publicar comando: {result.rc}")
@@ -83,3 +86,12 @@ class TuyaPublisher(PublicadorAlarmaPort):
         except Exception as e:
             logger.error(f"Excepción al publicar comando: {e}")
             return False
+
+    async def publicar_comando_actuador(
+        self,
+        actuador: Any,
+        accion: str,
+        duracion_segundos: int | None = None,
+    ) -> bool:
+        """Publica un comando específico hacia el actuador IoT (stub provisional)."""
+        return False
