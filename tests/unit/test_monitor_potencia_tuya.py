@@ -77,6 +77,78 @@ class TestMonitorPotenciaTuyaService:
         assert "alarma_activar" in resultado
 
 
+class TestMonitorPotenciaTuyaRegla14Min:
+    """Tests del servicio de evaluación de alarma de 14 minutos."""
+
+    def test_minuto_distinto_a_14_no_activa(self):
+        """Si no es el minuto 14, no se activa la alarma aunque supere la potencia."""
+        servicio = MonitorPotenciaTuyaService()
+        resultado = servicio.evaluar_alarma(
+            minuto_actual=13,
+            potencia_promedio_bloque_w=11000.0,
+            potencia_promedio_anterior_w=9000.0,
+            potencia_contratada_w=10000.0,
+            alarma_sonora_activa=False,
+            evaluar_cualquier_minuto=False,
+        )
+        assert resultado["alarma_activar"] is False
+        assert resultado["penalidad_aplicada"] is False
+        assert resultado["porcentaje_uso"] == 110.0
+
+    def test_cualquier_minuto_con_flag_activa(self):
+        """Si evaluar_cualquier_minuto=True, activa en cualquier minuto si supera la potencia."""
+        servicio = MonitorPotenciaTuyaService()
+        resultado = servicio.evaluar_alarma(
+            minuto_actual=3,
+            potencia_promedio_bloque_w=11000.0,
+            potencia_promedio_anterior_w=9000.0,
+            potencia_contratada_w=10000.0,
+            alarma_sonora_activa=False,
+            evaluar_cualquier_minuto=True,
+        )
+        assert resultado["alarma_activar"] is True
+        assert resultado["porcentaje_uso"] == 110.0
+
+    def test_minuto_14_supera_activa(self):
+        """En el minuto 14, si supera, activa la alarma."""
+        servicio = MonitorPotenciaTuyaService()
+        resultado = servicio.evaluar_alarma(
+            minuto_actual=14,
+            potencia_promedio_bloque_w=10500.0,
+            potencia_promedio_anterior_w=9000.0,
+            potencia_contratada_w=10000.0,
+            alarma_sonora_activa=False,
+        )
+        assert resultado["alarma_activar"] is True
+        assert resultado["penalidad_aplicada"] is False
+
+    def test_bloque_anterior_aplica_penalidad(self):
+        """Si el bloque anterior superó la potencia contratada, se aplica penalidad."""
+        servicio = MonitorPotenciaTuyaService()
+        resultado = servicio.evaluar_alarma(
+            minuto_actual=0,
+            potencia_promedio_bloque_w=5000.0,
+            potencia_promedio_anterior_w=10500.0,
+            potencia_contratada_w=10000.0,
+            alarma_sonora_activa=True,
+        )
+        assert resultado["alarma_activar"] is False
+        assert resultado["penalidad_aplicada"] is True
+
+    def test_potencia_contratada_cero_no_activa_alarma_cuartohoraria(self):
+        """Si potencia contratada es 0 en evaluación cuartohoraria, no activa alarma."""
+        servicio = MonitorPotenciaTuyaService()
+        resultado = servicio.evaluar_alarma(
+            minuto_actual=14,
+            potencia_promedio_bloque_w=5000.0,
+            potencia_promedio_anterior_w=5000.0,
+            potencia_contratada_w=0.0,
+            alarma_sonora_activa=False,
+        )
+        assert resultado["alarma_activar"] is False
+        assert resultado["porcentaje_uso"] == 0.0
+
+
 class TestMonitorearPotenciaYAlarmaUseCase:
     """Tests del use case de monitoreo."""
 
@@ -87,8 +159,9 @@ class TestMonitorearPotenciaYAlarmaUseCase:
         repo_org.obtener_planta_por_id.return_value = None
         buffer = MagicMock()
         publisher = MagicMock()
+        repo_telem = MagicMock()
 
-        use_case = MonitorearPotenciaYAlarmaUseCase(repo_org, buffer, publisher)
+        use_case = MonitorearPotenciaYAlarmaUseCase(repo_org, buffer, publisher, repo_telem)
 
         with pytest.raises(PlantaNoEncontradaError):
             await use_case.ejecutar("planta_inexistente")
@@ -111,14 +184,19 @@ class TestMonitorearPotenciaYAlarmaUseCase:
         publisher = AsyncMock()
         publisher.publicar_alarma_sonora.return_value = True
 
-        use_case = MonitorearPotenciaYAlarmaUseCase(repo_org, buffer, publisher)
+        repo_telem = MagicMock()
+
+        use_case = MonitorearPotenciaYAlarmaUseCase(repo_org, buffer, publisher, repo_telem)
+        use_case._obtener_potencia_adquirida_viva = MagicMock(return_value=100.0)
 
         resultado = await use_case.ejecutar("planta_test")
 
         assert resultado.alarma_activa is False
         assert resultado.potencia_contratada_w == 10000.0
-        assert resultado.porcentaje_uso == 0.0
+        assert resultado.porcentaje_uso == 1.0
         assert resultado.ultimo_evento is not None
+        assert hasattr(resultado, "minuto_actual_bloque")
+        assert hasattr(resultado, "penalidad_aplicada")
 
     @pytest.mark.asyncio
     async def test_publica_comando_al_cambiar_estado(self):
@@ -172,8 +250,9 @@ class TestMonitorearPotenciaYAlarmaUseCase:
 
         buffer = MagicMock()
         publisher = MagicMock()
+        repo_telem = MagicMock()
 
-        use_case = MonitorearPotenciaYAlarmaUseCase(repo_org, buffer, publisher)
+        use_case = MonitorearPotenciaYAlarmaUseCase(repo_org, buffer, publisher, repo_telem)
 
         resultado = use_case._obtener_potencia_adquirida_viva("planta_test")
 
