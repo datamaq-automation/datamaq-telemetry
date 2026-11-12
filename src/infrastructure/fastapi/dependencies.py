@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Annotated, Any
 
 from fastapi import Cookie, Depends, Header, HTTPException
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from src.adapters.gateways.dispositivos_datos_maestros_gateway import DispositivosConDatosMaestrosGateway
 from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroadcaster
@@ -21,10 +21,7 @@ from src.application.use_cases.exportar_cargas import ExportarCargasUseCase
 from src.application.use_cases.exportar_disponibilidad import ExportarDisponibilidadUseCase
 from src.application.use_cases.exportar_telemetria import ExportarTelemetriaUseCase
 from src.application.use_cases.gestionar_alertas import GestionarAlertasUseCase
-from src.application.use_cases.gestionar_auditoria import (
-    ConsultarAuditLogsUseCase,
-    RegistrarEventoAuditoriaUseCase,
-)
+from src.application.use_cases.gestionar_auditoria import ConsultarAuditLogsUseCase, RegistrarEventoAuditoriaUseCase
 from src.application.use_cases.gestionar_cargas import GestionarCargasUseCase
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
 from src.application.use_cases.gestionar_dispositivos import GestionarDispositivosUseCase
@@ -77,9 +74,7 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLTelemetriaRepository,
     MySQLUsuariosRepository,
 )
-from src.infrastructure.sqlalchemy.repositories.consumo_mqtt_repository import (
-    RepositorioConsumoMqttSqlAlchemy,
-)
+from src.infrastructure.sqlalchemy.repositories.consumo_mqtt_repository import RepositorioConsumoMqttSqlAlchemy
 from src.infrastructure.sqlalchemy.repositories.parametros_regulatorios_repository import (
     RepositorioParametrosRegulatoriosSqlAlchemy,
 )
@@ -153,11 +148,8 @@ def get_telemetria_use_case(
     )
 
 
-def get_consumo_mqtt_use_case(
-    session_factory: Annotated[sessionmaker[Session], Depends(get_session_factory)] = None,  # type: ignore
-) -> ConsultarConsumoMqttUseCase:
-    sf = session_factory or get_session_factory()
-    return ConsultarConsumoMqttUseCase(RepositorioConsumoMqttSqlAlchemy(sf))
+def get_consumo_mqtt_use_case() -> ConsultarConsumoMqttUseCase:
+    return ConsultarConsumoMqttUseCase(RepositorioConsumoMqttSqlAlchemy(get_session_factory()))
 
 
 def get_repositorio_telemetria(
@@ -532,9 +524,7 @@ def requiere_rol_escritura(claims: Annotated[dict[str, Any], Depends(get_usuario
 def get_monitorear_potencia_use_case(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> Any:
-    from src.application.use_cases.monitorear_potencia_y_alarma import (
-        MonitorearPotenciaYAlarmaUseCase,
-    )
+    from src.application.use_cases.monitorear_potencia_y_alarma import MonitorearPotenciaYAlarmaUseCase
 
     # Lectura pura: sin publisher, el GET no publica ni instancia TuyaPublisher (Issue #98).
     return MonitorearPotenciaYAlarmaUseCase(YamlOrganizacionesRepository(), global_telemetria_buffer)
@@ -553,8 +543,6 @@ def get_facturas_distribuidora_repository(
 def get_recomendar_capacidad_convenida_use_case(
     repo_facturas: Annotated[RepositorioFacturasDistribuidoraPort, Depends(get_facturas_distribuidora_repository)],
 ) -> Any:
-    from src.application.use_cases.recomendar_capacidad_convenida import (
-        RecomendarCapacidadConvenidaUseCase,
-    )
+    from src.application.use_cases.recomendar_capacidad_convenida import RecomendarCapacidadConvenidaUseCase
 
     return RecomendarCapacidadConvenidaUseCase(repo_facturas, YamlOrganizacionesRepository())

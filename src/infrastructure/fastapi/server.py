@@ -19,7 +19,6 @@ from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorD
 from src.domain.telemetria.exceptions import EstructuraUnifilarInvalidaError
 from src.domain.telemetria.services import debe_recibir_evento
 from src.domain.telemetria.servicios.alcance_tiempo_real import AlcanceTiempoReal, alcance_de_clientes
-from src.domain.telemetria.servicios.limitador_rafaga import normalizar_uid_rafaga
 from src.domain.telemetria.servicios.pro15_payload import PREFIJO_PRO15
 from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
@@ -45,7 +44,11 @@ from src.infrastructure.fastapi.middleware import (
 from src.infrastructure.fastapi.planta_ownership import (
     resolver_plantas_permitidas_ws as _resolver_plantas_permitidas_ws,
 )
-from src.infrastructure.fastapi.renovacion_tiempo_real import marca_renovacion, renovar_modo_tiempo_real_medidores
+from src.infrastructure.fastapi.renovacion_tiempo_real import (
+    bucle_recepcion_ws,
+    marca_renovacion,
+    renovar_modo_tiempo_real_medidores,
+)
 from src.infrastructure.fastapi.routes.admin_router import router as admin_router
 from src.infrastructure.fastapi.routes.alertas_router import router as alertas_router
 from src.infrastructure.fastapi.routes.analitica_router import router as analitica_router
@@ -71,6 +74,7 @@ from src.infrastructure.fastapi.security_headers import SecurityHeadersMiddlewar
 from src.infrastructure.fastapi.seguridad_rutas import RateLimit404Middleware, RechazoPathInseguroMiddleware
 from src.infrastructure.fastapi.vigencia_sesion import sesion_ws_vigente
 from src.infrastructure.fastapi.vigilancia_conectividad import loop_vigilancia_conectividad
+from src.infrastructure.fastapi.ws_metrics import ws_metrics
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
@@ -133,34 +137,6 @@ async def manejar_excepcion_no_mapeada(request: Request, exc: Exception) -> JSON
     logger.error("excepcion_no_mapeada", exc_info=True, **contexto)
     headers = {"X-Request-ID": request_id} if request_id else None
     return JSONResponse(status_code=500, content={"detail": "error_interno"}, headers=headers)
-
-
-class WebSocketMetrics:
-    def __init__(self) -> None:
-        self.total_conexiones: int = 0
-        self.total_desconexiones: int = 0
-        self.total_broadcasts: int = 0
-        self.ultimo_broadcast_en: str | None = None
-        self.ultimo_topico: str | None = None
-        self.ultimo_payload_bytes: int = 0
-        self.total_mensajes_enviados_ok: int = 0
-        self.total_mensajes_fallidos: int = 0
-
-    def to_dict(self, clientes_activos: int) -> dict[str, Any]:
-        return {
-            "clientes_activos": clientes_activos,
-            "total_conexiones": self.total_conexiones,
-            "total_desconexiones": self.total_desconexiones,
-            "total_broadcasts": self.total_broadcasts,
-            "ultimo_broadcast_en": self.ultimo_broadcast_en,
-            "ultimo_topico": self.ultimo_topico,
-            "ultimo_payload_bytes": self.ultimo_payload_bytes,
-            "total_mensajes_enviados_ok": self.total_mensajes_enviados_ok,
-            "total_mensajes_fallidos": self.total_mensajes_fallidos,
-        }
-
-
-ws_metrics = WebSocketMetrics()
 
 
 def obtener_metricas_ws() -> dict[str, Any]:
@@ -473,59 +449,12 @@ def _registrar_cliente_ws(cliente: ConnectedClient, client_host: str) -> None:
 
 
 async def _bucle_recepcion_ws(websocket: WebSocket, cliente: ConnectedClient | None = None) -> None:
-    while True:
-        data = await websocket.receive_text()
-        if data in ("ping", '{"type":"ping"}'):
-            await websocket.send_text(json.dumps({"type": "pong", "timestamp": datetime.now(timezone.utc).isoformat()}))
-            continue
-
-        try:
-            payload = json.loads(data)
-        except Exception:
-            continue
-
-        if not isinstance(payload, dict):
-            continue
-
-        action = payload.get("action") or payload.get("type")
-        if action == "ping":
-            await websocket.send_text(json.dumps({"type": "pong", "timestamp": datetime.now(timezone.utc).isoformat()}))
-        elif action == "subscribe":
-            uids: list[str] = []
-            uid_single = payload.get("device_uid")
-            if uid_single and isinstance(uid_single, str):
-                uids.append(uid_single)
-            uids_list = payload.get("device_uids")
-            if uids_list and isinstance(uids_list, list):
-                uids.extend([u for u in uids_list if isinstance(u, str)])
-
-            uids_norm = {normalizar_uid_rafaga(u) for u in uids if u.strip()}
-            if uids_norm and cliente is not None:
-                otros_clientes = [c for c in active_websockets if c is not cliente]
-                alcance_otros = alcance_de_clientes(otros_clientes)
-                nuevos_a_renovar = [u for u in uids_norm if u not in alcance_otros.dispositivos]
-
-                cliente.suscripciones.update(uids_norm)
-
-                if nuevos_a_renovar:
-                    listener = get_mqtt_listener()
-                    if listener and listener.esta_conectado():
-                        _renovar_modo_tiempo_real_medidores(
-                            listener,
-                            AlcanceTiempoReal(dispositivos=frozenset(nuevos_a_renovar)),
-                            motivo="suscripcion",
-                        )
-        elif action == "unsubscribe":
-            if cliente is not None:
-                uid_single = payload.get("device_uid")
-                if uid_single and isinstance(uid_single, str):
-                    cliente.suscripciones.discard(normalizar_uid_rafaga(uid_single))
-                elif "device_uids" in payload and isinstance(payload["device_uids"], list):
-                    for u in payload["device_uids"]:
-                        if isinstance(u, str):
-                            cliente.suscripciones.discard(normalizar_uid_rafaga(u))
-                else:
-                    cliente.suscripciones.clear()
+    await bucle_recepcion_ws(
+        websocket,
+        cliente=cliente,
+        active_websockets=active_websockets,
+        listener_provider=get_mqtt_listener,
+    )
 
 
 def _desconectar_cliente_ws(cliente: ConnectedClient, client_host: str, evento: str, **detalle: Any) -> None:
