@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Annotated, Any
 
 from fastapi import Cookie, Depends, Header, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from src.adapters.gateways.dispositivos_datos_maestros_gateway import DispositivosConDatosMaestrosGateway
 from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroadcaster
@@ -14,6 +14,7 @@ from src.application.use_cases.analizar_consumo import AnalizarConsumoUseCase
 from src.application.use_cases.asistente.procesar_pregunta_asistente import ProcesarPreguntaAsistenteUseCase
 from src.application.use_cases.atribuir_consumo import AtribuirConsumoUseCase
 from src.application.use_cases.caracterizar_carga import CaracterizarCargaUseCase
+from src.application.use_cases.consultar_consumo_mqtt import ConsultarConsumoMqttUseCase
 from src.application.use_cases.consultar_nodo_unifilar import ConsultarNodoUnifilarUseCase
 from src.application.use_cases.consultar_telemetria import ConsultarTelemetriaUseCase
 from src.application.use_cases.exportar_cargas import ExportarCargasUseCase
@@ -60,7 +61,7 @@ from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
-from src.infrastructure.sqlalchemy.database import get_db_session
+from src.infrastructure.sqlalchemy.database import get_db_session, get_session_factory
 from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLAuditoriaRepository,
     MySQLCampanasRepository,
@@ -75,6 +76,9 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLSuscripcionesRepository,
     MySQLTelemetriaRepository,
     MySQLUsuariosRepository,
+)
+from src.infrastructure.sqlalchemy.repositories.consumo_mqtt_repository import (
+    RepositorioConsumoMqttSqlAlchemy,
 )
 from src.infrastructure.sqlalchemy.repositories.parametros_regulatorios_repository import (
     RepositorioParametrosRegulatoriosSqlAlchemy,
@@ -147,6 +151,13 @@ def get_telemetria_use_case(
         repo_suscripciones=MySQLSuscripcionesRepository(db),
         billing_habilitado=False,
     )
+
+
+def get_consumo_mqtt_use_case(
+    session_factory: Annotated[sessionmaker[Session], Depends(get_session_factory)] = None,  # type: ignore
+) -> ConsultarConsumoMqttUseCase:
+    sf = session_factory or get_session_factory()
+    return ConsultarConsumoMqttUseCase(RepositorioConsumoMqttSqlAlchemy(sf))
 
 
 def get_repositorio_telemetria(
