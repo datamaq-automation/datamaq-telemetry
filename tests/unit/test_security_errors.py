@@ -42,7 +42,7 @@ def test_http_exception_mapeada_no_se_convierte_en_500():
 
 
 def test_excepcion_no_mapeada_db_loguea_estructurado_sin_fuga():
-    from structlog.testing import capture_logs
+    from unittest.mock import patch
 
     class DBErrorFake(Exception):
         orig = "1054: Unknown column"
@@ -56,13 +56,14 @@ def test_excepcion_no_mapeada_db_loguea_estructurado_sin_fuga():
         raise DBErrorFake("fail")
 
     client = TestClient(app, raise_server_exceptions=False)
-    with capture_logs() as logs:
+    with patch("src.infrastructure.fastapi.server.logger") as mock_logger:
         respuesta = client.get("/db-boom")
 
     assert respuesta.status_code == 500
     assert respuesta.json() == {"detail": "error_interno"}
     assert "Unknown column" not in respuesta.text
-    errores = [ev for ev in logs if ev.get("event") == "excepcion_no_mapeada"]
-    assert errores
-    assert "Unknown column" in errores[0].get("db_error", "")
-    assert "SELECT foo FROM bar" in errores[0].get("db_statement", "")
+    mock_logger.error.assert_called_once()
+    assert mock_logger.error.call_args.args == ("excepcion_no_mapeada",)
+    kwargs = mock_logger.error.call_args.kwargs
+    assert "Unknown column" in kwargs.get("db_error", "")
+    assert "SELECT foo FROM bar" in kwargs.get("db_statement", "")
