@@ -25,3 +25,8 @@ def test_settings_falla_si_default_user_password_solo_espacios(monkeypatch):
 def test_settings_acepta_default_user_password_valida():
     settings = Settings(_env_file=None, DEBUG=True, DEFAULT_USER_PASSWORD="clave-valida-test-2026")
     assert settings.DEFAULT_USER_PASSWORD == "clave-valida-test-2026"
+
+
+def test_settings_smtp_tls_seguro_por_defecto():
+    settings = Settings(_env_file=None, DEBUG=True, DEFAULT_USER_PASSWORD="clave-valida-test-2026")
+    assert settings.SMTP_TLS is True

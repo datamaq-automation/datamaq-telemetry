@@ -33,6 +33,7 @@ erDiagram
     USERS ||--o{ DISPOSITIVOS_CONFIABLES : "FK_usuario_id"
     USERS ||--o{ OAUTH_CODES : "FK_user_id"
     USERS ||--o{ OAUTH_REFRESH_TOKENS : "FK_user_id"
+    USERS ||--o{ TOKENS_ACCESO_PERSONAL : "FK_usuario_id"
     USERS ||--o{ USER_FACILITY_ACCESS : "FK_user_id"
 
     AUDIT_LOGS {
@@ -437,6 +438,19 @@ erDiagram
         datetime created_at
     }
 
+    TOKENS_ACCESO_PERSONAL {
+        string id PK
+        string usuario_id FK
+        string nombre
+        string prefijo
+        string token_hash
+        string scope
+        datetime ultimo_uso_en
+        datetime expira_en
+        datetime revocado_en
+        datetime creado_en
+    }
+
     USER_FACILITY_ACCESS {
         string user_id PK
         string facility_id PK
@@ -453,6 +467,7 @@ erDiagram
         string totp_secret
         boolean totp_enabled
         json totp_backup_codes
+        int totp_last_window
         datetime sesiones_revocadas_antes_de
         string organization_id FK
         datetime created_at
@@ -1006,6 +1021,25 @@ erDiagram
 - `idx_telemetry_inst_dev_time`: (`device_id`, `recorded_at`)
 - `idx_telemetry_inst_time`: (`recorded_at`)
 
+### Tabla `tokens_acceso_personal`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `usuario_id` | `VARCHAR(36)` | FK -> `users.id` | No |
+| `nombre` | `VARCHAR(100)` | - | No |
+| `prefijo` | `VARCHAR(16)` | - | No |
+| `token_hash` | `VARCHAR(64)` | - | No |
+| `scope` | `VARCHAR(50)` | - | No |
+| `ultimo_uso_en` | `DATETIME` | - | Sí |
+| `expira_en` | `DATETIME` | - | Sí |
+| `revocado_en` | `DATETIME` | - | Sí |
+| `creado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_tokens_pat_prefijo_estado`: (`prefijo`, `revocado_en`, `expira_en`)
+- `idx_tokens_pat_usuario`: (`usuario_id`)
+
 ### Tabla `user_facility_access`
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
@@ -1030,6 +1064,7 @@ erDiagram
 | `totp_secret` | `VARCHAR(255)` | - | Sí |
 | `totp_enabled` | `BOOLEAN` | - | No |
 | `totp_backup_codes` | `JSON` | - | Sí |
+| `totp_last_window` | `INTEGER` | - | Sí |
 | `sesiones_revocadas_antes_de` | `DATETIME` | - | Sí |
 | `organization_id` | `VARCHAR(36)` | FK -> `organizations.id` | Sí |
 | `created_at` | `DATETIME` | - | No |

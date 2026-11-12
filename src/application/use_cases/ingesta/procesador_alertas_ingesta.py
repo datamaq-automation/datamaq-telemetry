@@ -21,6 +21,7 @@ from src.domain.telemetria.services import (
     CooldownNotificacionesAlertasService,
     FiltroPersistenciaTemporalService,
 )
+from src.domain.telemetria.servicios.supresor_rafagas_alertas import SupresorRafagasAlertasService
 from src.domain.telemetria.value_objects import SeveridadAlerta
 
 
@@ -83,7 +84,10 @@ def _despachar_alerta_fn(
             f"m/wifi/{mac_raw}/alertas",
             AlertaMapper.to_dto(alerta).model_dump(mode="json"),
         )
-    if logger:
+    # #87: flanco + cooldown de 1 h por (dispositivo, tipo). Solo se silencia el log; la alerta ya se persistió/publicó.
+    if logger and ProcesadorAlertasIngesta._supresor_rafagas.debe_emitir(
+        alerta.dispositivo_id, alerta.tipo_alerta, alerta.severidad, alerta.disparada_en
+    ):
         logger.warning(
             "alerta_calidad_energia_detectada",
             dispositivo_id=alerta.dispositivo_id,
@@ -330,6 +334,7 @@ class ProcesadorAlertasIngesta:
 
     _filtro_persistencia: ClassVar[FiltroPersistenciaTemporalService] = FiltroPersistenciaTemporalService()
     _cooldown_notificaciones: ClassVar[CooldownNotificacionesAlertasService] = CooldownNotificacionesAlertasService()
+    _supresor_rafagas: ClassVar[SupresorRafagasAlertasService] = SupresorRafagasAlertasService()
     _notificador: ClassVar[NotificadorAlertasPort | None] = None
     _destinatarios: ClassVar[list[str]] = []
     _verificador_plan: ClassVar[Callable[[str], bool] | None] = None
@@ -357,6 +362,7 @@ class ProcesadorAlertasIngesta:
         """Vacía el estado de persistencia y cooldown en memoria (útil para pruebas)."""
         cls._filtro_persistencia.limpiar()
         cls._cooldown_notificaciones.limpiar()
+        cls._supresor_rafagas.limpiar()
 
     @classmethod
     def _auto_resolver_todas_normalizadas(

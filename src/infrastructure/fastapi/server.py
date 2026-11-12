@@ -63,6 +63,7 @@ from src.infrastructure.fastapi.routes.produccion_router import router as produc
 from src.infrastructure.fastapi.routes.sge_router import router as sge_router
 from src.infrastructure.fastapi.routes.system_router import router as system_router
 from src.infrastructure.fastapi.routes.telemetria_router import router as telemetria_router
+from src.infrastructure.fastapi.routes.tokens_mcp_router import router as tokens_mcp_router
 from src.infrastructure.fastapi.routes.usuarios_router import router as usuarios_router
 from src.infrastructure.fastapi.security_headers import SecurityHeadersMiddleware
 from src.infrastructure.fastapi.seguridad_rutas import RateLimit404Middleware, RechazoPathInseguroMiddleware
@@ -522,7 +523,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(StarletteHTTPException, manejar_404)
 
     # Register Routers (asistente aislado según decisions/2026-09-24_bot-conversacional-aislamiento.md)
-    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router)  # fmt: skip
+    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router, tokens_mcp_router)  # fmt: skip
     for r in routers:
         app.include_router(r)
 

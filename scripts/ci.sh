@@ -21,7 +21,7 @@ echo "==> [3/6] Tipado: pyright"
 pyright
 
 echo "==> [4/6] Tests unitarios con cobertura (>=85%)"
-pytest tests/unit -n auto --cov=src --cov-report=term-missing --cov-fail-under=85
+pytest tests/unit tests/domain tests/application tests/infrastructure -n auto --cov=src --cov-report=term-missing --cov-fail-under=85
 
 echo "==> [5/6] Tests de integración"
 pytest tests/integration -n auto -q

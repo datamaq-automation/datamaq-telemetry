@@ -131,7 +131,7 @@ jobs:
 
       - name: Tests unitarios (cobertura >= 85%)
         if: steps.changes.outputs.is_config_only != 'true'
-        run: pytest tests/unit --cov=src --cov-report=term-missing --cov-fail-under=85
+        run: pytest tests/unit tests/domain tests/application tests/infrastructure --cov=src --cov-report=term-missing --cov-fail-under=85
 
       - name: Tests de integración (smoke test implícito)
         if: steps.changes.outputs.is_config_only != 'true'
