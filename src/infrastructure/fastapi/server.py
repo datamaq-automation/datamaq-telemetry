@@ -4,7 +4,7 @@ import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -18,7 +18,8 @@ from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroad
 from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorDispositivoIngesta
 from src.domain.telemetria.exceptions import EstructuraUnifilarInvalidaError
 from src.domain.telemetria.services import debe_recibir_evento
-from src.domain.telemetria.servicios.alcance_tiempo_real import alcance_de_clientes
+from src.domain.telemetria.servicios.alcance_tiempo_real import AlcanceTiempoReal, alcance_de_clientes
+from src.domain.telemetria.servicios.limitador_rafaga import normalizar_uid_rafaga
 from src.domain.telemetria.servicios.pro15_payload import PREFIJO_PRO15
 from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
@@ -102,6 +103,8 @@ class ConnectedClient:
     plantas_permitidas: frozenset[str] | None = None
     # Claims del token con el que se conectó (None si AUTH_REQUIRED está apagado). El latido los revalida (#141).
     claims: dict[str, Any] | None = None
+    # UIDs de medidores a los que la vista en vivo de este cliente se suscribió explícitamente (#92, D1).
+    suscripciones: set[str] = field(default_factory=set)
 
 
 active_websockets: list[ConnectedClient] = []
@@ -276,10 +279,16 @@ def websocket_broadcast_callback(topico: str, datos: dict):
     )
 
 
-def _renovar_modo_tiempo_real_medidores(listener: Any, clientes: list[ConnectedClient]) -> None:
-    renovar_modo_tiempo_real_medidores(
-        listener, alcance_de_clientes((c.es_superadmin, c.organizacion_id) for c in clientes)
-    )
+def _renovar_modo_tiempo_real_medidores(
+    listener: Any,
+    clientes_o_alcance: list[ConnectedClient] | AlcanceTiempoReal,
+    motivo: str = "heartbeat",
+) -> None:
+    if isinstance(clientes_o_alcance, AlcanceTiempoReal):
+        alcance = clientes_o_alcance
+    else:
+        alcance = alcance_de_clientes(clientes_o_alcance)
+    renovar_modo_tiempo_real_medidores(listener, alcance, motivo=motivo)
 
 
 async def _revalidar_sesiones_ws(app: FastAPI) -> None:
@@ -442,7 +451,7 @@ async def _autenticar_cliente_ws(websocket: WebSocket, settings: Settings, clien
 
 
 def _registrar_cliente_ws(cliente: ConnectedClient, client_host: str) -> None:
-    alcance_previo = alcance_de_clientes((c.es_superadmin, c.organizacion_id) for c in active_websockets)
+    alcance_previo = alcance_de_clientes(active_websockets)
     active_websockets.append(cliente)
     ws_metrics.total_conexiones += 1
     logger.info(
@@ -452,22 +461,71 @@ def _registrar_cliente_ws(cliente: ConnectedClient, client_host: str) -> None:
         organizacion_id=cliente.organizacion_id,
         es_superadmin=cliente.es_superadmin,
     )
-    # Sin esperar al heartbeat (hasta ~85 s) si el cliente nuevo mira medidores que nadie estaba mirando.
-    alcance_nuevo = alcance_de_clientes([(cliente.es_superadmin, cliente.organizacion_id)])
-    if not alcance_previo.cubre(alcance_nuevo):
+    # Sin esperar al heartbeat si el cliente nuevo ya trae suscripciones que nadie estaba mirando (D1: corte duro).
+    alcance_nuevo = alcance_de_clientes([cliente])
+    if not alcance_nuevo.vacio and not alcance_previo.cubre(alcance_nuevo):
         listener = get_mqtt_listener()
         if listener and listener.esta_conectado():
-            _renovar_modo_tiempo_real_medidores(listener, [cliente])
+            _renovar_modo_tiempo_real_medidores(listener, [cliente], motivo="conexion")
             # Solo si renovó todo lo conectado: correr la marca dejaría sin renovar a los demás más de 120 s.
             if alcance_nuevo.cubre(alcance_previo):
                 marca_renovacion.registrar()
 
 
-async def _bucle_recepcion_ws(websocket: WebSocket) -> None:
+async def _bucle_recepcion_ws(websocket: WebSocket, cliente: ConnectedClient | None = None) -> None:
     while True:
         data = await websocket.receive_text()
         if data in ("ping", '{"type":"ping"}'):
             await websocket.send_text(json.dumps({"type": "pong", "timestamp": datetime.now(timezone.utc).isoformat()}))
+            continue
+
+        try:
+            payload = json.loads(data)
+        except Exception:
+            continue
+
+        if not isinstance(payload, dict):
+            continue
+
+        action = payload.get("action") or payload.get("type")
+        if action == "ping":
+            await websocket.send_text(json.dumps({"type": "pong", "timestamp": datetime.now(timezone.utc).isoformat()}))
+        elif action == "subscribe":
+            uids: list[str] = []
+            uid_single = payload.get("device_uid")
+            if uid_single and isinstance(uid_single, str):
+                uids.append(uid_single)
+            uids_list = payload.get("device_uids")
+            if uids_list and isinstance(uids_list, list):
+                uids.extend([u for u in uids_list if isinstance(u, str)])
+
+            uids_norm = {normalizar_uid_rafaga(u) for u in uids if u.strip()}
+            if uids_norm and cliente is not None:
+                otros_clientes = [c for c in active_websockets if c is not cliente]
+                alcance_otros = alcance_de_clientes(otros_clientes)
+                nuevos_a_renovar = [u for u in uids_norm if u not in alcance_otros.dispositivos]
+
+                cliente.suscripciones.update(uids_norm)
+
+                if nuevos_a_renovar:
+                    listener = get_mqtt_listener()
+                    if listener and listener.esta_conectado():
+                        _renovar_modo_tiempo_real_medidores(
+                            listener,
+                            AlcanceTiempoReal(dispositivos=frozenset(nuevos_a_renovar)),
+                            motivo="suscripcion",
+                        )
+        elif action == "unsubscribe":
+            if cliente is not None:
+                uid_single = payload.get("device_uid")
+                if uid_single and isinstance(uid_single, str):
+                    cliente.suscripciones.discard(normalizar_uid_rafaga(uid_single))
+                elif "device_uids" in payload and isinstance(payload["device_uids"], list):
+                    for u in payload["device_uids"]:
+                        if isinstance(u, str):
+                            cliente.suscripciones.discard(normalizar_uid_rafaga(u))
+                else:
+                    cliente.suscripciones.clear()
 
 
 def _desconectar_cliente_ws(cliente: ConnectedClient, client_host: str, evento: str, **detalle: Any) -> None:
@@ -539,7 +597,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return
         _registrar_cliente_ws(cliente, client_host)
         try:
-            await _bucle_recepcion_ws(websocket)
+            await _bucle_recepcion_ws(websocket, cliente)
         except WebSocketDisconnect as e:
             _desconectar_cliente_ws(cliente, client_host, "ws_cliente_desconectado", code=e.code)
         except Exception as e:
