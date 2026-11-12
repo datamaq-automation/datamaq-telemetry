@@ -1,4 +1,4 @@
-"""tests/unit/test_alcance_tiempo_real.py — A qué medidores renovar el modo de tiempo real (#15)."""
+"""tests/unit/test_alcance_tiempo_real.py — A qué medidores renovar el modo de tiempo real (#15, #92)."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -6,43 +6,84 @@ from src.domain.telemetria.servicios.alcance_tiempo_real import (
     VENTANA_RECEPCION_RECIENTE_S,
     AlcanceTiempoReal,
     alcance_de_clientes,
+    alcance_de_suscripciones,
     publico_recientemente,
+)
+from src.domain.telemetria.servicios.limitador_rafaga import (
+    LimitadorRafagaService,
 )
 
 AHORA = datetime(2026, 10, 11, 21, 0, tzinfo=timezone.utc)
 
 
-# --- Dominio: alcance ---
+# --- Dominio: alcance por suscripción (#92) ---
 
 
 def test_alcance_sin_clientes_es_vacio():
     assert alcance_de_clientes([]).vacio
+    assert alcance_de_suscripciones([]).vacio
 
 
-def test_alcance_junta_las_organizaciones_de_los_clientes():
-    alcance = alcance_de_clientes([(False, "org-a"), (False, "org-b"), (False, "org-a")])
-    assert alcance == AlcanceTiempoReal(todas=False, organizaciones=frozenset({"org-a", "org-b"}))
+def test_alcance_solo_suscripto():
+    """Con suscripción a A, el alcance contiene A y no B (specs/rafaga-por-cliente-y-tope.md §6)."""
+    alcance = alcance_de_suscripciones([["ECC9FFB45488"]])
+    assert "ECC9FFB45488" in alcance.dispositivos
+    assert "D48C49F03724" not in alcance.dispositivos
+    assert not alcance.vacio
 
 
-def test_un_superadmin_conectado_abarca_todas():
-    assert alcance_de_clientes([(False, "org-a"), (True, None)]).todas
+def test_union_de_suscripciones_sin_duplicar():
+    """Dos clientes sobre A dan un solo A en el alcance (specs/rafaga-por-cliente-y-tope.md §6)."""
+    alcance = alcance_de_suscripciones([["ECC9FFB45488"], ["ECC9FFB45488"]])
+    assert alcance.dispositivos == frozenset({"ECC9FFB45488"})
 
 
-def test_cliente_sin_organizacion_ni_superadmin_no_aporta_alcance():
-    assert alcance_de_clientes([(False, None)]).vacio
+def test_cliente_sin_suscripcion_no_aporta_alcance_corte_defensivo_d1():
+    """Bajo D1 (corte duro defensivo), conexiones sin suscripción explícita no renuevan ráfagas."""
+
+    class DummyClient:
+        def __init__(self) -> None:
+            self.suscripciones: set[str] = set()
+
+    assert alcance_de_clientes([DummyClient()]).vacio
 
 
 def test_cubre():
-    todas = AlcanceTiempoReal(todas=True, organizaciones=frozenset())
-    solo_a = AlcanceTiempoReal(todas=False, organizaciones=frozenset({"org-a"}))
-    a_y_b = AlcanceTiempoReal(todas=False, organizaciones=frozenset({"org-a", "org-b"}))
-    vacio = AlcanceTiempoReal(todas=False, organizaciones=frozenset())
-    assert todas.cubre(a_y_b)
+    solo_a = AlcanceTiempoReal(dispositivos=frozenset({"ECC9FFB45488"}))
+    a_y_b = AlcanceTiempoReal(dispositivos=frozenset({"ECC9FFB45488", "D48C49F03724"}))
+    vacio = AlcanceTiempoReal(dispositivos=frozenset())
+
     assert a_y_b.cubre(solo_a)
     assert not solo_a.cubre(a_y_b)
-    assert not a_y_b.cubre(todas)
     assert not vacio.cubre(solo_a)
+    assert a_y_b.cubre(vacio)
     assert vacio.cubre(vacio)
+
+
+# --- Dominio: tope por minuto ventana deslizante (#92) ---
+
+
+def test_tope_por_minuto_ventana_deslizante():
+    """N+1 renovaciones en 60 s: solo N pasan (specs/rafaga-por-cliente-y-tope.md §6, D2: N=2)."""
+    limitador = LimitadorRafagaService(ventana_segundos=60.0, max_renovaciones=2)
+    uid = "ECC9FFB45488"
+
+    # t = 0 s (primera renovación: pasa)
+    assert limitador.registrar_renovacion(uid, ahora_ts=0.0) is True
+
+    # t = 30 s (segunda renovación: pasa, tope N=2 alcanzado)
+    assert limitador.registrar_renovacion(uid, ahora_ts=30.0) is True
+
+    # t = 45 s (tercera renovación: N+1 en <60s, debe ser rechazada)
+    assert limitador.puede_renovar(uid, ahora_ts=45.0) is False
+    assert limitador.registrar_renovacion(uid, ahora_ts=45.0) is False
+
+    # t = 61 s (la primera a t=0 s ya salió de la ventana deslizante: pasa)
+    assert limitador.puede_renovar(uid, ahora_ts=61.0) is True
+    assert limitador.registrar_renovacion(uid, ahora_ts=61.0) is True
+
+    # t = 62 s (ahora están t=30s y t=61s: tope de nuevo alcanzado)
+    assert limitador.puede_renovar(uid, ahora_ts=62.0) is False
 
 
 # --- Dominio: recepción reciente ---

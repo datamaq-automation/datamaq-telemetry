@@ -1,13 +1,17 @@
 """src/domain/telemetria/servicios/alcance_tiempo_real.py — A qué medidores renovar el modo de tiempo real.
 
-El modo de tiempo real (`realtime_sync_mode`) solo sirve para quien está mirando en vivo. Se renueva para los
-medidores de las organizaciones con un cliente WebSocket conectado, y solo si el medidor publicó hace poco:
-uno caído no responde, y mandarle un comando cada 75 s solo llena el journal.
+El modo de tiempo real (`realtime_sync_mode`) solo sirve para quien está mirando en vivo.
+Bajo D1 (corte duro defensivo) y D3 (#92), la ráfaga se renueva exclusivamente para los medidores
+a los que el cliente WebSocket se suscribe explícitamente, y solo si el medidor publicó hace poco
+(`VENTANA_RECEPCION_RECIENTE_S`).
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
+
+from src.domain.telemetria.servicios.limitador_rafaga import normalizar_uid_rafaga
 
 VENTANA_RECEPCION_RECIENTE_S: int = 600
 """`visto_por_ultima_vez` se actualiza como mucho cada 60 s mientras el medidor publica: 10 min es margen de sobra."""
@@ -15,39 +19,46 @@ VENTANA_RECEPCION_RECIENTE_S: int = 600
 
 @dataclass(frozen=True)
 class AlcanceTiempoReal:
-    """Organizaciones cuyos medidores alguien está mirando en vivo.
+    """Dispositivos específicos cuyos medidores alguien está mirando en vivo."""
 
-    `todas` es True si hay un superadmin conectado: ve todos los medidores, incluso los que no tienen planta.
-    """
-
-    todas: bool
-    organizaciones: frozenset[str]
+    dispositivos: frozenset[str] = field(default_factory=frozenset)
 
     @property
     def vacio(self) -> bool:
-        return not self.todas and not self.organizaciones
+        return len(self.dispositivos) == 0
 
     def cubre(self, otro: "AlcanceTiempoReal") -> bool:
-        if self.todas:
-            return True
-        if otro.todas:
-            return False
-        return otro.organizaciones <= self.organizaciones
+        return otro.dispositivos <= self.dispositivos
+
+    def __contains__(self, uid: str) -> bool:
+        return normalizar_uid_rafaga(uid) in self.dispositivos
 
 
-def alcance_de_clientes(clientes: Iterable[tuple[bool, str | None]]) -> AlcanceTiempoReal:
-    """Alcance a partir de pares `(es_superadmin, organizacion_id)` de los clientes conectados.
+def alcance_de_suscripciones(suscripciones: Iterable[Iterable[str]]) -> AlcanceTiempoReal:
+    """Genera el alcance a partir de listas o conjuntos de UIDs suscriptos por conexión."""
+    uids: set[str] = set()
+    for coleccion in suscripciones:
+        for uid in coleccion:
+            if uid:
+                uids.add(normalizar_uid_rafaga(uid))
+    return AlcanceTiempoReal(dispositivos=frozenset(uids))
 
-    Un cliente que no es superadmin y no tiene organización no aporta nada: tampoco recibe eventos
-    (`debe_recibir_evento`).
+
+def alcance_de_clientes(clientes: Iterable[Any]) -> AlcanceTiempoReal:
+    """Genera el alcance a partir de clientes WebSocket conectados.
+
+    Bajo D1 (corte duro defensivo), conexiones sin suscripción explícita no aportan
+    ningún dispositivo al alcance.
     """
-    organizaciones: set[str] = set()
-    for es_superadmin, organizacion_id in clientes:
-        if es_superadmin:
-            return AlcanceTiempoReal(todas=True, organizaciones=frozenset())
-        if organizacion_id:
-            organizaciones.add(organizacion_id)
-    return AlcanceTiempoReal(todas=False, organizaciones=frozenset(organizaciones))
+    suscripciones: list[Iterable[str]] = []
+    for cliente in clientes:
+        if hasattr(cliente, "suscripciones"):
+            suscripciones.append(cliente.suscripciones)
+        elif isinstance(cliente, (set, list, tuple, frozenset)) and cliente:
+            primero = next(iter(cliente))
+            if isinstance(primero, str):
+                suscripciones.append(cliente)
+    return alcance_de_suscripciones(suscripciones)
 
 
 def publico_recientemente(
