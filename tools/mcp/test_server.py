@@ -15,11 +15,17 @@ from mcp.server.fastmcp import Context
 from tools.mcp.server import (
     _advertencias_calidad,
     _cobertura_fases,
+    _limpiar_rate_limit_pat,
     datamaq_analizar_capacitores,
+    datamaq_auditar_balance_factura,
     datamaq_consultar_alertas,
+    datamaq_consultar_calidad_enre628,
+    datamaq_consultar_facturas_distribuidora,
     datamaq_consultar_penalizaciones,
     datamaq_consultar_potencia_reciente,
+    datamaq_diagnosticar_anomalias_electricas,
     datamaq_listar_plantas,
+    datamaq_optimizar_capacidad_convenida,
     mcp,
     set_client,
 )
@@ -33,7 +39,7 @@ def limpiar_cliente():
 
 
 def test_herramientas_registradas():
-    """Valida que las 5 herramientas de diagnóstico requeridas estén registradas."""
+    """Valida que las 10 herramientas de diagnóstico y auditoría requeridas estén registradas."""
     tools = mcp._tool_manager.list_tools()
     nombres_herramientas = {t.name for t in tools}
 
@@ -43,6 +49,11 @@ def test_herramientas_registradas():
         "datamaq_analizar_capacitores",
         "datamaq_consultar_penalizaciones",
         "datamaq_consultar_potencia_reciente",
+        "datamaq_optimizar_capacidad_convenida",
+        "datamaq_consultar_facturas_distribuidora",
+        "datamaq_auditar_balance_factura",
+        "datamaq_consultar_calidad_enre628",
+        "datamaq_diagnosticar_anomalias_electricas",
     }
     assert esperadas.issubset(nombres_herramientas), f"Faltan herramientas: {esperadas - nombres_herramientas}"
 
@@ -781,6 +792,10 @@ def _handler_con_ubicacion(request: httpx.Request) -> httpx.Response:
         (datamaq_analizar_capacitores, {"planta_id": "planta-alpha"}),
         (datamaq_consultar_penalizaciones, {"planta_id": "planta-alpha"}),
         (datamaq_consultar_potencia_reciente, {"planta_id": "planta-alpha"}),
+        (datamaq_optimizar_capacidad_convenida, {"planta_id": "planta-alpha"}),
+        (datamaq_consultar_facturas_distribuidora, {"planta_id": "planta-alpha"}),
+        (datamaq_consultar_calidad_enre628, {"planta_id": "planta-alpha"}),
+        (datamaq_diagnosticar_anomalias_electricas, {"dispositivo_id": "d1"}),
     ],
 )
 async def test_ninguna_herramienta_expone_direccion_ni_coordenadas(herramienta, argumentos):
@@ -806,3 +821,316 @@ async def test_listar_plantas_solo_devuelve_los_campos_de_identificacion():
     plantas = await datamaq_listar_plantas()
 
     assert set(plantas[0]) == {"id", "organizacion_id", "nombre", "slug", "creado_en", "actualizado_en"}
+
+
+# ==============================================================================
+# Pruebas de la Fase 1: Catálogo de Auditoría Tarifaria y Calidad (Issue #187)
+# ==============================================================================
+
+
+@pytest.mark.asyncio
+async def test_datamaq_optimizar_capacidad_convenida():
+    """Prueba la optimización de potencia CSC y el retorno del descargo legal."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/analitica/optimizacion-csc/durax"
+        return httpx.Response(
+            200,
+            json={
+                "planta_id": "durax",
+                "distribuidora": "edesur",
+                "esquema_potencia": "capacidad_unica",
+                "capacidad_actual_kw": 848.40,
+                "capacidad_sugerida_kw": 750.00,
+                "ahorro_anual_estimado_ars": 1250000.50,
+                "costo_anual_actual_ars": 15000000.00,
+                "costo_anual_optimizado_ars": 13749999.50,
+                "metodo": "cuantil_un_tercio",
+                "disclaimer_legal": (
+                    "Este informe constituye una estimación técnica no vinculante basada en la "
+                    "Res. ENRE 303/2025. La modificación formal de la capacidad convenida requiere "
+                    "gestión expresa ante la distribuidora concesionaria."
+                ),
+                "cant_facturas_analizadas": 12,
+                "potencias_adquiridas_kw": [720.0, 740.0, 760.0],
+                "desglose_mensual": [],
+            },
+        )
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    res = await datamaq_optimizar_capacidad_convenida("durax")
+
+    assert res["planta_id"] == "durax"
+    assert res["capacidad_sugerida_kw"] == 750.00
+    assert res["ahorro_anual_estimado_ars"] == 1250000.50
+    assert "Res. ENRE 303/2025" in res["disclaimer_legal"]
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_facturas_distribuidora_sin_y_con_anio():
+    """Prueba la consulta del histórico de facturas y el filtrado opcional por año."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/sge/plantas/durax/facturas-distribuidora"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "f-1",
+                    "periodo": "2026-09",
+                    "proveedor": "edesur",
+                    "tarifa": "T3 BT",
+                    "importe_total_ars": 5000000.00,
+                    "importe_potencia_ars": 1200000.00,
+                    "importe_energia_ars": 3000000.00,
+                    "recargo_exceso_ars": 50000.00,
+                    "penalizacion_reactiva_ars": 0.00,
+                    "importe_impuestos_ars": 750000.00,
+                    "potencia_contratada_punta_kw": 848.40,
+                    "potencia_adquirida_punta_kw": 800.00,
+                },
+                {
+                    "id": "f-2",
+                    "periodo": "2025-12",
+                    "proveedor": "edesur",
+                    "tarifa": "T3 BT",
+                    "importe_total_ars": 4500000.00,
+                    "importe_potencia_ars": 1100000.00,
+                    "importe_energia_ars": 2800000.00,
+                    "recargo_exceso_ars": 0.00,
+                    "penalizacion_reactiva_ars": 10000.00,
+                    "importe_impuestos_ars": 590000.00,
+                    "potencia_contratada_punta_kw": 848.40,
+                    "potencia_adquirida_punta_kw": 790.00,
+                },
+            ],
+        )
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    # Sin año: retorna ambas
+    todas = await datamaq_consultar_facturas_distribuidora("durax")
+    assert len(todas) == 2
+    assert todas[0]["periodo"] == "2026-09"
+    assert todas[0]["total_facturado_ars"] == 5000000.00
+
+    # Con filtro 2026: retorna solo la primera
+    solo_2026 = await datamaq_consultar_facturas_distribuidora("durax", anio=2026)
+    assert len(solo_2026) == 1
+    assert solo_2026[0]["periodo"] == "2026-09"
+
+    # Con filtro 2024: vacío
+    solo_2024 = await datamaq_consultar_facturas_distribuidora("durax", anio=2024)
+    assert len(solo_2024) == 0
+
+
+def test_datamaq_auditar_balance_factura_cuadratura():
+    """Prueba la validación determinista de balance contable con tolerancia de $1.00 ARS."""
+    # 1. Cuadratura exacta
+    res_exacto = datamaq_auditar_balance_factura(
+        total_facturado_ars=1000.00,
+        cargo_potencia_ars=300.00,
+        cargo_energia_ars=500.00,
+        recargo_exceso_ars=50.00,
+        penalizacion_reactiva_ars=50.00,
+        otros_impuestos_ars=100.00,
+    )
+    assert res_exacto["cuadra"] is True
+    assert res_exacto["discrepancia_ars"] == 0.0
+
+    # 2. Tolerancia de redondeo (diferencia de $0.50 ARS)
+    res_tolerancia = datamaq_auditar_balance_factura(
+        total_facturado_ars=1000.50,
+        cargo_potencia_ars=300.00,
+        cargo_energia_ars=500.00,
+        recargo_exceso_ars=50.00,
+        penalizacion_reactiva_ars=50.00,
+        otros_impuestos_ars=100.00,
+    )
+    assert res_tolerancia["cuadra"] is True
+    assert abs(res_tolerancia["discrepancia_ars"] - 0.50) < 1e-4
+
+    # 3. Desbalance contable (diferencia de $200.00 ARS)
+    res_desbalance = datamaq_auditar_balance_factura(
+        total_facturado_ars=1200.00,
+        cargo_potencia_ars=300.00,
+        cargo_energia_ars=500.00,
+        recargo_exceso_ars=50.00,
+        penalizacion_reactiva_ars=50.00,
+        otros_impuestos_ars=100.00,
+    )
+    assert res_desbalance["cuadra"] is False
+    assert abs(res_desbalance["discrepancia_ars"] - 200.00) < 1e-4
+    assert "excede la tolerancia" in res_desbalance["mensaje"]
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_calidad_enre628_semaforo():
+    """Prueba la evaluación de calidad del factor de potencia bajo Res. ENRE 628/2024."""
+
+    def handler_verde(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/analitica/penalizaciones/planta":
+            return httpx.Response(200, json={"penalizacion_estimada_ars": 0.0, "horas_bajo_fp": 0.0})
+        if request.url.path == "/api/v1/dispositivos":
+            return httpx.Response(200, json=[{"id": "m1", "ubicacion_tag": "TGBT"}])
+        if request.url.path.startswith("/api/v1/telemetria/"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "fase_r": {"net_active_power_W": 10000.0, "reactive_power_var": 2000.0},
+                        "fase_s": {"net_active_power_W": 10000.0, "reactive_power_var": 2000.0},
+                        "fase_t": {"net_active_power_W": 10000.0, "reactive_power_var": 2000.0},
+                        "power_factor": 0.98,
+                    }
+                ],
+            )
+        if request.url.path == "/api/v1/alertas":
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler_verde), base_url="http://datamaq.local"))
+    res_verde = await datamaq_consultar_calidad_enre628("durax")
+    assert res_verde["zona_semaforo"] == "Verde"
+    assert res_verde["recargo_proyectado_ars"] == 0.0
+    assert "ENRE 628/2024" in res_verde["normativa"]
+
+    # Simular semáforo Rojo (< 0.85)
+    def handler_rojo(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/analitica/penalizaciones/planta":
+            return httpx.Response(200, json={"penalizacion_estimada_ars": 350000.0, "horas_bajo_fp": 120.0})
+        if request.url.path == "/api/v1/dispositivos":
+            return httpx.Response(200, json=[{"id": "m1", "ubicacion_tag": "TGBT"}])
+        if request.url.path.startswith("/api/v1/telemetria/"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "fase_r": {"net_active_power_W": 10000.0, "reactive_power_var": 9000.0},
+                        "fase_s": {"net_active_power_W": 10000.0, "reactive_power_var": 9000.0},
+                        "fase_t": {"net_active_power_W": 10000.0, "reactive_power_var": 9000.0},
+                        "power_factor": 0.74,
+                    }
+                ],
+            )
+        if request.url.path == "/api/v1/alertas":
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler_rojo), base_url="http://datamaq.local"))
+    res_rojo = await datamaq_consultar_calidad_enre628("durax")
+    assert res_rojo["zona_semaforo"] == "Rojo"
+    assert res_rojo["recargo_proyectado_ars"] == 350000.0
+    assert "urgente" in res_rojo["acciones_recomendadas"].lower()
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas():
+    """Prueba el diagnóstico de desbalance de fases y anomalías de tensión/corriente."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "voltage_a": 220.0,
+                        "voltage_b": 221.0,
+                        "voltage_c": 219.0,
+                        "current_a": 100.0,
+                        "current_b": 98.0,
+                        "current_c": 102.0,
+                        "desbalance_tension": 2.5,
+                    },
+                    {
+                        "voltage_a": 250.0,  # Sobretensión (> 242V)
+                        "voltage_b": 210.0,
+                        "voltage_c": 180.0,  # Subtensión (< 198V)
+                        "current_a": 120.0,
+                        "current_b": 50.0,
+                        "current_c": 40.0,  # Desbalance de corriente pronunciado
+                        "desbalance_tension": 18.0,  # > 15%
+                    },
+                ],
+            )
+        if "/telemetria/alerts/" in request.url.path:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "tipo_alerta": "DESBALANCE_TENSION",
+                        "severidad": "CRITICAL",
+                        "mensaje": "Desbalance de tensión excede 15%",
+                        "fecha_inicio": "2026-11-09T10:00:00Z",
+                    }
+                ],
+            )
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-1", horas=24)
+
+    assert diag["dispositivo_id"] == "medidor-1"
+    assert diag["muestras_analizadas"] == 2
+    assert diag["supera_umbral_critico_15_pct"] is True
+    assert diag["anomalias_sobretension_count"] == 1
+    assert diag["anomalias_subtension_count"] == 1
+    assert diag["alertas_abiertas_count"] == 1
+    assert "degradada" in diag["diagnostico"].lower()
+
+
+@pytest.mark.asyncio
+async def test_aislamiento_multitenant_rechaza_planta_ajena():
+    def handler(request: httpx.Request) -> httpx.Response:
+        # La API de DataMaq valida planta_ownership y retorna 403 ante una planta ajena
+        if request.url.params.get("planta_id") == "planta-ajena-no-autorizada":
+            return httpx.Response(
+                403,
+                json={"detail": "acceso_denegado_planta: la planta no pertenece a la organización del usuario"},
+            )
+        return httpx.Response(200, json=[])
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await datamaq_consultar_alertas(planta_id="planta-ajena-no-autorizada")
+
+    assert "403" in str(exc_info.value)
+    assert "Acceso denegado" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_defensivo_pat_60_req_min():
+    _limpiar_rate_limit_pat()
+    token_pat = "dmk_live_testrate1234567890abcdef"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("authorization") == f"Bearer {token_pat}"
+        return httpx.Response(200, json=[{"id": "planta-alpha"}])
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    # Creamos un Context simulado con el token Bearer PAT
+    mock_request = MagicMock()
+    mock_request.headers = {"authorization": f"Bearer {token_pat}"}
+    mock_context = MagicMock()
+    mock_context.request_context.request = mock_request
+
+    # Ejecutar 60 peticiones exitosas
+    for _ in range(60):
+        plantas = await datamaq_listar_plantas(ctx=mock_context)
+        assert len(plantas) == 1
+
+    # La petición 61 debe ser rechazada por 429
+    with pytest.raises(RuntimeError) as exc_info:
+        await datamaq_listar_plantas(ctx=mock_context)
+
+    assert "429" in str(exc_info.value)
+    assert "Límite excedido" in str(exc_info.value)
+
+    # Limpiar y verificar que vuelve a permitir peticiones
+    _limpiar_rate_limit_pat()
+    plantas_tras_limpieza = await datamaq_listar_plantas(ctx=mock_context)
+    assert len(plantas_tras_limpieza) == 1

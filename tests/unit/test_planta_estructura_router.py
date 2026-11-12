@@ -82,8 +82,16 @@ def _cliente(rol: str = "admin") -> tuple[TestClient, MagicMock]:
     mock_use_case.potencia_referencia.return_value = None
     app.dependency_overrides[get_planta_estructura_use_case] = lambda: mock_use_case
     app.dependency_overrides[get_consultar_nodo_unifilar_use_case] = lambda: mock_use_case
-    # El control de acceso por planta se prueba en test_aislamiento_planta_api.py.
-    app.dependency_overrides[resolver_planta_permitida] = lambda planta_id=None: planta_id
+
+    # Fixture representativa de resolución de planta
+    def _mock_resolver_planta(planta_id: str | None = None) -> str | None:
+        if planta_id == "planta-ajena":
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=403, detail="planta_no_permitida")
+        return planta_id
+
+    app.dependency_overrides[resolver_planta_permitida] = _mock_resolver_planta
     app.dependency_overrides[get_usuario_actual] = lambda: {
         "sub": "u1",
         "rol": rol,

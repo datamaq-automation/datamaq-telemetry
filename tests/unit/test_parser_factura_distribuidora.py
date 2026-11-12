@@ -10,6 +10,8 @@ CAMMESA (período 2024-01) siguen siendo parciales, por coordenadas (ver su come
 valores esperados de cada `assert` están verificados a mano contra el PDF original.
 """
 
+import re
+
 import pytest
 from reportlab.pdfgen import canvas
 
@@ -824,3 +826,20 @@ def test_edelap_12_facturas_reales_extraen_desglose_y_balancean():
         assert factura.importe_total_ars == pytest.approx(
             factura.importe_neto_ars + factura.importe_impuestos_ars, abs=1.0
         )
+
+
+def test_edelap_sin_total_a_pagar_lanza_ilegible_en_lugar_de_total_cero(tmp_path):
+    """#180: un total no encontrado no puede quedar como importe_total_ars=0.0 en silencio."""
+    lineas = [linea for linea in LINEAS_EDELAP_202411 if not re.match(r"^1º \d{2}/\d{2}/\d{4} [\d.]+,\d{2}$", linea)]
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="total"):
+        _parsear(tmp_path, lineas)
+
+
+def test_cammesa_sin_total_de_liquidacion_lanza_ilegible_en_lugar_de_total_cero(tmp_path):
+    palabras = [p for p in PALABRAS_CAMMESA_UPP_202401 if p[0] not in ("TOTAL", "24.627.268,27")]
+    ruta_pdf = str(tmp_path / "cammesa_sin_total.pdf")
+    _generar_pdf_por_palabras(ruta_pdf, palabras)
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="total"):
+        ParserFacturaEnergiaCammesa().parsear(ruta_pdf, PLANTA_ID)

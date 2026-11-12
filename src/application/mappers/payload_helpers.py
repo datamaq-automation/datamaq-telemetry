@@ -8,6 +8,13 @@ from src.domain.telemetria.entities import MedicionFase
 from src.domain.telemetria.services import CalculadoraPotenciaService
 
 
+def _primer_no_nulo(d: dict[str, Any], *claves: str) -> Any:
+    for c in claves:
+        if d.get(c) is not None:
+            return d[c]
+    return None
+
+
 def _extraer_potencia_activa_total(
     total_data: dict[str, Any],
     fase_r: MedicionFase,
@@ -15,12 +22,13 @@ def _extraer_potencia_activa_total(
     fase_t: MedicionFase,
     has_phases_dict: bool,
 ) -> float | None:
-    p_tot = (
-        total_data.get("net_active_power_W")
-        or total_data.get("m_p_tot")
-        or total_data.get("total_active_power")
-        or total_data.get("p_tot")
-        or total_data.get("P_tot")
+    p_tot = _primer_no_nulo(
+        total_data,
+        "net_active_power_W",
+        "m_p_tot",
+        "total_active_power",
+        "p_tot",
+        "P_tot",
     )
     if p_tot is None and not has_phases_dict:
         p_tot = total_data.get("p")
@@ -38,12 +46,13 @@ def _extraer_potencia_reactiva_total(
     fase_t: MedicionFase,
     has_phases_dict: bool,
 ) -> float | None:
-    q_tot = (
-        total_data.get("net_reactive_power_VAR")
-        or total_data.get("m_q_tot")
-        or total_data.get("total_reactive_power")
-        or total_data.get("q_tot")
-        or total_data.get("Q_tot")
+    q_tot = _primer_no_nulo(
+        total_data,
+        "net_reactive_power_VAR",
+        "m_q_tot",
+        "total_reactive_power",
+        "q_tot",
+        "Q_tot",
     )
     if q_tot is None and not has_phases_dict:
         q_tot = total_data.get("q")
@@ -61,12 +70,13 @@ def _extraer_potencia_aparente_total(
     fase_t: MedicionFase,
     has_phases_dict: bool,
 ) -> float | None:
-    s_tot = (
-        total_data.get("net_apparent_power_VA")
-        or total_data.get("m_s_tot")
-        or total_data.get("total_apparent_power")
-        or total_data.get("s_tot")
-        or total_data.get("S_tot")
+    s_tot = _primer_no_nulo(
+        total_data,
+        "net_apparent_power_VA",
+        "m_s_tot",
+        "total_apparent_power",
+        "s_tot",
+        "S_tot",
     )
     if s_tot is None and not has_phases_dict:
         s_tot = total_data.get("s")
@@ -83,15 +93,16 @@ def _extraer_fp_total(
     s_tot: float | None,
     has_phases_dict: bool,
 ) -> float | None:
-    fp_tot = (
-        total_data.get("power_factor")
-        or total_data.get("m_pf_tot")
-        or total_data.get("total_power_factor")
-        or total_data.get("fp_tot")
-        or total_data.get("pf_tot")
+    fp_tot = _primer_no_nulo(
+        total_data,
+        "power_factor",
+        "m_pf_tot",
+        "total_power_factor",
+        "fp_tot",
+        "pf_tot",
     )
     if fp_tot is None and not has_phases_dict:
-        fp_tot = total_data.get("fp") or total_data.get("pf")
+        fp_tot = _primer_no_nulo(total_data, "fp", "pf")
     if fp_tot is None:
         fp_tot = CalculadoraPotenciaService.calcular_factor_potencia(
             float(p_tot) if p_tot is not None else None,
