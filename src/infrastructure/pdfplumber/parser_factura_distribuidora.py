@@ -20,6 +20,7 @@ con el campo que faltó), no un fallo silencioso.
 
 import re
 from dataclasses import dataclass
+from io import BytesIO
 
 import pdfplumber
 
@@ -60,6 +61,25 @@ def _extraer_texto(ruta_pdf: str) -> str:
     except Exception as e:
         raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF '{ruta_pdf}': {e}") from e
     return "\n".join(paginas)
+
+
+def _extraer_texto_desde_bytes(contenido_pdf: bytes) -> str:
+    """Extrae el texto de un PDF recibido en memoria, sin escribirlo en disco."""
+    if not contenido_pdf:
+        raise FacturaDistribuidoraIlegibleError("El archivo PDF está vacío.")
+
+    try:
+        with pdfplumber.open(BytesIO(contenido_pdf)) as pdf:
+            paginas = [pagina.extract_text() or "" for pagina in pdf.pages]
+    except Exception as e:
+        raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF recibido: {e}") from e
+
+    texto = "\n".join(paginas)
+
+    if not texto.strip():
+        raise FacturaDistribuidoraIlegibleError("El PDF no contiene texto extraíble.")
+
+    return texto
 
 
 def _normalizar_distribuidora(texto: str) -> str:
