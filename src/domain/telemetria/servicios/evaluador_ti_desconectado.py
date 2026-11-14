@@ -59,9 +59,9 @@ class EvaluadorTiDesconectadoService:
                 continue
 
             v = med.tension.voltios if med.tension else None
-            i = med.corriente.amperios if med.corriente else 0.0
+            i = med.corriente.amperios if med.corriente else None
 
-            if v is not None and v >= umbral_tension_minima and i <= umbral_corriente_nula:
+            if v is not None and i is not None and v >= umbral_tension_minima and i <= umbral_corriente_nula:
                 alertas.append(
                     AlertaDispositivo(
                         id=None,

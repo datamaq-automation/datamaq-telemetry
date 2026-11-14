@@ -126,7 +126,7 @@ class AtribuidorConsumoService:
         # residual, así que el orden queda determinado.
         _, atribuida = cls._agrupar(intervalos, nombres, residual_kwh=0.0, denominador_kwh=energia_total_kwh)
         residual = energia_total_kwh - atribuida
-        fraccion = residual / energia_total_kwh
+        fraccion = residual / energia_total_kwh if energia_total_kwh > 0 else 0.0
         items, _ = cls._agrupar(intervalos, nombres, max(residual, 0.0), energia_total_kwh)
 
         advertencia = None
