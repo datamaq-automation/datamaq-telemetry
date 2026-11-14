@@ -44,6 +44,8 @@ RUTAS_POR_PLANTA = [
     "/api/v1/sge/plantas/{p}/balance-energia",
     "/api/v1/sge/plantas/{p}/ahorros-cusum?unidades_producidas=1&horas_periodo=1&energia_real_kwh=1",
     "/api/v1/sge/plantas/{p}/linea-base",
+    "/api/v1/sge/plantas/{p}/facturas-distribuidora",
+    "/api/v1/sge/plantas/{p}/costo-estimado",
     "/api/v1/analitica/banco-capacitores/planta?planta_id={p}",
     "/api/v1/analitica/penalizaciones/planta?planta_id={p}",
     "/api/v1/planta/unifilar?planta_id={p}",
