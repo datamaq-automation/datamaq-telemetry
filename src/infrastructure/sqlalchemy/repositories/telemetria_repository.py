@@ -479,7 +479,7 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
 
         return float(result) if result is not None else None
 
-    def obtener_potencia_bucketizada_sql(
+    def obtener_potencia_bucketizada(
         self, device_ids: list[str], desde: datetime, hasta: datetime, bucket_segundos: int = 300
     ) -> list[float]:
         """Bucketiza y suma potencia activa en SQL, retorna lista de valores para percentil.
@@ -521,3 +521,6 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
 
         buckets = query.all()
         return [float(potencia) for _, potencia in buckets if potencia is not None]
+
+    # Alias de retrocompatibilidad temporal (Issue #117)
+    obtener_potencia_bucketizada_sql = obtener_potencia_bucketizada

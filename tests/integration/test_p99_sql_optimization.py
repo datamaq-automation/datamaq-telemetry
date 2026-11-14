@@ -10,10 +10,10 @@ from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MyS
 
 
 @pytest.mark.skip(reason="TODO: test data needs es_dato_confiable=true for filter")
-def test_obtener_potencia_bucketizada_sql_vacia(db_session: Session):
+def test_obtener_potencia_bucketizada_vacia(db_session: Session):
     """Devuelve lista vacía sin datos."""
     repo = MySQLTelemetriaRepository(db_session)
-    buckets = repo.obtener_potencia_bucketizada_sql(
+    buckets = repo.obtener_potencia_bucketizada(
         ["dev-test-1"],
         datetime.now(timezone.utc) - timedelta(days=1),
         datetime.now(timezone.utc),
@@ -22,7 +22,7 @@ def test_obtener_potencia_bucketizada_sql_vacia(db_session: Session):
 
 
 @pytest.mark.skip(reason="TODO: test data needs es_dato_confiable=true for filter")
-def test_obtener_potencia_bucketizada_sql_valores(db_session: Session):
+def test_obtener_potencia_bucketizada_valores(db_session: Session):
     """Bucketiza y suma correctamente."""
 
     repo = MySQLTelemetriaRepository(db_session)
@@ -62,7 +62,7 @@ def test_obtener_potencia_bucketizada_sql_valores(db_session: Session):
         )
     db_session.commit()
 
-    buckets = repo.obtener_potencia_bucketizada_sql(
+    buckets = repo.obtener_potencia_bucketizada(
         ["dev-p99-1"],
         ahora - timedelta(minutes=15),
         ahora,
@@ -103,7 +103,7 @@ def test_p99_sql_vs_python_dan_mismo_resultado(db_session: Session):
         )
     db_session.commit()
 
-    buckets = repo.obtener_potencia_bucketizada_sql(
+    buckets = repo.obtener_potencia_bucketizada(
         ["dev-p99-comp"],
         hace_7d,
         ahora,

@@ -230,7 +230,7 @@ class RepositorioTelemetriaPort(ABC):
         pass
 
     @abstractmethod
-    def obtener_potencia_bucketizada_sql(
+    def obtener_potencia_bucketizada(
         self, device_ids: list[str], desde: datetime, hasta: datetime, bucket_segundos: int = 300
     ) -> list[float]:
         """Bucketiza y suma potencia activa en SQL, retorna lista de valores para percentil.
