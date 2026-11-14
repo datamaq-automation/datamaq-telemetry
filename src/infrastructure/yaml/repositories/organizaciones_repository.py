@@ -384,6 +384,20 @@ class YamlOrganizacionesRepository(RepositorioOrganizacionesPort):
                         )
         return None
 
+    def dispositivos_con_energia_desde_potencia_corregida(self) -> frozenset[str]:
+        """`dispositivo_id` de los medidores que declaran `energia_desde_potencia_corregida: true` (#93, opt-in).
+
+        Booleano estricto: un valor distinto de `true` (p. ej. el string "true") no activa la derivación. Un dato
+        viejo sin el campo deja a todos con el contador.
+        """
+        ids: set[str] = set()
+        for raw in self._cargar_organizaciones_raw():
+            for p in raw.get("plantas", []):
+                for m in p.get("medidores", []) or []:
+                    if m.get("energia_desde_potencia_corregida") is True and m.get("dispositivo_id"):
+                        ids.add(str(m["dispositivo_id"]))
+        return frozenset(ids)
+
     def obtener_facturas_planta(self, planta_id: str) -> list[FacturaDistribuidora]:
         facturas = [
             _parsear_factura(f)
