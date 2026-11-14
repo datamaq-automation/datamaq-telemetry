@@ -109,7 +109,7 @@ def test_revocar_token_mcp() -> None:
 def test_validar_token_mcp_exitoso() -> None:
     repo_tokens = InMemoryTokensMcpRepository()
     repo_usuarios = InMemoryUsuariosRepository()
-    usuario = UsuarioAuth(id="usr-1", usuario="ingeniero@datamaq.com", hash_contrasena="hash", esta_activo=True)
+    usuario = UsuarioAuth(id="usr-1", usuario="operador@datamaq.com", hash_contrasena="hash", esta_activo=True)
     repo_usuarios.guardar(usuario)
 
     crear_uc = CrearTokenMcpUseCase(repo_tokens)
@@ -128,7 +128,7 @@ def test_validar_token_mcp_exitoso() -> None:
 def test_validar_token_mcp_fallas() -> None:
     repo_tokens = InMemoryTokensMcpRepository()
     repo_usuarios = InMemoryUsuariosRepository()
-    usuario = UsuarioAuth(id="usr-1", usuario="ingeniero@datamaq.com", hash_contrasena="hash", esta_activo=False)
+    usuario = UsuarioAuth(id="usr-1", usuario="operador@datamaq.com", hash_contrasena="hash", esta_activo=False)
     repo_usuarios.guardar(usuario)
 
     crear_uc = CrearTokenMcpUseCase(repo_tokens)
