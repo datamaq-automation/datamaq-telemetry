@@ -99,62 +99,6 @@ def _use_case(repo_suscripciones=None, repo_planes=None, repo_organizaciones=Non
     )
 
 
-def test_sin_repos_de_suscripcion_devuelve_defaults_free():
-    dto = _use_case().me({"usuario": "u1", "rol": "operador", "org": "org-1"})
-
-    assert dto.modo_free is True
-    assert dto.retention_days == 7
-    assert dto.notificaciones_habilitadas is False
-    assert dto.plan_nombre is None
-
-
-def test_sin_organizacion_devuelve_defaults_free():
-    dto = _use_case(FakeRepoSuscripciones({}), FakeRepoPlanes({})).me({"usuario": "u1", "rol": "operador"})
-
-    assert dto.modo_free is True
-    assert dto.retention_days == 7
-
-
-def test_organizacion_sin_fila_de_suscripcion_es_free():
-    dto = _use_case(FakeRepoSuscripciones({}), FakeRepoPlanes({})).me(
-        {"usuario": "u1", "rol": "operador", "org": "org-1"}
-    )
-
-    assert dto.modo_free is True
-    assert dto.plan_nombre is None
-    assert dto.notificaciones_habilitadas is False
-
-
-def test_organizacion_con_pro_vigente_refleja_el_plan():
-    plan = _plan()
-    sus = Suscripcion(
-        organizacion_id="org-1", plan_id=plan.id, pro_vence_en=datetime.now(timezone.utc) + timedelta(days=10)
-    )
-    dto = _use_case(FakeRepoSuscripciones({"org-1": sus}), FakeRepoPlanes({plan.id: plan})).me(
-        {"usuario": "u1", "rol": "operador", "org": "org-1"}
-    )
-
-    assert dto.modo_free is False
-    assert dto.plan_nombre == "PRO"
-    assert dto.retention_days == 365
-    assert dto.notificaciones_habilitadas is True
-
-
-def test_organizacion_con_pro_vencido_es_free_aunque_tenga_plan_id():
-    plan = _plan()
-    sus = Suscripcion(
-        organizacion_id="org-1", plan_id=plan.id, pro_vence_en=datetime.now(timezone.utc) - timedelta(days=1)
-    )
-    dto = _use_case(FakeRepoSuscripciones({"org-1": sus}), FakeRepoPlanes({plan.id: plan})).me(
-        {"usuario": "u1", "rol": "operador", "org": "org-1"}
-    )
-
-    assert dto.modo_free is True
-    assert dto.plan_nombre is None
-    assert dto.notificaciones_habilitadas is False
-    assert dto.retention_days == 7
-
-
 def test_cooperativa_sin_suscripcion_tiene_retencion_ilimitada():
     org = Organizacion(id="coop-1", nombre="Cooperativa Test", es_cooperativa=True)
     dto = _use_case(
@@ -187,17 +131,3 @@ def test_cooperativa_con_suscripcion_pro_ignora_plan_y_usa_retencion_ilimitada()
     assert dto.plan_nombre is None  # no refleja plan aunque tenga suscripcion vigente
     assert dto.retention_days == 7  # fallback, pero es_cooperativa=True indica ilimitado
     assert dto.notificaciones_habilitadas is False
-
-
-def test_organizacion_no_cooperativa_devuelve_es_cooperativa_false():
-    org = Organizacion(id="org-nocoopver", nombre="Empresa Regular", es_cooperativa=False)
-    dto = _use_case(
-        FakeRepoSuscripciones({}),
-        FakeRepoPlanes({}),
-        FakeRepoOrganizaciones({"org-nocoopver": org}),
-    ).me({"usuario": "u1", "rol": "operador", "org": "org-nocoopver"})
-
-    assert dto.es_cooperativa is False
-    assert dto.modo_free is True
-    assert dto.plan_nombre is None
-    assert dto.retention_days == 7

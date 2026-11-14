@@ -144,7 +144,6 @@ def get_telemetria_use_case(
         MySQLPlanesRepository(db),
         buffer_en_vivo=global_telemetria_buffer,
         repo_suscripciones=MySQLSuscripcionesRepository(db),
-        billing_habilitado=False,
     )
 
 
