@@ -204,7 +204,7 @@ El esquema se gestiona con **Alembic** (fuente de verdad: `src/infrastructure/sq
 ## 🧪 Pruebas y Calidad de Código (Gauntlet)
 
 ```bash
-# Gauntlet completo (integridad, estilo, tipado, cobertura >=85%, integración)
+# Gauntlet completo (integridad, estilo, tipado, cobertura >=88%, integración)
 ./scripts/ci.sh
 
 # Gauntlet pre-push (etapas 1-4, sin integración)
