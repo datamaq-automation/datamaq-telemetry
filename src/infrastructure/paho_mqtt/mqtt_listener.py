@@ -51,6 +51,32 @@ def _configurar_notificador_alertas(
     ProcesadorAlertasIngesta.configurar_notificador(notificador, dests)
 
 
+def _configurar_energia_desde_potencia(session_factory) -> None:
+    """Opt-in de #93: ancla de energía desde la base (una sesión corta por consulta) y medidores declarados en el YAML.
+
+    Sin medidores declarados, el ancla no se consulta y todos siguen con el contador.
+    """
+    from src.application.services.energia_potencia_corregida import (
+        configurar_integrador_compartido,
+        ultima_energia_kwh,
+    )
+    from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
+    from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
+    def ancla(dispositivo_id: str) -> float | None:
+        db = session_factory()
+        try:
+            return ultima_energia_kwh(MySQLTelemetriaRepository(db), dispositivo_id)
+        except Exception as exc:
+            logger.warning("ancla_energia_desde_potencia_fallida", dispositivo_id=dispositivo_id, error=str(exc))
+            return None
+        finally:
+            db.close()
+
+    opt_in = YamlOrganizacionesRepository().dispositivos_con_energia_desde_potencia_corregida()
+    configurar_integrador_compartido(ancla, opt_in)
+
+
 def _despachar_mensaje_mqtt(
     topic: str,
     payload: dict | list,
@@ -161,6 +187,7 @@ class MQTTListener:
 
         if self.settings.ALERTAS_EMAIL_HABILITADAS:
             _configurar_notificador_alertas(self.settings)
+        _configurar_energia_desde_potencia(self.session_factory)
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
         if reason_code == 0:
