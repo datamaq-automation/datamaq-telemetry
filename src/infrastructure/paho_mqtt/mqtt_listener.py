@@ -38,22 +38,17 @@ logger = get_logger("mqtt_listener")
 
 def _configurar_notificador_alertas(
     settings,
-    session_factory,
     notificadores_factory: NotificadoresFactoryPort | None = None,
 ) -> None:
     from src.application.use_cases.ingesta.procesador_alertas_ingesta import (
         ProcesadorAlertasIngesta,
-    )
-    from src.infrastructure.paho_mqtt.verificador_notificaciones import (
-        construir_verificador_notificaciones,
     )
     from src.infrastructure.settings.notificadores_factory import ProduccionNotificadoresFactory
 
     factory = notificadores_factory or ProduccionNotificadoresFactory(settings)
     notificador = factory.notificador_alertas()
     dests = [d.strip() for d in settings.ALERTAS_EMAIL_DESTINATARIOS.split(",") if d.strip()]
-    verificador_plan = construir_verificador_notificaciones(session_factory, billing_habilitado=False)
-    ProcesadorAlertasIngesta.configurar_notificador(notificador, dests, verificador_plan=verificador_plan)
+    ProcesadorAlertasIngesta.configurar_notificador(notificador, dests)
 
 
 def _despachar_mensaje_mqtt(
@@ -165,7 +160,7 @@ class MQTTListener:
         self._volcador_consumo = VolcadorConsumoMqtt(self._consumo, self.session_factory)
 
         if self.settings.ALERTAS_EMAIL_HABILITADAS:
-            _configurar_notificador_alertas(self.settings, self.session_factory)
+            _configurar_notificador_alertas(self.settings)
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
         if reason_code == 0:
