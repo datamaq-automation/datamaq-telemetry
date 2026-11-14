@@ -74,3 +74,73 @@ def test_get_health_live_retorna_200_con_json():
     data = response.json()
     assert data["status"] == "alive"
     assert "timestamp" in data
+
+
+@patch("src.infrastructure.fastapi.routes.system_router._verificar_estado_mcp", return_value=True)
+@patch("src.infrastructure.fastapi.routes.system_router._validar_datamaq_data", return_value={"valido": True})
+@patch(
+    "src.infrastructure.fastapi.routes.system_router.verificar_estado_migraciones", return_value={"sincronizado": True}
+)
+@patch("src.infrastructure.fastapi.routes.system_router.verificar_conexion_db", return_value=True)
+@patch("src.infrastructure.fastapi.routes.system_router.get_mqtt_listener")
+def test_get_health_ready_incluye_mcp_activo_true(mock_listener, mock_db, mock_migr, mock_data, mock_mcp):
+    """GET /health/ready expone mcp_activo: True en su JSON de respuesta."""
+    mock_l = MagicMock()
+    mock_l.esta_conectado.return_value = True
+    mock_listener.return_value = mock_l
+
+    client = _cliente_con_sistema_saludable()
+    response = client.get("/health/ready")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ready"
+    assert data["mcp_activo"] is True
+    assert data["database_conectada"] is True
+
+
+@patch("src.infrastructure.fastapi.routes.system_router._verificar_estado_mcp", return_value=False)
+@patch("src.infrastructure.fastapi.routes.system_router._validar_datamaq_data", return_value={"valido": True})
+@patch(
+    "src.infrastructure.fastapi.routes.system_router.verificar_estado_migraciones", return_value={"sincronizado": True}
+)
+@patch("src.infrastructure.fastapi.routes.system_router.verificar_conexion_db", return_value=True)
+@patch("src.infrastructure.fastapi.routes.system_router.get_mqtt_listener")
+def test_get_health_ready_mcp_inactivo_no_degrada_readiness(mock_listener, mock_db, mock_migr, mock_data, mock_mcp):
+    """GET /health/ready con mcp_activo: False no degrada el código a 503."""
+    mock_l = MagicMock()
+    mock_l.esta_conectado.return_value = True
+    mock_listener.return_value = mock_l
+
+    client = _cliente_con_sistema_saludable()
+    response = client.get("/health/ready")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ready"
+    assert data["mcp_activo"] is False
+
+
+@patch("src.infrastructure.fastapi.routes.system_router._verificar_estado_mcp", return_value=True)
+@patch("src.infrastructure.fastapi.routes.system_router._validar_datamaq_data", return_value={"valido": True})
+@patch(
+    "src.infrastructure.fastapi.routes.system_router.verificar_estado_migraciones", return_value={"sincronizado": True}
+)
+@patch("src.infrastructure.fastapi.routes.system_router.verificar_conexion_db", return_value=False)
+@patch("src.infrastructure.fastapi.routes.system_router.get_mqtt_listener")
+def test_get_health_ready_db_desconectada_reporta_503_con_mcp_activo(
+    mock_listener, mock_db, mock_migr, mock_data, mock_mcp
+):
+    """GET /health/ready con DB caída retorna 503 pero preserva diagnóstico mcp_activo."""
+    mock_l = MagicMock()
+    mock_l.esta_conectado.return_value = True
+    mock_listener.return_value = mock_l
+
+    client = _cliente_con_sistema_saludable()
+    response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    data = response.json()
+    assert data["status"] == "not_ready"
+    assert data["mcp_activo"] is True
+    assert data["database_conectada"] is False

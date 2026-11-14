@@ -7,7 +7,7 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 - Servidor dev: `./run.sh` — activa `.venv/`, setea `PYTHONPATH=.`, corre `uvicorn src.main:app --reload` en `:8000`.
 - Push y Deploy con feedback en vivo: `./push.sh` o `git push-watch` — ejecuta el Gauntlet local, hace push y transmite el estado en vivo del CI/CD en GitHub Actions (el CI en la nube corre solo en PR a `main`).
 - Inspección de logs en VPS: `./scripts/logs.sh [-f | -n 200 | --status | --mqtt | --save]` — consulta y transmite logs de producción.
-- Gauntlet completo (local, el mismo que corre el CI): `./scripts/ci.sh` — integridad, ruff, pyright, tests unitarios con cobertura >=85%, integración.
+- Gauntlet completo (local, el mismo que corre el CI): `./scripts/ci.sh` — integridad, ruff, pyright, tests unitarios con cobertura >=88%, integración.
 - Gauntlet pre-push (local): `./scripts/pre-push.sh` — etapas 1-4 (sin integración).
 - Hook de git: `git config core.hooksPath .githooks` (una vez por clonado; invoca `scripts/pre-push.sh` en cada push).
 - Tests unitarios: `.venv/bin/pytest tests/unit/` (agregar `-n auto` para usar todos los núcleos: 57 s → 24 s en 8 cores; un archivo suelto conviene correrlo sin `-n`, el arranque de los workers cuesta ~2 s).
