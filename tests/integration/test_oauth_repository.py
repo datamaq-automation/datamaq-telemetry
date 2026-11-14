@@ -41,7 +41,7 @@ def repo_y_usuario(request: pytest.FixtureRequest) -> Iterator[tuple[OAuthReposi
                 id=user_id,
                 username=f"repo_{user_id[:8]}@datamaq.com",
                 password_hash="hash",
-                role="ingeniero",
+                role="operador",
                 organization_id=None,
                 is_active=True,
             )
