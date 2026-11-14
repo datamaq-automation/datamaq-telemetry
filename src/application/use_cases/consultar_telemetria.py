@@ -86,6 +86,13 @@ class ConsultarTelemetriaUseCase:
         )
         return sus or Suscripcion.por_defecto(planta.organizacion_id)
 
+    def _pertenece_a_organizacion(self, dev: Dispositivo, organizacion_id: str) -> bool:
+        """Falla cerrado: sin planta o sin repositorio de organizaciones que la resuelva, no pertenece."""
+        if not self.repo_organizaciones or not dev.planta_id:
+            return False
+        planta = self.repo_organizaciones.obtener_planta_por_id(dev.planta_id)
+        return planta is not None and planta.organizacion_id == organizacion_id
+
     def _resolver_dispositivo(self, id_o_uid: str) -> Dispositivo:
         return _memo(self._memo_request, ("dispositivo", id_o_uid), lambda: self._buscar_dispositivo(id_o_uid))
 
@@ -156,8 +163,13 @@ class ConsultarTelemetriaUseCase:
                 return 900
         return 0
 
-    def obtener_ultima_telemetria(self, id_o_uid: str) -> TelemetriaLatestResponseDTO:
+    def obtener_ultima_telemetria(
+        self, id_o_uid: str, organizacion_id: str | None = None
+    ) -> TelemetriaLatestResponseDTO:
         dev = self._resolver_dispositivo(id_o_uid)
+        if organizacion_id is not None and not self._pertenece_a_organizacion(dev, organizacion_id):
+            # Mismo error que un dispositivo inexistente: no revela si el id existe en otra organización (A10 de #117).
+            raise DispositivoNoEncontradoError(f"Dispositivo '{id_o_uid}' no encontrado.")
         inst = self.repo_telemetria.obtener_ultima_instantanea(dev.id)
         acc = self.repo_telemetria.obtener_ultimo_acumulado(dev.id)
         inst_dto = TelemetriaMapper.instantanea_to_dto(inst, dispositivo=dev) if inst else None
