@@ -1175,3 +1175,22 @@ def test_mensajes_thd_tension_son_umbral_interno_no_normativo():
         assert "Límite IEC" not in alerta.mensaje
         assert "normativ" not in alerta.mensaje.lower()
         assert "normativ" not in (alerta.observaciones or "").lower()
+
+
+def test_mensajes_desbalance_tension_son_umbral_interno_no_normativo():
+    """Los umbrales de desbalance de tensión son umbral interno / referencia técnica, no normativos."""
+    ahora = datetime.now(timezone.utc)
+    lectura = LecturaInstantanea(
+        id=None,
+        dispositivo_id="dev-1",
+        registrado_en=ahora,
+        fase_r=MedicionFase(tension=Tension(226.0)),
+        fase_s=MedicionFase(tension=Tension(220.0)),
+        fase_t=MedicionFase(tension=Tension(214.0)),
+        desbalance_tension_porcentaje=2.73,
+    )
+    alerta = AnalizadorCalidadEnergiaService.evaluar_alerta_desbalance("dev-1", lectura)
+    assert alerta is not None
+    assert "umbral interno" in alerta.mensaje
+    assert "referencia técnica" in alerta.mensaje
+    assert "normativ" not in alerta.mensaje.lower()
