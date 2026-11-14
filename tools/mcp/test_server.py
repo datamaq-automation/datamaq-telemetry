@@ -533,6 +533,10 @@ async def test_datamaq_analizar_factor_potencia_conforme_qc_cero():
 
     assert resultado["estado_normativo"] == "Conforme"
     assert resultado["qc_necesaria_kvar"] == 0.0
+    assert resultado["banco_comercial_sugerido_kvar"] == 0.0
+    assert resultado["escalones_sugeridos_kvar"] == []
+    assert resultado["confiabilidad_calculo"] == "CONFIABLE"
+    assert resultado["advertencia_critica"] is None
 
 
 @pytest.mark.asyncio
@@ -591,3 +595,54 @@ async def test_datamaq_analizar_factor_potencia_advertencias_calidad_ti():
     assert len(resultado["advertencias_calidad"]) == 1
     assert resultado["advertencias_calidad"][0]["tipo_alerta"] == "TI_INVERTIDO"
     assert resultado["advertencias_calidad"][0]["dispositivo_tag"] == "Acometida TI"
+    assert resultado["confiabilidad_calculo"] == "NO_CONFIABLE"
+    assert "anomalía crítica de TI" in (resultado["advertencia_critica"] or "")
+
+
+@pytest.mark.asyncio
+async def test_datamaq_analizar_factor_potencia_recoleccion_concurrente_multiples_medidores():
+    """Valida que la recolección de múltiples medidores se ejecute concurrentemente y tolere fallos individuales."""
+    medidores_consultados: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/analitica/banco-capacitores/planta":
+            return httpx.Response(
+                200,
+                json={
+                    "planta_id": "planta-multi",
+                    "periodo_dias": 30,
+                    "potencia_activa_promedio_kw": 300.0,
+                    "fp_promedio": 0.91,
+                    "qc_necesaria_kvar": 40.0,
+                },
+            )
+        if request.url.path == "/api/v1/dispositivos":
+            return httpx.Response(
+                200,
+                json=[
+                    {"id": "dev-1", "nombre": "Tablero A"},
+                    {"id": "dev-2", "nombre": "Tablero B"},
+                    {"id": "dev-3", "nombre": "Tablero C"},
+                ],
+            )
+        if request.url.path == "/api/v1/telemetria/instantaneous/dev-1":
+            medidores_consultados.append("dev-1")
+            return httpx.Response(200, json=[{"fase_r": {"net_active_power_W": 10000.0}}])
+        if request.url.path == "/api/v1/telemetria/instantaneous/dev-2":
+            medidores_consultados.append("dev-2")
+            return httpx.Response(200, json=[{"fase_r": {"net_active_power_W": 20000.0}}])
+        if request.url.path == "/api/v1/telemetria/instantaneous/dev-3":
+            medidores_consultados.append("dev-3")
+            # Simula fallo en uno de los medidores concurrentes (500)
+            return httpx.Response(500, json={"detail": "Error en medidor 3"})
+        if request.url.path == "/api/v1/alertas":
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, json={"detail": "Not found"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    resultado = await datamaq_analizar_factor_potencia(planta_id="planta-multi", periodo_dias=30)
+
+    assert set(medidores_consultados) == {"dev-1", "dev-2", "dev-3"}
+    assert len(resultado["medidores"]) == 2
+    assert resultado["dispositivos_con_error"] == ["dev-3"]
