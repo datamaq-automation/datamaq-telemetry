@@ -169,10 +169,10 @@ class FakeUsuariosRepo(RepositorioUsuariosPort):
     def __init__(self) -> None:
         self.u = UsuarioAuth(
             id="u123",
-            usuario="ingeniero@datamaq.com",
+            usuario="operador@datamaq.com",
             hash_contrasena="hash",
             esta_activo=True,
-            rol="ingeniero",
+            rol="operador",
             organizacion_id="org-durax",
             totp_secret=None,
             totp_enabled=False,
@@ -285,7 +285,7 @@ def test_canjear_codigo_exitoso_y_refrescar(repo, token_service, usuario_repo):
     )
     token_res = token_uc.ejecutar(token_dto)
 
-    assert token_res.access_token == "fake-jwt-u123-ingeniero-read:telemetria-claude-ai"
+    assert token_res.access_token == "fake-jwt-u123-operador-read:telemetria-claude-ai"
     assert token_res.token_type == "bearer"
     assert token_res.expires_in == 86400
     assert token_res.refresh_token is not None
