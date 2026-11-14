@@ -316,9 +316,8 @@ class CostoEstimadoResponseDTO(BaseModel):
 
     El componente de energía se calcula con datos en vivo (kWh consumidos hasta ahora en el
     período) y el `$/kWh` promedio de la última factura de energía real de la planta. El
-    componente de potencia queda explícitamente "s/d" (`costo_potencia_ars=None`): requiere
-    tracking de demanda máxima del período en curso sobre datos en vivo, que todavía no existe
-    (ver `specs/costo-estimado-periodo-en-curso.md`) — nunca se infiere ni se reemplaza por 0.
+    componente de potencia se calcula con los datos disponibles; si no alcanza, queda `None`
+    y `motivo_potencia_sin_dato` explica por qué. Nunca se reemplaza por 0.
     """
 
     planta_id: str = Field(validation_alias="plantaId", serialization_alias="plantaId")
