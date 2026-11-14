@@ -141,6 +141,39 @@ def test_listar_dispositivos_superadmin_sin_filtro_org():
     mocks["dispositivos"].listar_dispositivos.assert_called_once_with(None, organizacion_id=None)
 
 
+def test_listar_dispositivos_superadmin_sin_planta_id_recibe_multiples_plantas():
+    # datamaq#130: Incluso si resolver_planta_permitida inyecta la primera planta activa,
+    # el superadmin sin query param planta_id debe listar dispositivos de todas las plantas (planta_id=None).
+    client, mocks = _cliente(rol="superadmin", org=None, planta_id_permitida="planta-1")
+    mocks["dispositivos"].listar_dispositivos.return_value = [
+        _dispositivo_dto(id="dev-p1", planta_id="planta-1"),
+        _dispositivo_dto(id="dev-p2", planta_id="planta-2"),
+    ]
+
+    response = client.get("/api/v1/dispositivos")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 2
+    assert {d["planta_id"] for d in data} == {"planta-1", "planta-2"}
+    mocks["dispositivos"].listar_dispositivos.assert_called_once_with(None, organizacion_id=None)
+
+
+def test_listar_dispositivos_superadmin_con_planta_id_explicito_filtra_planta():
+    client, mocks = _cliente(rol="superadmin", org=None, planta_id_permitida="planta-2")
+    mocks["dispositivos"].listar_dispositivos.return_value = [
+        _dispositivo_dto(id="dev-p2", planta_id="planta-2"),
+    ]
+
+    response = client.get("/api/v1/dispositivos?planta_id=planta-2")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["planta_id"] == "planta-2"
+    mocks["dispositivos"].listar_dispositivos.assert_called_once_with("planta-2", organizacion_id=None)
+
+
 def test_listar_dispositivos_sin_org_fail_closed():
     client, mocks = _cliente(rol="operador", org=None)
 
