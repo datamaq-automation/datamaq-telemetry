@@ -142,3 +142,23 @@ def test_resumir_con_disco_incluye_linea_servidor():
     }
     salida = resumir(entradas, "datamaq-telemetry", es_json=True, plano=True, disco=disco_data)
     assert "disco: 80.3% usado (5.3 GB libres) [PREVENTIVA]" in salida
+
+
+def test_isftn_muestras_reales_limpian_prefijo_warning_sin_duplicar_grupos():
+    """Valida muestras reales de isftn199 eliminando prefijos WARNING/WARNING (texto)."""
+    entradas = [
+        _entrada_texto("WARNING (texto): sesion expirada para usuario 42"),
+        _entrada_texto("WARNING (texto): sesion expirada para usuario 88"),
+        _entrada_texto("2026-11-14T03:15:00 WARNING app: sesion expirada para usuario 105"),
+        _entrada_texto("WARNING:root:conexion lenta a backend"),
+        _entrada_texto("[WARNING] tasa de peticiones elevada en /api/v1/login"),
+    ]
+    salida = resumir(entradas, "isftn199", es_json=False, plano=True)
+
+    # Las 3 sesiones expiradas con distintos IDs y prefijos deben agruparse limpiamente
+    assert "- sesion expirada para usuario N: 3" in salida
+    assert "- conexion lenta a backend: 1" in salida
+    assert "- tasa de peticiones elevada en /api/vN/login: 1" in salida
+    # No debe existir ningun grupo con "WARNING (texto)" ni "WARNING app"
+    assert "WARNING (texto): 1" not in salida
+    assert "WARNING app" not in salida
