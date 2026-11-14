@@ -257,7 +257,7 @@ class MQTTListener:
             logger.warning("mqtt_payload_no_dict", topico=topic)
             return
 
-        logger.info("mqtt_mensaje_recibido", topico=topic, tamano_bytes=len(payload_bytes))
+        logger.debug("mqtt_mensaje_recibido", topico=topic, tamano_bytes=len(payload_bytes))
         uid = uid_desde_topico(topic)
         if uid:
             self._consumo.registrar(uid, len(payload_bytes), datetime.now(timezone.utc))

@@ -18,6 +18,7 @@ class _Msg:
 class _LoggerFake:
     def __init__(self):
         self.eventos: list[tuple[str, dict]] = []
+        self.debug_eventos: list[tuple[str, dict]] = []
 
     def info(self, evento: str, **kwargs: object) -> None:
         self.eventos.append((evento, dict(kwargs)))
@@ -30,6 +31,7 @@ class _LoggerFake:
 
     def debug(self, evento: str, **kwargs: object) -> None:
         self.eventos.append((evento, dict(kwargs)))
+        self.debug_eventos.append((evento, dict(kwargs)))
 
 
 class _FakeClient:
@@ -88,7 +90,7 @@ def test_log_debug_sin_payload(monkeypatch):
 
     listener._on_message(None, None, _Msg("a/b", b'{"x": 1}'))
 
-    debug = [e for e in logger_fake.eventos if e[0] == "mqtt_mensaje_recibido"]
+    debug = [e for e in logger_fake.debug_eventos if e[0] == "mqtt_mensaje_recibido"]
     assert len(debug) == 1
     assert "payload" not in debug[0][1]
 
