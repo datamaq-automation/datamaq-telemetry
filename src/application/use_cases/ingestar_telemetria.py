@@ -15,8 +15,8 @@ from src.application.mappers.payload_telemetria_parser import (
 )
 from src.application.mappers.telemetria_mapper import TelemetriaMapper
 from src.application.services.energia_potencia_corregida import (
-    IntegradorEnergiaPotenciaCorregida,
-    ultima_energia_kwh,
+    configurar_integrador_compartido,
+    integrador_compartido,
 )
 from src.application.use_cases.gestionar_disponibilidad import (
     GestionarDisponibilidadUseCase,
@@ -95,6 +95,7 @@ class IngestarTelemetriaUseCase:
         """Vacía todo el estado en memoria de la ingesta: cachés de dispositivos, throttle y alertas (útil para pruebas)."""
         ResolvedorDispositivoIngesta.limpiar_cache()
         ProcesadorAlertasIngesta.limpiar_estado()
+        configurar_integrador_compartido(lambda _dispositivo_id: None, frozenset())
         with cls._lock:
             cls._ultimas_persistencias.clear()
 
@@ -118,9 +119,6 @@ class IngestarTelemetriaUseCase:
         self.disponibilidad_use_case = disponibilidad_use_case
         self.capturador_campana = capturador_campana
         self._harmonics = IngestarHarmonicsThdUseCase(repo_telemetria, granularidad_segundos, logger)
-        self._integrador_energia = IntegradorEnergiaPotenciaCorregida(
-            ancla=lambda d: ultima_energia_kwh(repo_telemetria, d)
-        )
 
     def _parse_timestamp(self, ts_val: Any) -> datetime:
         return TelemetriaPayloadParser.parse_timestamp(ts_val)
@@ -253,7 +251,7 @@ class IngestarTelemetriaUseCase:
 
         p_tot = lectura.potencia_activa_total.vatios if lectura.potencia_activa_total else None
         if p_tot is not None:
-            self._integrador_energia.registrar_si_corregido(dispositivo, recorded_at, float(p_tot))
+            integrador_compartido().registrar_si_opt_in(dispositivo, recorded_at, float(p_tot))
         if self.disponibilidad_use_case is not None and p_tot is not None:
             self.disponibilidad_use_case.clasificar_lectura(dispositivo.id, float(p_tot), recorded_at)
 
@@ -317,7 +315,7 @@ class IngestarTelemetriaUseCase:
             invertido=getattr(dispositivo, "invertido", False),
         )
 
-        acumulado = self._integrador_energia.aplicar(dispositivo, acumulado)
+        acumulado = integrador_compartido().aplicar(dispositivo, acumulado)
 
         # WP3 (D5, nivel ③): el medidor publica acumulados cada ~2 s, pero para
         # energía diaria/mensual solo importa el último valor de cada ventana —

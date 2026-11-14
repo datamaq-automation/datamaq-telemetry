@@ -1,13 +1,15 @@
 """src/application/services/energia_potencia_corregida.py — Energía del medidor derivada de la potencia corregida (#93).
 
-El contador del medidor del Trafo 2 integra el canal R cruzado y baja con la planta parada. Con corrección angular
-distinta de cero, la energía de las filas nuevas se integra a partir de la potencia ya corregida (regla trapezoidal
-entre muestras consecutivas) y se ancla a la última fila guardada, para no dar saltos. Con corrección nula o ausente,
-el caso de uso sigue guardando el contador sin cambios.
+Opt-in por dispositivo: solo los medidores declarados con `energia_desde_potencia_corregida: true` en
+`data/organizaciones.yml` derivan la energía de su potencia corregida. Para el resto, el caso de uso sigue guardando el
+contador del medidor, sin cambios. La corrección angular no basta para activarlo: el Trafo 1 (364) la tiene y su
+contador es el correcto (datamaq#91).
 
-Hueco de conexión: entre dos muestras separadas más que `tope_hueco_s` no se integra nada. Así no se cuentan horas sin
-datos. El tramo entre la última fila guardada y la primera muestra después de un reinicio tampoco se integra; ese
-límite se documenta en el Issue #93.
+Con el flag, la energía de las filas nuevas se integra a partir de la potencia corregida (regla trapezoidal entre
+muestras consecutivas) y se ancla a la última fila guardada, para no dar saltos.
+
+Hueco de conexión: entre dos muestras separadas más que `tope_hueco_s` no se integra nada. El tramo entre la última
+fila guardada y la primera muestra después de un reinicio tampoco se integra; ese límite se documenta en el Issue #93.
 """
 
 import threading
@@ -20,22 +22,6 @@ from src.domain.telemetria.ports import RepositorioTelemetriaPort
 from src.domain.telemetria.value_objects import EnergiaActiva
 
 TOPE_HUECO_S = 300.0
-
-
-def tiene_correccion_angular(correccion_angular_fases: str | None) -> bool:
-    """True si alguna fase tiene corrección angular distinta de cero (p. ej. `R:-60,S:0`)."""
-    if not correccion_angular_fases:
-        return False
-    for item in correccion_angular_fases.split(","):
-        if ":" not in item:
-            continue
-        _, valor = item.split(":", 1)
-        try:
-            if float(valor.strip()) != 0.0:
-                return True
-        except ValueError:
-            continue
-    return False
 
 
 def ultima_energia_kwh(repo_telemetria: RepositorioTelemetriaPort, dispositivo_id: str) -> float | None:
@@ -54,14 +40,21 @@ class _EstadoIntegracion:
 
 
 class IntegradorEnergiaPotenciaCorregida:
-    """Acumula energía activa por dispositivo a partir de muestras de potencia corregida.
+    """Acumula energía activa por dispositivo opt-in a partir de muestras de potencia corregida.
 
     `ancla(dispositivo_id)` devuelve el último valor de energía guardado (kWh) o None si no hay ninguno. Se consulta
     una vez, con la primera muestra del dispositivo, y después la energía avanza solo con la integral.
+    `dispositivos_opt_in` lista los `dispositivo_id` que derivan energía; los demás no se tocan.
     """
 
-    def __init__(self, ancla: Callable[[str], float | None], tope_hueco_s: float = TOPE_HUECO_S) -> None:
+    def __init__(
+        self,
+        ancla: Callable[[str], float | None],
+        dispositivos_opt_in: frozenset[str] = frozenset(),
+        tope_hueco_s: float = TOPE_HUECO_S,
+    ) -> None:
         self._ancla = ancla
+        self._opt_in = dispositivos_opt_in
         self._tope_hueco_s = tope_hueco_s
         self._estado: dict[str, _EstadoIntegracion] = {}
         self._lock = threading.Lock()
@@ -94,16 +87,33 @@ class IntegradorEnergiaPotenciaCorregida:
             estado = self._estado.get(dispositivo_id)
             return estado.energia_kwh if estado is not None else None
 
-    def registrar_si_corregido(self, dispositivo: Dispositivo, t: datetime, p_w: float) -> None:
-        """Integra la muestra solo si el dispositivo tiene corrección angular distinta de cero."""
-        if tiene_correccion_angular(dispositivo.correccion_angular_fases):
+    def registrar_si_opt_in(self, dispositivo: Dispositivo, t: datetime, p_w: float) -> None:
+        """Integra la muestra solo si el dispositivo está declarado para derivar energía."""
+        if dispositivo.id in self._opt_in:
             self.registrar_potencia(dispositivo.id, t, p_w)
 
     def aplicar(self, dispositivo: Dispositivo, acumulado: AcumuladoEnergia) -> AcumuladoEnergia:
-        """Reemplaza la energía neta del contador por la derivada, si corresponde. Si no, devuelve el acumulado igual."""
-        if not tiene_correccion_angular(dispositivo.correccion_angular_fases):
+        """Reemplaza la energía neta del contador por la derivada si el dispositivo está declarado; si no, la deja."""
+        if dispositivo.id not in self._opt_in:
             return acumulado
         kwh = self.energia_kwh(dispositivo.id)
         if kwh is None:
             return acumulado
         return replace(acumulado, energia_activa_neta=EnergiaActiva(kwh=kwh))
+
+
+# Estado de proceso: la ingesta crea un caso de uso por mensaje MQTT, así que la integración tiene que vivir fuera de
+# la instancia para sobrevivir de un mensaje al siguiente. Se configura una vez al arrancar (mqtt_listener).
+_integrador_compartido: IntegradorEnergiaPotenciaCorregida = IntegradorEnergiaPotenciaCorregida(
+    ancla=lambda _dispositivo_id: None
+)
+
+
+def configurar_integrador_compartido(ancla: Callable[[str], float | None], opt_in: frozenset[str]) -> None:
+    """Fija el integrador de proceso con su ancla y los dispositivos opt-in. Sin opt-in, no hay derivación."""
+    global _integrador_compartido
+    _integrador_compartido = IntegradorEnergiaPotenciaCorregida(ancla=ancla, dispositivos_opt_in=opt_in)
+
+
+def integrador_compartido() -> IntegradorEnergiaPotenciaCorregida:
+    return _integrador_compartido
