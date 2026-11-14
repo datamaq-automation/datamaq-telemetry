@@ -297,3 +297,59 @@ def test_sostener_rehidrata_el_registro_tras_un_reinicio(contexto):
     use_case.sostener_campanas_activas()
 
     assert registro.campana_de(MEDIDOR_CASA) is not None
+
+
+def test_campana_cerrar_transiciones_validas():
+    campana = CampanaCaracterizacion(
+        id="camp-1",
+        dispositivo_id=MEDIDOR_CASA,
+        tipo=TipoCampana.ACTIVA,
+        inicio_at=AHORA,
+        fin_planificado_at=AHORA + timedelta(hours=1),
+    )
+    assert campana.estado == EstadoCampana.EN_CURSO
+
+    # Cierre válido a COMPLETADA
+    campana.cerrar(EstadoCampana.COMPLETADA, fin_at=AHORA + timedelta(minutes=30), detalle="OK")
+    assert campana.estado == EstadoCampana.COMPLETADA
+    assert campana.notas == "OK"
+
+
+@pytest.mark.parametrize(
+    "estado_terminal",
+    [
+        EstadoCampana.COMPLETADA,
+        EstadoCampana.CONTAMINADA,
+        EstadoCampana.DESCARTADA,
+    ],
+)
+def test_campana_cerrar_ya_cerrada_lanza_error(estado_terminal):
+    campana = CampanaCaracterizacion(
+        id="camp-cerrada",
+        dispositivo_id=MEDIDOR_CASA,
+        tipo=TipoCampana.ACTIVA,
+        inicio_at=AHORA,
+        fin_planificado_at=AHORA + timedelta(hours=1),
+        estado=estado_terminal,
+        fin_at=AHORA,
+        notas="original",
+    )
+
+    with pytest.raises(CampanaYaCerradaError, match=f"terminal {estado_terminal.value}"):
+        campana.cerrar(EstadoCampana.COMPLETADA, detalle="modificacion_invalida")
+
+    assert campana.estado == estado_terminal
+    assert campana.notas == "original"
+
+
+def test_campana_cerrar_hacia_en_curso_lanza_value_error():
+    campana = CampanaCaracterizacion(
+        id="camp-2",
+        dispositivo_id=MEDIDOR_CASA,
+        tipo=TipoCampana.ACTIVA,
+        inicio_at=AHORA,
+        fin_planificado_at=AHORA + timedelta(hours=1),
+    )
+
+    with pytest.raises(ValueError, match="hacia el estado EN_CURSO"):
+        campana.cerrar(EstadoCampana.EN_CURSO)
