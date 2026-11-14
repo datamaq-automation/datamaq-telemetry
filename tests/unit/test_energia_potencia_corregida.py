@@ -1,8 +1,11 @@
-"""tests/unit/test_energia_potencia_corregida.py — #93: energía del Trafo 2 derivada de la potencia corregida.
+"""tests/unit/test_energia_potencia_corregida.py — #93: energía derivada de la potencia corregida, opt-in por dispositivo.
 
-El contador del medidor integra el canal R cruzado y baja con la planta parada. Con corrección angular distinta de
-cero, la energía de las filas nuevas se deriva de la potencia corregida (integral trapezoidal), anclada a la última
-fila guardada. Con corrección nula o ausente, la energía sigue siendo la del contador, sin cambios.
+La derivación se activa SOLO para dispositivos que lo declaran explícitamente en `data/organizaciones.yml`
+(`energia_desde_potencia_corregida: true`). La corrección angular no basta: el Trafo 1 (364) tiene corrección no nula
+y su energía debe seguir saliendo del contador, que es el correcto (evidencia en datamaq#91).
+
+Con el flag, la energía de las filas nuevas se integra de la potencia corregida (trapecio entre muestras), anclada a la
+última fila guardada. Sin el flag, sigue saliendo el contador, sin cambios.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -11,29 +14,17 @@ from typing import Any
 from src.application.services.energia_potencia_corregida import (
     TOPE_HUECO_S,
     IntegradorEnergiaPotenciaCorregida,
-    tiene_correccion_angular,
+    configurar_integrador_compartido,
 )
 from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
-from src.domain.telemetria.entities import AcumuladoEnergia, Dispositivo, EnergiaActiva
-from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
+from src.domain.telemetria.entities import AcumuladoEnergia, Dispositivo
+from src.domain.telemetria.value_objects import EnergiaActiva, EstadoDispositivo, MacAddress
 
 T0 = datetime(2026, 11, 14, 12, 0, 0, tzinfo=timezone.utc)
 EPOCH_T0 = int(T0.timestamp())
 MAC = "D48C49F03564"
-
-
-# --- Helpers puros -------------------------------------------------------------------
-
-
-def test_sin_correccion_cuando_el_valor_es_vacio_o_cero():
-    assert tiene_correccion_angular(None) is False
-    assert tiene_correccion_angular("") is False
-    assert tiene_correccion_angular("R:0,S:0") is False
-
-
-def test_con_correccion_distinta_de_cero_en_alguna_fase():
-    assert tiene_correccion_angular("R:-60,S:0") is True
-    assert tiene_correccion_angular("S:15") is True
+DISPOSITIVO_ID = "dev-trafo2"
+PASO_MUESTRA_S = 60
 
 
 # --- Integrador: continuidad, ancla y hueco -----------------------------------------
@@ -45,9 +36,6 @@ def test_sin_ancla_no_hay_energia_derivada():
     integrador.registrar_potencia("dev", T0, 1000.0)
 
     assert integrador.energia_kwh("dev") is None
-
-
-PASO_MUESTRA_S = 60
 
 
 def _muestrear(integrador: IntegradorEnergiaPotenciaCorregida, p_w: float, duracion_s: int) -> None:
@@ -78,7 +66,6 @@ def test_integral_trapezoidal_entre_muestras_consecutivas():
     integrador.registrar_potencia("dev", T0, 0.0)
     integrador.registrar_potencia("dev", T0 + timedelta(seconds=PASO_MUESTRA_S), 2000.0)
 
-    # Trapecio: (0 + 2000) / 2 W durante 60 s = 0,0333… kWh
     esperado = (0.0 + 2000.0) / 2.0 * PASO_MUESTRA_S / 3600.0 / 1000.0
     assert abs(integrador.energia_kwh("dev") - esperado) < 1e-12
 
@@ -102,6 +89,38 @@ def test_hueco_dentro_del_tope_si_se_integra():
     assert abs(integrador.energia_kwh("dev") - 100.3) < 1e-9
 
 
+# --- Opt-in por dispositivo ----------------------------------------------------------
+
+
+def test_registrar_si_opt_in_ignora_dispositivo_sin_flag():
+    integrador = IntegradorEnergiaPotenciaCorregida(ancla=lambda _id: 100.0, dispositivos_opt_in=frozenset())
+    dispositivo = _dispositivo("R:-60,S:0")
+
+    integrador.registrar_si_opt_in(dispositivo, T0, 1000.0)
+
+    assert integrador.energia_kwh(dispositivo.id) is None
+
+
+def test_registrar_si_opt_in_integra_dispositivo_con_flag():
+    integrador = IntegradorEnergiaPotenciaCorregida(
+        ancla=lambda _id: 100.0, dispositivos_opt_in=frozenset({DISPOSITIVO_ID})
+    )
+    dispositivo = _dispositivo("R:-60,S:0")
+
+    integrador.registrar_si_opt_in(dispositivo, T0, 1000.0)
+    integrador.registrar_si_opt_in(dispositivo, T0 + timedelta(seconds=PASO_MUESTRA_S), 1000.0)
+
+    assert integrador.energia_kwh(dispositivo.id) is not None
+
+
+def test_aplicar_sin_flag_devuelve_el_acumulado_del_contador():
+    integrador = IntegradorEnergiaPotenciaCorregida(ancla=lambda _id: 100.0, dispositivos_opt_in=frozenset())
+    dispositivo = _dispositivo("R:-60,S:0")
+    acumulado = _acumulado(80.0)
+
+    assert integrador.aplicar(dispositivo, acumulado) is acumulado
+
+
 # --- Caso de uso de ingesta ----------------------------------------------------------
 
 
@@ -119,7 +138,7 @@ class _RepoDisp:
         self.dispositivos[dispositivo.id] = dispositivo
         return dispositivo
 
-    def actualizar_heartbeat(self, *args, **kwargs) -> None:
+    def actualizar_heartbeat(self, *args: Any, **kwargs: Any) -> None:
         pass
 
     def listar(self, planta_id: str | None = None) -> list[Dispositivo]:
@@ -145,22 +164,22 @@ class _RepoTelem:
             )
         ][:limite]
 
-    def guardar_instantanea(self, lectura) -> None:
+    def guardar_instantanea(self, lectura: Any) -> None:
         self.instantaneas.append(lectura)
 
     def guardar_energia(self, acumulado: AcumuladoEnergia, prioritario: bool = True) -> None:
         self.energias.append(acumulado)
 
-    def guardar_alerta(self, alerta) -> None:
+    def guardar_alerta(self, alerta: Any) -> None:
         pass
 
-    def listar_alertas(self, dispositivo_id=None, solo_abiertas=False, **kwargs) -> list:
+    def listar_alertas(self, dispositivo_id: Any = None, solo_abiertas: bool = False, **kwargs: Any) -> list:
         return []
 
 
 def _dispositivo(correccion: str) -> Dispositivo:
     return Dispositivo(
-        id="dev-trafo2",
+        id=DISPOSITIVO_ID,
         device_uid=MacAddress(MAC),
         nombre="Powermeter-7F20",
         tipo_instalacion="CONSUMO",
@@ -170,14 +189,28 @@ def _dispositivo(correccion: str) -> Dispositivo:
     )
 
 
-def _ingestar_planta_parada(correccion: str, contador_kwh: float) -> float:
-    """Planta parada con el contador del medidor en `contador_kwh`; devuelve la energía que se guarda."""
+def _acumulado(kwh: float) -> AcumuladoEnergia:
+    return AcumuladoEnergia(
+        id=None,
+        dispositivo_id=DISPOSITIVO_ID,
+        registrado_en=T0,
+        energia_activa_neta=EnergiaActiva(kwh=kwh),
+    )
+
+
+def _ingestar_planta_parada(correccion: str, contador_kwh: float, con_flag: bool) -> float:
+    """Planta parada, contador del medidor en `contador_kwh`; devuelve la energía que se guarda.
+
+    La ancla (última fila guardada) es 100 kWh. Con P=0, la energía derivada se queda en 100.
+    """
     IngestarTelemetriaUseCase.limpiar_estado()
+    opt_in = frozenset({DISPOSITIVO_ID}) if con_flag else frozenset()
+    configurar_integrador_compartido(lambda _id: 100.0, opt_in)
     repo_telem = _RepoTelem(ultima_energia_kwh=100.0)
     use_case = IngestarTelemetriaUseCase(_RepoDisp(_dispositivo(correccion)), repo_telem)
 
     # Instantáneas cada 60 s durante 30 min, sin corriente (planta parada).
-    for segundos in range(0, 1801, 60):
+    for segundos in range(0, 1801, PASO_MUESTRA_S):
         inst = {"t": EPOCH_T0 + segundos, "n": "R", "v": 227.7, "i": 0.0, "p": 0, "q": 0}
         use_case.ejecutar(f"m/wifi/{MAC}/inst", inst)
     acc = {"t": EPOCH_T0 + 1800, "f": [{"n": "R", "a": contador_kwh}]}
@@ -187,20 +220,47 @@ def _ingestar_planta_parada(correccion: str, contador_kwh: float) -> float:
     return repo_telem.energias[0].energia_activa_neta.kwh
 
 
-def test_dispositivo_corregido_con_planta_parada_no_baja_la_energia():
-    # El contador (80 kWh) quedó por debajo del ancla (100 kWh): con corrección, rige el ancla.
-    guardada = _ingestar_planta_parada(correccion="R:-60,S:0", contador_kwh=80.0)
+def test_con_correccion_pero_sin_flag_guarda_el_contador_trafo1():
+    """Trafo 1 (364): corrección no nula, sin opt-in. Su energía sigue saliendo del contador."""
+    guardada = _ingestar_planta_parada(correccion="R:-60,S:60", contador_kwh=80.0, con_flag=False)
+
+    assert abs(guardada - 80.0) < 1e-9
+
+
+def test_con_correccion_y_flag_deriva_la_energia_de_la_potencia_corregida():
+    """Trafo 2 (369): corrección no nula y opt-in. Con planta parada la energía queda en el ancla (100), no en 80."""
+    guardada = _ingestar_planta_parada(correccion="R:-60,S:0", contador_kwh=80.0, con_flag=True)
 
     assert abs(guardada - 100.0) < 1e-9
 
 
-def test_dispositivo_sin_correccion_guarda_el_contador_como_hasta_hoy():
-    guardada = _ingestar_planta_parada(correccion="", contador_kwh=80.0)
+def test_sin_correccion_y_sin_flag_guarda_el_contador():
+    guardada = _ingestar_planta_parada(correccion="", contador_kwh=80.0, con_flag=False)
 
     assert abs(guardada - 80.0) < 1e-9
 
 
-def test_dispositivo_con_correccion_nula_guarda_el_contador_como_hasta_hoy():
-    guardada = _ingestar_planta_parada(correccion="R:0,S:0", contador_kwh=80.0)
+# --- Lector del opt-in desde el YAML -------------------------------------------------
 
-    assert abs(guardada - 80.0) < 1e-9
+
+def test_lector_yaml_solo_activa_el_flag_booleano_true(monkeypatch):
+    from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
+    datos = [
+        {
+            "plantas": [
+                {
+                    "medidores": [
+                        {"dispositivo_id": "trafo2", "energia_desde_potencia_corregida": True},
+                        {"dispositivo_id": "trafo1", "energia_desde_potencia_corregida": False},
+                        {"dispositivo_id": "texto", "energia_desde_potencia_corregida": "true"},
+                        {"dispositivo_id": "viejo"},
+                    ]
+                }
+            ]
+        }
+    ]
+    repo = YamlOrganizacionesRepository()
+    monkeypatch.setattr(repo, "_cargar_organizaciones_raw", lambda: datos)
+
+    assert repo.dispositivos_con_energia_desde_potencia_corregida() == frozenset({"trafo2"})
