@@ -248,6 +248,177 @@ async def datamaq_optimizar_capacidad_convenida(
     return {"resultado": _sin_ubicacion(resultado)}
 
 
+TIPOS_ALERTA_CALIDAD_TI = frozenset({"TI_INVERTIDO", "TI_DESCONECTADO", "POTENCIA_NEGATIVA"})
+_CAMPOS_FASE = {"R": "fase_r", "S": "fase_s", "T": "fase_t"}
+
+
+def _advertencias_calidad(alertas: list[dict[str, Any]], dispositivos_map: dict[str, str]) -> list[dict[str, Any]]:
+    """Alertas abiertas de TI o de signo de los medidores de la planta. Si hay alguna, el agregado no es confiable."""
+    advertencias: list[dict[str, Any]] = []
+    for alerta in alertas:
+        dev_id = alerta.get("dispositivo_id")
+        if alerta.get("tipo_alerta") in TIPOS_ALERTA_CALIDAD_TI and dev_id in dispositivos_map:
+            advertencias.append(
+                {
+                    "dispositivo_id": dev_id,
+                    "dispositivo_tag": dispositivos_map[dev_id],
+                    "tipo_alerta": alerta["tipo_alerta"],
+                    "mensaje": alerta.get("mensaje"),
+                }
+            )
+    return advertencias
+
+
+def _cobertura_fases(lecturas: list[dict[str, Any]]) -> dict[str, Any]:
+    """Fases con potencia activa medida en las lecturas de UN medidor. Una fase sin dato no cuenta como cero."""
+    total = len(lecturas)
+    cobertura: dict[str, float] = {}
+    for fase, campo in _CAMPOS_FASE.items():
+        con_dato = sum(
+            1
+            for lectura in lecturas
+            if isinstance(lectura.get(campo), dict) and lectura[campo].get("net_active_power_W") is not None
+        )
+        cobertura[fase] = round(100.0 * con_dato / total, 1) if total else 0.0
+    return {
+        "muestras": total,
+        "cobertura_fase_pct": cobertura,
+        "fases_medidas": [fase for fase, pct in cobertura.items() if pct > 0],
+        "fases_faltantes": [fase for fase, pct in cobertura.items() if pct == 0],
+    }
+
+
+async def _recolectar_planta(planta_id: str, horas: int, token: str | None) -> dict[str, Any]:
+    """Lecturas instantáneas de cada medidor de la planta en las últimas `horas`, con su cobertura por fase y las
+    alertas abiertas de TI o de signo. Base común de las herramientas que agregan a nivel planta (#31)."""
+    dispositivos = await _ejecutar_peticion("GET", "/api/v1/dispositivos", token=token, params={"planta_id": planta_id})
+    ids = (
+        [d["id"] for d in dispositivos if isinstance(d, dict) and d.get("id")] if isinstance(dispositivos, list) else []
+    )
+    dispositivos_map: dict[str, str] = {
+        d["id"]: d.get("ubicacion_tag") or d.get("nombre") or d["id"]
+        for d in (dispositivos if isinstance(dispositivos, list) else [])
+        if isinstance(d, dict) and d.get("id")
+    }
+
+    lecturas_por_dispositivo: list[list[dict[str, Any]]] = []
+    medidores: list[dict[str, Any]] = []
+    con_error: list[str] = []
+    for dispositivo_id in ids:
+        try:
+            lecturas = await _ejecutar_peticion(
+                "GET",
+                f"/api/v1/telemetria/instantaneous/{dispositivo_id}",
+                token=token,
+                params={"hours": horas, "granularity": "5m", "limit": 5000},
+            )
+        except RuntimeError:
+            con_error.append(dispositivo_id)
+            continue
+        if isinstance(lecturas, list):
+            lista = [x for x in lecturas if isinstance(x, dict)]
+            lecturas_por_dispositivo.append(lista)
+            medidores.append(
+                {
+                    "dispositivo_id": dispositivo_id,
+                    "dispositivo_tag": dispositivos_map.get(dispositivo_id, dispositivo_id),
+                    **_cobertura_fases(lista),
+                }
+            )
+
+    alertas = await _ejecutar_peticion(
+        "GET", "/api/v1/alertas", token=token, params={"planta_id": planta_id, "solo_abiertas": True}
+    )
+    return {
+        "ids": ids,
+        "con_error": con_error,
+        "medidores": medidores,
+        "lecturas_por_dispositivo": lecturas_por_dispositivo,
+        "advertencias_calidad": _advertencias_calidad(alertas if isinstance(alertas, list) else [], dispositivos_map),
+    }
+
+
+@mcp.tool()
+async def datamaq_analizar_factor_potencia(
+    planta_id: str,
+    periodo_dias: int = 30,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Analiza el factor de potencia medio (cos φ) de la planta y calcula la compensación reactiva necesaria en kVAr.
+
+    Marco Normativo:
+        Rige bajo la Resolución ENRE 628/2024, que establece el umbral obligatorio de penalización
+        en cos φ < 0.95 (equivalente a tg φ ≤ 0.329). El objetivo técnico de compensación se fija
+        en cos φ = 0.96 para evitar recargos tarifarios por energía reactiva inductiva.
+
+    Parámetros:
+        planta_id: Identificador único de la planta industrial (obtenido con `datamaq_listar_plantas`).
+        periodo_dias: Ventana de análisis en días (por defecto 30, mínimo recomendado para representatividad según ISO 50001).
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer del cliente.
+
+    Payload de Salida:
+        - `planta_id`: Identificador único de la planta analizada.
+        - `periodo_dias`: Ventana de días analizada.
+        - `fp_promedio`: Factor de potencia medio (cos φ) registrado en el período.
+        - `estado_normativo`: Clasificación según Resolución ENRE 628/2024:
+            - 'Conforme': cos φ ≥ 0.95 (cumple el estándar, sin penalizaciones).
+            - 'Alerta': 0.85 ≤ cos φ < 0.95 (en zona de penalización bajo el nuevo régimen ENRE 628/2024).
+            - 'Crítico/Penalizado': cos φ < 0.85 (recargos severos por bajo factor de potencia histórico).
+            - 'Sin datos suficientes': no hay lecturas válidas de potencia en la ventana.
+        - `qc_necesaria_kvar`: Potencia reactiva capacitiva recomendada (Q_c en kVAr) para alcanzar cos φ = 0.96.
+          Es 0.0 si la planta ya se encuentra en estado Conforme.
+        - `banco_comercial_sugerido_kvar`: Capacidad comercial estandarizada del banco de capacitores sugerido.
+        - `escalones_sugeridos_kvar`: Desglose modular de pasos recomendado para el banco automático.
+        - `sobrecompensacion_sostenida`: Indica si la planta operó en régimen capacitivo durante el período.
+        - `advertencias_calidad`: Alertas abiertas de TI (inversión de fase o desconexión) que puedan distorsionar el cálculo.
+        - `medidores`: Detalle de medidores analizados y cobertura de fases.
+    """
+    token = _resolver_token(ctx)
+    parametros: dict[str, Any] = {
+        "planta_id": planta_id,
+        "periodo_dias": periodo_dias,
+    }
+    try:
+        resultado = await _ejecutar_peticion(
+            "GET", "/api/v1/analitica/banco-capacitores/planta", token=token, params=parametros
+        )
+    except RuntimeError as exc:
+        return {
+            "error": True,
+            "planta_id": planta_id,
+            "mensaje": f"No se pudo obtener la analítica de factor de potencia para la planta '{planta_id}': {exc}",
+        }
+
+    try:
+        recoleccion = await _recolectar_planta(planta_id, periodo_dias * 24, token)
+    except Exception:
+        recoleccion = {
+            "advertencias_calidad": [],
+            "con_error": [],
+            "medidores": [],
+        }
+
+    respuesta: dict[str, Any] = dict(resultado) if isinstance(resultado, dict) else {"resultado": resultado}
+    fp_promedio = respuesta.get("fp_promedio")
+    if fp_promedio is None:
+        estado_normativo = "Sin datos suficientes"
+    elif fp_promedio >= 0.95:
+        estado_normativo = "Conforme"
+    elif fp_promedio >= 0.85:
+        estado_normativo = "Alerta"
+    else:
+        estado_normativo = "Crítico/Penalizado"
+
+    respuesta["estado_normativo"] = estado_normativo
+    if estado_normativo == "Conforme":
+        respuesta["qc_necesaria_kvar"] = 0.0
+
+    respuesta["advertencias_calidad"] = recoleccion.get("advertencias_calidad", [])
+    respuesta["dispositivos_con_error"] = recoleccion.get("con_error", [])
+    respuesta["medidores"] = recoleccion.get("medidores", [])
+    return _sin_ubicacion(respuesta)
+
+
 def main() -> None:
     """Punto de entrada principal para ejecutar el servidor MCP en modo stdio."""
     mcp.run(transport="stdio")

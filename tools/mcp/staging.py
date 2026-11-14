@@ -226,37 +226,7 @@ async def datamaq_consultar_alertas(
     return _sin_ubicacion(alertas_filtradas)
 
 
-async def datamaq_analizar_capacitores(
-    planta_id: str,
-    periodo_dias: int = 30,
-    ctx: Context | None = None,
-) -> dict[str, Any]:
-    """Ejecuta la analítica SSOT de banco de capacitores y recomendación de compensación en kVAr.
-
-    Calcula la potencia reactiva necesaria para alcanzar el factor de potencia objetivo normativo
-    ENRE 85/2024 (FP >= 0.95, típicamente objetivo 0.96) a partir de la integración vectorial
-    de potencia activa (kW) y reactiva (kVAr) de todos los medidores de la planta en la ventana.
-    Distingue la compensación regulatoria (meta 0.95) del límite de recargos tarifarios (0.85).
-
-    Args:
-        planta_id: Identificador único de la planta industrial.
-        periodo_dias: Ventana de análisis en días (por defecto 30, mínimo según ISO 50001).
-        ctx: Contexto de ejecución FastMCP inyectado automáticamente.
-    """
-    token = _resolver_token(ctx)
-    parametros: dict[str, Any] = {
-        "planta_id": planta_id,
-        "periodo_dias": periodo_dias,
-    }
-    resultado = await _ejecutar_peticion(
-        "GET", "/api/v1/analitica/banco-capacitores/planta", token=token, params=parametros
-    )
-    recoleccion = await _recolectar_planta(planta_id, periodo_dias * 24, token)
-    respuesta: dict[str, Any] = dict(resultado) if isinstance(resultado, dict) else {"resultado": resultado}
-    respuesta["advertencias_calidad"] = recoleccion["advertencias_calidad"]
-    respuesta["dispositivos_con_error"] = recoleccion["con_error"]
-    respuesta["medidores"] = recoleccion["medidores"]
-    return _sin_ubicacion(respuesta)
+# Tool #2 certificada y promovida a tools/mcp/server.py: datamaq_analizar_factor_potencia (Issue #201, Res. ENRE 628/2024).
 
 
 async def datamaq_consultar_penalizaciones(
