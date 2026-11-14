@@ -377,6 +377,7 @@ class ProcesadorAlertasIngesta:
         repo: RepositorioTelemetriaPort,
         pub: PublicadorEventosPort | None,
         log: LoggerPort | None,
+        hay_anomalia_ti: bool = False,
     ) -> None:
         if tension_raw is None:
             cls._auto_resolver_alertas(
@@ -404,13 +405,17 @@ class ProcesadorAlertasIngesta:
             cls._auto_resolver_alertas(dispositivo_id, mac_raw, ["TIS_EN_MISMA_FASE"], recorded_at, repo, pub, log)
         if not ti_desconectado:
             cls._auto_resolver_alertas(dispositivo_id, mac_raw, ["TI_DESCONECTADO"], recorded_at, repo, pub, log)
+        anomalia_ti_presente = hay_anomalia_ti or bool(ti_cruce or ti_misma_fase)
         fp_bajo, fp_sobrecomp = fp_raw
-        if fp_bajo is None:
-            cls._auto_resolver_alertas(dispositivo_id, mac_raw, ["BAJO_FACTOR_POTENCIA"], recorded_at, repo, pub, log)
-        if fp_sobrecomp is None:
-            cls._auto_resolver_alertas(
-                dispositivo_id, mac_raw, ["SOBRECOMPENSACION_REACTIVA"], recorded_at, repo, pub, log
-            )
+        if not anomalia_ti_presente:
+            if fp_bajo is None:
+                cls._auto_resolver_alertas(
+                    dispositivo_id, mac_raw, ["BAJO_FACTOR_POTENCIA"], recorded_at, repo, pub, log
+                )
+            if fp_sobrecomp is None:
+                cls._auto_resolver_alertas(
+                    dispositivo_id, mac_raw, ["SOBRECOMPENSACION_REACTIVA"], recorded_at, repo, pub, log
+                )
         if not thd_raw:
             cls._auto_resolver_alertas(
                 dispositivo_id,
@@ -478,6 +483,7 @@ class ProcesadorAlertasIngesta:
             repo_telemetria,
             publicador,
             logger,
+            hay_anomalia_ti=hay_anomalia_ti,
         )
 
         cls._auto_resolver_alertas(

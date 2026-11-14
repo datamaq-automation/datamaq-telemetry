@@ -18,7 +18,7 @@ class AnaliticaBancoCapacitoresPlantaDTO(BaseModel):
         default=None, description="Potencia reactiva máxima Q_max (kVAr) en el período"
     )
     fp_promedio: float | None = Field(default=None, description="Factor de potencia promedio registrado")
-    fp_objetivo: float = Field(default=0.96, description="Factor de potencia objetivo ENRE (0.96)")
+    fp_objetivo: float = Field(default=0.95, description="Factor de potencia objetivo ENRE 628/2024 (0.95)")
     qc_necesaria_kvar: float | None = Field(
         default=None, description="Potencia reactiva de compensación necesaria Qc (kVAr)"
     )
