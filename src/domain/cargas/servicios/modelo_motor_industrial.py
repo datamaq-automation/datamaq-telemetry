@@ -173,8 +173,12 @@ class ModeloMotorFisicoService:
         """Genera una firma sintética calibrada según leyes físicas del motor trifásico."""
         p_activa = round(potencia_nominal_w * factor_carga_esperado, 1)
         # S = P / cos_phi; Q = sqrt(S^2 - P^2)
-        s_aparente = p_activa / cos_phi_esperado
-        q_reactiva = round(math.sqrt(max(0.0, s_aparente**2 - p_activa**2)), 1)
+        if cos_phi_esperado <= 0.0:
+            s_aparente = 0.0
+            q_reactiva = 0.0
+        else:
+            s_aparente = p_activa / cos_phi_esperado
+            q_reactiva = round(math.sqrt(max(0.0, s_aparente**2 - p_activa**2)), 1)
         dispersion = round(p_activa * 0.10, 1)
 
         return FirmaCarga(
