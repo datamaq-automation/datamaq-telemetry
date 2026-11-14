@@ -187,7 +187,7 @@ async def datamaq_consultar_alertas(
     `planta_id` y `dispositivo_tag`. Discrimina alertas por bajo factor de potencia según
     los criterios normativos:
     - Umbral tarifario clásico de distribuidoras (FP < 0.85): penalizaciones severas y recargos.
-    - Umbral normativo regulatorio vigente ENRE 85/2024 (FP < 0.95): requerimiento federal
+    - Umbral normativo regulatorio vigente ENRE 628/2024 (FP < 0.95): requerimiento federal
       de eficiencia y base de dimensionamiento de bancos de capacitores.
 
     Args:
@@ -240,7 +240,7 @@ async def datamaq_consultar_penalizaciones(
     Evalúa los intervalos donde el factor de potencia global de la planta desciende por debajo
     del umbral tarifario contractual (0.85), a partir de mediciones reales agregadas a nivel planta.
     Permite parametrizar la ventana de análisis (`periodo_dias`, 1 a 30 días, por defecto 7).
-    Distingue el umbral tarifario de penalización (0.85) del estándar normativo ENRE 85/2024 (0.95).
+    Distingue el umbral tarifario de penalización (0.85) del estándar normativo ENRE 628/2024 (0.95).
 
     Args:
         planta_id: Identificador único de la planta industrial.
@@ -277,7 +277,7 @@ async def datamaq_consultar_potencia_reciente(
     promedio del período se calcula sobre las sumas acumuladas vectoriales conforme a la regulación
     ENRE/CAMMESA, evitando distorsiones aritméticas en plantas multi-medidor.
     Incluye porcentaje de cobertura de mediciones y advertencia si es menor al 80%.
-    Permite evaluar el desempeño frente al umbral tarifario (0.85) y normativo ENRE 85/2024 (0.95).
+    Permite evaluar el desempeño frente al umbral tarifario (0.85) y normativo ENRE 628/2024 (0.95).
 
     Args:
         planta_id: Identificador único de la planta industrial.
@@ -314,9 +314,9 @@ async def datamaq_consultar_potencia_reciente(
         "medidores": medidores,
         "puntos_medicion_count": puntos_count,
         "cobertura_puntos_pct": cobertura_puntos_pct,
-        "potencia_activa_promedio_kw": round(_promedio(p_kw), 2) if p_kw else None,
+        "potencia_activa_promedio_kw": round(sum(p_kw) / len(p_kw), 2) if p_kw else None,
         "potencia_activa_max_kw": round(max(p_kw), 2) if p_kw else None,
-        "potencia_reactiva_promedio_kvar": round(_promedio(q_kvar), 2) if q_kvar else None,
+        "potencia_reactiva_promedio_kvar": round(sum(q_kvar) / len(q_kvar), 2) if q_kvar else None,
         "potencia_reactiva_max_kvar": round(max(q_kvar), 2) if q_kvar else None,
         "factor_potencia_promedio": round(fp_global, 3) if fp_global is not None else None,
     }
