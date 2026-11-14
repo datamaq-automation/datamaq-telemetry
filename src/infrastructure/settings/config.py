@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     MQTT_TLS_CERTFILE: str = ""
     MQTT_TLS_KEYFILE: str = ""
     MQTT_MAX_PAYLOAD_BYTES: int = 65536
+    # Auto-registro de dispositivos en broker MQTT (#120 - A24).
+    # ADVERTENCIA: En entornos de producción, mantenerlo en True permite que cualquier dispositivo
+    # desconocido que publique en el broker se auto-registre sin planta asignada (dispositivo huérfano).
+    # Se recomienda desactivar (False) en entornos productivos cerrados una vez aprovisionados los medidores.
     MQTT_AUTO_REGISTER_DEVICES: bool = True
     # Sin datos durante este lapso, un dispositivo activo pasa a OFFLINE (#19). 3 x el intervalo normal de 300 s,
     # para no oscilar ONLINE/OFFLINE con un mensaje demorado.
