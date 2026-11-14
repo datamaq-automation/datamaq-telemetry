@@ -1,5 +1,6 @@
 """src/application/use_cases/autenticar_usuario.py."""
 
+import logging
 from typing import Any
 
 from src.application.dtos.auth_dto import ROLES_VALIDOS, LoginRequestDTO, LoginResponseDTO, MeResponseDTO
@@ -25,6 +26,21 @@ from src.domain.telemetria.ports import (
     RepositorioSuscripcionesPort,
 )
 from src.domain.telemetria.servicios.politicas_suscripcion import PoliticaSuscripcionService
+
+logger = logging.getLogger(__name__)
+
+
+def _rehashear_contrasena(hash_service: Any, repo_usuarios: Any, usuario: Any, contrasena: str) -> None:
+    """Reescribe el hash con los parámetros actuales tras una verificación correcta (R12).
+
+    Un fallo al guardar no bloquea el login: el hash viejo sigue verificando y el rehash se reintenta en el próximo
+    login.
+    """
+    try:
+        usuario.hash_contrasena = hash_service.generar_hash(contrasena)
+        repo_usuarios.guardar(usuario)
+    except Exception as exc:
+        logger.warning("rehash_contrasena_fallido usuario_id=%s error=%s", usuario.id, exc)
 
 
 class AutenticarUsuarioUseCase:
@@ -96,6 +112,8 @@ class AutenticarUsuarioUseCase:
             if clave_ip and self.rate_limiter is not None:
                 self.rate_limiter.registrar_intento(f"ip:{clave_ip}")
             raise CredencialesInvalidasError("Credenciales inválidas.", usuario=nombre)
+        if self.hash_service.necesita_rehash(usuario.hash_contrasena):
+            _rehashear_contrasena(self.hash_service, self.repo_usuarios, usuario, dto.contrasena)
         if not usuario.esta_activo:
             raise UsuarioInactivoError("El usuario se encuentra inactivo.", usuario=nombre)
 
