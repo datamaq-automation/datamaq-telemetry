@@ -10,6 +10,8 @@ class EstadoBalanceEnergia(str, Enum):
     PERDIDAS_ELEVADAS_POR_ARMONICOS = "PERDIDAS_ELEVADAS_POR_ARMONICOS"
     DESBALANCE_CRITICO = "DESBALANCE_CRITICO"
     SOBRECONTEO = "SOBRECONTEO"
+    # Energía de cabecera nula o no registrada: no hay balance que evaluar (R5 de la revisión de capa 1).
+    SIN_DATOS = "SIN_DATOS"
 
 
 @dataclass(frozen=True)
@@ -88,9 +90,9 @@ class BalanceEnergiaService:
                 energia_hijos_sumada_kwh=0.0,
                 residual_kwh=0.0,
                 residual_porcentual=0.0,
-                estado=EstadoBalanceEnergia.CONCILIADO_NORMAL,
-                es_auditable_iso50001=True,
-                detalle="Energía de cabecera nula o no registrada.",
+                estado=EstadoBalanceEnergia.SIN_DATOS,
+                es_auditable_iso50001=False,
+                detalle="Energía de cabecera nula o no registrada: no hay balance que auditar.",
                 thd_i_promedio_pct=thd_i_promedio_pct,
             )
 
