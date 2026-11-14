@@ -153,7 +153,7 @@ run_unit_tests_with_coverage() {
     local status=0
 
     # Ejecutar pytest con reporte completo redirigido a archivo temporal en disco
-    $PYTEST tests/unit tests/domain tests/application tests/infrastructure -n auto --cov=src --cov-report=term-missing:skip-covered --cov-fail-under=85 --tb=short > "$cov_file" 2>&1 || status=$?
+    $PYTEST tests/unit tests/domain tests/application tests/infrastructure -n auto --cov=src --cov-report=term-missing:skip-covered --cov-fail-under=88 --tb=short > "$cov_file" 2>&1 || status=$?
 
     # Si hubo fallos, aislar únicamente los tests fallidos y sus tracebacks
     if [ $status -ne 0 ]; then
@@ -174,7 +174,7 @@ run_unit_tests_with_coverage() {
     return 0
 }
 
-run_stage "4" "Tests Unitarios & Cobertura (>=85%)" "run_unit_tests_with_coverage"
+run_stage "4" "Tests Unitarios & Cobertura (>=88%)" "run_unit_tests_with_coverage"
 
 # Stage 5: Tests de Integración
 run_stage "5" "Tests de Integración" "$PYTEST tests/integration -n auto -q --no-header --tb=short"

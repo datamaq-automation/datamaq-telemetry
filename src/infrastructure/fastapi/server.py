@@ -4,7 +4,7 @@ import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -18,7 +18,7 @@ from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroad
 from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorDispositivoIngesta
 from src.domain.telemetria.exceptions import EstructuraUnifilarInvalidaError
 from src.domain.telemetria.services import debe_recibir_evento
-from src.domain.telemetria.servicios.alcance_tiempo_real import alcance_de_clientes
+from src.domain.telemetria.servicios.alcance_tiempo_real import AlcanceTiempoReal, alcance_de_clientes
 from src.domain.telemetria.servicios.pro15_payload import PREFIJO_PRO15
 from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
@@ -44,7 +44,11 @@ from src.infrastructure.fastapi.middleware import (
 from src.infrastructure.fastapi.planta_ownership import (
     resolver_plantas_permitidas_ws as _resolver_plantas_permitidas_ws,
 )
-from src.infrastructure.fastapi.renovacion_tiempo_real import marca_renovacion, renovar_modo_tiempo_real_medidores
+from src.infrastructure.fastapi.renovacion_tiempo_real import (
+    bucle_recepcion_ws,
+    marca_renovacion,
+    renovar_modo_tiempo_real_medidores,
+)
 from src.infrastructure.fastapi.routes.admin_router import router as admin_router
 from src.infrastructure.fastapi.routes.alertas_router import router as alertas_router
 from src.infrastructure.fastapi.routes.analitica_router import router as analitica_router
@@ -52,6 +56,7 @@ from src.infrastructure.fastapi.routes.asistente_router import router as asisten
 from src.infrastructure.fastapi.routes.audit_router import router as audit_router
 from src.infrastructure.fastapi.routes.auth_router import router as auth_router
 from src.infrastructure.fastapi.routes.cargas_router import router as cargas_router
+from src.infrastructure.fastapi.routes.consumo_mqtt_router import router as consumo_mqtt_router
 from src.infrastructure.fastapi.routes.disponibilidad_router import router as disponibilidad_router
 from src.infrastructure.fastapi.routes.dispositivos_router import router as dispositivos_router
 from src.infrastructure.fastapi.routes.notificador_router import router as notificador_router
@@ -69,6 +74,7 @@ from src.infrastructure.fastapi.security_headers import SecurityHeadersMiddlewar
 from src.infrastructure.fastapi.seguridad_rutas import RateLimit404Middleware, RechazoPathInseguroMiddleware
 from src.infrastructure.fastapi.vigencia_sesion import sesion_ws_vigente
 from src.infrastructure.fastapi.vigilancia_conectividad import loop_vigilancia_conectividad
+from src.infrastructure.fastapi.ws_metrics import ws_metrics
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
@@ -101,6 +107,8 @@ class ConnectedClient:
     plantas_permitidas: frozenset[str] | None = None
     # Claims del token con el que se conectó (None si AUTH_REQUIRED está apagado). El latido los revalida (#141).
     claims: dict[str, Any] | None = None
+    # UIDs de medidores a los que la vista en vivo de este cliente se suscribió explícitamente (#92, D1).
+    suscripciones: set[str] = field(default_factory=set)
 
 
 active_websockets: list[ConnectedClient] = []
@@ -129,34 +137,6 @@ async def manejar_excepcion_no_mapeada(request: Request, exc: Exception) -> JSON
     logger.error("excepcion_no_mapeada", exc_info=True, **contexto)
     headers = {"X-Request-ID": request_id} if request_id else None
     return JSONResponse(status_code=500, content={"detail": "error_interno"}, headers=headers)
-
-
-class WebSocketMetrics:
-    def __init__(self) -> None:
-        self.total_conexiones: int = 0
-        self.total_desconexiones: int = 0
-        self.total_broadcasts: int = 0
-        self.ultimo_broadcast_en: str | None = None
-        self.ultimo_topico: str | None = None
-        self.ultimo_payload_bytes: int = 0
-        self.total_mensajes_enviados_ok: int = 0
-        self.total_mensajes_fallidos: int = 0
-
-    def to_dict(self, clientes_activos: int) -> dict[str, Any]:
-        return {
-            "clientes_activos": clientes_activos,
-            "total_conexiones": self.total_conexiones,
-            "total_desconexiones": self.total_desconexiones,
-            "total_broadcasts": self.total_broadcasts,
-            "ultimo_broadcast_en": self.ultimo_broadcast_en,
-            "ultimo_topico": self.ultimo_topico,
-            "ultimo_payload_bytes": self.ultimo_payload_bytes,
-            "total_mensajes_enviados_ok": self.total_mensajes_enviados_ok,
-            "total_mensajes_fallidos": self.total_mensajes_fallidos,
-        }
-
-
-ws_metrics = WebSocketMetrics()
 
 
 def obtener_metricas_ws() -> dict[str, Any]:
@@ -275,10 +255,16 @@ def websocket_broadcast_callback(topico: str, datos: dict):
     )
 
 
-def _renovar_modo_tiempo_real_medidores(listener: Any, clientes: list[ConnectedClient]) -> None:
-    renovar_modo_tiempo_real_medidores(
-        listener, alcance_de_clientes((c.es_superadmin, c.organizacion_id) for c in clientes)
-    )
+def _renovar_modo_tiempo_real_medidores(
+    listener: Any,
+    clientes_o_alcance: list[ConnectedClient] | AlcanceTiempoReal,
+    motivo: str = "heartbeat",
+) -> None:
+    if isinstance(clientes_o_alcance, AlcanceTiempoReal):
+        alcance = clientes_o_alcance
+    else:
+        alcance = alcance_de_clientes(clientes_o_alcance)
+    renovar_modo_tiempo_real_medidores(listener, alcance, motivo=motivo)
 
 
 async def _revalidar_sesiones_ws(app: FastAPI) -> None:
@@ -441,7 +427,7 @@ async def _autenticar_cliente_ws(websocket: WebSocket, settings: Settings, clien
 
 
 def _registrar_cliente_ws(cliente: ConnectedClient, client_host: str) -> None:
-    alcance_previo = alcance_de_clientes((c.es_superadmin, c.organizacion_id) for c in active_websockets)
+    alcance_previo = alcance_de_clientes(active_websockets)
     active_websockets.append(cliente)
     ws_metrics.total_conexiones += 1
     logger.info(
@@ -451,22 +437,24 @@ def _registrar_cliente_ws(cliente: ConnectedClient, client_host: str) -> None:
         organizacion_id=cliente.organizacion_id,
         es_superadmin=cliente.es_superadmin,
     )
-    # Sin esperar al heartbeat (hasta ~85 s) si el cliente nuevo mira medidores que nadie estaba mirando.
-    alcance_nuevo = alcance_de_clientes([(cliente.es_superadmin, cliente.organizacion_id)])
-    if not alcance_previo.cubre(alcance_nuevo):
+    # Sin esperar al heartbeat si el cliente nuevo ya trae suscripciones que nadie estaba mirando (D1: corte duro).
+    alcance_nuevo = alcance_de_clientes([cliente])
+    if not alcance_nuevo.vacio and not alcance_previo.cubre(alcance_nuevo):
         listener = get_mqtt_listener()
         if listener and listener.esta_conectado():
-            _renovar_modo_tiempo_real_medidores(listener, [cliente])
+            _renovar_modo_tiempo_real_medidores(listener, [cliente], motivo="conexion")
             # Solo si renovó todo lo conectado: correr la marca dejaría sin renovar a los demás más de 120 s.
             if alcance_nuevo.cubre(alcance_previo):
                 marca_renovacion.registrar()
 
 
-async def _bucle_recepcion_ws(websocket: WebSocket) -> None:
-    while True:
-        data = await websocket.receive_text()
-        if data in ("ping", '{"type":"ping"}'):
-            await websocket.send_text(json.dumps({"type": "pong", "timestamp": datetime.now(timezone.utc).isoformat()}))
+async def _bucle_recepcion_ws(websocket: WebSocket, cliente: ConnectedClient | None = None) -> None:
+    await bucle_recepcion_ws(
+        websocket,
+        cliente=cliente,
+        active_websockets=active_websockets,
+        listener_provider=get_mqtt_listener,
+    )
 
 
 def _desconectar_cliente_ws(cliente: ConnectedClient, client_host: str, evento: str, **detalle: Any) -> None:
@@ -523,7 +511,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(StarletteHTTPException, manejar_404)
 
     # Register Routers (asistente aislado según decisions/2026-09-24_bot-conversacional-aislamiento.md)
-    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router, tokens_mcp_router)  # fmt: skip
+    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, consumo_mqtt_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router, tokens_mcp_router)  # fmt: skip
     for r in routers:
         app.include_router(r)
 
@@ -538,7 +526,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return
         _registrar_cliente_ws(cliente, client_host)
         try:
-            await _bucle_recepcion_ws(websocket)
+            await _bucle_recepcion_ws(websocket, cliente)
         except WebSocketDisconnect as e:
             _desconectar_cliente_ws(cliente, client_host, "ws_cliente_desconectado", code=e.code)
         except Exception as e:

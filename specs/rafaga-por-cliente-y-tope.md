@@ -116,19 +116,14 @@ Matriz de pruebas (RED primero):
 | `test_cliente_que_cierra_quita_alcance` | infra (WS) | desconexión saca el equipo del alcance |
 | `test_log_de_renovacion_limitada` | infra | el log se emite con UID y motivo |
 
-## 7. Decisiones del dueño (no decididas en esta spec)
+## 7. Decisiones del dueño (aprobadas 2026-11-11)
 
-- **D1 — Compatibilidad sin suscripción.** ¿Una conexión sin `subscribe` renueva nada (corte duro) o conserva el
-  alcance por organización durante una transición? La segunda opción mantiene la ráfaga mientras el frontend no
-  migra, y es la que sigue consumiendo cuota.
-- **D2 — Valor de N.** Propuesta: 2 por minuto por dispositivo. Alternativa: 1 (más estricto, pero el primer
-  cliente puede esperar hasta 60 s).
-- **D3 — Superadmin.** ¿El superadmin renueva solo lo que abre, o toda la base como hoy? Ver también el riesgo
-  de cuota si hay un superadmin con la app abierta.
-- **D4 — Vista de planta vs. vista de equipo.** Si la vista de planta abre 10 equipos a la vez, ¿se renuevan los 10?
-  Con N = 2 por minuto, son 10 comandos por minuto. ¿Está bien ese costo para la cuota?
-- **D5 — Frontend.** El cambio del frontend para enviar `subscribe` es de `app-datamaq`. ¿Se hace en el mismo release
-  o en uno posterior? Se coordina con la matriz de compatibilidad.
+- **D1 — Compatibilidad sin suscripción:** **Opción A (Corte duro defensivo)**. Una conexión sin `subscribe` **no renueva ningún equipo** en ráfaga. Los equipos de campo operan en su cadencia normal por defecto hasta recibir una suscripción explícita.
+- **D2 — Valor de N:** **N = 2 renovaciones por dispositivo por minuto** en ventana deslizante de 60 s.
+- **D3 — Superadmin:** El superadmin renueva **únicamente lo que tiene abierto y suscripto**, igual que cualquier usuario.
+- **D4 — Vista de planta:** Si una vista abre múltiples equipos, cada equipo suscripto queda sujeto individualmente al tope N = 2 por minuto.
+- **D5 — Frontend:** Se coordina el mensaje `{"action": "subscribe", "device_uid": "..."}` en `app-datamaq`.
+- **Decisión formal registrada:** ↗ [`decisions/2026-11-11_resiliencia-iot-tope-rafagas-y-consumo-mqtt.md`](file:///home/agustin/proyectos_software/datamaq/decisions/2026-11-11_resiliencia-iot-tope-rafagas-y-consumo-mqtt.md).
 
 ## 8. Fuera de alcance
 

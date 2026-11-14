@@ -113,3 +113,49 @@ def test_la_reincidencia_se_publica_en_vivo_con_las_ocurrencias():
 
     assert [e["ocurrencias"] for e in pub.eventos] == [1, 2]
     assert pub.eventos[0]["id"] == pub.eventos[1]["id"]
+
+
+class _LoggerEspia:
+    def __init__(self) -> None:
+        self.infos: list[tuple[str, dict[str, Any]]] = []
+        self.warnings: list[tuple[str, dict[str, Any]]] = []
+
+    def info(self, evento: str, **kwargs: Any) -> None:
+        self.infos.append((evento, kwargs))
+
+    def warning(self, evento: str, **kwargs: Any) -> None:
+        self.warnings.append((evento, kwargs))
+
+    def error(self, evento: str, **kwargs: Any) -> None:
+        pass
+
+    def debug(self, evento: str, **kwargs: Any) -> None:
+        pass
+
+
+def test_alerta_warning_se_loguea_como_info_metrologico():
+    repo = _RepoAlertas()
+    logger = _LoggerEspia()
+    alerta = _deteccion(0, tipo="DESBALANCE_TENSION")
+    alerta.severidad = SeveridadAlerta.WARNING
+
+    _despachar_alerta_fn(alerta, "BF2C", repo, None, logger)
+
+    assert any(
+        ev == "alerta_calidad_energia_detectada" and kw.get("tipo_evento") == "metrologico" for ev, kw in logger.infos
+    )
+    assert not any(ev == "alerta_calidad_energia_detectada" for ev, _ in logger.warnings)
+
+
+def test_alerta_critica_se_loguea_como_warning():
+    repo = _RepoAlertas()
+    logger = _LoggerEspia()
+    alerta = _deteccion(0, tipo="FALLA_CRITICA_TI")
+    alerta.severidad = SeveridadAlerta.CRITICAL
+
+    _despachar_alerta_fn(alerta, "BF2C", repo, None, logger)
+
+    assert any(
+        ev == "alerta_calidad_energia_detectada" and kw.get("severidad") == "CRITICAL" for ev, kw in logger.warnings
+    )
+    assert not any(ev == "alerta_calidad_energia_detectada" for ev, _ in logger.infos)

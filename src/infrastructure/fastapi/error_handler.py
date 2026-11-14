@@ -30,6 +30,12 @@ PATRONES_SONDA_SOSPECHOSA: tuple[re.Pattern[str], ...] = (
     re.compile(r"/(?:wp-admin|wp-content|wp-includes|phpmyadmin|pma|adminer|xmlrpc\.php)", re.IGNORECASE),
     # Exploits específicos, bots y canarios observados en el incidente
     re.compile(r"(?:node-load-method|customMCP|langflow|debug-trigger)", re.IGNORECASE),
+    # Sondas de GraphQL y APIs ajenas
+    re.compile(r"/(?:graphql|gql)(?:/|$|\?)", re.IGNORECASE),
+    # Frameworks Java / Spring Boot Actuator
+    re.compile(r"/(?:actuator|_matrix)(?:/|$|\?)", re.IGNORECASE),
+    # Escaneos de sesión y auth de otros frameworks
+    re.compile(r"/(?:api/auth/session|auth/session)", re.IGNORECASE),
     # Archivos de credenciales o paquetes sensibles
     re.compile(r"/(?:service_account|credentials|package|composer|tsconfig)\.json$", re.IGNORECASE),
     # Secuencias de path traversal o caracteres de control
@@ -63,6 +69,11 @@ def manejar_error_http(exc: Exception) -> NoReturn:
     logger = structlog.get_logger("http_errors")
     usuario = _usuario_del_error(exc)
     contexto: dict[str, Any] = {"tipo": type(exc).__name__, "request_id": request_id}
+    cvars = structlog.contextvars.get_contextvars()
+    if "path" in cvars:
+        contexto["path"] = cvars["path"]
+    if "metodo" in cvars:
+        contexto["metodo"] = cvars["metodo"]
     if usuario is not None:
         contexto["usuario"] = usuario
 

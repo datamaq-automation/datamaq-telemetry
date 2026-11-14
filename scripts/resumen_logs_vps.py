@@ -12,12 +12,17 @@ Uso (lo invoca el wrapper, no a mano):
 import argparse
 import json
 import re
+import shutil
 import sys
 from collections import Counter
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 TEXTO_ERROR = re.compile(r"^(?:\S+\s+)?(ERROR|CRITICAL|Traceback)\b")
-TEXTO_WARNING = re.compile(r"^(?:\S+\s+)?WARNING\b")
+TEXTO_WARNING = re.compile(r"^(?:\S+\s+)?(?:\[WARNING\]|WARNING\b)", re.IGNORECASE)
+PREFIX_WARNING = re.compile(
+    r"^(?:(?:\S+\s+)?\[?WARNING\]?(?:\s*\([^)]*\))?:?\s*(?:app:|root:)?\s*)",
+    re.IGNORECASE,
+)
 CSP = re.compile(r"Violación CSP reportada: (\{.*\})")
 
 # unidad systemd -> nombre corto y si loguea JSON de structlog (como alertas-logs.py).
@@ -62,6 +67,46 @@ def normalizar_uri(uri):
     return re.sub(r"(\.js)/\S*$", r"\1", uri)
 
 
+def evaluar_alerta_disco(uso_pct: float, libre_gb: float) -> dict:
+    """Evalúa los umbrales de alerta de disco: preventiva (>=80%) y crítica (>=85% o libre < 3 GB)."""
+    if uso_pct >= 85.0 or libre_gb < 3.0:
+        return {
+            "alerta": True,
+            "nivel": "CRITICA",
+            "mensaje": f"Uso crítico de disco: {uso_pct}% ({libre_gb} GB libres)",
+        }
+    if uso_pct >= 80.0 or libre_gb < 5.0:
+        return {
+            "alerta": True,
+            "nivel": "PREVENTIVA",
+            "mensaje": f"Alerta preventiva de disco: {uso_pct}% ({libre_gb} GB libres)",
+        }
+    return {
+        "alerta": False,
+        "nivel": "OK",
+        "mensaje": f"Disco normal: {uso_pct}% ({libre_gb} GB libres)",
+    }
+
+
+def calcular_metricas_disco(path: str = "/") -> dict:
+    """Calcula las métricas de capacidad y uso de disco para el host actual."""
+    total, used, free = shutil.disk_usage(path)
+    total_gb = round(total / (1024**3), 1)
+    usado_gb = round(used / (1024**3), 1)
+    libre_gb = round(free / (1024**3), 1)
+    uso_pct = round((used / total) * 100, 1)
+    evaluacion = evaluar_alerta_disco(uso_pct, libre_gb)
+    return {
+        "total_gb": total_gb,
+        "usado_gb": usado_gb,
+        "libre_gb": libre_gb,
+        "uso_pct": uso_pct,
+        "alerta": evaluacion["alerta"],
+        "nivel": evaluacion["nivel"],
+        "mensaje": evaluacion["mensaje"],
+    }
+
+
 def clasificar(entradas, es_json):
     """Cuenta errores y warnings de las entradas de una unidad."""
     res = {
@@ -99,11 +144,12 @@ def clasificar(entradas, es_json):
                     continue
                 res["csp"][normalizar_uri(str(uri))] += 1
             else:
-                res["otros"][normalizar(msg)] += 1
+                limpio = PREFIX_WARNING.sub("", msg).strip() or msg.strip()
+                res["otros"][normalizar(limpio)] += 1
     return res
 
 
-def formatear(nombre, res, plano, top):
+def formatear(nombre, res, plano, top, disco=None):
     """Texto del bloque de un servicio. Plano: sin sangría ni marco (Telegram)."""
 
     def linea(nivel, texto):
@@ -113,6 +159,10 @@ def formatear(nombre, res, plano, top):
 
     lineas = [f"{nombre} (últimas 24 h)"] if plano else [f"== {nombre} (últimas 24 h) =="]
     lineas.append(linea(1, f"errores: {res['errores']}"))
+
+    if disco:
+        alerta_txt = f" [{disco['nivel']}]" if disco.get("alerta") else " [OK]"
+        lineas.append(linea(1, f"disco: {disco['uso_pct']}% usado ({disco['libre_gb']} GB libres){alerta_txt}"))
 
     if res["eventos"]:
         lineas.append(linea(1, "warnings JSON por evento:"))
@@ -140,8 +190,8 @@ def formatear(nombre, res, plano, top):
     return "\n".join(lineas)
 
 
-def resumir(entradas, nombre, es_json, plano=False, top=10):
-    return formatear(nombre, clasificar(entradas, es_json), plano, top)
+def resumir(entradas, nombre, es_json, plano=False, top=10, disco=None):
+    return formatear(nombre, clasificar(entradas, es_json), plano, top, disco=disco)
 
 
 def main(argv=None):
@@ -149,6 +199,7 @@ def main(argv=None):
     parser.add_argument("--unit", required=True, choices=sorted(UNIDADES))
     parser.add_argument("--plano", action="store_true", help="texto sin sangrías ni marcos (cuerpo de Telegram)")
     parser.add_argument("--top", type=int, default=10, help="máximo de grupos por sección")
+    parser.add_argument("--disco", action="store_true", help="incluir métricas de disco del host")
     args = parser.parse_args(argv)
 
     entradas = []
@@ -158,7 +209,8 @@ def main(argv=None):
         except ValueError:
             continue
     info = UNIDADES[args.unit]
-    print(resumir(entradas, info["nombre"], info["json"], args.plano, args.top))
+    disco = calcular_metricas_disco() if args.disco else None
+    print(resumir(entradas, info["nombre"], info["json"], args.plano, args.top, disco=disco))
 
 
 if __name__ == "__main__":

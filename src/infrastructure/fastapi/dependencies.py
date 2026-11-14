@@ -14,16 +14,14 @@ from src.application.use_cases.analizar_consumo import AnalizarConsumoUseCase
 from src.application.use_cases.asistente.procesar_pregunta_asistente import ProcesarPreguntaAsistenteUseCase
 from src.application.use_cases.atribuir_consumo import AtribuirConsumoUseCase
 from src.application.use_cases.caracterizar_carga import CaracterizarCargaUseCase
+from src.application.use_cases.consultar_consumo_mqtt import ConsultarConsumoMqttUseCase
 from src.application.use_cases.consultar_nodo_unifilar import ConsultarNodoUnifilarUseCase
 from src.application.use_cases.consultar_telemetria import ConsultarTelemetriaUseCase
 from src.application.use_cases.exportar_cargas import ExportarCargasUseCase
 from src.application.use_cases.exportar_disponibilidad import ExportarDisponibilidadUseCase
 from src.application.use_cases.exportar_telemetria import ExportarTelemetriaUseCase
 from src.application.use_cases.gestionar_alertas import GestionarAlertasUseCase
-from src.application.use_cases.gestionar_auditoria import (
-    ConsultarAuditLogsUseCase,
-    RegistrarEventoAuditoriaUseCase,
-)
+from src.application.use_cases.gestionar_auditoria import ConsultarAuditLogsUseCase, RegistrarEventoAuditoriaUseCase
 from src.application.use_cases.gestionar_cargas import GestionarCargasUseCase
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
 from src.application.use_cases.gestionar_dispositivos import GestionarDispositivosUseCase
@@ -60,7 +58,7 @@ from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
-from src.infrastructure.sqlalchemy.database import get_db_session
+from src.infrastructure.sqlalchemy.database import get_db_session, get_session_factory
 from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLAuditoriaRepository,
     MySQLCampanasRepository,
@@ -76,6 +74,7 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLTelemetriaRepository,
     MySQLUsuariosRepository,
 )
+from src.infrastructure.sqlalchemy.repositories.consumo_mqtt_repository import RepositorioConsumoMqttSqlAlchemy
 from src.infrastructure.sqlalchemy.repositories.parametros_regulatorios_repository import (
     RepositorioParametrosRegulatoriosSqlAlchemy,
 )
@@ -147,6 +146,10 @@ def get_telemetria_use_case(
         repo_suscripciones=MySQLSuscripcionesRepository(db),
         billing_habilitado=False,
     )
+
+
+def get_consumo_mqtt_use_case() -> ConsultarConsumoMqttUseCase:
+    return ConsultarConsumoMqttUseCase(RepositorioConsumoMqttSqlAlchemy(get_session_factory()))
 
 
 def get_repositorio_telemetria(
@@ -521,9 +524,7 @@ def requiere_rol_escritura(claims: Annotated[dict[str, Any], Depends(get_usuario
 def get_monitorear_potencia_use_case(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> Any:
-    from src.application.use_cases.monitorear_potencia_y_alarma import (
-        MonitorearPotenciaYAlarmaUseCase,
-    )
+    from src.application.use_cases.monitorear_potencia_y_alarma import MonitorearPotenciaYAlarmaUseCase
 
     # Lectura pura: sin publisher, el GET no publica ni instancia TuyaPublisher (Issue #98).
     return MonitorearPotenciaYAlarmaUseCase(YamlOrganizacionesRepository(), global_telemetria_buffer)
@@ -542,8 +543,6 @@ def get_facturas_distribuidora_repository(
 def get_recomendar_capacidad_convenida_use_case(
     repo_facturas: Annotated[RepositorioFacturasDistribuidoraPort, Depends(get_facturas_distribuidora_repository)],
 ) -> Any:
-    from src.application.use_cases.recomendar_capacidad_convenida import (
-        RecomendarCapacidadConvenidaUseCase,
-    )
+    from src.application.use_cases.recomendar_capacidad_convenida import RecomendarCapacidadConvenidaUseCase
 
     return RecomendarCapacidadConvenidaUseCase(repo_facturas, YamlOrganizacionesRepository())
