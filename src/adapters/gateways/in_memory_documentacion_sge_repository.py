@@ -55,7 +55,7 @@ _CATALOGO_INICIAL_SGE: tuple[ArticuloSge, ...] = (
     ),
     ArticuloSge(
         id="sge-enre-01",
-        titulo="Normativa ENRE Res. 85/2024: Régimen Sancionatorio de Factor de Potencia",
+        titulo="Normativa ENRE Res. 628/2024: Régimen de Factor de Potencia (derogatoria de la 85/2024)",
         categoria="normativa_enre",
         roles_permitidos=("superadmin",),
         resumen=(
