@@ -56,6 +56,16 @@ def _validar_datamaq_data() -> dict:
         return {"valido": False, "razon": "error_interno_validacion"}
 
 
+def _verificar_estado_mcp() -> bool:
+    """Verifica si el servidor FastMCP está inicializado y operativo."""
+    try:
+        from tools.mcp.server import mcp as datamaq_mcp
+
+        return datamaq_mcp is not None and hasattr(datamaq_mcp, "_tool_manager")
+    except Exception:
+        return False
+
+
 @router.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return Response(status_code=204)
@@ -74,11 +84,17 @@ def liveness_check():
 @router.get("/health/ready")
 @router.head("/health/ready")
 def readiness_check(response: Response):
-    """Sonda de readiness: valida BD, migraciones y datamaq-data."""
+    """Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.
+
+    Nota operativa: La indisponibilidad del servicio FastMCP (`mcp_activo: False`) se expone
+    como métrica diagnóstica sin degradar el código HTTP a 503 para preservar la continuidad
+    operativa de la ingesta y la API HTTP principal de telemetría.
+    """
     listener = get_mqtt_listener()
     db_ok = verificar_conexion_db()
     migraciones = verificar_estado_migraciones()
     data_ok = _validar_datamaq_data()
+    mcp_ok = _verificar_estado_mcp()
 
     esta_listo = db_ok and migraciones.get("sincronizado", False) and data_ok.get("valido", False)
     if not esta_listo:
@@ -89,6 +105,7 @@ def readiness_check(response: Response):
             "database_conectada": db_ok,
             "migraciones": migraciones,
             "mqtt_conectado": listener.esta_conectado() if listener else False,
+            "mcp_activo": mcp_ok,
             "datamaq_data": data_ok,
         }
 
@@ -98,6 +115,7 @@ def readiness_check(response: Response):
         "database_conectada": db_ok,
         "migraciones": migraciones,
         "mqtt_conectado": listener.esta_conectado() if listener else False,
+        "mcp_activo": mcp_ok,
         "datamaq_data": data_ok,
     }
 
