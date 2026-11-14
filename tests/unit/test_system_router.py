@@ -99,6 +99,27 @@ def test_get_health_ready_incluye_mcp_activo_true(mock_listener, mock_db, mock_m
     assert data["database_conectada"] is True
 
 
+@patch(
+    "src.infrastructure.fastapi.routes.system_router._leer_build_info",
+    return_value={"commit": "abc1234", "rama": "main"},
+)
+@patch("src.infrastructure.fastapi.routes.system_router._verificar_estado_mcp", return_value=True)
+@patch("src.infrastructure.fastapi.routes.system_router._validar_datamaq_data", return_value={"valido": True})
+@patch(
+    "src.infrastructure.fastapi.routes.system_router.verificar_estado_migraciones", return_value={"sincronizado": True}
+)
+@patch("src.infrastructure.fastapi.routes.system_router.verificar_conexion_db", return_value=True)
+@patch("src.infrastructure.fastapi.routes.system_router.get_mqtt_listener")
+def test_get_health_ready_expone_commit_desplegado(mock_listener, mock_db, mock_migr, mock_data, mock_mcp, mock_build):
+    """GET /health/ready expone el campo `commit` del build desplegado (#26) para detectar divergencia main vs producción."""
+    mock_listener.return_value = MagicMock(esta_conectado=MagicMock(return_value=True))
+
+    response = _cliente_con_sistema_saludable().get("/health/ready")
+
+    assert response.status_code == 200
+    assert response.json()["commit"] == "abc1234"
+
+
 @patch("src.infrastructure.fastapi.routes.system_router._verificar_estado_mcp", return_value=False)
 @patch("src.infrastructure.fastapi.routes.system_router._validar_datamaq_data", return_value={"valido": True})
 @patch(
