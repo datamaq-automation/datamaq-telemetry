@@ -33,12 +33,23 @@ from src.infrastructure.fastapi.headers_historico import (
     formatear_datos_desde,
     setear_potencia_referencia,
 )
+from src.infrastructure.settings.config import get_settings
 
 router = APIRouter(
     prefix="/api/v1/telemetria",
     tags=["Telemetría"],
     dependencies=[Depends(get_usuario_actual)],
 )
+
+
+def _organizacion_del_token(claims: dict) -> str | None:
+    """Organización que limita la consulta. None = sin restricción (superadmin o sin autenticación).
+
+    Un token sin claim `org` devuelve "" (no None): el caso de uso lo rechaza, así que falla cerrado.
+    """
+    if claims.get("rol") == "superadmin" or not get_settings().AUTH_REQUIRED:
+        return None
+    return str(claims.get("org") or "")
 
 
 @router.get(
@@ -49,9 +60,10 @@ router = APIRouter(
 def get_latest_telemetry(
     device_id: str,
     use_case: Annotated[ConsultarTelemetriaUseCase, Depends(get_telemetria_use_case)],
+    claims: Annotated[dict, Depends(get_usuario_actual)],
 ):
     try:
-        return use_case.obtener_ultima_telemetria(device_id)
+        return use_case.obtener_ultima_telemetria(device_id, organizacion_id=_organizacion_del_token(claims))
     except Exception as e:
         manejar_error_http(e)
 
