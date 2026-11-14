@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from src.domain.cargas.exceptions import CampanaYaCerradaError
 from src.domain.cargas.value_objects import (
     CategoriaCarga,
     EstadoCampana,
@@ -112,6 +113,16 @@ class CampanaCaracterizacion:
         motivo: MotivoDescarte | None = None,
         detalle: str | None = None,
     ) -> None:
+        if self.estado != EstadoCampana.EN_CURSO:
+            raise CampanaYaCerradaError(
+                f"No se puede cerrar la campaña '{self.id}' porque ya se encuentra en estado terminal {self.estado.value}."
+            )
+        if estado == EstadoCampana.EN_CURSO or estado not in {
+            EstadoCampana.COMPLETADA,
+            EstadoCampana.CONTAMINADA,
+            EstadoCampana.DESCARTADA,
+        }:
+            raise ValueError(f"No se puede cerrar una campaña hacia el estado {estado.value}.")
         self.estado = estado
         self.fin_at = fin_at or ahora_utc()
         self.motivo_descarte = motivo
