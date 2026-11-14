@@ -19,13 +19,11 @@ from src.domain.auth.services import (
     TokenDispositivoService,
 )
 from src.domain.auth.value_objects import NombreUsuario
-from src.domain.telemetria.entities import Suscripcion
 from src.domain.telemetria.ports import (
     RepositorioOrganizacionesPort,
     RepositorioPlanesPort,
     RepositorioSuscripcionesPort,
 )
-from src.domain.telemetria.servicios.politicas_suscripcion import PoliticaSuscripcionService
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +54,6 @@ class AutenticarUsuarioUseCase:
         repo_suscripciones: RepositorioSuscripcionesPort | None = None,
         repo_planes: RepositorioPlanesPort | None = None,
         repo_organizaciones: RepositorioOrganizacionesPort | None = None,
-        billing_habilitado: bool = True,
     ) -> None:
         self.repo_usuarios = repo_usuarios
         self.hash_service = hash_service
@@ -68,7 +65,6 @@ class AutenticarUsuarioUseCase:
         self.repo_suscripciones = repo_suscripciones
         self.repo_planes = repo_planes
         self.repo_organizaciones = repo_organizaciones
-        self.billing_habilitado = billing_habilitado
 
     def _registrar_intento(self, clave: str) -> None:
         if self.rate_limiter is not None:
@@ -201,19 +197,5 @@ class AutenticarUsuarioUseCase:
         if es_cooperativa:
             return None, False, None, False
 
-        if not self.billing_habilitado:
-            return None, False, None, True
-
-        if not org_id or not self.repo_suscripciones:
-            return None, True, 7, False
-
-        sus = self.repo_suscripciones.obtener_por_organizacion(org_id) or Suscripcion.por_defecto(org_id)
-        es_pro = PoliticaSuscripcionService.es_pro_vigente(sus.pro_vence_en, ahora_utc())
-        retention_days = PoliticaSuscripcionService.resolver_retencion_dias(es_pro, sus.modo_free)
-
-        plan_nombre = None
-        if es_pro and sus.plan_id and self.repo_planes:
-            plan = self.repo_planes.obtener_por_id(sus.plan_id)
-            plan_nombre = plan.nombre if plan else None
-
-        return plan_nombre, not es_pro, retention_days, es_pro
+        # Sin cobro en producción (billing_habilitado=False desde siempre): sin plan, sin modo free, sin límite de retención.
+        return None, False, None, True
