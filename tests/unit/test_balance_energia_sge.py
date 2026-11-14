@@ -70,3 +70,12 @@ def test_balance_energia_con_armonicos_elevados_explica_perdidas():
     assert bal.es_auditable_iso50001 is True
     assert "distorsión armónica" in bal.detalle
     assert bal.thd_i_promedio_pct == pytest.approx(22.5)
+
+
+@pytest.mark.parametrize("energia_padre", [0.0, -1.0])
+def test_sin_energia_de_cabecera_no_afirma_conformidad_ni_auditoria(energia_padre):
+    """R5 (capa 1): sin lectura de cabecera no hay balance. No puede salir CONCILIADO_NORMAL ni auditable ISO 50001."""
+    resultado = BalanceEnergiaService.evaluar_balance(energia_padre, [10.0, 20.0])
+
+    assert resultado.estado == EstadoBalanceEnergia.SIN_DATOS
+    assert resultado.es_auditable_iso50001 is False
