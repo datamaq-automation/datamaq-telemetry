@@ -25,6 +25,57 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 - **CI Nightly (`ci-nightly.yml`)** es solo manual (`workflow_dispatch`), antes de actualizar dependencias.
 - Decisión completa: `decisions/2026-10-27_ci-solo-en-pr-a-main.md` (repo padre).
 
+## Workflow de dependencias (desde 2026-09-29)
+
+**Lockfile determinístico:** `datamaq-telemetry` usa `requirements.lock` (generado con `pip-compile`
+de pip-tools) para reproducibilidad. El lock se resuelve para **Python 3.12**, que es lo que corre
+producción (VPS, `/var/www/datamaq-telemetry/.venv`, Python 3.12.14); CI y el nightly también
+corren en 3.12.
+
+**Quién instala desde el `.lock`:**
+- CI (`ci.yml`): desde `1ec0f28`.
+- Deploy al VPS (`scripts/deploy-server.sh`): desde `ca04855` (desplegado 2026-09-29;
+  `pip freeze` del VPS verificado igual al `.lock`).
+
+### Si cambias `requirements.txt` (agregar/quitar/actualizar dependencias):
+
+1. **Edita `requirements.txt`** con los cambios (ej. `fastapi>=0.110`)
+2. **Regenera el lockfile** (desde la raíz de `datamaq-telemetry`):
+   ```bash
+   uvx --python 3.12 --from pip-tools pip-compile -o requirements.lock requirements.txt
+   ```
+   El `-o` es obligatorio: `pip-compile requirements.txt` a secas falla con
+   `input and output filenames must not be matched`. El `--python 3.12` es para que el lock
+   resuelva para la versión de producción, no para la del `venv/` local.
+3. **Verifica los cambios** en `requirements.lock` (nuevas versiones, nuevas subdependencias)
+4. **Commit ambos archivos:**
+   ```bash
+   git add requirements.txt requirements.lock
+   git commit -m "deps: actualizar fastapi a 0.110+"
+   ```
+5. **Push:** CI verifica que `.lock` esté sincronizado. Si no lo está, CI falla. Un cambio que toque
+   solo `requirements.lock` o `.github/workflows/` corre el gauntlet completo (desde `1ec0f28`).
+
+### Actualizar todas las dependencias (menos crítico):
+
+```bash
+uvx --python 3.12 --from pip-tools pip-compile --upgrade -o requirements.lock requirements.txt
+```
+
+Esto descarga las últimas versiones compatibles y regenera `.lock`.
+
+### CI nightly detecta breaking changes
+
+GitHub Actions instala `requirements.txt` en fresco contra PyPI sin usar `.lock`, en Python 3.12,
+corre el gauntlet completo, y notifica si algo se rompe. **Desde 2026-10-27 corre solo a mano**
+(Actions → CI Nightly → Run workflow, `workflow_dispatch`): correrlo antes de actualizar
+dependencias. Antes fue diario y después semanal (`decisions/2026-10-09_minutos-github-actions-push-diferido.md`, D5);
+se quitó el `schedule` por los minutos de Actions (`decisions/2026-10-27_ci-solo-en-pr-a-main.md`).
+Ojo: con esa decisión, el CI de `ci.yml` corre solo en el PR a `main`, así que la verificación del
+`.lock` en CI ocurre recién en el PR de release; en `develop` la cubre el gauntlet local.
+
+**Ref:** `decisions/2026-09-29_ci-cd-lockfile-deuda.md` (D1–D4), `specs/done/ci-cd-deuda-dependencias.md`
+
 ## Entornos (Development vs Producción)
 
 **Dos bases de datos completamente separadas:**
