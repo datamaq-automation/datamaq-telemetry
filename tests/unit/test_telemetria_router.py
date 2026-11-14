@@ -182,7 +182,20 @@ def test_get_latest_telemetry_success():
     assert data["instantanea"]["potencia_activa_total_W"] == 6600.0
     assert data["energia"]["net_active_energy_kwh"] == 1500.5
     assert data["analitica"]["estado_fp"] == "OPTIMO"
-    mocks["telemetria"].obtener_ultima_telemetria.assert_called_once_with(DEV_ID)
+    # La organización del token limita la consulta (A10 de #117); el operador de org-1 pasa su organización.
+    mocks["telemetria"].obtener_ultima_telemetria.assert_called_once_with(DEV_ID, organizacion_id="org-1")
+
+
+def test_get_latest_telemetry_superadmin_no_tiene_restriccion_de_organizacion():
+    client, mocks = _cliente({"sub": "root", "rol": "superadmin", "org": "org-1"})
+    mocks["telemetria"].obtener_ultima_telemetria.return_value = TelemetriaLatestResponseDTO(
+        device_id=DEV_ID, instantanea=None, energia=None, analitica=None
+    )
+
+    response = client.get(f"/api/v1/telemetria/latest/{DEV_ID}")
+
+    assert response.status_code == 200
+    mocks["telemetria"].obtener_ultima_telemetria.assert_called_once_with(DEV_ID, organizacion_id=None)
 
 
 def test_get_latest_telemetry_not_found_returns_404():
