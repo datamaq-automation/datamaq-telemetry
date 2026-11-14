@@ -14,6 +14,7 @@ from mcp.server.fastmcp import Context
 
 from tools.mcp.server import (
     _limpiar_rate_limit_pat,
+    datamaq_analizar_factor_potencia,
     datamaq_listar_plantas,
     datamaq_optimizar_capacidad_convenida,
     mcp,
@@ -29,13 +30,14 @@ def limpiar_cliente():
 
 
 def test_herramientas_registradas():
-    """Valida que exactamente las 2 herramientas requeridas estén registradas."""
+    """Valida que exactamente las 3 herramientas certificadas estén registradas."""
     tools = mcp._tool_manager.list_tools()
     nombres_herramientas = {t.name for t in tools}
 
     esperadas = {
         "datamaq_listar_plantas",
         "datamaq_optimizar_capacidad_convenida",
+        "datamaq_analizar_factor_potencia",
     }
     assert nombres_herramientas == esperadas, f"Diferencia en herramientas: {nombres_herramientas ^ esperadas}"
 
@@ -405,3 +407,187 @@ async def test_rate_limit_defensivo_pat_60_req_min():
     _limpiar_rate_limit_pat()
     plantas_tras_limpieza = await datamaq_listar_plantas(ctx=mock_context)
     assert len(plantas_tras_limpieza) == 1
+
+
+# ==============================================================================
+# TOOL #2: datamaq_analizar_factor_potencia (Res. ENRE 628/2024)
+# ==============================================================================
+
+
+@pytest.mark.asyncio
+async def test_datamaq_analizar_factor_potencia_alerta_requiere_compensacion():
+    """Valida el cálculo de compensación para una planta en estado 'Alerta' (0.85 <= cos phi < 0.95)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/analitica/banco-capacitores/planta":
+            assert request.url.params.get("planta_id") == "planta-pacheco"
+            assert request.url.params.get("periodo_dias") == "30"
+            return httpx.Response(
+                200,
+                json={
+                    "planta_id": "planta-pacheco",
+                    "periodo_dias": 30,
+                    "potencia_activa_promedio_kw": 125.4,
+                    "potencia_reactiva_promedio_kvar": 58.2,
+                    "potencia_reactiva_max_kvar": 85.0,
+                    "fp_promedio": 0.88,
+                    "fp_objetivo": 0.96,
+                    "qc_necesaria_kvar": 21.6,
+                    "banco_comercial_sugerido_kvar": 25.0,
+                    "escalones_sugeridos_kvar": [10.0, 15.0],
+                    "sobrecompensacion_sostenida": False,
+                    "razon_no_recomendacion": None,
+                },
+            )
+        if request.url.path == "/api/v1/dispositivos":
+            return httpx.Response(200, json=[{"id": "dev-1", "nombre": "Tablero Principal"}])
+        if request.url.path.startswith("/api/v1/telemetria/instantaneous/"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "fase_r": {"net_active_power_W": 40000.0},
+                        "fase_s": {"net_active_power_W": 40000.0},
+                        "fase_t": {"net_active_power_W": 40000.0},
+                    }
+                ],
+            )
+        if request.url.path == "/api/v1/alertas":
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, json={"detail": "Not found"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    resultado = await datamaq_analizar_factor_potencia(planta_id="planta-pacheco", periodo_dias=30)
+
+    assert resultado["planta_id"] == "planta-pacheco"
+    assert resultado["fp_promedio"] == 0.88
+    assert resultado["estado_normativo"] == "Alerta"
+    assert resultado["qc_necesaria_kvar"] == 21.6
+    assert resultado["banco_comercial_sugerido_kvar"] == 25.0
+    assert resultado["escalones_sugeridos_kvar"] == [10.0, 15.0]
+    assert len(resultado["medidores"]) == 1
+    assert resultado["advertencias_calidad"] == []
+
+
+@pytest.mark.asyncio
+async def test_datamaq_analizar_factor_potencia_critico_penalizado():
+    """Valida clasificación 'Crítico/Penalizado' cuando cos phi < 0.85."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/analitica/banco-capacitores/planta":
+            return httpx.Response(
+                200,
+                json={
+                    "planta_id": "planta-critica",
+                    "periodo_dias": 30,
+                    "potencia_activa_promedio_kw": 200.0,
+                    "fp_promedio": 0.78,
+                    "fp_objetivo": 0.96,
+                    "qc_necesaria_kvar": 65.4,
+                    "banco_comercial_sugerido_kvar": 75.0,
+                    "escalones_sugeridos_kvar": [25.0, 50.0],
+                    "sobrecompensacion_sostenida": False,
+                },
+            )
+        if request.url.path in ("/api/v1/dispositivos", "/api/v1/alertas"):
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, json={"detail": "Not found"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    resultado = await datamaq_analizar_factor_potencia(planta_id="planta-critica", periodo_dias=30)
+
+    assert resultado["estado_normativo"] == "Crítico/Penalizado"
+    assert resultado["qc_necesaria_kvar"] == 65.4
+
+
+@pytest.mark.asyncio
+async def test_datamaq_analizar_factor_potencia_conforme_qc_cero():
+    """Valida que una planta conforme (cos phi >= 0.95) no requiera compensación (qc = 0.0)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/analitica/banco-capacitores/planta":
+            return httpx.Response(
+                200,
+                json={
+                    "planta_id": "planta-optima",
+                    "periodo_dias": 30,
+                    "potencia_activa_promedio_kw": 150.0,
+                    "fp_promedio": 0.97,
+                    "fp_objetivo": 0.96,
+                    "qc_necesaria_kvar": None,
+                    "banco_comercial_sugerido_kvar": None,
+                    "escalones_sugeridos_kvar": [],
+                    "sobrecompensacion_sostenida": False,
+                    "razon_no_recomendacion": "FP superior o igual a 0.95",
+                },
+            )
+        if request.url.path in ("/api/v1/dispositivos", "/api/v1/alertas"):
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, json={"detail": "Not found"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    resultado = await datamaq_analizar_factor_potencia(planta_id="planta-optima", periodo_dias=30)
+
+    assert resultado["estado_normativo"] == "Conforme"
+    assert resultado["qc_necesaria_kvar"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_datamaq_analizar_factor_potencia_manejo_defensivo_error():
+    """Valida el manejo estructurado de errores defensivo si la planta no existe o la API falla."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "Planta inexistente"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    resultado = await datamaq_analizar_factor_potencia(planta_id="planta-fantasma", periodo_dias=30)
+
+    assert resultado.get("error") is True
+    assert resultado.get("planta_id") == "planta-fantasma"
+    assert "No se pudo obtener la analítica" in resultado.get("mensaje", "")
+
+
+@pytest.mark.asyncio
+async def test_datamaq_analizar_factor_potencia_advertencias_calidad_ti():
+    """Valida que alertas abiertas de TI_INVERTIDO o POTENCIA_NEGATIVA se propaguen en advertencias_calidad."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/analitica/banco-capacitores/planta":
+            return httpx.Response(
+                200,
+                json={
+                    "planta_id": "planta-ti",
+                    "periodo_dias": 30,
+                    "potencia_activa_promedio_kw": 100.0,
+                    "fp_promedio": 0.82,
+                    "qc_necesaria_kvar": 30.0,
+                },
+            )
+        if request.url.path == "/api/v1/dispositivos":
+            return httpx.Response(200, json=[{"id": "med-ti", "ubicacion_tag": "Acometida TI"}])
+        if request.url.path.startswith("/api/v1/telemetria/instantaneous/"):
+            return httpx.Response(200, json=[])
+        if request.url.path == "/api/v1/alertas":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "dispositivo_id": "med-ti",
+                        "tipo_alerta": "TI_INVERTIDO",
+                        "mensaje": "Transformador de corriente invertido en Fase S",
+                    }
+                ],
+            )
+        return httpx.Response(404, json={"detail": "Not found"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    resultado = await datamaq_analizar_factor_potencia(planta_id="planta-ti", periodo_dias=30)
+
+    assert len(resultado["advertencias_calidad"]) == 1
+    assert resultado["advertencias_calidad"][0]["tipo_alerta"] == "TI_INVERTIDO"
+    assert resultado["advertencias_calidad"][0]["dispositivo_tag"] == "Acometida TI"
