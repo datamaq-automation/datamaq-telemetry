@@ -95,3 +95,44 @@ def test_ingestar_automate_use_case_procesar_io_lista():
 
     use_case.ejecutar(topico, payload)
     repo_disp.actualizar_heartbeat.assert_called()
+
+
+def test_ingestar_automate_rotulacion_potencia_estimada():
+    repo_disp = MagicMock()
+    use_case_disponibilidad = MagicMock()
+    logger = MagicMock()
+
+    disp = Dispositivo(
+        id="dev-aut-1",
+        device_uid=MacAddress("AABBCCDDEEFF"),
+        nombre="Automate-EEFF",
+        modelo="Automate24V4M",
+    )
+    repo_disp.obtener_por_uid.return_value = disp
+
+    use_case = IngestarAutomateUseCase(
+        repo_dispositivos=repo_disp,
+        disponibilidad_use_case=use_case_disponibilidad,
+        logger=logger,
+        permitir_auto_registro=True,
+    )
+
+    # Forzar ejecución directa de actualización por ppm
+    ahora = datetime(2026, 9, 11, 10, 0, 0, tzinfo=timezone.utc)
+    use_case._actualizar_disponibilidad_por_ppm(disp.id, "MARCHA", 45.0, ahora)
+
+    # Debe clasificar con potencia simulada = 45.0 * 10.0 = 450.0
+    use_case_disponibilidad.clasificar_lectura.assert_called_once_with(
+        dispositivo_id=disp.id,
+        potencia_w=450.0,
+        recorded_at=ahora,
+    )
+
+    # Debe registrar en logger con la leyenda explícita de estimación por pulsos
+    logger.debug.assert_called_once_with(
+        "potencia_estimada_por_pulsos",
+        dispositivo_id=disp.id,
+        potencia_w=450.0,
+        ppm=45.0,
+        metodo="potencia estimada por pulsos (ppm*10)",
+    )
