@@ -21,7 +21,7 @@ from src.infrastructure.paho_mqtt.ingesta_sin_escritura import sin_escritura_si
 from src.infrastructure.paho_mqtt.metricas_deduplicacion import ContadorDuplicadosMqtt
 from src.infrastructure.paho_mqtt.mqtt_buffer import BufferMensajesMQTT, MensajeBuffer
 from src.infrastructure.paho_mqtt.volcador_consumo_mqtt import VolcadorConsumoMqtt
-from src.infrastructure.settings.config import get_settings
+from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
 from src.infrastructure.sqlalchemy.database import get_session_factory
 from src.infrastructure.sqlalchemy.mysql_repositories import (
@@ -107,34 +107,40 @@ def _despachar_mensaje_mqtt(
         use_case.ejecutar(topic, payload)
 
 
+def _crear_cliente_mqtt(settings: Settings) -> mqtt.Client:
+    client = mqtt.Client(
+        CallbackAPIVersion.VERSION2,
+        client_id=settings.MQTT_CLIENT_ID,
+        clean_session=settings.MQTT_CLEAN_SESSION,
+    )
+    if settings.MQTT_USERNAME and settings.MQTT_PASSWORD:
+        client.username_pw_set(settings.MQTT_USERNAME, settings.MQTT_PASSWORD)
+
+    client.reconnect_delay_set(settings.MQTT_RECONNECT_MIN_DELAY_SEG, settings.MQTT_RECONNECT_MAX_DELAY_SEG)
+
+    if settings.MQTT_TLS_ENABLED:
+        if settings.MQTT_TLS_CERTFILE and settings.MQTT_TLS_KEYFILE:
+            client.tls_set(
+                ca_certs=settings.MQTT_TLS_CA_CERTS,
+                certfile=settings.MQTT_TLS_CERTFILE,
+                keyfile=settings.MQTT_TLS_KEYFILE,
+            )
+        else:
+            client.tls_set(ca_certs=settings.MQTT_TLS_CA_CERTS)
+    return client
+
+
+def _es_desconexion_limpia(reason_code: Any) -> bool:
+    return reason_code == 0 or getattr(reason_code, "value", None) == 0 or str(reason_code) in ("0", "Success")
+
+
 class MQTTListener:
     def __init__(self, publicador_eventos: PublicadorEventosPort | None = None):
         self.settings = get_settings()
         self.publicador = publicador_eventos
         self.session_factory = get_session_factory()
 
-        self.client = mqtt.Client(
-            CallbackAPIVersion.VERSION2,
-            client_id=self.settings.MQTT_CLIENT_ID,
-            clean_session=self.settings.MQTT_CLEAN_SESSION,
-        )
-        if self.settings.MQTT_USERNAME and self.settings.MQTT_PASSWORD:
-            self.client.username_pw_set(self.settings.MQTT_USERNAME, self.settings.MQTT_PASSWORD)
-
-        self.client.reconnect_delay_set(
-            self.settings.MQTT_RECONNECT_MIN_DELAY_SEG, self.settings.MQTT_RECONNECT_MAX_DELAY_SEG
-        )
-
-        if self.settings.MQTT_TLS_ENABLED:
-            if self.settings.MQTT_TLS_CERTFILE and self.settings.MQTT_TLS_KEYFILE:
-                self.client.tls_set(
-                    ca_certs=self.settings.MQTT_TLS_CA_CERTS,
-                    certfile=self.settings.MQTT_TLS_CERTFILE,
-                    keyfile=self.settings.MQTT_TLS_KEYFILE,
-                )
-            else:
-                self.client.tls_set(ca_certs=self.settings.MQTT_TLS_CA_CERTS)
-
+        self.client = _crear_cliente_mqtt(self.settings)
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
         self.client.on_message = self._on_message
@@ -178,8 +184,12 @@ class MQTTListener:
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties=None):
         self._esta_conectado = False
-        logger.warning("mqtt_desconectado", codigo=str(reason_code))
-        if reason_code != 0 and self.is_running:
+        es_limpia = _es_desconexion_limpia(reason_code)
+        if es_limpia:
+            logger.info("mqtt_desconexion_limpia", codigo=str(reason_code))
+        else:
+            logger.warning("mqtt_desconectado_anormal", codigo=str(reason_code))
+        if not es_limpia and self.is_running:
             try:
                 client.reconnect()
             except Exception as e:

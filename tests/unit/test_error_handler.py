@@ -100,3 +100,31 @@ def test_manejar_404_ruta_no_encontrada_normal_emite_info() -> None:
     assert rutas_no_encontradas[0]["path"] == "/api/v1/recurso_inexistente"
     assert rutas_no_encontradas[0]["metodo"] == "GET"
     assert rutas_no_encontradas[0]["log_level"] == "info"
+
+
+def test_manejar_error_http_error_negocio_incluye_path_y_metodo() -> None:
+    import structlog
+    from fastapi import HTTPException
+
+    from src.domain.telemetria.exceptions import DispositivoNoEncontradoError
+    from src.infrastructure.fastapi.error_handler import manejar_error_http
+
+    structlog.contextvars.bind_contextvars(
+        request_id="req-test-4xx",
+        path="/api/v1/dispositivos/bf2c/invalido",
+        metodo="PUT",
+    )
+    try:
+        with capture_logs() as logs:
+            with pytest.raises(HTTPException) as exc_info:
+                manejar_error_http(DispositivoNoEncontradoError("bf2c"))
+
+        assert exc_info.value.status_code == 404
+        negocio = [ev for ev in logs if ev.get("event") == "error_negocio"]
+        assert len(negocio) == 1
+        assert negocio[0]["codigo"] == 404
+        assert negocio[0]["path"] == "/api/v1/dispositivos/bf2c/invalido"
+        assert negocio[0]["metodo"] == "PUT"
+        assert negocio[0]["request_id"] == "req-test-4xx"
+    finally:
+        structlog.contextvars.clear_contextvars()

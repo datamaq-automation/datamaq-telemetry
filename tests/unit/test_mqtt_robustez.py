@@ -293,6 +293,7 @@ def test_on_disconnect_rc_no_cero_reconecta(monkeypatch):
     listener._on_disconnect(listener.client, None, None, 1, None)
 
     assert listener.client.reconectado is True
+    assert any(ev == "mqtt_desconectado_anormal" for ev, _ in logger_fake.warnings)
 
 
 def test_on_disconnect_rc_cero_no_reconecta(monkeypatch):
@@ -304,6 +305,8 @@ def test_on_disconnect_rc_cero_no_reconecta(monkeypatch):
     listener._on_disconnect(listener.client, None, None, 0, None)
 
     assert listener.client.reconectado is False
+    assert any(ev == "mqtt_desconexion_limpia" for ev, _ in logger_fake.infos)
+    assert not any("mqtt_desconectado" in ev for ev, _ in logger_fake.warnings)
 
 
 def test_client_clean_session_false(monkeypatch):
