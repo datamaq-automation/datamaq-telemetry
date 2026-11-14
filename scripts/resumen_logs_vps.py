@@ -18,7 +18,11 @@ from collections import Counter
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 TEXTO_ERROR = re.compile(r"^(?:\S+\s+)?(ERROR|CRITICAL|Traceback)\b")
-TEXTO_WARNING = re.compile(r"^(?:\S+\s+)?WARNING\b")
+TEXTO_WARNING = re.compile(r"^(?:\S+\s+)?(?:\[WARNING\]|WARNING\b)", re.IGNORECASE)
+PREFIX_WARNING = re.compile(
+    r"^(?:(?:\S+\s+)?\[?WARNING\]?(?:\s*\([^)]*\))?:?\s*(?:app:|root:)?\s*)",
+    re.IGNORECASE,
+)
 CSP = re.compile(r"Violación CSP reportada: (\{.*\})")
 
 # unidad systemd -> nombre corto y si loguea JSON de structlog (como alertas-logs.py).
@@ -140,7 +144,8 @@ def clasificar(entradas, es_json):
                     continue
                 res["csp"][normalizar_uri(str(uri))] += 1
             else:
-                res["otros"][normalizar(msg)] += 1
+                limpio = PREFIX_WARNING.sub("", msg).strip() or msg.strip()
+                res["otros"][normalizar(limpio)] += 1
     return res
 
 

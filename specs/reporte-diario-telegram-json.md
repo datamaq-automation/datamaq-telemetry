@@ -159,13 +159,13 @@ def generar_resumen_humano(data):
     tel_data = tel.get("data", {})
     tel_commit = tel.get("commit", {}).get("commit", "?")
     alembic_rev = tel_data.get("migraciones", {}).get("current_rev", "?")
-    
+
     # Evaluar errores y reinicios globales
     servicios = data.get("servicios", {})
     total_errores = sum(srv.get("errores_24h", 0) for srv in servicios.values())
     total_reinicios = sum(srv.get("reinicios_auto", 0) for srv in servicios.values())
     todos_activos = all(srv.get("estado") == "active" for srv in servicios.values())
-    
+
     icono_gral = "🟢" if (todos_activos and total_errores == 0 and total_reinicios == 0) else "🔴"
     estado_texto = "100% OPERATIVO" if icono_gral == "🟢" else "ATENCIÓN REQUERIDA"
     disco_alerta = " [ALERTA DISCO]" if d.get("alerta") else " [OK]"
@@ -184,7 +184,7 @@ def generar_resumen_humano(data):
         f"• Telemetry: 200 OK (commit {tel_commit} en main, Alembic {alembic_rev[:7]})",
         f"• Web Pública: {'200 OK' if s.get('web_healthz', {}).get('ok') else 'ERROR'}",
         f"• Servicios activos: {', '.join(servicios.keys())} ({len(servicios)}/{len(servicios)})",
-        f"• Backup Offsite: {backup_texto}"
+        f"• Backup Offsite: {backup_texto}",
     ]
     return "\n".join(lineas)
 ```
