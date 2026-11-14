@@ -15,9 +15,14 @@ from src.domain.telemetria.entities import Planta
 class HashContrasenaService:
     """Hashea y verifica contraseñas con scrypt (stdlib, sin dependencias)."""
 
-    N: int = 2**14
+    # Parámetros actuales (R12): N=2^15, r=8, p=3 es una alternativa de OWASP con memoria acotada (~32 MiB por hash,
+    # ~0,3 s en el VPS medido). OWASP sugiere N=2^17 (~128 MiB), que no entra en el MemoryMax=512M del servicio con
+    # varios logins simultáneos. Los hashes guardados llevan sus propios parámetros: los viejos se rehashean al login.
+    N: int = 2**15
     R: int = 8
-    P: int = 1
+    P: int = 3
+    # hashlib.scrypt usa 32 MiB por defecto, justo el consumo de N=2^15 r=8 (128·N·r). Se fija un límite mayor.
+    MAXMEM_BYTES: int = 64 * 1024 * 1024
     SALT_BYTES: int = 16
     DIGEST_BYTES: int = 32
 
@@ -31,6 +36,7 @@ class HashContrasenaService:
             r=cls.R,
             p=cls.P,
             dklen=cls.DIGEST_BYTES,
+            maxmem=cls.MAXMEM_BYTES,
         )
         return "$".join(
             (
@@ -64,8 +70,23 @@ class HashContrasenaService:
             r=r,
             p=p,
             dklen=len(esperado),
+            maxmem=cls.MAXMEM_BYTES,
         )
         return hmac.compare_digest(digest, esperado)
+
+    @classmethod
+    def necesita_rehash(cls, hash_almacenado: str) -> bool:
+        """True si el hash fue generado con parámetros distintos a los actuales (R12).
+
+        Un hash malformado devuelve False: no se rehashea algo que no se pudo verificar.
+        """
+        try:
+            algoritmo, n_raw, r_raw, p_raw, _, _ = hash_almacenado.split("$")
+            if algoritmo != "scrypt":
+                return False
+            return (int(n_raw), int(r_raw), int(p_raw)) != (cls.N, cls.R, cls.P)
+        except (ValueError, TypeError):
+            return False
 
 
 ROLES_ACCESO_GLOBAL: frozenset[str] = frozenset({"superadmin"})
