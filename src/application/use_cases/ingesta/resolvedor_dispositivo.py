@@ -139,6 +139,12 @@ class ResolvedorDispositivoIngesta:
                 cls._device_cache[clave] = saved
                 cls._ultimos_heartbeats[saved.id] = ahora
                 if logger:
+                    logger.warning(
+                        "dispositivo_auto_registrado_sin_planta",
+                        device_uid=mac_vo.valor,
+                        medidor_id=medidor_id,
+                        device_id=nuevo.id,
+                    )
                     logger.info("nuevo_dispositivo_registrado", device_uid=mac_vo.valor, modelo=nuevo.modelo)
                 return saved
             else:

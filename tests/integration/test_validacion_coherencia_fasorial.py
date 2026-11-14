@@ -23,7 +23,7 @@ class MockPotencia:
 class MockLectura:
     """Mock de LecturaInstantanea."""
 
-    def __init__(self, s_r=1300.0, s_s=1300.0, s_t=1300.0):
+    def __init__(self, s_r=1450.0, s_s=1450.0, s_t=1450.0):
         self.potencia_activa_r = MockPotencia(1000.0, "vatios")
         self.potencia_reactiva_r = MockPotencia(500.0, "var")
         self.potencia_aparente_r = MockPotencia(s_r, "va")
