@@ -56,7 +56,6 @@ class ConsultarTelemetriaUseCase:
         repo_planes: RepositorioPlanesPort | None = None,
         buffer_en_vivo: BufferTelemetriaEnVivoPort | None = None,
         repo_suscripciones: RepositorioSuscripcionesPort | None = None,
-        billing_habilitado: bool = True,
     ) -> None:
         self.repo_telemetria = repo_telemetria
         self.repo_dispositivos = repo_dispositivos
@@ -64,7 +63,6 @@ class ConsultarTelemetriaUseCase:
         self.repo_planes = repo_planes
         self.buffer_en_vivo = buffer_en_vivo
         self.repo_suscripciones = repo_suscripciones
-        self.billing_habilitado = billing_habilitado
         # La instancia vive un request (dependencies.py): un nodo del unifilar resolvía el mismo dispositivo,
         # suscripción y plan en cada llamada por medidor (#14). Memo acotada al request, nunca entre requests.
         self._memo_request: dict[tuple, Any] = {}
@@ -107,29 +105,8 @@ class ConsultarTelemetriaUseCase:
         raise DispositivoNoEncontradoError(f"Dispositivo '{id_o_uid}' no encontrado.")
 
     def _obtener_contexto_suscripcion(self, dev: Dispositivo) -> tuple[bool, ModoFreeTier, int | None, int]:
-        ahora = datetime.now(timezone.utc)
-        sus = self._suscripcion_de_dispositivo(dev)
-
-        if not self.billing_habilitado:
-            # Cuando billing está deshabilitado, todos actúan como PRO ilimitado
-            return True, ModoFreeTier.PRIVADO_BASICO, None, 0
-
-        if sus is not None:
-            # Obtener la organización para verificar si es cooperativa
-            if self.repo_organizaciones and dev.planta_id:
-                planta = self.repo_organizaciones.obtener_planta_por_id(dev.planta_id)
-                if planta:
-                    org = self.repo_organizaciones.obtener_por_id(planta.organizacion_id)
-                    if org and org.es_cooperativa:
-                        # Cooperativas: retención ilimitada, intervalo 0, sin restricciones
-                        return True, ModoFreeTier.PRIVADO_BASICO, None, 0
-
-            es_pro = PoliticaSuscripcionService.es_pro_vigente(sus.pro_vence_en, ahora)
-            retencion_dias = PoliticaSuscripcionService.resolver_retencion_dias(es_pro, sus.modo_free)
-            min_intervalo = PoliticaSuscripcionService.resolver_intervalo_minimo_segundos(es_pro, sus.modo_free)
-            return es_pro, sus.modo_free, retencion_dias, min_intervalo
-        # Dispositivos de desarrollo o sin asignación a planta no sufren restricciones
-        return True, ModoFreeTier.PRIVADO_BASICO, 365, 0
+        # Sin cobro de suscripción en producción (billing_habilitado=False desde siempre): todos son PRO ilimitado.
+        return True, ModoFreeTier.PRIVADO_BASICO, None, 0
 
     def _calcular_fecha_corte_retencion(self, dev: Dispositivo) -> datetime:
         ahora = datetime.now(timezone.utc)
