@@ -653,3 +653,54 @@ def test_evaluar_alerta_ti_desconectado():
         "dev-constituyentes", lectura_apagada, fases_con_ti=["R", "S", "T"]
     )
     assert len(alertas_apagado) == 0
+
+    # Si la corriente de la fase viene ausente (None o amperios None), no debe emitir alerta falsa CRITICAL
+    lectura_corriente_none = LecturaInstantanea(
+        id=None,
+        dispositivo_id="dev-constituyentes",
+        registrado_en=ahora,
+        fase_r=MedicionFase(
+            tension=Tension(220.0),
+            corriente=Corriente(25.0),
+            potencia_activa=PotenciaActiva(5500.0),
+        ),
+        fase_s=MedicionFase(
+            tension=Tension(220.0),
+            corriente=Corriente(24.0),
+            potencia_activa=PotenciaActiva(5280.0),
+        ),
+        fase_t=MedicionFase(
+            tension=Tension(220.0),
+            corriente=None,
+            potencia_activa=PotenciaActiva(0.0),
+        ),
+    )
+    alertas_corriente_none = AnalizadorCalidadEnergiaService.evaluar_alerta_ti_desconectado(
+        "dev-constituyentes", lectura_corriente_none, fases_con_ti=["R", "S", "T"]
+    )
+    assert len(alertas_corriente_none) == 0
+
+    lectura_corriente_amperios_none = LecturaInstantanea(
+        id=None,
+        dispositivo_id="dev-constituyentes",
+        registrado_en=ahora,
+        fase_r=MedicionFase(
+            tension=Tension(220.0),
+            corriente=Corriente(25.0),
+            potencia_activa=PotenciaActiva(5500.0),
+        ),
+        fase_s=MedicionFase(
+            tension=Tension(220.0),
+            corriente=Corriente(24.0),
+            potencia_activa=PotenciaActiva(5280.0),
+        ),
+        fase_t=MedicionFase(
+            tension=Tension(220.0),
+            corriente=Corriente(None),
+            potencia_activa=PotenciaActiva(0.0),
+        ),
+    )
+    alertas_amperios_none = AnalizadorCalidadEnergiaService.evaluar_alerta_ti_desconectado(
+        "dev-constituyentes", lectura_corriente_amperios_none, fases_con_ti=["R", "S", "T"]
+    )
+    assert len(alertas_amperios_none) == 0

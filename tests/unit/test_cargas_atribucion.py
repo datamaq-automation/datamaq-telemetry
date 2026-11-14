@@ -315,6 +315,16 @@ def test_sin_lecturas_del_contador_no_se_finge_un_total():
     assert "no se puede cerrar el balance" in atribucion.advertencia
 
 
+def test_energia_total_cero_no_produce_division_por_cero():
+    """energia_total_kwh = 0.0 no debe lanzar ZeroDivisionError."""
+    atribucion = AtribuidorConsumoService.atribuir(
+        INICIO, INICIO + timedelta(days=1), [_intervalo("carga-Heladera", 120.0, 600)], _catalogo(), 0.0
+    )
+
+    assert atribucion.energia_total_kwh == 0.0
+    assert atribucion.calidad_suficiente is False
+
+
 def test_los_intervalos_no_atribuidos_aparecen_con_nombre_propio():
     intervalos = [_intervalo("carga-Heladera", 120.0, 600), _intervalo(None, 2000.0, 30)]
 
