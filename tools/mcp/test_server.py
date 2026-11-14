@@ -533,6 +533,10 @@ async def test_datamaq_analizar_factor_potencia_conforme_qc_cero():
 
     assert resultado["estado_normativo"] == "Conforme"
     assert resultado["qc_necesaria_kvar"] == 0.0
+    assert resultado["banco_comercial_sugerido_kvar"] == 0.0
+    assert resultado["escalones_sugeridos_kvar"] == []
+    assert resultado["confiabilidad_calculo"] == "CONFIABLE"
+    assert resultado["advertencia_critica"] is None
 
 
 @pytest.mark.asyncio
@@ -591,6 +595,8 @@ async def test_datamaq_analizar_factor_potencia_advertencias_calidad_ti():
     assert len(resultado["advertencias_calidad"]) == 1
     assert resultado["advertencias_calidad"][0]["tipo_alerta"] == "TI_INVERTIDO"
     assert resultado["advertencias_calidad"][0]["dispositivo_tag"] == "Acometida TI"
+    assert resultado["confiabilidad_calculo"] == "NO_CONFIABLE"
+    assert "anomalía crítica de TI" in (resultado["advertencia_critica"] or "")
 
 
 @pytest.mark.asyncio
