@@ -156,7 +156,7 @@ def calcular_potencia_referencia(
     else:
         desde = hace_30d
 
-    muestras_w = repo.obtener_potencia_bucketizada_sql(dispositivos_ids, desde, ahora, bucket_segundos=300)
+    muestras_w = repo.obtener_potencia_bucketizada(dispositivos_ids, desde, ahora, bucket_segundos=300)
     referencia = potencia_referencia([(ahora, w) for w in muestras_w])  # Timestamps no importan para P99
 
     _log.info(
