@@ -221,4 +221,22 @@ def test_sin_datos_el_batch_no_falla_ni_escribe():
 
     assert resultado.cantidad_lecturas == 0
     assert resultado.episodios_detectados == 0
+    assert resultado.serie_truncada is False
     assert intervalos.intervalos == []
+
+
+def test_analizar_detecta_serie_truncada_al_alcanzar_limite(monkeypatch):
+    use_case, _, _ = _use_case(_serie_con_termotanque())
+    monkeypatch.setattr(use_case, "LIMITE_LECTURAS", 5)
+
+    resultado = use_case.analizar(MEDIDOR, desde=INICIO, hasta=HASTA)
+
+    assert resultado.serie_truncada is True
+
+
+def test_analizar_no_marca_serie_truncada_si_no_alcanza_limite():
+    use_case, _, _ = _use_case(_serie_con_termotanque())
+
+    resultado = use_case.analizar(MEDIDOR, desde=INICIO, hasta=HASTA)
+
+    assert resultado.serie_truncada is False

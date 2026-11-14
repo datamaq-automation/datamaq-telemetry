@@ -32,8 +32,11 @@ def parse_timestamp(ts_val: Any) -> datetime:
     """Parsea un timestamp en formato numérico epoch o cadena ISO 8601 a UTC."""
     if ts_val:
         try:
-            if isinstance(ts_val, (int, float)) and ts_val > 1000000000:
-                return datetime.fromtimestamp(ts_val, tz=timezone.utc)
+            if isinstance(ts_val, (int, float)):
+                if ts_val > 1e11:
+                    ts_val = ts_val / 1000.0
+                if ts_val > 1000000000:
+                    return datetime.fromtimestamp(ts_val, tz=timezone.utc)
             elif isinstance(ts_val, str):
                 return datetime.fromisoformat(ts_val.replace("Z", "+00:00"))
         except Exception:

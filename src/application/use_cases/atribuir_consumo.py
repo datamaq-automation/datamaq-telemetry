@@ -3,6 +3,8 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import structlog
+
 from src.application.dtos.carga_dto import (
     AnalisisConsumoResponseDTO,
     AtribucionConsumoResponseDTO,
@@ -34,6 +36,8 @@ from src.domain.telemetria.ports import RepositorioOrganizacionesPort
 from src.domain.telemetria.value_objects import TipoNodoUnifilar
 
 ZONA_POR_DEFECTO = "America/Argentina/Buenos_Aires"
+
+_log = structlog.get_logger(__name__)
 
 _ADVERTENCIA_SIN_FIRMAS = (
     "Ninguna carga del catálogo tiene firma calibrada todavía, así que todos los episodios "
@@ -163,6 +167,16 @@ class AtribuirConsumoUseCase:
         zona_info = ZoneInfo(zona)
 
         lecturas = self.repo_serie.listar_serie_potencia(dispositivo_id, inicio, fin, limite=self.LIMITE_LECTURAS)
+        serie_truncada = len(lecturas) >= self.LIMITE_LECTURAS
+        if serie_truncada:
+            _log.warning(
+                "serie_potencia_truncada_limite",
+                dispositivo_id=dispositivo_id,
+                limite=self.LIMITE_LECTURAS,
+                cantidad_lecturas=len(lecturas),
+                desde=inicio.isoformat(),
+                hasta=fin.isoformat(),
+            )
         cargas = [c for c in self.repo_cargas.listar_por_dispositivo(dispositivo_id, solo_activas=True)]
         con_firma = [c for c in cargas if c.firma is not None]
 
@@ -182,6 +196,7 @@ class AtribuirConsumoUseCase:
             desde=inicio,
             hasta=fin,
             cantidad_lecturas=len(lecturas),
+            serie_truncada=serie_truncada,
             umbral_escalon_W=round(umbral, 2) if umbral is not None else None,
             episodios_detectados=len(episodios),
             intervalos_escritos=escritos,
