@@ -38,6 +38,7 @@ PlantaPermitida = Annotated[str | None, Depends(resolver_planta_permitida)]
 
 @router.get("", response_model=list[DispositivoResponseDTO])
 def list_dispositivos(
+    request: Request,
     use_case: Annotated[GestionarDispositivosUseCase, Depends(get_dispositivos_use_case)],
     claims: Annotated[dict, Depends(get_usuario_actual)],
     planta_id: PlantaPermitida,
@@ -45,6 +46,8 @@ def list_dispositivos(
     rol = claims.get("rol")
     if rol in roles_de_acceso_global(get_settings().ROLES_ACCESO_GLOBAL_EXTRA):
         organizacion_id = None
+        if "planta_id" not in request.query_params:
+            planta_id = None
     else:
         organizacion_id = claims.get("org")
         if organizacion_id is None:
