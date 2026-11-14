@@ -69,6 +69,11 @@ def manejar_error_http(exc: Exception) -> NoReturn:
     logger = structlog.get_logger("http_errors")
     usuario = _usuario_del_error(exc)
     contexto: dict[str, Any] = {"tipo": type(exc).__name__, "request_id": request_id}
+    cvars = structlog.contextvars.get_contextvars()
+    if "path" in cvars:
+        contexto["path"] = cvars["path"]
+    if "metodo" in cvars:
+        contexto["metodo"] = cvars["metodo"]
     if usuario is not None:
         contexto["usuario"] = usuario
 
