@@ -88,12 +88,15 @@ def _despachar_alerta_fn(
     if logger and ProcesadorAlertasIngesta._supresor_rafagas.debe_emitir(
         alerta.dispositivo_id, alerta.tipo_alerta, alerta.severidad, alerta.disparada_en
     ):
-        logger.warning(
+        es_critica = alerta.severidad == SeveridadAlerta.CRITICAL
+        log_fn = logger.warning if es_critica else logger.info
+        log_fn(
             "alerta_calidad_energia_detectada",
             dispositivo_id=alerta.dispositivo_id,
             tipo=alerta.tipo_alerta,
             severidad=alerta.severidad.value,
             mensaje=alerta.mensaje,
+            tipo_evento="metrologico",
         )
     _notificar_alerta_si_corresponde(alerta, dispositivo)
 
