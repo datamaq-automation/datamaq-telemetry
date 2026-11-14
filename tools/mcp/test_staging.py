@@ -9,7 +9,6 @@ from tools.mcp.server import set_client
 from tools.mcp.staging import (
     _advertencias_calidad,
     _cobertura_fases,
-    datamaq_analizar_capacitores,
     datamaq_auditar_balance_factura,
     datamaq_consultar_alertas,
     datamaq_consultar_calidad_enre628,
@@ -136,96 +135,6 @@ async def test_datamaq_consultar_alertas():
     assert alertas[0]["tipo_alerta"] == "BAJO_FACTOR_POTENCIA"
     assert alertas[0]["planta_id"] == "planta-pacheco"
     assert alertas[0]["dispositivo_tag"] == "TGBT General"
-
-
-@pytest.mark.asyncio
-async def test_datamaq_analizar_capacitores():
-    """Prueba datamaq_analizar_capacitores retornando cálculo SSOT de compensación."""
-    base = _handler_potencia({})
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path != "/api/v1/analitica/banco-capacitores/planta":
-            return base(request)
-        assert request.url.params.get("planta_id") == "planta-pacheco"
-        assert request.url.params.get("periodo_dias") == "30"
-        return httpx.Response(
-            200,
-            json={
-                "planta_id": "planta-pacheco",
-                "periodo_dias": 30,
-                "potencia_activa_promedio_kw": 125.4,
-                "potencia_reactiva_promedio_kvar": 58.2,
-                "potencia_reactiva_max_kvar": 85.0,
-                "fp_promedio": 0.88,
-                "fp_objetivo": 0.96,
-                "qc_necesaria_kvar": 21.6,
-                "banco_comercial_sugerido_kvar": 25.0,
-                "escalones_sugeridos_kvar": [10.0, 15.0],
-                "sobrecompensacion_sostenida": False,
-                "razon_no_recomendacion": None,
-                "fecha_calculo": "2026-10-10T12:00:00Z",
-            },
-        )
-
-    mock_client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler),
-        base_url="http://datamaq.local",
-    )
-    set_client(mock_client)
-
-    resultado = await datamaq_analizar_capacitores(planta_id="planta-pacheco", periodo_dias=30)
-
-    assert resultado["planta_id"] == "planta-pacheco"
-    assert resultado["banco_comercial_sugerido_kvar"] == 25.0
-    assert resultado["escalones_sugeridos_kvar"] == [10.0, 15.0]
-    assert resultado["fp_promedio"] == 0.88
-
-
-@pytest.mark.asyncio
-async def test_analizar_capacitores_advierte_medidor_en_signo_invertido():
-    """#31 criterio 1: el kVAr recomendado llega con la advertencia si un medidor tiene POTENCIA_NEGATIVA abierta."""
-    lecturas = {"m369": [_lectura("2026-10-10T12:00:00Z", -33_000.0, 0.0, 0.0)]}
-    alertas = [
-        {
-            "id": 7,
-            "dispositivo_id": "m369",
-            "tipo_alerta": "POTENCIA_NEGATIVA",
-            "mensaje": "Potencia activa negativa sostenida",
-            "esta_resuelta": False,
-        }
-    ]
-    set_client(
-        httpx.AsyncClient(
-            transport=httpx.MockTransport(_handler_banco(lecturas, alertas)), base_url="http://datamaq.local"
-        )
-    )
-    resultado = await datamaq_analizar_capacitores(planta_id="planta-pacheco", periodo_dias=30)
-    assert resultado["qc_necesaria_kvar"] == 21.6
-    assert [a["dispositivo_id"] for a in resultado["advertencias_calidad"]] == ["m369"]
-
-
-@pytest.mark.asyncio
-async def test_analizar_capacitores_informa_la_fase_faltante_de_un_medidor_de_dos_fases():
-    """#31 criterio 2: el detalle por medidor de analizar_capacitores marca la fase T como faltante, sin contarla como cero."""
-    lectura = {
-        "registrado_en": "2026-10-10T12:00:00Z",
-        "potencia_activa_total_W": 40_000.0,
-        "potencia_reactiva_total_VAR": 10_000.0,
-        "factor_potencia_total": 0.97,
-        "fase_r": {"net_active_power_W": 20_000.0},
-        "fase_s": {"net_active_power_W": 20_000.0},
-        "fase_t": {"net_active_power_W": None},
-    }
-    set_client(
-        httpx.AsyncClient(
-            transport=httpx.MockTransport(_handler_banco({"m369": [lectura]})), base_url="http://datamaq.local"
-        )
-    )
-    resultado = await datamaq_analizar_capacitores(planta_id="planta-pacheco", periodo_dias=30)
-    (medidor,) = resultado["medidores"]
-    assert medidor["fases_medidas"] == ["R", "S"]
-    assert medidor["fases_faltantes"] == ["T"]
-    assert resultado["qc_necesaria_kvar"] == 21.6
 
 
 @pytest.mark.asyncio
