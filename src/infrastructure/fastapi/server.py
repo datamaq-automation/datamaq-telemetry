@@ -203,7 +203,7 @@ def websocket_broadcast_callback(topico: str, datos: dict):
 
     total_clientes = len(active_websockets)
     if total_clientes == 0:
-        logger.info("ws_broadcast_sin_clientes", topico=topico, bytes=msg_bytes)
+        logger.debug("ws_broadcast_sin_clientes", topico=topico, bytes=msg_bytes)
         ws_metrics.total_broadcasts += 1
         ws_metrics.ultimo_broadcast_en = recibido_en
         ws_metrics.ultimo_topico = topico
