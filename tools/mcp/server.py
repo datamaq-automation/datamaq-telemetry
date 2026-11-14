@@ -4,6 +4,7 @@ Expone herramientas de diagnóstico y analítica energética para Claude Desktop
 utilizando FastMCP sobre transporte stdio y cliente HTTP httpx.
 """
 
+import asyncio
 import os
 import time
 from collections.abc import AsyncIterator
@@ -288,6 +289,23 @@ def _cobertura_fases(lecturas: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+async def _consultar_lecturas_dispositivo(
+    dispositivo_id: str,
+    horas: int,
+    token: str | None,
+) -> tuple[str, list[dict[str, Any]]]:
+    lecturas = await _ejecutar_peticion(
+        "GET",
+        f"/api/v1/telemetria/instantaneous/{dispositivo_id}",
+        token=token,
+        params={"hours": horas, "granularity": "5m", "limit": 5000},
+    )
+    if isinstance(lecturas, list):
+        lista = [x for x in lecturas if isinstance(x, dict)]
+        return dispositivo_id, lista
+    return dispositivo_id, []
+
+
 async def _recolectar_planta(planta_id: str, horas: int, token: str | None) -> dict[str, Any]:
     """Lecturas instantáneas de cada medidor de la planta en las últimas `horas`, con su cobertura por fase y las
     alertas abiertas de TI o de signo. Base común de las herramientas que agregan a nivel planta (#31)."""
@@ -301,30 +319,27 @@ async def _recolectar_planta(planta_id: str, horas: int, token: str | None) -> d
         if isinstance(d, dict) and d.get("id")
     }
 
+    tareas = [_consultar_lecturas_dispositivo(dispositivo_id, horas, token) for dispositivo_id in ids]
+    resultados = await asyncio.gather(*tareas, return_exceptions=True)
+
     lecturas_por_dispositivo: list[list[dict[str, Any]]] = []
     medidores: list[dict[str, Any]] = []
     con_error: list[str] = []
-    for dispositivo_id in ids:
-        try:
-            lecturas = await _ejecutar_peticion(
-                "GET",
-                f"/api/v1/telemetria/instantaneous/{dispositivo_id}",
-                token=token,
-                params={"hours": horas, "granularity": "5m", "limit": 5000},
-            )
-        except RuntimeError:
+
+    for idx, res in enumerate(resultados):
+        dispositivo_id = ids[idx]
+        if isinstance(res, Exception):
             con_error.append(dispositivo_id)
             continue
-        if isinstance(lecturas, list):
-            lista = [x for x in lecturas if isinstance(x, dict)]
-            lecturas_por_dispositivo.append(lista)
-            medidores.append(
-                {
-                    "dispositivo_id": dispositivo_id,
-                    "dispositivo_tag": dispositivos_map.get(dispositivo_id, dispositivo_id),
-                    **_cobertura_fases(lista),
-                }
-            )
+        dev_id, lista = res
+        lecturas_por_dispositivo.append(lista)
+        medidores.append(
+            {
+                "dispositivo_id": dev_id,
+                "dispositivo_tag": dispositivos_map.get(dev_id, dev_id),
+                **_cobertura_fases(lista),
+            }
+        )
 
     alertas = await _ejecutar_peticion(
         "GET", "/api/v1/alertas", token=token, params={"planta_id": planta_id, "solo_abiertas": True}
