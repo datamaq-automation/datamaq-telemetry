@@ -30,6 +30,12 @@ PATRONES_SONDA_SOSPECHOSA: tuple[re.Pattern[str], ...] = (
     re.compile(r"/(?:wp-admin|wp-content|wp-includes|phpmyadmin|pma|adminer|xmlrpc\.php)", re.IGNORECASE),
     # Exploits específicos, bots y canarios observados en el incidente
     re.compile(r"(?:node-load-method|customMCP|langflow|debug-trigger)", re.IGNORECASE),
+    # Sondas de GraphQL y APIs ajenas
+    re.compile(r"/(?:graphql|gql)(?:/|$|\?)", re.IGNORECASE),
+    # Frameworks Java / Spring Boot Actuator
+    re.compile(r"/(?:actuator|_matrix)(?:/|$|\?)", re.IGNORECASE),
+    # Escaneos de sesión y auth de otros frameworks
+    re.compile(r"/(?:api/auth/session|auth/session)", re.IGNORECASE),
     # Archivos de credenciales o paquetes sensibles
     re.compile(r"/(?:service_account|credentials|package|composer|tsconfig)\.json$", re.IGNORECASE),
     # Secuencias de path traversal o caracteres de control
