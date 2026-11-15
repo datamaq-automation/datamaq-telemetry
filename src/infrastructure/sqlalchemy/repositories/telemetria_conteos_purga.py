@@ -66,7 +66,10 @@ class ConteosPurgaSqlMixin:
             return 0
         deleted = (
             self.db.query(TelemetryInstantaneousModel)
-            .filter(TelemetryInstantaneousModel.id.in_(ids))
+            .filter(
+                TelemetryInstantaneousModel.id.in_(ids),
+                TelemetryInstantaneousModel.recorded_at <= fecha_limite,
+            )
             .delete(synchronize_session=False)
         )
         self.db.commit()
