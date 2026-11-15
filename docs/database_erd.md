@@ -10,6 +10,7 @@
 erDiagram
     CHARACTERIZATION_CAMPAIGNS ||--o{ CAMPAIGN_SAMPLES : "FK_campaign_id"
     DEVICES ||--o{ AUDITORIA_CAMBIOS_TI : "FK_device_id"
+    DEVICES ||--o{ AUDITORIA_CONFIGURACION_DISPOSITIVOS : "FK_dispositivo_id"
     DEVICES ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_device_id"
     DEVICES ||--o{ DEVICE_ALERTS : "FK_device_id"
     DEVICES ||--o{ DEVICE_STATUS_LOGS : "FK_device_id"
@@ -70,6 +71,17 @@ erDiagram
         string commit_git
         string usuario
         datetime timestamp
+    }
+
+    AUDITORIA_CONFIGURACION_DISPOSITIVOS {
+        bigint id PK
+        string dispositivo_id FK
+        string usuario_id
+        string campo_modificado
+        string valor_anterior
+        string valor_nuevo
+        string motivo
+        datetime creado_en
     }
 
     CAMBIO_CONTRASENA_VALIDACIONES {
@@ -545,6 +557,23 @@ erDiagram
 **Índices:**
 - `idx_dispositivo_timestamp`: (`device_id`, `timestamp`)
 - `idx_tipo_cambio`: (`tipo_cambio`)
+
+### Tabla `auditoria_configuracion_dispositivos`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `dispositivo_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `usuario_id` | `VARCHAR(100)` | - | No |
+| `campo_modificado` | `VARCHAR(50)` | - | No |
+| `valor_anterior` | `TEXT` | - | Sí |
+| `valor_nuevo` | `TEXT` | - | Sí |
+| `motivo` | `TEXT` | - | No |
+| `creado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_auditoria_cfg_campo`: (`campo_modificado`)
+- `idx_auditoria_cfg_disp_creado`: (`dispositivo_id`, `creado_en`)
 
 ### Tabla `cambio_contrasena_validaciones`
 
