@@ -467,3 +467,76 @@ def test_me_retorna_totp_enabled_false_cuando_usuario_no_lo_tiene(token_service)
     assert dto.usuario == "operador@datamaq.com.ar"
     assert dto.rol == "operador"
     assert dto.totp_enabled is False
+
+
+def test_verificar_2fa_bloquea_replay_totp_en_misma_ventana(token_service, totp_service, cifrador):
+    secreto_otp = totp_service.generar_secreto()
+    usuario = UsuarioAuth(
+        id="usr-1",
+        usuario="admin@datamaq.com",
+        hash_contrasena=HashContrasenaService.generar_hash("secreto123"),
+        totp_secret=cifrador.cifrar(secreto_otp),
+        totp_enabled=True,
+    )
+    repo = MockRepoUsuarios([usuario])
+    use_case = Verificar2FAUseCase(
+        repo_usuarios=repo,
+        token_service=token_service,
+        totp_service=totp_service,
+        cifrador_service=cifrador,
+        minutos_validez=60,
+    )
+
+    exp_mfa = datetime.now(timezone.utc) + timedelta(minutes=5)
+    mfa_token_1 = token_service.generar_mfa(usuario.id, usuario.usuario, exp_mfa)
+    codigo_actual = pyotp.TOTP(secreto_otp).now()
+
+    # Primer consumo: exitoso
+    res1 = use_case.verificar(Verificar2FARequestDTO(mfa_token=mfa_token_1, codigo=codigo_actual))
+    assert res1.token is not None
+
+    # Segundo consumo con el mismo código en la misma ventana: debe ser rechazado por replay
+    mfa_token_2 = token_service.generar_mfa(usuario.id, usuario.usuario, exp_mfa)
+    with pytest.raises(Codigo2FAInvalidoError) as exc_info:
+        use_case.verificar(Verificar2FARequestDTO(mfa_token=mfa_token_2, codigo=codigo_actual))
+    assert "ya utilizado" in str(exc_info.value)
+
+
+def test_consumir_codigo_respaldo_atomico_invalida_segundo_intento(token_service, totp_service, cifrador):
+    codigos_planos = CodigosRespaldoService.generar_codigos(2)
+    codigo_usado = codigos_planos[0]
+    hashes = [CodigosRespaldoService.hashear(c) for c in codigos_planos]
+
+    usuario = UsuarioAuth(
+        id="usr-1",
+        usuario="admin@datamaq.com",
+        hash_contrasena=HashContrasenaService.generar_hash("secreto123"),
+        totp_secret=cifrador.cifrar(totp_service.generar_secreto()),
+        totp_enabled=True,
+        totp_backup_codes=hashes,
+    )
+    repo = MockRepoUsuarios([usuario])
+    use_case = Verificar2FAUseCase(
+        repo_usuarios=repo,
+        token_service=token_service,
+        totp_service=totp_service,
+        cifrador_service=cifrador,
+        minutos_validez=60,
+    )
+
+    exp_mfa = datetime.now(timezone.utc) + timedelta(minutes=5)
+    mfa_token = token_service.generar_mfa(usuario.id, usuario.usuario, exp_mfa)
+
+    # Primer canje
+    res = use_case.verificar(Verificar2FARequestDTO(mfa_token=mfa_token, codigo=codigo_usado))
+    assert res.token is not None
+
+    # El código de respaldo ya no existe en el usuario persistido
+    usuario_db = repo.obtener_por_usuario("admin@datamaq.com")
+    assert usuario_db is not None
+    assert len(usuario_db.totp_backup_codes) == 1
+
+    # Intento concurrente o posterior con el mismo código de respaldo falla
+    mfa_token_2 = token_service.generar_mfa(usuario.id, usuario.usuario, exp_mfa)
+    with pytest.raises(Codigo2FAInvalidoError):
+        use_case.verificar(Verificar2FARequestDTO(mfa_token=mfa_token_2, codigo=codigo_usado))
