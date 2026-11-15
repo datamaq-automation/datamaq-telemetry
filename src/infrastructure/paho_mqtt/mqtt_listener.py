@@ -77,6 +77,14 @@ def _configurar_energia_desde_potencia(session_factory) -> None:
     configurar_integrador_compartido(ancla, opt_in)
 
 
+def _configurar_cache_calibracion(session_factory) -> None:
+    """Caché en memoria (TTL 60 s) de la calibración TI: la ingesta no consulta SQL por mensaje (#243)."""
+    from src.application.services.repositorio_configuracion_dispositivo import RepositorioConfiguracionDispositivo
+    from src.infrastructure.sqlalchemy.repositories.configuracion_dispositivo_loader import crear_cargador_sql
+
+    RepositorioConfiguracionDispositivo.configurar_global(crear_cargador_sql(session_factory), ttl_segundos=60.0)
+
+
 def _despachar_mensaje_mqtt(
     topic: str,
     payload: dict | list,
@@ -188,6 +196,7 @@ class MQTTListener:
         if self.settings.ALERTAS_EMAIL_HABILITADAS:
             _configurar_notificador_alertas(self.settings)
         _configurar_energia_desde_potencia(self.session_factory)
+        _configurar_cache_calibracion(self.session_factory)
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
         if reason_code == 0:
