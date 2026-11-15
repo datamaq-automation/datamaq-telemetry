@@ -17,7 +17,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 ALEMBIC_INI = RAIZ / "alembic.ini"
 ENV_PY = RAIZ / "alembic" / "env.py"
 REVISION_INICIAL = "209ce0774d59"
-REVISION_HEAD = "7a8b9c0d1e2f"
+REVISION_HEAD = "98c93672f85b"
 
 TABLAS_MODELO = {
     "plans",
@@ -561,3 +561,19 @@ def test_e3_drop_device_groups_aborta_si_hay_filas(tmp_path, monkeypatch):
     command.upgrade(cfg, "head")
     assert not inspect(engine).has_table("device_groups")
     assert not inspect(engine).has_table("device_group_members")
+
+
+def test_migracion_desacople_fk_y_pk_compuesta_telemetria_instantanea(tmp_path, monkeypatch):
+    """Verifica que la revisión 98c93672f85b configure PK compuesta (id, recorded_at) y sea reversible."""
+    db = tmp_path / "pk_compuesta.db"
+    engine = create_engine(f"sqlite:///{db}")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db}")
+    cfg = _config()
+
+    command.upgrade(cfg, "98c93672f85b")
+    pk_info = inspect(engine).get_pk_constraint("telemetry_instantaneous")
+    assert sorted(pk_info["constrained_columns"]) == ["id", "recorded_at"]
+
+    command.downgrade(cfg, "7a8b9c0d1e2f")
+    pk_info_downgrade = inspect(engine).get_pk_constraint("telemetry_instantaneous")
+    assert pk_info_downgrade["constrained_columns"] == ["id"]
