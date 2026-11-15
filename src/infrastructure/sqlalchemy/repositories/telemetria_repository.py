@@ -1,7 +1,7 @@
 """src/infrastructure/sqlalchemy/repositories/telemetria_repository.py."""
 
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import asc, desc, func, select
@@ -231,15 +231,18 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
         return actualizar_thd_en_ultima_instantanea(self.db, dispositivo_id, momento, ventana_s, thd)
 
     def obtener_ultima_instantanea(self, dispositivo_id: str) -> LecturaInstantanea | None:
+        reciente = datetime.now(timezone.utc) - timedelta(days=7)
+        q = self.db.query(TelemetryInstantaneousModel).filter(
+            TelemetryInstantaneousModel.device_id == dispositivo_id,
+            TelemetryInstantaneousModel.es_dato_confiable.is_(True),
+        )
         m = (
-            self.db.query(TelemetryInstantaneousModel)
-            .filter(
-                TelemetryInstantaneousModel.device_id == dispositivo_id,
-                TelemetryInstantaneousModel.es_dato_confiable.is_(True),
-            )
+            q.filter(TelemetryInstantaneousModel.recorded_at >= reciente)
             .order_by(desc(TelemetryInstantaneousModel.recorded_at))
             .first()
         )
+        if m is None:
+            m = q.order_by(desc(TelemetryInstantaneousModel.recorded_at)).first()
         return self._instantanea_to_entity(m) if m else None
 
     def obtener_ultimas_instantaneas_por_dispositivos(
@@ -248,19 +251,20 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
         if not dispositivos_ids:
             return {}
 
-        subq = (
-            select(
+        def _subquery_max_rec(dev_ids: list[str], desde: datetime | None = None):
+            sub = select(
                 TelemetryInstantaneousModel.device_id,
                 func.max(TelemetryInstantaneousModel.recorded_at).label("max_rec"),
-            )
-            .where(
-                TelemetryInstantaneousModel.device_id.in_(dispositivos_ids),
+            ).where(
+                TelemetryInstantaneousModel.device_id.in_(dev_ids),
                 TelemetryInstantaneousModel.es_dato_confiable.is_(True),
             )
-            .group_by(TelemetryInstantaneousModel.device_id)
-            .subquery()
-        )
+            if desde is not None:
+                sub = sub.where(TelemetryInstantaneousModel.recorded_at >= desde)
+            return sub.group_by(TelemetryInstantaneousModel.device_id).subquery()
 
+        reciente = datetime.now(timezone.utc) - timedelta(days=7)
+        subq = _subquery_max_rec(dispositivos_ids, desde=reciente)
         filas = (
             self.db.query(TelemetryInstantaneousModel)
             .join(
@@ -270,8 +274,23 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
             )
             .all()
         )
+        resultado = {m.device_id: self._instantanea_to_entity(m) for m in filas}
+        faltantes = [d for d in dispositivos_ids if d not in resultado]
+        if faltantes:
+            subq_fb = _subquery_max_rec(faltantes)
+            filas_fb = (
+                self.db.query(TelemetryInstantaneousModel)
+                .join(
+                    subq_fb,
+                    (TelemetryInstantaneousModel.device_id == subq_fb.c.device_id)
+                    & (TelemetryInstantaneousModel.recorded_at == subq_fb.c.max_rec),
+                )
+                .all()
+            )
+            for m in filas_fb:
+                resultado[m.device_id] = self._instantanea_to_entity(m)
 
-        return {m.device_id: self._instantanea_to_entity(m) for m in filas}
+        return resultado
 
     def obtener_ultimo_acumulado(self, dispositivo_id: str) -> AcumuladoEnergia | None:
         m = (
