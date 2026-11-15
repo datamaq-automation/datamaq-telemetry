@@ -221,3 +221,49 @@ def test_construir_mensaje_alerta_critica_formato():
     payload_html = msg.get_body(preferencelist=("html",)).get_content()
     assert "Alerta Eléctrica Crítica" in payload_html
     assert "-0.45" in payload_html
+
+
+def test_docstring_alertas_email_destinatarios_exclusivo_noc_datamaq():
+    config_source = open("src/infrastructure/settings/config.py").read()
+    assert "guardia técnica interna / NOC de DataMaq" in config_source
+    assert "prohibido" in config_source.lower()
+
+
+def test_notificar_alerta_critica_emite_log_estructurado_con_metadata():
+    from src.domain.telemetria.ports import LoggerPort
+
+    mock_notif = MagicMock(spec=NotificadorAlertasPort)
+    mock_repo = MagicMock(spec=RepositorioTelemetriaPort)
+    mock_logger = MagicMock(spec=LoggerPort)
+
+    ProcesadorAlertasIngesta.configurar_notificador(mock_notif, ["guardia1@datamaq.com.ar", "guardia2@datamaq.com.ar"])
+    disp = _dispositivo()
+    t0 = datetime(2026, 9, 7, 10, 0, 0, tzinfo=timezone.utc)
+    t1 = t0 + timedelta(seconds=4)
+
+    # Ingestar para activar alerta de FALTA_FASE
+    ProcesadorAlertasIngesta.procesar_alertas(
+        dispositivo=disp,
+        mac_raw="AABBCCDDEEFF",
+        lectura=_lectura_falta_fase(t0),
+        recorded_at=t0,
+        repo_telemetria=mock_repo,
+        logger=mock_logger,
+    )
+    ProcesadorAlertasIngesta.procesar_alertas(
+        dispositivo=disp,
+        mac_raw="AABBCCDDEEFF",
+        lectura=_lectura_falta_fase(t1),
+        recorded_at=t1,
+        repo_telemetria=mock_repo,
+        logger=mock_logger,
+    )
+
+    # Verificar que el logger registró la notificación estructurada
+    llamadas_logger = [
+        call for call in mock_logger.info.call_args_list if call[0][0] == "notificacion_alerta_critica_enviada"
+    ]
+    assert len(llamadas_logger) > 0
+    _, kwargs = llamadas_logger[0]
+    assert kwargs.get("device_id") == disp.id
+    assert kwargs.get("destinatarios_count") == 2
