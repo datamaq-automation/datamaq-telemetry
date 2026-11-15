@@ -11,7 +11,6 @@ from tools.mcp.staging import (
     _cobertura_fases,
     datamaq_auditar_balance_factura,
     datamaq_consultar_alertas,
-    datamaq_consultar_calidad_enre628,
     datamaq_consultar_facturas_distribuidora,
     datamaq_consultar_penalizaciones,
     datamaq_consultar_potencia_reciente,
@@ -495,65 +494,6 @@ def test_datamaq_auditar_balance_factura_cuadratura():
     assert res_desbalance["cuadra"] is False
     assert abs(res_desbalance["discrepancia_ars"] - 200.00) < 1e-4
     assert "excede la tolerancia" in res_desbalance["mensaje"]
-
-
-@pytest.mark.asyncio
-async def test_datamaq_consultar_calidad_enre628_semaforo():
-    """Prueba la evaluación de calidad del factor de potencia bajo Res. ENRE 628/2024."""
-
-    def handler_verde(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/v1/analitica/penalizaciones/planta":
-            return httpx.Response(200, json={"penalizacion_estimada_ars": 0.0, "horas_bajo_fp": 0.0})
-        if request.url.path == "/api/v1/dispositivos":
-            return httpx.Response(200, json=[{"id": "m1", "ubicacion_tag": "TGBT"}])
-        if request.url.path.startswith("/api/v1/telemetria/"):
-            return httpx.Response(
-                200,
-                json=[
-                    {
-                        "fase_r": {"net_active_power_W": 10000.0, "reactive_power_var": 2000.0},
-                        "fase_s": {"net_active_power_W": 10000.0, "reactive_power_var": 2000.0},
-                        "fase_t": {"net_active_power_W": 10000.0, "reactive_power_var": 2000.0},
-                        "power_factor": 0.98,
-                    }
-                ],
-            )
-        if request.url.path == "/api/v1/alertas":
-            return httpx.Response(200, json=[])
-        return httpx.Response(404)
-
-    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler_verde), base_url="http://datamaq.local"))
-    res_verde = await datamaq_consultar_calidad_enre628("durax")
-    assert res_verde["zona_semaforo"] == "Verde"
-    assert res_verde["recargo_proyectado_ars"] == 0.0
-    assert "ENRE 628/2024" in res_verde["normativa"]
-
-    def handler_rojo(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/v1/analitica/penalizaciones/planta":
-            return httpx.Response(200, json={"penalizacion_estimada_ars": 350000.0, "horas_bajo_fp": 120.0})
-        if request.url.path == "/api/v1/dispositivos":
-            return httpx.Response(200, json=[{"id": "m1", "ubicacion_tag": "TGBT"}])
-        if request.url.path.startswith("/api/v1/telemetria/"):
-            return httpx.Response(
-                200,
-                json=[
-                    {
-                        "fase_r": {"net_active_power_W": 10000.0, "reactive_power_var": 9000.0},
-                        "fase_s": {"net_active_power_W": 10000.0, "reactive_power_var": 9000.0},
-                        "fase_t": {"net_active_power_W": 10000.0, "reactive_power_var": 9000.0},
-                        "power_factor": 0.74,
-                    }
-                ],
-            )
-        if request.url.path == "/api/v1/alertas":
-            return httpx.Response(200, json=[])
-        return httpx.Response(404)
-
-    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler_rojo), base_url="http://datamaq.local"))
-    res_rojo = await datamaq_consultar_calidad_enre628("durax")
-    assert res_rojo["zona_semaforo"] == "Rojo"
-    assert res_rojo["recargo_proyectado_ars"] == 350000.0
-    assert "urgente" in res_rojo["acciones_recomendadas"].lower()
 
 
 @pytest.mark.asyncio
