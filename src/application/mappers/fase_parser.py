@@ -134,8 +134,18 @@ def rotar_fase_fasorial(fase: MedicionFase, angulo_grados: float) -> MedicionFas
     p_prim = p_in * cos_a + q_in * sin_a
     q_prim = q_in * cos_a - p_in * sin_a
 
-    s_val = fase.potencia_aparente.va if fase.potencia_aparente is not None else math.hypot(p_prim, q_prim)
-    fp_val = p_prim / s_val if s_val and s_val > 0 else None
+    s_fund = math.hypot(p_prim, q_prim)
+    s_prim: float | None = None
+    if fase.potencia_aparente is not None:
+        s_orig = fase.potencia_aparente.va
+        s_orig_fund = math.hypot(p_in, q_in)
+        # Componente ortogonal de distorsión armónica D = sqrt(max(0.0, S_orig^2 - S_orig_fund^2)) (IEEE 1459)
+        d_cuad = max(0.0, s_orig**2 - s_orig_fund**2)
+        s_prim = math.sqrt(s_fund**2 + d_cuad)
+    elif p_val is not None or q_val is not None:
+        s_prim = s_fund
+
+    fp_val = p_prim / s_prim if (s_prim is not None and s_prim > 0) else None
     if fp_val is not None:
         fp_val = max(-1.0, min(1.0, fp_val))
 
@@ -144,7 +154,7 @@ def rotar_fase_fasorial(fase: MedicionFase, angulo_grados: float) -> MedicionFas
         corriente=fase.corriente,
         potencia_activa=PotenciaActiva(vatios=p_prim) if p_val is not None else None,
         potencia_reactiva=PotenciaReactiva(var=q_prim) if q_val is not None else None,
-        potencia_aparente=fase.potencia_aparente,
+        potencia_aparente=PotenciaAparente(va=s_prim) if s_prim is not None else None,
         factor_potencia=FactorPotencia(valor=fp_val) if fp_val is not None else None,
         thd_v_porcentaje=fase.thd_v_porcentaje,
         thd_i_porcentaje=fase.thd_i_porcentaje,

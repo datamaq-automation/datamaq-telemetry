@@ -114,6 +114,12 @@ class Settings(BaseSettings):
     # Notificaciones de Alertas Críticas por Email
     ALERTAS_EMAIL_HABILITADAS: bool = True
     ALERTAS_EMAIL_DESTINATARIOS: str = ""
+    """Lista global de destinatarios de correo (separados por coma) para alertas críticas.
+
+    Canal de uso estricto y exclusivo para la guardia técnica interna / NOC de DataMaq.
+    Queda expresamente prohibido su uso para correos de clientes, tenants u organizaciones
+    externas, debiendo canalizarse las notificaciones a clientes mediante canales dedicados por tenant.
+    """
     ALERTAS_EMAIL_COOLDOWN_MINUTOS: int = 30
 
     # Logging

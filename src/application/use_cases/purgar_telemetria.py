@@ -154,49 +154,38 @@ class PurgarTelemetriaExpiradaUseCase:
             simulado=True,
         )
 
+    def _drenar_lotes(self, metodo_purga: Any, fecha_limite: datetime, batch_size: int) -> int:
+        total = 0
+        while True:
+            borrados = metodo_purga(fecha_limite, batch_size=batch_size)
+            total += borrados
+            if borrados < batch_size:
+                break
+        return total
+
+    def _purgar_instantaneas(self, fecha_limite: datetime, batch_size: int) -> int:
+        return self._drenar_lotes(self.repo_telemetria.purgar_instantaneas_anteriores_a, fecha_limite, batch_size)
+
+    def _purgar_energias(self, fecha_limite: datetime, batch_size: int) -> int:
+        return self._drenar_lotes(self.repo_telemetria.purgar_energias_anteriores_a, fecha_limite, batch_size)
+
+    def _purgar_status_logs(self, fecha_limite: datetime, batch_size: int) -> int:
+        return self._drenar_lotes(self.repo_telemetria.purgar_status_logs_anteriores_a, fecha_limite, batch_size)
+
+    def _purgar_alertas_resueltas(self, fecha_limite: datetime, batch_size: int) -> int:
+        return self._drenar_lotes(self.repo_telemetria.purgar_alertas_resueltas_anteriores_a, fecha_limite, batch_size)
+
     def ejecutar(self, dto: PurgaRequestDTO) -> PurgaResultadoDTO:
         inicio = time.time()
         _rechazar_no_positivos(dto)
         ahora = datetime.now(timezone.utc)
         cortes = self._calcular_cortes(dto, ahora)
-
         batch_size = dto.batch_size
 
-        # 2. Drenado por lotes de instantaneas
-        total_inst = 0
-        while True:
-            borrados = self.repo_telemetria.purgar_instantaneas_anteriores_a(
-                cortes["instantaneas"], batch_size=batch_size
-            )
-            total_inst += borrados
-            if borrados < batch_size:
-                break
-
-        # 3. Drenado por lotes de energias
-        total_energia = 0
-        while True:
-            borrados = self.repo_telemetria.purgar_energias_anteriores_a(cortes["energia"], batch_size=batch_size)
-            total_energia += borrados
-            if borrados < batch_size:
-                break
-
-        # 4. Drenado por lotes de status logs
-        total_logs = 0
-        while True:
-            borrados = self.repo_telemetria.purgar_status_logs_anteriores_a(cortes["logs"], batch_size=batch_size)
-            total_logs += borrados
-            if borrados < batch_size:
-                break
-
-        # 5. Drenado por lotes de alertas resueltas
-        total_alertas = 0
-        while True:
-            borrados = self.repo_telemetria.purgar_alertas_resueltas_anteriores_a(
-                cortes["alertas"], batch_size=batch_size
-            )
-            total_alertas += borrados
-            if borrados < batch_size:
-                break
+        total_inst = self._purgar_instantaneas(cortes["instantaneas"], batch_size)
+        total_energia = self._purgar_energias(cortes["energia"], batch_size)
+        total_logs = self._purgar_status_logs(cortes["logs"], batch_size)
+        total_alertas = self._purgar_alertas_resueltas(cortes["alertas"], batch_size)
 
         duracion = round(time.time() - inicio, 3)
         total_eliminados = total_inst + total_energia + total_logs + total_alertas
