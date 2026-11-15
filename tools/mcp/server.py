@@ -458,6 +458,70 @@ async def datamaq_analizar_factor_potencia(
     return _sin_ubicacion(respuesta)
 
 
+@mcp.tool()
+async def datamaq_reportar_consumo_periodo(
+    planta_id: str,
+    desde: str | None = None,
+    hasta: str | None = None,
+    dias: int | None = None,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Genera un reporte consolidado de consumo energético y segregación por franjas horarias para una planta industrial.
+
+    Analiza la energía activa total (kWh) y reactiva inductiva (kVArh) consumida por la planta en un período determinado,
+    discriminando los bloques tarifarios oficiales (Punta, Resto y Valle) según el marco regulatorio argentino y el
+    cuadro tarifario de la distribuidora concesionaria (Edesur, Edenor, Edelap), y calculando el factor de potencia medio ponderado (cos φ).
+
+    Marco Regulatorio y Topología:
+        - Resuelve automáticamente los medidores frontera de la acometida de la planta mediante el árbol unifilar.
+        - Franjas horarias oficiales en hora local (America/Argentina/Buenos_Aires, UTC-3):
+            * Valle: 23:00 a 05:00 (todos los días).
+            * Punta: 18:00 a 23:00 (lunes a viernes hábiles).
+            * Resto: 05:00 a 18:00 (lunes a viernes) y 05:00 a 23:00 (fines de semana).
+        - Si la planta opera bajo contrato de capacidad única (sin discriminación horaria) o no posee
+          cuadro tarifario configurado en la acometida, retorna determinísticamente `estado_franjas="franjas_no_configuradas"`,
+          reportando el consumo total acumulado y `null` en punta/resto/valle sin inventar horas.
+
+    Parámetros:
+        planta_id: Identificador único de la planta industrial (obtenido previamente mediante `datamaq_listar_plantas`).
+        desde: Fecha/hora de inicio en formato ISO 8601 (opcional, ej. "2026-10-01T00:00:00Z").
+        hasta: Fecha/hora de fin en formato ISO 8601 (opcional, ej. "2026-10-31T23:59:59Z").
+        dias: Ventana de días hacia atrás a analizar si no se especifica `desde` (por defecto 30).
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer del cliente.
+
+    Interpretación de la Respuesta:
+        - `energia_activa_total_kwh`: Energía activa total consumida en el período (kWh).
+        - `energia_reactiva_total_kvarh`: Energía reactiva total inductiva consumida (kVArh).
+        - `energia_punta_kwh`, `energia_resto_kwh`, `energia_valle_kwh`: Consumo segregado por franja horaria (o `null` si no aplican franjas).
+        - `factor_potencia_medio`: cos φ medio ponderado del período. Si es inferior a 0.95 (Res. ENRE 628/2024), la planta está expuesta a penalizaciones.
+        - `estado_franjas`: "configuradas" si cuenta con cuadro tarifario con franjas horarias, o "franjas_no_configuradas".
+        - `distribuidora` y `tarifa`: Concesionaria y categoría tarifaria aplicadas.
+        - `dispositivos_involucrados`: Lista de device_ids de los medidores frontera de la acometida considerados.
+        - `descargo_tecnico`: Aclaración técnica sobre el cálculo realizado y cuadro tarifario aplicado.
+
+    Returns:
+        Diccionario con el balance energético del período, consumos por franja, factor de potencia y metadatos técnicos.
+    """
+    token = _resolver_token(ctx)
+    params: dict[str, Any] = {}
+    if desde:
+        params["desde"] = desde
+    if hasta:
+        params["hasta"] = hasta
+    if dias is not None:
+        params["dias"] = dias
+
+    resultado = await _ejecutar_peticion(
+        "GET",
+        f"/api/v1/analitica/consumo-periodo/{planta_id}",
+        token=token,
+        params=params,
+    )
+    if isinstance(resultado, dict):
+        return _sin_ubicacion(resultado)
+    return {"resultado": _sin_ubicacion(resultado)}
+
+
 def main() -> None:
     """Punto de entrada principal para ejecutar el servidor MCP en modo stdio."""
     mcp.run(transport="stdio")
