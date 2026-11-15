@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -61,7 +62,7 @@ def test_directorios_src_tienen_permisos_de_ejecucion_y_lectura_para_otros():
 def test_import_modulo_fastapi_server_ejecuta_correctamente():
     """Simula que un proceso Python pueda importar el entrypoint ASGI del servidor."""
     resultado = subprocess.run(
-        [".venv/bin/python", "-c", "import src.infrastructure.fastapi.server; print('OK')"],
+        [sys.executable, "-c", "import src.infrastructure.fastapi.server; print('OK')"],
         capture_output=True,
         text=True,
         check=False,
