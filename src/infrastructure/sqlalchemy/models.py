@@ -125,6 +125,9 @@ class DeviceModel(Base):
     auditoria_cambios_ti: Mapped[list["AuditoriaChangesTIModel"]] = relationship(
         back_populates="device", cascade="all, delete-orphan"
     )
+    auditoria_configuracion: Mapped[list["AuditoriaConfiguracionDispositivoModel"]] = relationship(
+        back_populates="device", cascade="all, delete-orphan"
+    )
 
 
 class TelemetryInstantaneousModel(Base):
@@ -484,28 +487,6 @@ class DispositivoDiagnosticoModel(Base):
     creado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
 
 
-class AuditoriaChangesTIModel(Base):
-    """Auditoría de cambios en configuración de TI (Transformadores de Corriente)."""
-
-    __tablename__ = "auditoria_cambios_ti"
-    __table_args__ = (
-        Index("idx_dispositivo_timestamp", "device_id", "timestamp"),
-        Index("idx_tipo_cambio", "tipo_cambio"),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
-    tipo_cambio: Mapped[str] = mapped_column(String(100), nullable=False)
-    valor_anterior: Mapped[str | None] = mapped_column(Text, nullable=True)
-    valor_nuevo: Mapped[str | None] = mapped_column(Text, nullable=True)
-    motivo: Mapped[str | None] = mapped_column(Text, nullable=True)
-    commit_git: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    usuario: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    timestamp: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
-
-    device: Mapped["DeviceModel"] = relationship(back_populates="auditoria_cambios_ti")
-
-
 class CambioContraseniaValidacionModel(Base):
     """Validación temporal de cambio de contraseña con OTP 4 dígitos (guardado como HMAC-SHA256)."""
 
@@ -538,6 +519,12 @@ class AuditoriaChangeContraseniaModel(Base):
 
     usuario: Mapped["UserModel"] = relationship()
 
+
+# Reexportación de modelos de auditoría
+from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402
+    AuditoriaChangesTIModel,
+    AuditoriaConfiguracionDispositivoModel,
+)
 
 # Reexportación de modelos OAuth 2.0 PKCE para compatibilidad y registro en Base.metadata
 from src.infrastructure.sqlalchemy.models_tokens_mcp import (  # noqa: E402, F401
