@@ -164,61 +164,96 @@ def rotar_fase_fasorial(fase: MedicionFase, angulo_grados: float) -> MedicionFas
     )
 
 
+def _aplicar_polaridad_y_offsets(
+    fr: MedicionFase,
+    fs: MedicionFase,
+    ft: MedicionFase,
+    invertido: bool | None,
+    polaridad_ti: dict[str, bool] | None,
+    offsets_angulares: dict[str, float] | None,
+) -> tuple[MedicionFase, MedicionFase, MedicionFase]:
+    # 1. Inversión de polaridad (global o individual por fase)
+    if invertido:
+        fr, fs, ft = invertir_fase_ct(fr), invertir_fase_ct(fs), invertir_fase_ct(ft)
+    elif polaridad_ti:
+        if polaridad_ti.get("R") is False:
+            fr = invertir_fase_ct(fr)
+        if polaridad_ti.get("S") is False:
+            fs = invertir_fase_ct(fs)
+        if polaridad_ti.get("T") is False:
+            ft = invertir_fase_ct(ft)
+
+    # 2. Compensación fasorial por fase
+    if offsets_angulares:
+        if "R" in offsets_angulares and offsets_angulares["R"] != 0.0:
+            fr = rotar_fase_fasorial(fr, offsets_angulares["R"])
+        if "S" in offsets_angulares and offsets_angulares["S"] != 0.0:
+            fs = rotar_fase_fasorial(fs, offsets_angulares["S"])
+        if "T" in offsets_angulares and offsets_angulares["T"] != 0.0:
+            ft = rotar_fase_fasorial(ft, offsets_angulares["T"])
+
+    return fr, fs, ft
+
+
 def aplicar_configuracion_ti(
     fase_r: MedicionFase,
     fase_s: MedicionFase,
     fase_t: MedicionFase,
     invertido: bool | None = False,
-    orden_fases: list[str] | None = None,
+    orden_fases: list[str] | str | None = None,
+    polaridad_ti: dict[str, bool] | None = None,
+    offsets_angulares: dict[str, float] | None = None,
+    config: Any = None,
 ) -> tuple[MedicionFase, MedicionFase, MedicionFase]:
-    """Aplica reordenación de fases y/o inversión global del TI.
+    """Aplica reordenación de fases, inversión global/por fase y rotación fasorial del TI.
 
-    - `orden_fases` es la lista que describe a qué fase lógica corresponde
-      cada medición en el orden bruto [R, S, T]. Ej: ['S','T','R'].
-    - La reordenación reetiqueta las mediciones y aplica una rotación fasorial
-      proporcional a los desplazamientos cíclicos: angulo = -120 * shift.
-    - Si `invertido` es True, invierte P/Q en todas las fases (uso global).
+    - `orden_fases` es la lista/str que describe a qué fase lógica corresponde
+      cada medición en el orden bruto [R, S, T]. Ej: ['S','T','R'] o 'S-R-T'.
+    - `invertido` es True para invertir P/Q globalmente en todas las fases.
+    - `polaridad_ti` dict por fase ({'R': True, 'S': False, ...}): False invierte esa fase.
+    - `offsets_angulares` dict por fase ({'R': -60.0, ...}): compensación angular.
+    - `config`: objeto opcional ConfiguracionCalibracionDispositivo.
     """
+    if config is not None:
+        if orden_fases is None:
+            orden_fases = getattr(config, "orden_fases", None)
+        if not invertido:
+            invertido = getattr(config, "invertido", False)
+        if polaridad_ti is None:
+            polaridad_ti = getattr(config, "polaridad_ti", None)
+        if offsets_angulares is None:
+            offsets_angulares = getattr(config, "offsets_angulares", None)
+
     entradas = [fase_r, fase_s, fase_t]
-    if not orden_fases:
-        # Ninguna reordenación: aplicar solo inversión si corresponde
-        if invertido:
-            return invertir_fase_ct(fase_r), invertir_fase_ct(fase_s), invertir_fase_ct(fase_t)
-        return fase_r, fase_s, fase_t
-
-    # Normalizar orden_fases a lista de etiquetas mayúsculas
-    orden_norm: list[str] = []
-    if isinstance(orden_fases, str):
-        try:
-            orden_norm = [s.strip().upper() for s in orden_fases.split(",") if s.strip()]
-        except Exception:
-            orden_norm = []
-    else:
-        orden_norm = [str(s).strip().upper() for s in orden_fases if str(s).strip()]
-
     etiquetas = ["R", "S", "T"]
     salida: dict[str, MedicionFase] = {"R": fase_r, "S": fase_s, "T": fase_t}
 
-    # Reetiquetar: para cada etiqueta lógica buscar su posición en orden_norm
-    for i, etiqueta in enumerate(etiquetas):
-        if etiqueta in orden_norm:
-            pos = orden_norm.index(etiqueta)
-            fase_origen = entradas[pos]
-            shift = pos - i
-            if shift != 0:
-                angulo = -120.0 * shift
-                fase_origen = rotar_fase_fasorial(fase_origen, angulo)
-            salida[etiqueta] = fase_origen
+    # Normalizar orden_fases a lista de etiquetas mayúsculas si existe
+    if orden_fases:
+        orden_norm: list[str] = []
+        if isinstance(orden_fases, str):
+            try:
+                sep = "-" if "-" in orden_fases else ","
+                orden_norm = [s.strip().upper() for s in orden_fases.split(sep) if s.strip()]
+            except Exception:
+                orden_norm = []
         else:
-            # etiqueta no presente en orden_norm: mantener la fase original
-            salida[etiqueta] = salida[etiqueta]
+            orden_norm = [str(s).strip().upper() for s in orden_fases if str(s).strip()]
+
+        # Reetiquetar: para cada etiqueta lógica buscar su posición en orden_norm
+        for i, etiqueta in enumerate(etiquetas):
+            if etiqueta in orden_norm:
+                pos = orden_norm.index(etiqueta)
+                fase_origen = entradas[pos]
+                shift = pos - i
+                if shift != 0:
+                    angulo = -120.0 * shift
+                    fase_origen = rotar_fase_fasorial(fase_origen, angulo)
+                salida[etiqueta] = fase_origen
 
     fr, fs, ft = salida["R"], salida["S"], salida["T"]
 
-    if invertido:
-        fr, fs, ft = invertir_fase_ct(fr), invertir_fase_ct(fs), invertir_fase_ct(ft)
-
-    return fr, fs, ft
+    return _aplicar_polaridad_y_offsets(fr, fs, ft, invertido, polaridad_ti, offsets_angulares)
 
 
 def parse_fase(data: Any, suffix: str = "") -> MedicionFase:

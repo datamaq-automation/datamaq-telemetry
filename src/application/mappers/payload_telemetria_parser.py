@@ -132,6 +132,21 @@ def _aplicar_rotacion_angulos(
     return fase_r, fase_s, fase_t
 
 
+def _resolver_calibracion(dispositivo: Any, config: Any) -> tuple[bool, Any, Any, Any]:
+    """Calibración de la caché; si no declara nada, la del dispositivo (YAML/base). Neutro si ninguna."""
+
+    def _pref(nombre: str, neutro: Any) -> Any:
+        valor = getattr(config, nombre, neutro) if config is not None else neutro
+        return valor if valor else getattr(dispositivo, nombre, neutro)
+
+    return (
+        bool(_pref("invertido", False)),
+        _pref("orden_fases", None),
+        _pref("polaridad_ti", None),
+        _pref("offsets_angulares", None),
+    )
+
+
 class TelemetriaPayloadParser:
     """Transforma payloads heterogéneos de firmware MQTT a entidades de dominio."""
 
@@ -268,6 +283,7 @@ class TelemetriaPayloadParser:
         payload: dict[str, Any],
         dispositivo: Dispositivo,
         recorded_at: datetime,
+        config: Any = None,
     ) -> LecturaInstantanea:
         tipo_instalacion = getattr(dispositivo, "tipo_instalacion", "CONSUMO")
         fases_con_ti_raw = getattr(dispositivo, "fases_con_ti", "R,S,T")
@@ -282,14 +298,9 @@ class TelemetriaPayloadParser:
         fase_s = parse_fase(data_s, suffix="_s")
         fase_t = parse_fase(data_t, suffix="_t")
 
-        # Preferencia nueva: si el dispositivo declara `orden_fases` o `invertido`,
-        # aplicar la configuración consolidada que reordena/rota/invierte según esos campos.
-        orden = getattr(dispositivo, "orden_fases", None)
-        invertido_flag = getattr(dispositivo, "invertido", False)
-        if orden is not None or invertido_flag:
-            fase_r, fase_s, fase_t = aplicar_configuracion_ti(
-                fase_r, fase_s, fase_t, invertido=invertido_flag, orden_fases=orden
-            )
+        calibracion = _resolver_calibracion(dispositivo, config)
+        if any(v is not None and v is not False for v in calibracion):
+            fase_r, fase_s, fase_t = aplicar_configuracion_ti(fase_r, fase_s, fase_t, *calibracion)
         else:
             fase_r, fase_s, fase_t = _aplicar_fases_invertidas(fase_r, fase_s, fase_t, dispositivo)
             fase_r, fase_s, fase_t = _aplicar_rotacion_angulos(fase_r, fase_s, fase_t, dispositivo)
