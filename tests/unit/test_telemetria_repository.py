@@ -533,9 +533,9 @@ class TestObtenerAlertaPorId:
 
 
 class TestObtenerUltimaInstantanea:
-    """Tests para obtener_ultima_instantanea."""
+    """Tests para obtener_ultima_instantanea con particionamiento y pruning."""
 
-    def test_obtener_ultima_instantanea_encontrada(self, repo: MySQLTelemetriaRepository, mock_db: MagicMock):
+    def test_obtener_ultima_instantanea_encontrada_reciente(self, repo: MySQLTelemetriaRepository, mock_db: MagicMock):
         q_mock = MagicMock()
         q_mock.filter.return_value = q_mock
         q_mock.order_by.return_value = q_mock
@@ -548,6 +548,27 @@ class TestObtenerUltimaInstantanea:
         assert instantanea.id == 88
         assert instantanea.dispositivo_id == DEV_ID
         assert instantanea.fase_r.tension.voltios == 220.5
+        # Solo una búsqueda (la reciente acotada con recorded_at >= 7d)
+        assert q_mock.first.call_count == 1
+
+    def test_obtener_ultima_instantanea_fallback_dispositivo_inactivo(
+        self, repo: MySQLTelemetriaRepository, mock_db: MagicMock
+    ):
+        q_mock = MagicMock()
+        q_mock.filter.return_value = q_mock
+        q_mock.order_by.return_value = q_mock
+        # Primera llamada (reciente 7d) da None, segunda llamada (fallback sin acotar) encuentra el histórico
+        q_mock.first.side_effect = [
+            None,
+            _crear_modelo_instantanea(id=42, ts=datetime(2025, 1, 1, tzinfo=timezone.utc)),
+        ]
+        mock_db.query.return_value = q_mock
+
+        instantanea = repo.obtener_ultima_instantanea(DEV_ID)
+
+        assert instantanea is not None
+        assert instantanea.id == 42
+        assert q_mock.first.call_count == 2
 
     def test_obtener_ultima_instantanea_no_encontrada(self, repo: MySQLTelemetriaRepository, mock_db: MagicMock):
         q_mock = MagicMock()
@@ -559,6 +580,52 @@ class TestObtenerUltimaInstantanea:
         instantanea = repo.obtener_ultima_instantanea(DEV_ID)
 
         assert instantanea is None
+        assert q_mock.first.call_count == 2
+
+
+class TestObtenerUltimasInstantaneasPorDispositivos:
+    """Tests para obtener_ultimas_instantaneas_por_dispositivos con pruning y fallback."""
+
+    def test_vacio_si_lista_vacia(self, repo: MySQLTelemetriaRepository, mock_db: MagicMock):
+        assert repo.obtener_ultimas_instantaneas_por_dispositivos([]) == {}
+        mock_db.query.assert_not_called()
+
+    def test_resuelve_todos_recientes_sin_fallback(self, repo: MySQLTelemetriaRepository, mock_db: MagicMock):
+        q_mock = MagicMock()
+        q_mock.join.return_value = q_mock
+        m1 = _crear_modelo_instantanea(id=1, dev_id="dev-1")
+        m2 = _crear_modelo_instantanea(id=2, dev_id="dev-2")
+        q_mock.all.return_value = [m1, m2]
+        mock_db.query.return_value = q_mock
+
+        res = repo.obtener_ultimas_instantaneas_por_dispositivos(["dev-1", "dev-2"])
+
+        assert len(res) == 2
+        assert res["dev-1"].id == 1
+        assert res["dev-2"].id == 2
+        # Solo se ejecuta la query de la ventana reciente
+        assert mock_db.query.call_count == 1
+
+    def test_resuelve_dispositivos_mixtos_con_fallback(self, repo: MySQLTelemetriaRepository, mock_db: MagicMock):
+        q_reciente = MagicMock()
+        q_reciente.join.return_value = q_reciente
+        m1 = _crear_modelo_instantanea(id=1, dev_id="dev-1")
+        # En la ventana reciente solo está dev-1
+        q_reciente.all.return_value = [m1]
+
+        q_fallback = MagicMock()
+        q_fallback.join.return_value = q_fallback
+        m2_antiguo = _crear_modelo_instantanea(id=99, dev_id="dev-2", ts=datetime(2025, 6, 1, tzinfo=timezone.utc))
+        q_fallback.all.return_value = [m2_antiguo]
+
+        mock_db.query.side_effect = [q_reciente, q_fallback]
+
+        res = repo.obtener_ultimas_instantaneas_por_dispositivos(["dev-1", "dev-2"])
+
+        assert len(res) == 2
+        assert res["dev-1"].id == 1
+        assert res["dev-2"].id == 99
+        assert mock_db.query.call_count == 2
 
 
 class TestObtenerUltimoAcumulado:
