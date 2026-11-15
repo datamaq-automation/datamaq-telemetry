@@ -1,6 +1,9 @@
 """src/application/dtos/dispositivo_dto.py."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.application.dtos.tipos import FechaHoraUTC
 
@@ -60,4 +63,45 @@ class DispositivoResponseDTO(DispositivoBaseDTO):
     creado_en: FechaHoraUTC
     actualizado_en: FechaHoraUTC
     voltage_linea_V: float | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
+ORDENES_FASES_VALIDOS = {"R-S-T", "R-T-S", "S-R-T", "S-T-R", "T-R-S", "T-S-R"}
+
+
+class CalibracionDispositivoRequestDTO(BaseModel):
+    orden_fases: str | None = Field(None, description="Permutación fasorial (ej. 'R-S-T', 'R-T-S', 'S-R-T')")
+    invertido: bool | None = Field(None, description="Inversión global de polaridad TI")
+    polaridad_ti: dict[str, Any] | None = Field(None, description="Polaridad individual de TI por fase")
+    offsets_angulares: dict[str, Any] | None = Field(None, description="Compensación angular continua por fase")
+    motivo: str = Field(..., min_length=5, description="Justificación técnica obligatoria del cambio")
+
+    @field_validator("orden_fases")
+    @classmethod
+    def validar_orden_fases(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v_clean = v.strip().upper().replace(",", "-").replace(" ", "")
+        if v_clean not in ORDENES_FASES_VALIDOS:
+            raise ValueError(f"Orden de fases no válido: '{v}'. Debe ser uno de {sorted(ORDENES_FASES_VALIDOS)}.")
+        return v_clean
+
+    @field_validator("motivo")
+    @classmethod
+    def validar_motivo(cls, v: str) -> str:
+        if not v or len(v.strip()) < 5:
+            raise ValueError("El motivo es obligatorio y debe tener al menos 5 caracteres.")
+        return v.strip()
+
+
+class CalibracionDispositivoResponseDTO(BaseModel):
+    id: str
+    device_uid: str
+    orden_fases: str | None = None
+    invertido: bool = False
+    polaridad_ti: dict[str, Any] | None = None
+    offsets_angulares: dict[str, Any] | None = None
+    updated_at: datetime
+    mensaje: str = "Calibración actualizada exitosamente"
+
     model_config = ConfigDict(from_attributes=True)

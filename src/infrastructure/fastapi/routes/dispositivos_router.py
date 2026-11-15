@@ -1,11 +1,13 @@
 """src/infrastructure/fastapi/routes/dispositivos_router.py."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from src.application.dtos.audit_dto import RegistrarAuditLogDTO
 from src.application.dtos.dispositivo_dto import (
+    CalibracionDispositivoRequestDTO,
+    CalibracionDispositivoResponseDTO,
     DispositivoCreateDTO,
     DispositivoResponseDTO,
     DispositivoUpdateDTO,
@@ -20,8 +22,10 @@ from src.infrastructure.fastapi.dependencies import (
     get_mqtt_listener,
     get_registrar_auditoria_use_case,
     get_usuario_actual,
+    requiere_rol_admin,
     requiere_rol_escritura,
 )
+from src.infrastructure.fastapi.dependencies_calibracion import get_actualizar_calibracion_service
 from src.infrastructure.fastapi.device_ownership import verificar_propiedad_dispositivo
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
@@ -248,3 +252,43 @@ def activate_realtime_mode(
         }
     except Exception as e:
         manejar_error_http(e)
+
+
+@router.patch(
+    "/{dispositivo_id}/calibracion",
+    response_model=CalibracionDispositivoResponseDTO,
+    status_code=status.HTTP_200_OK,
+    summary="Actualizar calibración de transformadores de corriente y fasores",
+    dependencies=[Depends(requiere_rol_admin), Depends(verificar_propiedad_dispositivo)],
+)
+def actualizar_calibracion_endpoint(
+    dispositivo_id: str,
+    payload: CalibracionDispositivoRequestDTO,
+    usuario_actual: Annotated[dict[str, Any], Depends(get_usuario_actual)],
+    servicio_calibracion: Annotated[Any, Depends(get_actualizar_calibracion_service)],
+) -> CalibracionDispositivoResponseDTO:
+    """Actualiza la calibración del medidor de forma atómica y trazable (solo superadmin)."""
+    campos_a_mutar = {k: v for k, v in payload.model_dump(exclude={"motivo"}, exclude_unset=True).items()}
+    usuario_id = str(usuario_actual.get("id") or usuario_actual.get("sub") or "SISTEMA")
+    try:
+        dev = servicio_calibracion(
+            dispositivo_id=dispositivo_id,
+            usuario_id=usuario_id,
+            campos=campos_a_mutar,
+            motivo=payload.motivo,
+        )
+        return CalibracionDispositivoResponseDTO(
+            id=dev.id,
+            device_uid=dev.device_uid,
+            orden_fases=dev.orden_fases,
+            invertido=bool(dev.invertido),
+            polaridad_ti=dev.polaridad_ti,
+            offsets_angulares=dev.offsets_angulares,
+            updated_at=dev.updated_at,
+            mensaje="Calibración actualizada exitosamente",
+        )
+    except ValueError as e:
+        msg = str(e)
+        if "no se encontró" in msg.lower() or "no encontrado" in msg.lower():
+            raise HTTPException(status_code=404, detail=msg) from e
+        raise HTTPException(status_code=422, detail=msg) from e
