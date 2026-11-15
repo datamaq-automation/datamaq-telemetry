@@ -15,6 +15,7 @@ from mcp.server.fastmcp import Context
 from tools.mcp.server import (
     _limpiar_rate_limit_pat,
     datamaq_analizar_factor_potencia,
+    datamaq_consultar_calidad_enre628,
     datamaq_listar_plantas,
     datamaq_optimizar_capacidad_convenida,
     datamaq_reportar_consumo_periodo,
@@ -40,6 +41,7 @@ def test_herramientas_registradas():
         "datamaq_optimizar_capacidad_convenida",
         "datamaq_analizar_factor_potencia",
         "datamaq_reportar_consumo_periodo",
+        "datamaq_consultar_calidad_enre628",
     }
     assert nombres_herramientas == esperadas, f"Diferencia en herramientas: {nombres_herramientas ^ esperadas}"
 
@@ -277,6 +279,7 @@ def _handler_con_ubicacion(request: httpx.Request) -> httpx.Response:
         (datamaq_listar_plantas, {}),
         (datamaq_optimizar_capacidad_convenida, {"planta_id": "planta-alpha"}),
         (datamaq_reportar_consumo_periodo, {"planta_id": "planta-alpha"}),
+        (datamaq_consultar_calidad_enre628, {"planta_id": "planta-alpha"}),
     ],
 )
 async def test_ninguna_herramienta_expone_direccion_ni_coordenadas(herramienta, argumentos):
