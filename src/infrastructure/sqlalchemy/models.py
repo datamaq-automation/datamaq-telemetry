@@ -113,7 +113,9 @@ class DeviceModel(Base):
 
     facility: Mapped[Optional["FacilityModel"]] = relationship(back_populates="devices")
     instantaneous_readings: Mapped[list["TelemetryInstantaneousModel"]] = relationship(
-        back_populates="device", cascade="all, delete-orphan"
+        back_populates="device",
+        cascade="all, delete-orphan",
+        primaryjoin="DeviceModel.id == foreign(TelemetryInstantaneousModel.device_id)",
     )
     energy_readings: Mapped[list["TelemetryEnergyModel"]] = relationship(
         back_populates="device", cascade="all, delete-orphan"
@@ -138,8 +140,8 @@ class TelemetryInstantaneousModel(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
-    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    device_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True, nullable=False)
 
     # Fase R
     voltage_r: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
@@ -188,7 +190,10 @@ class TelemetryInstantaneousModel(Base):
     es_dato_confiable: Mapped[bool] = mapped_column(default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
 
-    device: Mapped["DeviceModel"] = relationship(back_populates="instantaneous_readings")
+    device: Mapped["DeviceModel"] = relationship(
+        back_populates="instantaneous_readings",
+        primaryjoin="DeviceModel.id == foreign(TelemetryInstantaneousModel.device_id)",
+    )
 
 
 class TelemetryEnergyModel(Base):
