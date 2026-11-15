@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CategoriaSgeDTO = Literal[
     "politica",
@@ -275,6 +275,24 @@ class FacturaDistribuidoraResponseDTO(BaseModel):
         serialization_alias="valorEnergiaIntegralArsKwh",
     )
 
+    @field_validator(
+        "importe_total_ars",
+        "importe_potencia_ars",
+        "importe_energia_ars",
+        "importe_potencia_mem_ars",
+        "importe_adicionales_mem_ars",
+        "importe_transporte_mem_ars",
+        "importe_otros_cargos_mem_ars",
+        "importe_neto_ars",
+        "importe_impuestos_ars",
+        mode="after",
+    )
+    @classmethod
+    def _redondear_importes_ars(cls, v: float | None) -> float | None:
+        if v is not None:
+            return round(v, 2)
+        return v
+
     model_config = ConfigDict(
         populate_by_name=True,
         serialize_by_alias=True,
@@ -315,8 +333,12 @@ class CostoEstimadoResponseDTO(BaseModel):
     """Costo estimado en pesos del período de facturación en curso.
 
     El componente de energía se calcula con datos en vivo (kWh consumidos hasta ahora en el
-    período) y el `$/kWh` promedio de la última factura de energía real de la planta. El
-    componente de potencia se calcula con los datos disponibles; si no alcanza, queda `None`
+    período) y el `$/kWh` promedio de la última factura de energía real de la planta. Cuando
+    se emplea tarifa integral de CAMMESA (`valor_energia_integral_ars_kwh`), el cálculo es una
+    aproximación provisional según la Decisión 2026-10-14, y no constituye doble facturación con
+    los cargos de potencia de EDELAP u otra distribuidora.
+
+    El componente de potencia se calcula con los datos disponibles; si no alcanza, queda `None`
     y `motivo_potencia_sin_dato` explica por qué. Nunca se reemplaza por 0.
     """
 
@@ -356,6 +378,13 @@ class CostoEstimadoResponseDTO(BaseModel):
         validation_alias="penalizacionEstimadaArs",
         serialization_alias="penalizacionEstimadaArs",
     )
+
+    @field_validator("costo_energia_ars", "costo_potencia_ars", "penalizacion_estimada_ars", mode="after")
+    @classmethod
+    def _redondear_costos_ars(cls, v: float | None) -> float | None:
+        if v is not None:
+            return round(v, 2)
+        return v
 
     model_config = ConfigDict(
         populate_by_name=True,
