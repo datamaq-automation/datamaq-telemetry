@@ -3,6 +3,8 @@
 from datetime import datetime
 from typing import Any, ClassVar
 
+import structlog
+
 from src.application.mappers.alerta_mapper import AlertaMapper
 from src.domain.telemetria.entities import (
     AlertaDispositivo,
@@ -23,18 +25,23 @@ from src.domain.telemetria.services import (
 from src.domain.telemetria.servicios.supresor_rafagas_alertas import SupresorRafagasAlertasService
 from src.domain.telemetria.value_objects import SeveridadAlerta
 
+_log = structlog.get_logger(__name__)
+
 
 def _notificar_alerta_si_corresponde(
     alerta: AlertaDispositivo,
     dispositivo: Dispositivo | None,
+    logger: LoggerPort | None = None,
 ) -> None:
     notif = ProcesadorAlertasIngesta._notificador
     dests = ProcesadorAlertasIngesta._destinatarios
-    if alerta.severidad == SeveridadAlerta.CRITICAL and notif is not None and dispositivo is not None and dests:
+    if alerta.severidad == SeveridadAlerta.CRITICAL and notif and dispositivo and dests:
         cd = ProcesadorAlertasIngesta._cooldown_notificaciones
         if cd.debe_notificar(alerta.dispositivo_id, alerta.tipo_alerta):
             notif.notificar_alerta_critica(alerta, dispositivo, dests)
             cd.registrar_notificacion(alerta.dispositivo_id, alerta.tipo_alerta)
+            kwargs = {"device_id": dispositivo.id, "destinatarios_count": len(dests), "tipo_alerta": alerta.tipo_alerta}
+            (logger.info if logger else _log.info)("notificacion_alerta_critica_enviada", **kwargs)
 
 
 def _alerta_abierta_equivalente(
@@ -94,7 +101,7 @@ def _despachar_alerta_fn(
             mensaje=alerta.mensaje,
             tipo_evento="metrologico",
         )
-    _notificar_alerta_si_corresponde(alerta, dispositivo)
+    _notificar_alerta_si_corresponde(alerta, dispositivo, logger)
 
 
 def _auto_resolver_alertas_fn(
@@ -417,20 +424,13 @@ class ProcesadorAlertasIngesta:
                     dispositivo_id, mac_raw, ["SOBRECOMPENSACION_REACTIVA"], recorded_at, repo, pub, log
                 )
         if not thd_raw:
-            cls._auto_resolver_alertas(
-                dispositivo_id,
-                mac_raw,
-                [
-                    "ALTO_THD_TENSION_WARNING",
-                    "ALTO_THD_TENSION_CRITICAL",
-                    "ALTO_THD_CORRIENTE",
-                    "RIESGO_RESONANCIA_CAPACITORES",
-                ],
-                recorded_at,
-                repo,
-                pub,
-                log,
-            )
+            alertas_thd = [
+                "ALTO_THD_TENSION_WARNING",
+                "ALTO_THD_TENSION_CRITICAL",
+                "ALTO_THD_CORRIENTE",
+                "RIESGO_RESONANCIA_CAPACITORES",
+            ]
+            cls._auto_resolver_alertas(dispositivo_id, mac_raw, alertas_thd, recorded_at, repo, pub, log)
         if potencia_neg_raw is None:
             cls._auto_resolver_alertas(dispositivo_id, mac_raw, ["POTENCIA_NEGATIVA"], recorded_at, repo, pub, log)
 
