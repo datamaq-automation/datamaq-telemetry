@@ -21,7 +21,8 @@ from src.infrastructure.sqlalchemy.models import Base, DeviceModel, TelemetryIns
 from src.infrastructure.yaml import loaders
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
-CONSULTAS_RESUMEN = 12
+# Resumen pasó de 12 a 11 consultas con la optimización batch (#194): 1 consulta batch de instantáneas en vez de 2 individuales.
+CONSULTAS_RESUMEN = 11
 CONSULTAS_HISTORICO_CON_REFERENCIA = 6
 
 PLANTA = "planta-1"

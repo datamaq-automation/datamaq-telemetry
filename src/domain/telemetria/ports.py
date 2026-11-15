@@ -109,9 +109,29 @@ class RepositorioTelemetriaPort(ABC):
     def obtener_ultima_instantanea(self, dispositivo_id: str) -> LecturaInstantanea | None:
         pass
 
+    def obtener_ultimas_instantaneas_por_dispositivos(
+        self, dispositivos_ids: list[str]
+    ) -> dict[str, LecturaInstantanea]:
+        """Retorna un mapa dispositivo_id -> última LecturaInstantanea para una lista de IDs."""
+        resultado: dict[str, LecturaInstantanea] = {}
+        for d_id in dispositivos_ids:
+            lectura = self.obtener_ultima_instantanea(d_id)
+            if lectura is not None:
+                resultado[d_id] = lectura
+        return resultado
+
     @abstractmethod
     def obtener_ultimo_acumulado(self, dispositivo_id: str) -> AcumuladoEnergia | None:
         pass
+
+    def obtener_ultimos_acumulados_por_dispositivos(self, dispositivos_ids: list[str]) -> dict[str, AcumuladoEnergia]:
+        """Retorna un mapa dispositivo_id -> último AcumuladoEnergia para una lista de IDs."""
+        resultado: dict[str, AcumuladoEnergia] = {}
+        for d_id in dispositivos_ids:
+            acumulado = self.obtener_ultimo_acumulado(d_id)
+            if acumulado is not None:
+                resultado[d_id] = acumulado
+        return resultado
 
     @abstractmethod
     def listar_instantaneas(

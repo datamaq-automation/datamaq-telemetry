@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import structlog
 
 from src.application.use_cases.consultar_telemetria import ConsultarTelemetriaUseCase
-from src.domain.telemetria.entities import EnergiaAgregada
+from src.domain.telemetria.entities import EnergiaAgregada, LecturaInstantanea
 from src.domain.telemetria.ports import RepositorioTelemetriaPort
 from src.domain.telemetria.servicios.agregador_dispositivos import (
     AgregadorDispositivosService,
@@ -51,9 +51,18 @@ def calcular_resumen(
         relacion_transformacion=relacion_transformacion,
     )
 
-    lecturas_por_dispositivo = {
-        dispositivo_id: repo_telemetria.obtener_ultima_instantanea(dispositivo_id)
-        for dispositivo_id in dispositivos_ids
+    ultimas_batch = repo_telemetria.obtener_ultimas_instantaneas_por_dispositivos(dispositivos_ids)
+    if isinstance(ultimas_batch, dict):
+        ultimas_lecturas = ultimas_batch
+    else:
+        # Fallback de compatibilidad si el repositorio (o mock en tests) no retorna dict
+        ultimas_lecturas = {
+            d_id: lectura
+            for d_id in dispositivos_ids
+            if (lectura := repo_telemetria.obtener_ultima_instantanea(d_id)) is not None
+        }
+    lecturas_por_dispositivo: dict[str, LecturaInstantanea | None] = {
+        d_id: ultimas_lecturas.get(d_id) for d_id in dispositivos_ids
     }
     potencia_sumada = AgregadorDispositivosService.sumar_ultimas_lecturas(lecturas_por_dispositivo)
     agregado_por_fase = AgregadorDispositivosService.sumar_fases(lecturas_por_dispositivo, relacion_transformacion)

@@ -242,6 +242,37 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
         )
         return self._instantanea_to_entity(m) if m else None
 
+    def obtener_ultimas_instantaneas_por_dispositivos(
+        self, dispositivos_ids: list[str]
+    ) -> dict[str, LecturaInstantanea]:
+        if not dispositivos_ids:
+            return {}
+
+        subq = (
+            select(
+                TelemetryInstantaneousModel.device_id,
+                func.max(TelemetryInstantaneousModel.recorded_at).label("max_rec"),
+            )
+            .where(
+                TelemetryInstantaneousModel.device_id.in_(dispositivos_ids),
+                TelemetryInstantaneousModel.es_dato_confiable.is_(True),
+            )
+            .group_by(TelemetryInstantaneousModel.device_id)
+            .subquery()
+        )
+
+        filas = (
+            self.db.query(TelemetryInstantaneousModel)
+            .join(
+                subq,
+                (TelemetryInstantaneousModel.device_id == subq.c.device_id)
+                & (TelemetryInstantaneousModel.recorded_at == subq.c.max_rec),
+            )
+            .all()
+        )
+
+        return {m.device_id: self._instantanea_to_entity(m) for m in filas}
+
     def obtener_ultimo_acumulado(self, dispositivo_id: str) -> AcumuladoEnergia | None:
         m = (
             self.db.query(TelemetryEnergyModel)
@@ -250,6 +281,32 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
             .first()
         )
         return self._energia_to_entity(m) if m else None
+
+    def obtener_ultimos_acumulados_por_dispositivos(self, dispositivos_ids: list[str]) -> dict[str, AcumuladoEnergia]:
+        if not dispositivos_ids:
+            return {}
+
+        subq = (
+            select(
+                TelemetryEnergyModel.device_id,
+                func.max(TelemetryEnergyModel.recorded_at).label("max_rec"),
+            )
+            .where(TelemetryEnergyModel.device_id.in_(dispositivos_ids))
+            .group_by(TelemetryEnergyModel.device_id)
+            .subquery()
+        )
+
+        filas = (
+            self.db.query(TelemetryEnergyModel)
+            .join(
+                subq,
+                (TelemetryEnergyModel.device_id == subq.c.device_id)
+                & (TelemetryEnergyModel.recorded_at == subq.c.max_rec),
+            )
+            .all()
+        )
+
+        return {m.device_id: self._energia_to_entity(m) for m in filas}
 
     def listar_instantaneas(
         self, dispositivo_id: str, limite: int, desde: datetime | None = None, hasta: datetime | None = None
@@ -377,74 +434,6 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
             q = q.limit(limite)
         filas = q.all()
         return [LecturaPotenciaTemporal(momento=fila[0], potencia_w=float(fila[1])) for fila in filas]
-
-    def purgar_instantaneas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        ids = [
-            row[0]
-            for row in self.db.query(TelemetryInstantaneousModel.id)
-            .filter(TelemetryInstantaneousModel.recorded_at < fecha_limite)
-            .limit(batch_size)
-            .all()
-        ]
-        if not ids:
-            return 0
-        deleted = (
-            self.db.query(TelemetryInstantaneousModel)
-            .filter(TelemetryInstantaneousModel.id.in_(ids))
-            .delete(synchronize_session=False)
-        )
-        self.db.commit()
-        return deleted
-
-    def purgar_energias_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        ids = [
-            row[0]
-            for row in self.db.query(TelemetryEnergyModel.id)
-            .filter(TelemetryEnergyModel.recorded_at < fecha_limite)
-            .limit(batch_size)
-            .all()
-        ]
-        if not ids:
-            return 0
-        deleted = (
-            self.db.query(TelemetryEnergyModel)
-            .filter(TelemetryEnergyModel.id.in_(ids))
-            .delete(synchronize_session=False)
-        )
-        self.db.commit()
-        return deleted
-
-    def purgar_status_logs_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        ids = [
-            row[0]
-            for row in self.db.query(DeviceStatusLogModel.id)
-            .filter(DeviceStatusLogModel.recorded_at < fecha_limite)
-            .limit(batch_size)
-            .all()
-        ]
-        if not ids:
-            return 0
-        deleted = (
-            self.db.query(DeviceStatusLogModel)
-            .filter(DeviceStatusLogModel.id.in_(ids))
-            .delete(synchronize_session=False)
-        )
-        self.db.commit()
-        return deleted
-
-    def purgar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        ids = [
-            row[0]
-            for row in self.db.query(DeviceAlertModel.id)
-            .filter(DeviceAlertModel.is_resolved.is_(True), DeviceAlertModel.resolved_at < fecha_limite)
-            .limit(batch_size)
-            .all()
-        ]
-        if not ids:
-            return 0
-        deleted = self.db.query(DeviceAlertModel).filter(DeviceAlertModel.id.in_(ids)).delete(synchronize_session=False)
-        self.db.commit()
-        return deleted
 
     def guardar_anomalia(self, device_id: str, error_s: float, recorded_at: datetime) -> None:
         """Guarda flag de coherencia baja (Capa 1: detección en ingesta)."""
