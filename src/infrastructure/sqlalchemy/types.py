@@ -4,7 +4,22 @@ from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import DateTime
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.schema import CreateColumn
 from sqlalchemy.types import TypeDecorator
+
+
+@compiles(CreateColumn, "sqlite")
+def _compile_create_column_sqlite(element: CreateColumn, compiler: Any, **kw: Any) -> str:
+    """Compatibilidad de SQLite con columnas autoincrementales en PKs compuestas."""
+    col = element.element
+    if col.autoincrement is True and col.table is not None and len(col.table.primary_key.columns) > 1:
+        col.autoincrement = "auto"
+        try:
+            return compiler.visit_create_column(element, **kw)
+        finally:
+            col.autoincrement = True
+    return compiler.visit_create_column(element, **kw)
 
 
 class UtcDateTime(TypeDecorator[datetime]):

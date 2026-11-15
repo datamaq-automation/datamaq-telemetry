@@ -20,7 +20,6 @@ erDiagram
     DEVICES ||--o{ MACHINES : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
     DEVICES ||--o{ TELEMETRY_ENERGY : "FK_device_id"
-    DEVICES ||--o{ TELEMETRY_INSTANTANEOUS : "FK_device_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
     LOADS ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_load_id"
     LOADS ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_load_id"
@@ -414,8 +413,8 @@ erDiagram
 
     TELEMETRY_INSTANTANEOUS {
         bigint id PK
-        string device_id FK
-        datetime recorded_at
+        string device_id
+        datetime recorded_at PK
         decimal voltage_r
         decimal current_r
         decimal active_power_r
@@ -1015,8 +1014,8 @@ erDiagram
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT` | **PRIMARY KEY** | No |
-| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
-| `recorded_at` | `DATETIME` | - | No |
+| `device_id` | `VARCHAR(36)` | - | No |
+| `recorded_at` | `DATETIME` | **PRIMARY KEY** | No |
 | `voltage_r` | `NUMERIC(6, 2)` | - | Sí |
 | `current_r` | `NUMERIC(6, 2)` | - | Sí |
 | `active_power_r` | `NUMERIC(10, 2)` | - | Sí |
