@@ -17,6 +17,7 @@ from tools.mcp.server import (
     datamaq_analizar_factor_potencia,
     datamaq_listar_plantas,
     datamaq_optimizar_capacidad_convenida,
+    datamaq_reportar_consumo_periodo,
     mcp,
     set_client,
 )
@@ -30,7 +31,7 @@ def limpiar_cliente():
 
 
 def test_herramientas_registradas():
-    """Valida que exactamente las 3 herramientas certificadas estén registradas."""
+    """Valida que exactamente las herramientas certificadas estén registradas."""
     tools = mcp._tool_manager.list_tools()
     nombres_herramientas = {t.name for t in tools}
 
@@ -38,6 +39,7 @@ def test_herramientas_registradas():
         "datamaq_listar_plantas",
         "datamaq_optimizar_capacidad_convenida",
         "datamaq_analizar_factor_potencia",
+        "datamaq_reportar_consumo_periodo",
     }
     assert nombres_herramientas == esperadas, f"Diferencia en herramientas: {nombres_herramientas ^ esperadas}"
 
@@ -274,6 +276,7 @@ def _handler_con_ubicacion(request: httpx.Request) -> httpx.Response:
     [
         (datamaq_listar_plantas, {}),
         (datamaq_optimizar_capacidad_convenida, {"planta_id": "planta-alpha"}),
+        (datamaq_reportar_consumo_periodo, {"planta_id": "planta-alpha"}),
     ],
 )
 async def test_ninguna_herramienta_expone_direccion_ni_coordenadas(herramienta, argumentos):
@@ -646,3 +649,93 @@ async def test_datamaq_analizar_factor_potencia_recoleccion_concurrente_multiple
     assert set(medidores_consultados) == {"dev-1", "dev-2", "dev-3"}
     assert len(resultado["medidores"]) == 2
     assert resultado["dispositivos_con_error"] == ["dev-3"]
+
+
+@pytest.mark.asyncio
+async def test_datamaq_reportar_consumo_periodo_exito_con_franjas():
+    """Valida reporte consolidado con discriminación por franja horaria."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/analitica/consumo-periodo/planta-beta"
+        assert request.url.params.get("dias") == "15"
+        return httpx.Response(
+            200,
+            json={
+                "planta_id": "planta-beta",
+                "periodo_desde": "2026-10-01T00:00:00Z",
+                "periodo_hasta": "2026-10-15T23:59:59Z",
+                "energia_activa_total_kwh": 50000.50,
+                "energia_reactiva_total_kvarh": 15000.25,
+                "energia_punta_kwh": 12000.0,
+                "energia_resto_kwh": 26000.50,
+                "energia_valle_kwh": 12000.0,
+                "factor_potencia_medio": 0.96,
+                "estado_franjas": "configuradas",
+                "distribuidora": "edelap",
+                "tarifa": "T5",
+                "dispositivos_involucrados": ["dev-acometida-1"],
+                "descargo_tecnico": "Cálculo conforme a cuadro tarifario EDELAP.",
+            },
+        )
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    res = await datamaq_reportar_consumo_periodo(planta_id="planta-beta", dias=15)
+
+    assert res["planta_id"] == "planta-beta"
+    assert res["estado_franjas"] == "configuradas"
+    assert res["energia_activa_total_kwh"] == 50000.50
+    assert res["energia_punta_kwh"] == 12000.0
+    assert res["factor_potencia_medio"] == 0.96
+    assert res["distribuidora"] == "edelap"
+
+
+@pytest.mark.asyncio
+async def test_datamaq_reportar_consumo_periodo_sin_franjas():
+    """Valida reporte consolidado para planta con contrato de capacidad única o sin franjas."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/analitica/consumo-periodo/planta-durax"
+        return httpx.Response(
+            200,
+            json={
+                "planta_id": "planta-durax",
+                "periodo_desde": "2026-10-01T00:00:00Z",
+                "periodo_hasta": "2026-10-31T23:59:59Z",
+                "energia_activa_total_kwh": 85000.0,
+                "energia_reactiva_total_kvarh": 22000.0,
+                "energia_punta_kwh": None,
+                "energia_resto_kwh": None,
+                "energia_valle_kwh": None,
+                "factor_potencia_medio": 0.97,
+                "estado_franjas": "franjas_no_configuradas",
+                "distribuidora": "edesur",
+                "tarifa": "T3-MT",
+                "dispositivos_involucrados": ["dev-tgbt-usina", "dev-tgbt-horno"],
+                "descargo_tecnico": "Planta bajo contrato de capacidad única.",
+            },
+        )
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    res = await datamaq_reportar_consumo_periodo(planta_id="planta-durax")
+
+    assert res["planta_id"] == "planta-durax"
+    assert res["estado_franjas"] == "franjas_no_configuradas"
+    assert res["energia_activa_total_kwh"] == 85000.0
+    assert res["energia_punta_kwh"] is None
+    assert res["energia_resto_kwh"] is None
+    assert res["energia_valle_kwh"] is None
+
+
+@pytest.mark.asyncio
+async def test_datamaq_reportar_consumo_periodo_error_404():
+    """Valida que una planta inexistente lance RuntimeError con detalle 404."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "Planta inexistente no encontrada."})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    with pytest.raises(RuntimeError, match=r"Error 404.*no existe"):
+        await datamaq_reportar_consumo_periodo(planta_id="inexistente")
