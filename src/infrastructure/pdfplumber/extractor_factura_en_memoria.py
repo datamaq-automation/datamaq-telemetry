@@ -1,3 +1,4 @@
+# src/infrastructure/pdfplumber/extractor_factura_en_memoria.py
 import re
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
@@ -16,6 +17,33 @@ class ExtractorFacturaEnMemoria:
 
     def extraer(self, contenido_pdf: bytes) -> FacturaParseadaDTO:
         texto = _extraer_texto_desde_bytes(contenido_pdf)
+        distribuidora = self._validar_distribuidora(texto)
+
+        periodo, contratada_punta, contratada_fp = self._extraer_periodo_y_potencias(texto)
+        adquirida_punta, adquirida_fp = self._extraer_potencias_registradas(texto)
+        numero_factura, tarifa, dias = self._extraer_datos_factura(texto)
+        importe_total = self._extraer_total_a_pagar(texto)
+        energia = _energia_registrada(texto, "PDF recibido en memoria")
+
+        return FacturaParseadaDTO(
+            distribuidora=distribuidora,
+            periodo=periodo,
+            numero_factura=numero_factura,
+            tarifa=tarifa,
+            dias_facturados=dias,
+            potencia_contratada_punta_kw=contratada_punta,
+            potencia_contratada_fuera_punta_kw=contratada_fp,
+            potencia_registrada_punta_kw=adquirida_punta,
+            potencia_registrada_fuera_punta_kw=adquirida_fp,
+            energia_registrada_activa_kwh=energia.total_kwh,
+            energia_registrada_reactiva_punta_kvarh=energia.reactiva_punta_kvarh,
+            energia_registrada_reactiva_resto_kvarh=energia.reactiva_resto_kvarh,
+            energia_registrada_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
+            total_a_pagar_ars=importe_total,
+        )
+
+    @staticmethod
+    def _validar_distribuidora(texto: str) -> str:
         distribuidora = _normalizar_distribuidora(texto)
 
         if distribuidora != "EDELAP":
@@ -23,6 +51,12 @@ class ExtractorFacturaEnMemoria:
                 f"Distribuidora no soportada por el extractor en memoria: {distribuidora}."
             )
 
+        return distribuidora
+
+    @staticmethod
+    def _extraer_periodo_y_potencias(
+        texto: str,
+    ) -> tuple[str, float, float]:
         periodo_m = re.search(
             r"Per[ií]odo:\s*\n?\s*(\d{4})(\d{2})\s+N[ºo°]\s*de\s*factura",
             texto,
@@ -41,7 +75,12 @@ class ExtractorFacturaEnMemoria:
         contratada_punta = _numero_kw(contratadas_m.group(1))
         contratada_fp = _numero_kw(contratadas_m.group(2))
 
+        return periodo, contratada_punta, contratada_fp
+
+    @staticmethod
+    def _extraer_potencias_registradas(texto: str) -> tuple[float, float]:
         registrada: dict[str, float] = {}
+
         for franja, valor in re.findall(
             r"Potencia (punta|resto|valle) \d+ \d+ [\d.]+ (\d+) R",
             texto,
@@ -62,6 +101,12 @@ class ExtractorFacturaEnMemoria:
             registrada.get("valle", 0.0),
         )
 
+        return adquirida_punta, adquirida_fp
+
+    @staticmethod
+    def _extraer_datos_factura(
+        texto: str,
+    ) -> tuple[str | None, str | None, int | None]:
         numero_factura = re.search(
             r"N[ºo°]\s*de\s*factura:\s*([\d-]+)",
             texto,
@@ -69,6 +114,14 @@ class ExtractorFacturaEnMemoria:
         tarifa = re.search(r"Tipo de tarifa:\s*([A-Z0-9]+)", texto)
         dias = re.search(r"D[ií]as:\s*(\d+)", texto)
 
+        return (
+            numero_factura.group(1) if numero_factura else None,
+            tarifa.group(1) if tarifa else None,
+            int(dias.group(1)) if dias else None,
+        )
+
+    @staticmethod
+    def _extraer_total_a_pagar(texto: str) -> float:
         vencimiento_m = re.search(
             r"Vencimientos Recargo\s*1[ºo°]\s*(?:2[ºo°]\s*)?\d{2}/\d{2}/\d{4}\s+([\d.]+,\d{2})",
             texto,
@@ -77,22 +130,4 @@ class ExtractorFacturaEnMemoria:
         if vencimiento_m is None:
             raise FacturaDistribuidoraIlegibleError("No se pudo extraer el total a pagar de la factura EDELAP.")
 
-        importe_total = _numero_ar(vencimiento_m.group(1))
-        energia = _energia_registrada(texto, "PDF recibido en memoria")
-
-        return FacturaParseadaDTO(
-            distribuidora=distribuidora,
-            periodo=periodo,
-            numero_factura=numero_factura.group(1) if numero_factura else None,
-            tarifa=tarifa.group(1) if tarifa else None,
-            dias_facturados=int(dias.group(1)) if dias else None,
-            potencia_contratada_punta_kw=contratada_punta,
-            potencia_contratada_fuera_punta_kw=contratada_fp,
-            potencia_registrada_punta_kw=adquirida_punta,
-            potencia_registrada_fuera_punta_kw=adquirida_fp,
-            energia_registrada_activa_kwh=energia.total_kwh,
-            energia_registrada_reactiva_punta_kvarh=energia.reactiva_punta_kvarh,
-            energia_registrada_reactiva_resto_kvarh=energia.reactiva_resto_kvarh,
-            energia_registrada_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
-            total_a_pagar_ars=importe_total,
-        )
+        return _numero_ar(vencimiento_m.group(1))

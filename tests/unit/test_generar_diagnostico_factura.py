@@ -1,4 +1,5 @@
-﻿import pytest
+# tests/unit/test_generar_diagnostico_factura.py
+import pytest
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.application.use_cases.generar_diagnostico_factura import (

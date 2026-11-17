@@ -1,11 +1,22 @@
-﻿from src.application.dtos.factura_dtos import FacturaParseadaDTO
+# src/application/use_cases/parsear_factura_pdf.py
+
+
+from typing import Protocol
+
+from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+
+
+class ExtractorFacturaPdf(Protocol):
+    """Contrato del extractor de facturas PDF."""
+
+    def extraer(self, contenido_pdf: bytes) -> FacturaParseadaDTO | dict[str, object]: ...
 
 
 class ParsearFacturaPdfUseCase:
     """Coordina la extracción de datos de una factura PDF en memoria."""
 
-    def __init__(self, extractor) -> None:
+    def __init__(self, extractor: ExtractorFacturaPdf) -> None:
         self._extractor = extractor
 
     def ejecutar(self, contenido_pdf: bytes) -> FacturaParseadaDTO:
