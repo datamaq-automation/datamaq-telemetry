@@ -47,12 +47,13 @@ class IngestarPro15UseCase:
         self.logger = logger
         self.permitir_auto_registro = permitir_auto_registro
 
-    def ejecutar(self, topico: str, payload: Any) -> None:
+    def ejecutar(self, topico: str, payload: Any, hora_recepcion: datetime | None = None) -> None:
         topico_pro15 = parsear_topico_pro15(topico)
         if topico_pro15 is None:
             return
         mac = topico_pro15.mac
         subtopico = topico_pro15.subtopico
+        recepcion = hora_recepcion or datetime.now(timezone.utc)
         # Nunca se registra como SmartPlus: si llega `inst` antes que `onoff`, el modelo sale del topic
         # (Smart Pro15). `onoff` completa después el firmware y el número de serie.
         dev_info = {
@@ -66,7 +67,7 @@ class IngestarPro15UseCase:
         if subtopico in ("onoff", "status") and isinstance(payload, dict):
             # Equipo completo (medidor 0): onoff actualiza el equipo; status va como log de estado del medidor 0.
             ahora = self._ahora(payload.get("power_on") or payload.get("time"))
-            disp = self._resolver(mac, dev_info, ahora, medidor_id=0)
+            disp = self._resolver(mac, dev_info, ahora, medidor_id=0, hora_recepcion=recepcion)
             if disp is None:
                 return
             if subtopico == "status":
@@ -76,13 +77,18 @@ class IngestarPro15UseCase:
 
         for bloque in bloques_por_subtopico(subtopico, payload):
             recorded_at = TelemetriaPayloadParser.parse_timestamp(bloque.timestamp)
-            disp = self._resolver(mac, dev_info, recorded_at, medidor_id=bloque.medidor_id)
+            disp = self._resolver(mac, dev_info, recorded_at, medidor_id=bloque.medidor_id, hora_recepcion=recepcion)
             if disp is None:
                 continue
             self.telemetria.procesar_con_dispositivo(topico, mac, subtopico, bloque.datos, disp, recorded_at)
 
     def _resolver(
-        self, mac: str, dev_info: dict[str, Any] | None, ahora: datetime, medidor_id: int
+        self,
+        mac: str,
+        dev_info: dict[str, Any] | None,
+        ahora: datetime,
+        medidor_id: int,
+        hora_recepcion: datetime | None = None,
     ) -> Dispositivo | None:
         return ResolvedorDispositivoIngesta.obtener_o_crear_dispositivo(
             mac_raw=MacAddress(mac).valor,
@@ -92,6 +98,7 @@ class IngestarPro15UseCase:
             permitir_auto_registro=self.permitir_auto_registro,
             logger=self.logger,
             medidor_id=medidor_id,
+            hora_recepcion=hora_recepcion,
         )
 
     @staticmethod

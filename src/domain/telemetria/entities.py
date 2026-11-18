@@ -292,9 +292,24 @@ class Dispositivo:
     creado_en: datetime = field(default_factory=ahora_utc)
     actualizado_en: datetime = field(default_factory=ahora_utc)
 
+    @property
+    def online(self) -> bool:
+        return self.estado == EstadoDispositivo.ONLINE
+
     def marcar_online(self, timestamp: datetime | None = None) -> None:
         self.estado = EstadoDispositivo.ONLINE
-        self.visto_por_ultima_vez = timestamp or ahora_utc()
+        nuevo_timestamp = timestamp or ahora_utc()
+        if self.visto_por_ultima_vez is None:
+            self.visto_por_ultima_vez = nuevo_timestamp
+        else:
+            t_nuevo = nuevo_timestamp if nuevo_timestamp.tzinfo else nuevo_timestamp.replace(tzinfo=timezone.utc)
+            t_actual = (
+                self.visto_por_ultima_vez
+                if self.visto_por_ultima_vez.tzinfo
+                else self.visto_por_ultima_vez.replace(tzinfo=timezone.utc)
+            )
+            if t_nuevo > t_actual:
+                self.visto_por_ultima_vez = nuevo_timestamp
 
     def marcar_offline(self) -> None:
         self.estado = EstadoDispositivo.OFFLINE
