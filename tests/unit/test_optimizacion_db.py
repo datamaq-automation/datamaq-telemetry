@@ -156,6 +156,20 @@ class MockDispositivosRepo(RepositorioDispositivosPort):
         return len([d for d in self.dispositivos.values() if d.planta_id])
 
     def guardar(self, dispositivo: Dispositivo) -> Dispositivo:
+        existente = self.dispositivos.get(dispositivo.id)
+        if existente and existente.visto_por_ultima_vez and dispositivo.visto_por_ultima_vez:
+            t1 = (
+                existente.visto_por_ultima_vez
+                if existente.visto_por_ultima_vez.tzinfo
+                else existente.visto_por_ultima_vez.replace(tzinfo=timezone.utc)
+            )
+            t2 = (
+                dispositivo.visto_por_ultima_vez
+                if dispositivo.visto_por_ultima_vez.tzinfo
+                else dispositivo.visto_por_ultima_vez.replace(tzinfo=timezone.utc)
+            )
+            if t1 > t2:
+                dispositivo.visto_por_ultima_vez = existente.visto_por_ultima_vez
         self.dispositivos[dispositivo.id] = dispositivo
         return dispositivo
 
@@ -165,7 +179,21 @@ class MockDispositivosRepo(RepositorioDispositivosPort):
         d = self.dispositivos.get(dispositivo_id)
         if d:
             d.estado = estado
-            d.visto_por_ultima_vez = visto_por_ultima_vez
+            if d.visto_por_ultima_vez is None:
+                d.visto_por_ultima_vez = visto_por_ultima_vez
+            elif visto_por_ultima_vez is not None:
+                t1 = (
+                    d.visto_por_ultima_vez
+                    if d.visto_por_ultima_vez.tzinfo
+                    else d.visto_por_ultima_vez.replace(tzinfo=timezone.utc)
+                )
+                t2 = (
+                    visto_por_ultima_vez
+                    if visto_por_ultima_vez.tzinfo
+                    else visto_por_ultima_vez.replace(tzinfo=timezone.utc)
+                )
+                if t2 > t1:
+                    d.visto_por_ultima_vez = visto_por_ultima_vez
             if numero_serie:
                 d.numero_serie = numero_serie
             if version_fw:

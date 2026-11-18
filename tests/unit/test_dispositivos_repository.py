@@ -445,12 +445,14 @@ class TestMySQLDispositivosRepositoryHeartbeat:
     def test_actualizar_heartbeat_basico_actualiza_estado_y_timestamp(self, mock_db: tuple[MagicMock, MagicMock]):
         session, query = mock_db
         repo = MySQLDispositivosRepository(session)
+        timestamp_anterior = datetime(2026, 9, 12, 10, 0, 0, tzinfo=timezone.utc)
         model = _crear_device_model(
             id="dev-hb",
             estado="OFFLINE",
             serial_number="SN-ORIGINAL",
             fw_version="fw-orig",
             hw_version="hw-orig",
+            last_seen_at=timestamp_anterior,
         )
         query.first.return_value = model
 
@@ -473,12 +475,14 @@ class TestMySQLDispositivosRepositoryHeartbeat:
     def test_actualizar_heartbeat_completo_actualiza_versiones_y_serie(self, mock_db: tuple[MagicMock, MagicMock]):
         session, query = mock_db
         repo = MySQLDispositivosRepository(session)
+        timestamp_anterior = datetime(2026, 9, 12, 11, 0, 0, tzinfo=timezone.utc)
         model = _crear_device_model(
             id="dev-hb-full",
             estado="OFFLINE",
             serial_number="SN-OLD",
             fw_version="fw-old",
             hw_version="hw-old",
+            last_seen_at=timestamp_anterior,
         )
         query.first.return_value = model
 
@@ -497,6 +501,28 @@ class TestMySQLDispositivosRepositoryHeartbeat:
         assert model.serial_number == "SN-ACTUALIZADO"
         assert model.fw_version == "fw-v3.0"
         assert model.hw_version == "hw-v2.0"
+        session.commit.assert_called_once()
+
+    def test_actualizar_heartbeat_fecha_atrasada_no_reduce_last_seen_at(self, mock_db: tuple[MagicMock, MagicMock]):
+        session, query = mock_db
+        repo = MySQLDispositivosRepository(session)
+        timestamp_reciente = datetime(2026, 9, 12, 12, 0, 0, tzinfo=timezone.utc)
+        model = _crear_device_model(
+            id="dev-hb-monotono",
+            estado="ONLINE",
+            last_seen_at=timestamp_reciente,
+        )
+        query.first.return_value = model
+
+        timestamp_pasado = datetime(2026, 9, 12, 10, 0, 0, tzinfo=timezone.utc)
+        repo.actualizar_heartbeat(
+            dispositivo_id="dev-hb-monotono",
+            estado=EstadoDispositivo.ONLINE,
+            visto_por_ultima_vez=timestamp_pasado,
+        )
+
+        assert model.estado == "ONLINE"
+        assert model.last_seen_at == timestamp_reciente
         session.commit.assert_called_once()
 
     @pytest.mark.parametrize(

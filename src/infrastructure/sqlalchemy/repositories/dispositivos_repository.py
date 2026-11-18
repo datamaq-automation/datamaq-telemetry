@@ -1,6 +1,6 @@
 """src/infrastructure/sqlalchemy/repositories/dispositivos_repository.py."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,16 @@ from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.ports import RepositorioDispositivosPort
 from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
 from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel
+
+
+def _max_datetime(dt1: datetime | None, dt2: datetime | None) -> datetime | None:
+    if dt1 is None:
+        return dt2
+    if dt2 is None:
+        return dt1
+    t1 = dt1 if dt1.tzinfo else dt1.replace(tzinfo=timezone.utc)
+    t2 = dt2 if dt2.tzinfo else dt2.replace(tzinfo=timezone.utc)
+    return dt1 if t1 >= t2 else dt2
 
 
 class MySQLDispositivosRepository(RepositorioDispositivosPort):
@@ -107,7 +117,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
             model.tag_location = dispositivo.ubicacion_tag
             model.esta_activo = dispositivo.esta_activo
             model.estado = dispositivo.estado.value
-            model.last_seen_at = dispositivo.visto_por_ultima_vez
+            model.last_seen_at = _max_datetime(model.last_seen_at, dispositivo.visto_por_ultima_vez)
             model.installation_type = dispositivo.tipo_instalacion
             model.phases_with_ct = dispositivo.fases_con_ti
             model.ct_inverted_phases = dispositivo.ct_fases_invertidas
@@ -132,7 +142,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
         if not model:
             return
         model.estado = estado.value
-        model.last_seen_at = visto_por_ultima_vez
+        model.last_seen_at = _max_datetime(model.last_seen_at, visto_por_ultima_vez)
         if numero_serie:
             model.serial_number = numero_serie
         if version_fw:
