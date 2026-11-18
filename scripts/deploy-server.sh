@@ -124,13 +124,14 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
     # parte del propio rollback falla, no re-entra ni corta a mitad: hace el resto y avisa "ROLLBACK INCOMPLETO".
     # Si la base ya se detuvo (con_base), después del rollback reinicia el servicio y repite el health-check: un
     # rollback que deja el servicio caído avisa "ROLLBACK FALLIDO" y no "Rollback ejecutado" (#24).
-    #   $1: motivo. $2: "con_base" si la base ya pudo cambiar (después del stop) y hay que restaurar el dump.
+    #   $1: motivo. $2: "con_base" si la base ya pudo cambiar y hay que restaurar el dump; "con_reinicio" si solo hay que reiniciar tras revertir código.
     abortar_con_rollback() {
         trap - ERR
         set +e
         local completo=true servicio_ok=true
+        local modo="${2:-}"
         echo "ERROR: $1"
-        if [ "${2:-}" = con_base ]; then
+        if [ "$modo" = con_base ]; then
             sudo systemctl stop "$DEPLOY_SERVICE_NAME" || completo=false
             echo "==> Restaurando base desde $BACKUP_FILE..."
             gunzip -c "$BACKUP_FILE" | mysql --defaults-file="$MYCNF" "$DB_NAME" || completo=false
@@ -147,7 +148,7 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
             printf '{"commit": "%s", "rama": "%s"}\n' "${PREVIOUS_COMMIT:0:7}" "${PREVIOUS_BRANCH:-desconocido}" > "$DEPLOY_REMOTE_DIR/build_info.json" 2>/dev/null || true
             chmod 644 "$DEPLOY_REMOTE_DIR/build_info.json" 2>/dev/null || true
         fi
-        if [ "${2:-}" = con_base ]; then
+        if [ "$modo" = con_base ] || [ "$modo" = con_reinicio ]; then
             echo "==> Reiniciando servicio $DEPLOY_SERVICE_NAME tras el rollback..."
             sudo systemctl restart "$DEPLOY_SERVICE_NAME" || completo=false
             echo "==> Verificando salud del servicio tras el rollback ($HEALTH_URL)..."
@@ -156,7 +157,13 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
         if [ "$servicio_ok" = false ]; then
             echo "ERROR: ROLLBACK FALLIDO: servicio caído tras el rollback (sin HTTP 200 en ${MAX_WAIT}s). Revisar el VPS a mano."
         elif [ "$completo" = true ]; then
-            echo "ERROR: Deploy fallido. Rollback ejecutado${2:+ (base, código y dependencias); el deploy se revirtió y el servicio está OK}."
+            if [ "$modo" = con_base ]; then
+                echo "ERROR: Deploy fallido. Rollback ejecutado (base, código y dependencias); el deploy se revirtió y el servicio está OK."
+            elif [ "$modo" = con_reinicio ]; then
+                echo "ERROR: Deploy fallido. Rollback ejecutado (código y dependencias); el deploy se revirtió y el servicio está OK."
+            else
+                echo "ERROR: Deploy fallido. Rollback ejecutado."
+            fi
         else
             echo "ERROR: ROLLBACK INCOMPLETO. Revisar el VPS a mano: servicio, base, código y .venv."
         fi
@@ -310,30 +317,60 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
     find "$BACKUP_DIR" -maxdepth 1 -name 'pre_migracion_*.sql.gz' -printf '%T@ %p\n' \
         | sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r rm --
 
-    # Desde acá la base puede cambiar: los fallos de migración y de health llaman al rollback con la base. Un fallo
-    # inesperado de systemctl corta sin rollback, como antes de #17 (ver la spec).
+    # Desde acá evaluamos migraciones y reiniciamos el servicio:
+    # Se optimiza la ventana de downtime (< 2s) comprobando programáticamente si hay migraciones pendientes (#259).
     trap - ERR
 
-    echo "==> Deteniendo servicio antes de migrar (evita escrituras concurrentes durante el ALTER)..."
-    sudo systemctl stop "$DEPLOY_SERVICE_NAME"
-
-    echo "==> Aplicando migraciones de base de datos (Alembic)..."
-    if ! ./.venv/bin/alembic upgrade head; then
-        abortar_con_rollback "la migración falló." con_base
+    echo "==> Comprobando programáticamente migraciones pendientes..."
+    MIGRACIONES_JSON=$(./.venv/bin/python scripts/check_pending_migrations.py 2>/dev/null || echo "")
+    if [ -z "$MIGRACIONES_JSON" ]; then
+        echo "ADVERTENCIA: Falló la comprobación programática de migraciones. Usando camino defensivo estándar."
+        PENDING_COUNT=1
+        REQUIRES_EXCLUSIVE_DDL=true
+        MOTIVO_MIGRACION="Detección fallida, asumiendo migración exclusiva por precaución"
+    else
+        PENDING_COUNT=$(python3 -c "import json, sys; print(json.loads(sys.argv[1]).get('pending_count', 0))" "$MIGRACIONES_JSON" 2>/dev/null || echo 1)
+        REQUIRES_EXCLUSIVE_DDL=$(python3 -c "import json, sys; print(str(json.loads(sys.argv[1]).get('requires_exclusive_ddl', False)).lower())" "$MIGRACIONES_JSON" 2>/dev/null || echo "true")
+        MOTIVO_MIGRACION=$(python3 -c "import json, sys; print(json.loads(sys.argv[1]).get('reason', ''))" "$MIGRACIONES_JSON" 2>/dev/null || echo "")
     fi
 
-    echo "==> Iniciando servicio $DEPLOY_SERVICE_NAME..."
-    sudo systemctl start "$DEPLOY_SERVICE_NAME"
+    ROLLBACK_TIPO="con_reinicio"
+
+    if [ "$PENDING_COUNT" -eq 0 ]; then
+        echo "==> Sin migraciones pendientes. Despliegue atómico sin detención previa (<2s downtime)."
+        echo "==> Recargando servicio $DEPLOY_SERVICE_NAME de manera atómica (restart)..."
+        sudo systemctl restart "$DEPLOY_SERVICE_NAME"
+    else
+        echo "==> Migraciones pendientes detectadas: $PENDING_COUNT ($MOTIVO_MIGRACION)"
+        ROLLBACK_TIPO="con_base"
+        if [ "$REQUIRES_EXCLUSIVE_DDL" = "true" ]; then
+            echo "==> La migración requiere exclusividad DDL. Acotando detención estrictamente a la ejecución de Alembic..."
+            sudo systemctl stop "$DEPLOY_SERVICE_NAME"
+            echo "==> Aplicando migraciones de base de datos (Alembic)..."
+            if ! ./.venv/bin/alembic upgrade head; then
+                abortar_con_rollback "la migración DDL falló." con_base
+            fi
+            echo "==> Iniciando servicio $DEPLOY_SERVICE_NAME inmediatamente tras la migración..."
+            sudo systemctl start "$DEPLOY_SERVICE_NAME"
+        else
+            echo "==> Migración en línea compatible con tráfico activo. Aplicando Alembic en caliente..."
+            if ! ./.venv/bin/alembic upgrade head; then
+                abortar_con_rollback "la migración en línea falló." con_base
+            fi
+            echo "==> Recargando servicio $DEPLOY_SERVICE_NAME de manera atómica (restart)..."
+            sudo systemctl restart "$DEPLOY_SERVICE_NAME"
+        fi
+    fi
 
     echo "==> Verificando salud del servicio vía HTTP ($HEALTH_URL)..."
     if ! esperar_health; then
-        abortar_con_rollback "el health-check falló después de ${MAX_WAIT}s." con_base
+        abortar_con_rollback "el health-check falló después de ${MAX_WAIT}s." "$ROLLBACK_TIPO"
     fi
 
     HEALTH_BUILD_URL="${DEPLOY_HEALTH_BUILD_URL:-${HEALTH_URL%/health*}/health/build}"
     echo "==> Verificando versión construida vía HTTP ($HEALTH_BUILD_URL)..."
     if ! esperar_health_build; then
-        abortar_con_rollback "la verificación de /health/build falló: el endpoint no devolvió el commit desplegado '$COMMIT_CORTO' tras ${MAX_WAIT}s." con_base
+        abortar_con_rollback "la verificación de /health/build falló: el endpoint no devolvió el commit desplegado '$COMMIT_CORTO' tras ${MAX_WAIT}s." "$ROLLBACK_TIPO"
     fi
 
     echo "==> Verificando estado del servicio..."

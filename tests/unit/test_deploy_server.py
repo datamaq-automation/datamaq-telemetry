@@ -77,6 +77,20 @@ exit 0
     # HEALTH_BUILD_FALLA: /health/build devuelve "desconocido".
     # HEALTH_BUILD_COMMIT: /health/build devuelve un commit específico arbitrario.
     "python3": """
+if [[ "$*" == *check_pending_migrations* ]]; then
+    if [ -n "${SIN_MIGRACIONES:-}" ]; then
+        echo '{"pending_count": 0, "requires_exclusive_ddl": false, "reason": "sin pendientes"}'
+    elif [ -n "${MIGRACIONES_ONLINE:-}" ]; then
+        echo '{"pending_count": 1, "requires_exclusive_ddl": false, "reason": "migracion online"}'
+    elif [ -n "${MIGRACION_ERROR_CHECK:-}" ]; then
+        exit 1
+    elif [ -n "${ALEMBIC_FALLA:-}" ] || [ -n "${MIGRACIONES_PENDIENTES:-}" ] || [ -n "${HEALTH_FALLA:-}" ] || [ -n "${HEALTH_FALLA_PRIMERAS:-}" ] || [ -n "${HEALTH_BUILD_FALLA:-}" ] || [ -n "${HEALTH_BUILD_COMMIT:-}" ]; then
+        echo '{"pending_count": 1, "requires_exclusive_ddl": true, "reason": "test ddl"}'
+    else
+        echo '{"pending_count": 0, "requires_exclusive_ddl": false, "reason": "sin pendientes"}'
+    fi
+    exit 0
+fi
 if [[ "$*" == *health/build* ]]; then
     if [ -n "${HEALTH_BUILD_FALLA:-}" ]; then echo "desconocido"; exit 0; fi
     if [ -n "${HEALTH_BUILD_COMMIT:-}" ]; then echo "${HEALTH_BUILD_COMMIT}"; exit 0; fi
@@ -120,6 +134,7 @@ class _Deploy:
             _escribir_stub(stubs / nombre, cuerpo)
         for nombre, cuerpo in STUBS_VENV.items():
             _escribir_stub(venv / nombre, cuerpo)
+        (venv / "python").symlink_to("python3")
         (self.remoto / ".env").write_text("DB_HOST=h\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\n", encoding="utf-8")
         self.log.touch()
         self.env = {
@@ -173,8 +188,54 @@ def test_deploy_feliz_deja_el_directorio_en_700_y_el_dump_en_600(deploy):
     assert _modo(deploy.backups) == 0o700
     assert all(_modo(d) == 0o600 for d in deploy.dumps())
     assert len(deploy.dumps()) == 2
-    assert "sudo systemctl stop svc" in deploy.llamadas
+    # Criterio #259: sin migraciones pendientes, NO hay detención previa (zero downtime); recarga atómica con restart.
+    assert not any("systemctl stop" in c for c in deploy.llamadas)
+    assert "sudo systemctl restart svc" in deploy.llamadas
     assert not any(c.startswith("git reset") for c in deploy.llamadas)
+
+
+def test_deploy_con_migraciones_ddl_acota_detencion_estrictamente_a_alembic(deploy):
+    """Criterio #259: con migraciones DDL exclusivas, el stop se acota únicamente a la ejecución de Alembic."""
+    r = deploy.correr(MIGRACIONES_PENDIENTES="1")
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    llamadas = deploy.llamadas
+    assert "sudo systemctl stop svc" in llamadas
+    assert "sudo systemctl start svc" in llamadas
+    # El stop ocurre antes de alembic y el start inmediatamente después
+    idx_stop = llamadas.index("sudo systemctl stop svc")
+    idx_start = llamadas.index("sudo systemctl start svc")
+    assert idx_stop < idx_start
+
+
+def test_deploy_con_migraciones_online_aplica_alembic_en_caliente_y_reinicia(deploy):
+    """Criterio #259: migraciones compatibles sin DDL exclusivo se aplican en caliente sin detener el servicio."""
+    r = deploy.correr(MIGRACIONES_ONLINE="1")
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not any("systemctl stop" in c for c in deploy.llamadas)
+    assert "sudo systemctl restart svc" in deploy.llamadas
+
+
+def test_deploy_fallo_check_migraciones_usa_camino_defensivo(deploy):
+    """Si falla el script de comprobación programática, se asume defensivamente migración exclusiva."""
+    r = deploy.correr(MIGRACION_ERROR_CHECK="1")
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Usando camino defensivo estándar" in r.stdout
+    assert "sudo systemctl stop svc" in deploy.llamadas
+    assert "sudo systemctl start svc" in deploy.llamadas
+
+
+def test_health_falla_sin_migraciones_revierte_codigo_y_reinicia_sin_tocar_base(deploy):
+    """Criterio #259: si falla /health sin migraciones, el rollback solo revierte código y reinicia sin restaurar DB."""
+    r = deploy.correr(HEALTH_FALLA_PRIMERAS="15", SIN_MIGRACIONES="1")
+
+    assert r.returncode != 0
+    assert "mysql restaurar" not in deploy.llamadas
+    assert "git reset --hard commitanterior" in deploy.llamadas
+    assert "sudo systemctl restart svc" in deploy.llamadas
+    assert "Rollback ejecutado (código y dependencias); el deploy se revirtió y el servicio está OK" in r.stdout
 
 
 def test_mysqldump_que_falla_aborta_antes_del_stop_y_revierte_el_codigo(deploy):
