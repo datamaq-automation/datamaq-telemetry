@@ -11,6 +11,14 @@ from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
 
 @dataclass(frozen=True)
 class EvaluacionRotacionFase:
+    """Evaluación de rotación fasorial y diagnóstico por fase.
+
+    Nota R8: La sugerencia de rotación óptima es un diagnóstico orientativo de software
+    (requiere verificación física de campo antes de intervenir conexionado), ya que ante cargas
+    capacitivas o bancos de capacitores energizados, la optimización por FP máximo puede sugerir
+    rotaciones o inversiones espurias.
+    """
+
     fp_original: float | None
     phi_deg_original: float | None
     potencia_activa_w: float | None
@@ -25,6 +33,10 @@ class EvaluacionRotacionFase:
     angulo_fasorial_grados: float | None = None
     tc_invertido_180: bool = False
     estado_ti: str = "CORRECTO"
+    potencia_aparente_vectorial_va: float | None = None
+    caracter_sugerencia: str = (
+        "diagnóstico orientativo de software (requiere verificación física de campo antes de intervenir conexionado)"
+    )
 
 
 @dataclass(frozen=True)
@@ -71,6 +83,7 @@ class AnalizadorFasorialService:
             if fp_rot > mejor_fp and p_rot > 0:
                 mejor_fp, mejor_shift, mejor_p, mejor_q = fp_rot, shift, p_rot, q_rot
 
+        # Diagnóstico orientativo de software (requiere verificación física de campo antes de intervenir conexionado)
         rotacion_sug = f"{mejor_shift:+d}°" if mejor_shift is not None else "0°"
         return evaluadas, mejor_fp, mejor_p, mejor_q, rotacion_sug
 
@@ -97,8 +110,14 @@ class AnalizadorFasorialService:
                 angulo_fasorial_grados=round(angulo_base_v, 1),
                 tc_invertido_180=False,
                 estado_ti="DESCONECTADO" if (i is None or i <= 0.05) else "CORRECTO",
+                potencia_aparente_vectorial_va=None,
             )
 
+        # Potencia aparente vectorial fundamental por fase (definición Budeanu / fundamental):
+        # S_vectorial = sqrt(P^2 + Q^2).
+        # Nota (R7): Corresponde estrictamente a la potencia aparente vectorial fundamental por fase,
+        # distinguiéndose de la potencia aparente total con distorsión armónica S = V * I cuando
+        # existen armónicos no lineales (IEEE 1459).
         s = math.sqrt(p**2 + q**2)
         fp_orig = round(p / s, 3) if s > 0 else 0.0
         phi_orig_rad = math.atan2(q, p)
@@ -130,6 +149,7 @@ class AnalizadorFasorialService:
             angulo_fasorial_grados=round(angulo_i, 1),
             tc_invertido_180=es_invertido,
             estado_ti=estado,
+            potencia_aparente_vectorial_va=round(s, 1),
         )
 
     @staticmethod

@@ -38,22 +38,51 @@ logger = get_logger("mqtt_listener")
 
 def _configurar_notificador_alertas(
     settings,
-    session_factory,
     notificadores_factory: NotificadoresFactoryPort | None = None,
 ) -> None:
     from src.application.use_cases.ingesta.procesador_alertas_ingesta import (
         ProcesadorAlertasIngesta,
-    )
-    from src.infrastructure.paho_mqtt.verificador_notificaciones import (
-        construir_verificador_notificaciones,
     )
     from src.infrastructure.settings.notificadores_factory import ProduccionNotificadoresFactory
 
     factory = notificadores_factory or ProduccionNotificadoresFactory(settings)
     notificador = factory.notificador_alertas()
     dests = [d.strip() for d in settings.ALERTAS_EMAIL_DESTINATARIOS.split(",") if d.strip()]
-    verificador_plan = construir_verificador_notificaciones(session_factory, billing_habilitado=False)
-    ProcesadorAlertasIngesta.configurar_notificador(notificador, dests, verificador_plan=verificador_plan)
+    ProcesadorAlertasIngesta.configurar_notificador(notificador, dests)
+
+
+def _configurar_energia_desde_potencia(session_factory) -> None:
+    """Opt-in de #93: ancla de energía desde la base (una sesión corta por consulta) y medidores declarados en el YAML.
+
+    Sin medidores declarados, el ancla no se consulta y todos siguen con el contador.
+    """
+    from src.application.services.energia_potencia_corregida import (
+        configurar_integrador_compartido,
+        ultima_energia_kwh,
+    )
+    from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
+    from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
+    def ancla(dispositivo_id: str) -> float | None:
+        db = session_factory()
+        try:
+            return ultima_energia_kwh(MySQLTelemetriaRepository(db), dispositivo_id)
+        except Exception as exc:
+            logger.warning("ancla_energia_desde_potencia_fallida", dispositivo_id=dispositivo_id, error=str(exc))
+            return None
+        finally:
+            db.close()
+
+    opt_in = YamlOrganizacionesRepository().dispositivos_con_energia_desde_potencia_corregida()
+    configurar_integrador_compartido(ancla, opt_in)
+
+
+def _configurar_cache_calibracion(session_factory) -> None:
+    """Caché en memoria (TTL 60 s) de la calibración TI: la ingesta no consulta SQL por mensaje (#243)."""
+    from src.application.services.repositorio_configuracion_dispositivo import RepositorioConfiguracionDispositivo
+    from src.infrastructure.sqlalchemy.repositories.configuracion_dispositivo_loader import crear_cargador_sql
+
+    RepositorioConfiguracionDispositivo.configurar_global(crear_cargador_sql(session_factory), ttl_segundos=60.0)
 
 
 def _despachar_mensaje_mqtt(
@@ -165,7 +194,9 @@ class MQTTListener:
         self._volcador_consumo = VolcadorConsumoMqtt(self._consumo, self.session_factory)
 
         if self.settings.ALERTAS_EMAIL_HABILITADAS:
-            _configurar_notificador_alertas(self.settings, self.session_factory)
+            _configurar_notificador_alertas(self.settings)
+        _configurar_energia_desde_potencia(self.session_factory)
+        _configurar_cache_calibracion(self.session_factory)
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
         if reason_code == 0:
@@ -235,7 +266,7 @@ class MQTTListener:
             logger.warning("mqtt_payload_no_dict", topico=topic)
             return
 
-        logger.info("mqtt_mensaje_recibido", topico=topic, tamano_bytes=len(payload_bytes))
+        logger.debug("mqtt_mensaje_recibido", topico=topic, tamano_bytes=len(payload_bytes))
         uid = uid_desde_topico(topic)
         if uid:
             self._consumo.registrar(uid, len(payload_bytes), datetime.now(timezone.utc))

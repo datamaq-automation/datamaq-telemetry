@@ -15,12 +15,32 @@ def _primer_no_nulo(d: dict[str, Any], *claves: str) -> Any:
     return None
 
 
+def _filtrar_fases(
+    fase_r: MedicionFase,
+    fase_s: MedicionFase,
+    fase_t: MedicionFase,
+    fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None,
+) -> list[MedicionFase]:
+    if fases_con_ti is None:
+        return [fase_r, fase_s, fase_t]
+    permitidas = {str(f).strip().upper() for f in fases_con_ti if str(f).strip()}
+    res: list[MedicionFase] = []
+    if "R" in permitidas:
+        res.append(fase_r)
+    if "S" in permitidas:
+        res.append(fase_s)
+    if "T" in permitidas:
+        res.append(fase_t)
+    return res
+
+
 def _extraer_potencia_activa_total(
     total_data: dict[str, Any],
     fase_r: MedicionFase,
     fase_s: MedicionFase,
     fase_t: MedicionFase,
     has_phases_dict: bool,
+    fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None,
 ) -> float | None:
     p_tot = _primer_no_nulo(
         total_data,
@@ -33,7 +53,8 @@ def _extraer_potencia_activa_total(
     if p_tot is None and not has_phases_dict:
         p_tot = total_data.get("p")
     if p_tot is None:
-        p_vals = [f.potencia_activa.vatios for f in (fase_r, fase_s, fase_t) if f.potencia_activa is not None]
+        fases = _filtrar_fases(fase_r, fase_s, fase_t, fases_con_ti)
+        p_vals = [f.potencia_activa.vatios for f in fases if f.potencia_activa is not None]
         if p_vals:
             p_tot = sum(p_vals)
     return float(p_tot) if p_tot is not None else None
@@ -45,6 +66,7 @@ def _extraer_potencia_reactiva_total(
     fase_s: MedicionFase,
     fase_t: MedicionFase,
     has_phases_dict: bool,
+    fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None,
 ) -> float | None:
     q_tot = _primer_no_nulo(
         total_data,
@@ -57,7 +79,8 @@ def _extraer_potencia_reactiva_total(
     if q_tot is None and not has_phases_dict:
         q_tot = total_data.get("q")
     if q_tot is None:
-        q_vals = [f.potencia_reactiva.var for f in (fase_r, fase_s, fase_t) if f.potencia_reactiva is not None]
+        fases = _filtrar_fases(fase_r, fase_s, fase_t, fases_con_ti)
+        q_vals = [f.potencia_reactiva.var for f in fases if f.potencia_reactiva is not None]
         if q_vals:
             q_tot = sum(q_vals)
     return float(q_tot) if q_tot is not None else None
@@ -69,6 +92,7 @@ def _extraer_potencia_aparente_total(
     fase_s: MedicionFase,
     fase_t: MedicionFase,
     has_phases_dict: bool,
+    fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None,
 ) -> float | None:
     s_tot = _primer_no_nulo(
         total_data,
@@ -81,8 +105,9 @@ def _extraer_potencia_aparente_total(
     if s_tot is None and not has_phases_dict:
         s_tot = total_data.get("s")
     if s_tot is None:
+        fases = _filtrar_fases(fase_r, fase_s, fase_t, fases_con_ti)
         s_tot = CalculadoraPotenciaService.calcular_potencia_aparente_total(
-            *(f.potencia_aparente.va if f.potencia_aparente is not None else None for f in (fase_r, fase_s, fase_t))
+            *(f.potencia_aparente.va if f.potencia_aparente is not None else None for f in fases)
         )
     return float(s_tot) if s_tot is not None else None
 
@@ -117,10 +142,11 @@ def _calcular_totales_potencia(
     fase_s: MedicionFase,
     fase_t: MedicionFase,
     has_phases_dict: bool,
+    fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None,
 ) -> tuple[float | None, float | None, float | None, float | None]:
-    p_tot = _extraer_potencia_activa_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
-    q_tot = _extraer_potencia_reactiva_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
-    s_tot = _extraer_potencia_aparente_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
+    p_tot = _extraer_potencia_activa_total(total_data, fase_r, fase_s, fase_t, has_phases_dict, fases_con_ti)
+    q_tot = _extraer_potencia_reactiva_total(total_data, fase_r, fase_s, fase_t, has_phases_dict, fases_con_ti)
+    s_tot = _extraer_potencia_aparente_total(total_data, fase_r, fase_s, fase_t, has_phases_dict, fases_con_ti)
     fp_tot = _extraer_fp_total(total_data, p_tot, s_tot, has_phases_dict)
     return p_tot, q_tot, s_tot, fp_tot
 

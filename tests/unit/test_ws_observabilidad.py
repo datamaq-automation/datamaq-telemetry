@@ -40,10 +40,10 @@ def test_endpoint_ws_status_anonimo_rechazado_401():
     assert response.status_code == 401
 
 
-def test_broadcast_sin_clientes_loguea_info():
+def test_broadcast_sin_clientes_loguea_debug():
     with patch("src.infrastructure.fastapi.server.logger") as mock_logger:
         websocket_broadcast_callback("m/wifi/TEST/inst", {"potencia": 123})
-        eventos = [call.args[0] for call in mock_logger.info.call_args_list if call.args]
+        eventos = [call.args[0] for call in mock_logger.debug.call_args_list if call.args]
         assert "ws_broadcast_sin_clientes" in eventos
 
 

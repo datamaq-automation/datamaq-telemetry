@@ -42,8 +42,13 @@ class ConsultarCostoEstimadoUseCase:
 
     Componente de energía: kWh consumidos hasta ahora (datos en vivo) x `$/kWh` promedio de la
     última factura de energía real de la planta (D1-D5,
-    `decisions/2026-09-27_costo-estimado-periodo-en-curso.md`). Componente de potencia: "s/d"
-    explícito — requiere tracking de demanda máxima del período en curso, que todavía no existe.
+    `decisions/2026-09-27_costo-estimado-periodo-en-curso.md`). Cuando se emplea tarifa integral
+    de CAMMESA (`valor_energia_integral_ars_kwh`), el cálculo es una aproximación provisional
+    según la Decisión 2026-10-14, y no constituye doble facturación con los cargos de potencia
+    de EDELAP u otra distribuidora.
+
+    Componente de potencia: "s/d" explícito cuando no se dispone de tracking de demanda máxima
+    del período en curso; nunca se asume cero de forma implícita.
     """
 
     def __init__(

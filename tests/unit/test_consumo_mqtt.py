@@ -78,7 +78,7 @@ def _listener_con_contador_real(monkeypatch) -> tuple[MQTTListener, list[int]]:
     listener._consumo = AcumuladorConsumoHorario()
     logueados: list[int] = []
     logger = MagicMock()
-    logger.info.side_effect = lambda evento, **kw: (
+    logger.debug.side_effect = lambda evento, **kw: (
         logueados.append(kw["tamano_bytes"]) if evento == "mqtt_mensaje_recibido" else None
     )
     monkeypatch.setattr(mqtt_listener, "logger", logger)

@@ -14,6 +14,11 @@ from src.application.mappers.payload_telemetria_parser import (
     sanear_ip,
 )
 from src.application.mappers.telemetria_mapper import TelemetriaMapper
+from src.application.services.energia_potencia_corregida import (
+    configurar_integrador_compartido,
+    integrador_compartido,
+)
+from src.application.services.repositorio_configuracion_dispositivo import RepositorioConfiguracionDispositivo
 from src.application.use_cases.gestionar_disponibilidad import (
     GestionarDisponibilidadUseCase,
 )
@@ -22,6 +27,9 @@ from src.application.use_cases.ingesta.capturador_campana import (
 )
 from src.application.use_cases.ingesta.procesador_alertas_ingesta import (
     ProcesadorAlertasIngesta,
+)
+from src.application.use_cases.ingesta.procesador_lecturas_instantaneas import (
+    ProcesadorLecturasInstantaneas,
 )
 from src.application.use_cases.ingesta.resolvedor_dispositivo import (
     ResolvedorDispositivoIngesta,
@@ -37,6 +45,69 @@ from src.domain.telemetria.ports import (
 from src.domain.telemetria.servicios.analizador_calidad_metrologica import AnalizadorMetrologicoService
 
 
+def _calcular_error_fasorial_fase(lectura: Any, fase: str) -> float | None:
+    """Calcula el porcentaje de error fasorial para una fase individual (IEEE 1459)."""
+    fase_obj = getattr(lectura, f"fase_{fase}", None)
+
+    p = getattr(fase_obj, "potencia_activa", None) if fase_obj else None
+    q = getattr(fase_obj, "potencia_reactiva", None) if fase_obj else None
+    s = getattr(fase_obj, "potencia_aparente", None) if fase_obj else None
+    thd = None
+    if fase_obj is not None:
+        thd = getattr(fase_obj, "thd_i_porcentaje", None) or getattr(fase_obj, "thd_i_pct", None)
+        if thd is None:
+            thd = getattr(fase_obj, "thd_v_porcentaje", None) or getattr(fase_obj, "thd_v_pct", None)
+
+    if p is None:
+        p = getattr(lectura, f"potencia_activa_{fase}", None)
+    if q is None:
+        q = getattr(lectura, f"potencia_reactiva_{fase}", None)
+    if s is None:
+        s = getattr(lectura, f"potencia_aparente_{fase}", None)
+    if thd is None:
+        thd = (
+            getattr(lectura, f"thd_i_{fase}", None)
+            or getattr(lectura, f"thd_i_pct_{fase}", None)
+            or getattr(lectura, f"thd_{fase}", None)
+        )
+
+    if p is None or q is None or s is None:
+        return None
+
+    p_val = float(p.vatios) if hasattr(p, "vatios") else float(p)
+    q_val = float(q.var) if hasattr(q, "var") else float(q)
+    s_val = float(s.va) if hasattr(s, "va") else float(s)
+
+    if p_val == 0.0 and q_val == 0.0 and s_val == 0.0:
+        return None
+
+    s_teorica = math.sqrt(p_val**2 + q_val**2)
+    if s_teorica <= 0:
+        return None
+
+    thd_num = None
+    if thd is not None:
+        try:
+            thd_num = float(thd)
+        except (TypeError, ValueError):
+            thd_num = None
+
+    if thd_num is not None and thd_num >= 0.0:
+        d_val = s_teorica * (thd_num / 100.0)
+        s_esperada = math.sqrt(s_teorica**2 + d_val**2)
+        if s_val < s_teorica * 0.85:
+            return 100.0 * (s_teorica - s_val) / s_teorica
+        error_pct = 100.0 * abs(s_val - s_esperada) / s_esperada
+        return error_pct if error_pct > 15.0 else None
+
+    if s_val < s_teorica * 0.85:
+        return 100.0 * (s_teorica - s_val) / s_teorica
+    if s_val > s_teorica:
+        error_exceso = 100.0 * (s_val - s_teorica) / s_teorica
+        return error_exceso if error_exceso > 25.0 else None
+    return None
+
+
 def _validar_coherencia_fasorial(
     lectura: Any,
     dispositivo_id: str,
@@ -44,25 +115,13 @@ def _validar_coherencia_fasorial(
     repo_telemetria: RepositorioTelemetriaPort,
     logger: LoggerPort | None,
 ) -> None:
-    """Capa 1: Valida coherencia fasorial. Registra anomalía si error_s > 15%."""
+    """Capa 1: Valida coherencia fasorial (IEEE 1459). Registra anomalía si error_s > 15%."""
     try:
         errores = []
         for fase in ["r", "s", "t"]:
-            p = getattr(lectura, f"potencia_activa_{fase}", None)
-            q = getattr(lectura, f"potencia_reactiva_{fase}", None)
-            s = getattr(lectura, f"potencia_aparente_{fase}", None)
-
-            if p is None or q is None or s is None:
-                continue
-
-            p_val = float(p.vatios) if hasattr(p, "vatios") else float(p)
-            q_val = float(q.var) if hasattr(q, "var") else float(q)
-            s_val = float(s.va) if hasattr(s, "va") else float(s)
-
-            s_teorica = math.sqrt(p_val**2 + q_val**2)
-            if s_teorica > 0:
-                error_pct = 100.0 * abs(s_val - s_teorica) / s_teorica
-                errores.append(error_pct)
+            err = _calcular_error_fasorial_fase(lectura, fase)
+            if err is not None:
+                errores.append(err)
 
         if errores:
             max_error = max(errores)
@@ -91,6 +150,8 @@ class IngestarTelemetriaUseCase:
         """Vacía todo el estado en memoria de la ingesta: cachés de dispositivos, throttle y alertas (útil para pruebas)."""
         ResolvedorDispositivoIngesta.limpiar_cache()
         ProcesadorAlertasIngesta.limpiar_estado()
+        RepositorioConfiguracionDispositivo.get_instancia_global().limpiar_cache()
+        configurar_integrador_compartido(lambda _dispositivo_id: None, frozenset())
         with cls._lock:
             cls._ultimas_persistencias.clear()
 
@@ -113,6 +174,7 @@ class IngestarTelemetriaUseCase:
         self.permitir_auto_registro = permitir_auto_registro
         self.disponibilidad_use_case = disponibilidad_use_case
         self.capturador_campana = capturador_campana
+        self.procesador_instantaneas = ProcesadorLecturasInstantaneas()
         self._harmonics = IngestarHarmonicsThdUseCase(repo_telemetria, granularidad_segundos, logger)
 
     def _parse_timestamp(self, ts_val: Any) -> datetime:
@@ -236,7 +298,7 @@ class IngestarTelemetriaUseCase:
         dispositivo: Dispositivo,
         recorded_at: datetime,
     ) -> None:
-        lectura = TelemetriaPayloadParser.parsear_instantanea(payload, dispositivo, recorded_at)
+        lectura = self.procesador_instantaneas.procesar(payload, dispositivo, recorded_at)
 
         if self.publicador:
             self.publicador.publicar_telemetria_en_vivo(
@@ -245,6 +307,8 @@ class IngestarTelemetriaUseCase:
             )
 
         p_tot = lectura.potencia_activa_total.vatios if lectura.potencia_activa_total else None
+        if p_tot is not None:
+            integrador_compartido().registrar_si_opt_in(dispositivo, recorded_at, float(p_tot))
         if self.disponibilidad_use_case is not None and p_tot is not None:
             self.disponibilidad_use_case.clasificar_lectura(dispositivo.id, float(p_tot), recorded_at)
 
@@ -307,6 +371,8 @@ class IngestarTelemetriaUseCase:
             orden_fases=getattr(dispositivo, "orden_fases", None),
             invertido=getattr(dispositivo, "invertido", False),
         )
+
+        acumulado = integrador_compartido().aplicar(dispositivo, acumulado)
 
         # WP3 (D5, nivel ③): el medidor publica acumulados cada ~2 s, pero para
         # energía diaria/mensual solo importa el último valor de cada ventana —

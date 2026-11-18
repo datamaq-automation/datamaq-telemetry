@@ -1,7 +1,7 @@
 """src/infrastructure/sqlalchemy/repositories/telemetria_repository.py."""
 
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import asc, desc, func, select
@@ -231,16 +231,66 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
         return actualizar_thd_en_ultima_instantanea(self.db, dispositivo_id, momento, ventana_s, thd)
 
     def obtener_ultima_instantanea(self, dispositivo_id: str) -> LecturaInstantanea | None:
+        reciente = datetime.now(timezone.utc) - timedelta(days=7)
+        q = self.db.query(TelemetryInstantaneousModel).filter(
+            TelemetryInstantaneousModel.device_id == dispositivo_id,
+            TelemetryInstantaneousModel.es_dato_confiable.is_(True),
+        )
         m = (
-            self.db.query(TelemetryInstantaneousModel)
-            .filter(
-                TelemetryInstantaneousModel.device_id == dispositivo_id,
-                TelemetryInstantaneousModel.es_dato_confiable.is_(True),
-            )
+            q.filter(TelemetryInstantaneousModel.recorded_at >= reciente)
             .order_by(desc(TelemetryInstantaneousModel.recorded_at))
             .first()
         )
+        if m is None:
+            m = q.order_by(desc(TelemetryInstantaneousModel.recorded_at)).first()
         return self._instantanea_to_entity(m) if m else None
+
+    def obtener_ultimas_instantaneas_por_dispositivos(
+        self, dispositivos_ids: list[str]
+    ) -> dict[str, LecturaInstantanea]:
+        if not dispositivos_ids:
+            return {}
+
+        def _subquery_max_rec(dev_ids: list[str], desde: datetime | None = None):
+            sub = select(
+                TelemetryInstantaneousModel.device_id,
+                func.max(TelemetryInstantaneousModel.recorded_at).label("max_rec"),
+            ).where(
+                TelemetryInstantaneousModel.device_id.in_(dev_ids),
+                TelemetryInstantaneousModel.es_dato_confiable.is_(True),
+            )
+            if desde is not None:
+                sub = sub.where(TelemetryInstantaneousModel.recorded_at >= desde)
+            return sub.group_by(TelemetryInstantaneousModel.device_id).subquery()
+
+        reciente = datetime.now(timezone.utc) - timedelta(days=7)
+        subq = _subquery_max_rec(dispositivos_ids, desde=reciente)
+        filas = (
+            self.db.query(TelemetryInstantaneousModel)
+            .join(
+                subq,
+                (TelemetryInstantaneousModel.device_id == subq.c.device_id)
+                & (TelemetryInstantaneousModel.recorded_at == subq.c.max_rec),
+            )
+            .all()
+        )
+        resultado = {m.device_id: self._instantanea_to_entity(m) for m in filas}
+        faltantes = [d for d in dispositivos_ids if d not in resultado]
+        if faltantes:
+            subq_fb = _subquery_max_rec(faltantes)
+            filas_fb = (
+                self.db.query(TelemetryInstantaneousModel)
+                .join(
+                    subq_fb,
+                    (TelemetryInstantaneousModel.device_id == subq_fb.c.device_id)
+                    & (TelemetryInstantaneousModel.recorded_at == subq_fb.c.max_rec),
+                )
+                .all()
+            )
+            for m in filas_fb:
+                resultado[m.device_id] = self._instantanea_to_entity(m)
+
+        return resultado
 
     def obtener_ultimo_acumulado(self, dispositivo_id: str) -> AcumuladoEnergia | None:
         m = (
@@ -250,6 +300,32 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
             .first()
         )
         return self._energia_to_entity(m) if m else None
+
+    def obtener_ultimos_acumulados_por_dispositivos(self, dispositivos_ids: list[str]) -> dict[str, AcumuladoEnergia]:
+        if not dispositivos_ids:
+            return {}
+
+        subq = (
+            select(
+                TelemetryEnergyModel.device_id,
+                func.max(TelemetryEnergyModel.recorded_at).label("max_rec"),
+            )
+            .where(TelemetryEnergyModel.device_id.in_(dispositivos_ids))
+            .group_by(TelemetryEnergyModel.device_id)
+            .subquery()
+        )
+
+        filas = (
+            self.db.query(TelemetryEnergyModel)
+            .join(
+                subq,
+                (TelemetryEnergyModel.device_id == subq.c.device_id)
+                & (TelemetryEnergyModel.recorded_at == subq.c.max_rec),
+            )
+            .all()
+        )
+
+        return {m.device_id: self._energia_to_entity(m) for m in filas}
 
     def listar_instantaneas(
         self, dispositivo_id: str, limite: int, desde: datetime | None = None, hasta: datetime | None = None
@@ -378,74 +454,6 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
         filas = q.all()
         return [LecturaPotenciaTemporal(momento=fila[0], potencia_w=float(fila[1])) for fila in filas]
 
-    def purgar_instantaneas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        ids = [
-            row[0]
-            for row in self.db.query(TelemetryInstantaneousModel.id)
-            .filter(TelemetryInstantaneousModel.recorded_at < fecha_limite)
-            .limit(batch_size)
-            .all()
-        ]
-        if not ids:
-            return 0
-        deleted = (
-            self.db.query(TelemetryInstantaneousModel)
-            .filter(TelemetryInstantaneousModel.id.in_(ids))
-            .delete(synchronize_session=False)
-        )
-        self.db.commit()
-        return deleted
-
-    def purgar_energias_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        ids = [
-            row[0]
-            for row in self.db.query(TelemetryEnergyModel.id)
-            .filter(TelemetryEnergyModel.recorded_at < fecha_limite)
-            .limit(batch_size)
-            .all()
-        ]
-        if not ids:
-            return 0
-        deleted = (
-            self.db.query(TelemetryEnergyModel)
-            .filter(TelemetryEnergyModel.id.in_(ids))
-            .delete(synchronize_session=False)
-        )
-        self.db.commit()
-        return deleted
-
-    def purgar_status_logs_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        ids = [
-            row[0]
-            for row in self.db.query(DeviceStatusLogModel.id)
-            .filter(DeviceStatusLogModel.recorded_at < fecha_limite)
-            .limit(batch_size)
-            .all()
-        ]
-        if not ids:
-            return 0
-        deleted = (
-            self.db.query(DeviceStatusLogModel)
-            .filter(DeviceStatusLogModel.id.in_(ids))
-            .delete(synchronize_session=False)
-        )
-        self.db.commit()
-        return deleted
-
-    def purgar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        ids = [
-            row[0]
-            for row in self.db.query(DeviceAlertModel.id)
-            .filter(DeviceAlertModel.is_resolved.is_(True), DeviceAlertModel.resolved_at < fecha_limite)
-            .limit(batch_size)
-            .all()
-        ]
-        if not ids:
-            return 0
-        deleted = self.db.query(DeviceAlertModel).filter(DeviceAlertModel.id.in_(ids)).delete(synchronize_session=False)
-        self.db.commit()
-        return deleted
-
     def guardar_anomalia(self, device_id: str, error_s: float, recorded_at: datetime) -> None:
         """Guarda flag de coherencia baja (Capa 1: detección en ingesta)."""
         from src.infrastructure.sqlalchemy.models import TelemetriaAnomaliaModel
@@ -479,7 +487,7 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
 
         return float(result) if result is not None else None
 
-    def obtener_potencia_bucketizada_sql(
+    def obtener_potencia_bucketizada(
         self, device_ids: list[str], desde: datetime, hasta: datetime, bucket_segundos: int = 300
     ) -> list[float]:
         """Bucketiza y suma potencia activa en SQL, retorna lista de valores para percentil.
@@ -521,3 +529,6 @@ class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort)
 
         buckets = query.all()
         return [float(potencia) for _, potencia in buckets if potencia is not None]
+
+    # Alias de retrocompatibilidad temporal (Issue #117)
+    obtener_potencia_bucketizada_sql = obtener_potencia_bucketizada

@@ -11,7 +11,7 @@ from src.application.dtos.auth_dto import (
     Setup2FAResponseDTO,
     Verificar2FARequestDTO,
 )
-from src.domain.auth.entities import DispositivoConfiable, ahora_utc
+from src.domain.auth.entities import DispositivoConfiable, UsuarioAuth, ahora_utc
 from src.domain.auth.exceptions import (
     Codigo2FAInvalidoError,
     CredencialesInvalidasError,
@@ -85,6 +85,38 @@ class Verificar2FAUseCase:
         self.repo_dispositivos.guardar(disp)
         return raw_secret
 
+    def validar_totp(self, usuario: UsuarioAuth, codigo: str, clave_limite: str) -> bool:
+        """Valida el código TOTP protegiendo contra ataques de repetición (replay) dentro de la ventana de 30s."""
+        if not usuario.totp_secret:
+            return False
+        secreto_plano = self.cifrador_service.descifrar(usuario.totp_secret)
+        codigo_valido, ventana_consumida = self.totp_service.verificar_codigo_con_ventana(secreto_plano, codigo)
+        if not codigo_valido:
+            return False
+
+        if ventana_consumida is None:
+            ventana_consumida = int(ahora_utc().timestamp() // 30)
+
+        if usuario.totp_last_window is not None and ventana_consumida <= usuario.totp_last_window:
+            self._registrar_intento(clave_limite)
+            raise Codigo2FAInvalidoError("Código 2FA ya utilizado.", usuario=usuario.usuario)
+
+        usuario.totp_last_window = ventana_consumida
+        self.repo_usuarios.guardar(usuario)
+        return True
+
+    def consumir_codigo_respaldo(self, usuario: UsuarioAuth, codigo: str) -> bool:
+        """Canjea un código de respaldo de forma atómica e inmediata antes de conceder la sesión."""
+        if not usuario.totp_backup_codes:
+            return False
+        codigo_valido, restantes = CodigosRespaldoService.verificar_y_consumir(codigo, usuario.totp_backup_codes)
+        if codigo_valido:
+            # Marcado y persistencia atómica previa a la concesión de sesión
+            usuario.totp_backup_codes = restantes
+            self.repo_usuarios.guardar(usuario)
+            return True
+        return False
+
     def verificar(
         self,
         dto: Verificar2FARequestDTO,
@@ -112,22 +144,9 @@ class Verificar2FAUseCase:
             self._registrar_intento(clave)
             raise CredencialesInvalidasError("Credenciales o configuración 2FA inválida.", usuario=usuario_nombre)
 
-        secreto_plano = self.cifrador_service.descifrar(usuario.totp_secret)
-        codigo_valido, ventana_consumida = self.totp_service.verificar_codigo_con_ventana(secreto_plano, dto.codigo)
-
-        if codigo_valido and ventana_consumida is not None:
-            if usuario.totp_last_window is not None and ventana_consumida <= usuario.totp_last_window:
-                self._registrar_intento(clave)
-                raise Codigo2FAInvalidoError("Código 2FA ya utilizado.", usuario=usuario_nombre)
-            usuario.totp_last_window = ventana_consumida
-            self.repo_usuarios.guardar(usuario)
-        elif not codigo_valido and usuario.totp_backup_codes:
-            codigo_valido, restantes = CodigosRespaldoService.verificar_y_consumir(
-                dto.codigo, usuario.totp_backup_codes
-            )
-            if codigo_valido:
-                usuario.totp_backup_codes = restantes
-                self.repo_usuarios.guardar(usuario)
+        codigo_valido = self.validar_totp(usuario, dto.codigo, clave)
+        if not codigo_valido:
+            codigo_valido = self.consumir_codigo_respaldo(usuario, dto.codigo)
 
         if not codigo_valido:
             self._registrar_intento(clave)

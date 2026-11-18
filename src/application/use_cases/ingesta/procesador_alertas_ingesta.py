@@ -1,8 +1,9 @@
 """src/application/use_cases/ingesta/procesador_alertas_ingesta.py."""
 
-from collections.abc import Callable
 from datetime import datetime
 from typing import Any, ClassVar
+
+import structlog
 
 from src.application.mappers.alerta_mapper import AlertaMapper
 from src.domain.telemetria.entities import (
@@ -24,21 +25,23 @@ from src.domain.telemetria.services import (
 from src.domain.telemetria.servicios.supresor_rafagas_alertas import SupresorRafagasAlertasService
 from src.domain.telemetria.value_objects import SeveridadAlerta
 
+_log = structlog.get_logger(__name__)
+
 
 def _notificar_alerta_si_corresponde(
     alerta: AlertaDispositivo,
     dispositivo: Dispositivo | None,
+    logger: LoggerPort | None = None,
 ) -> None:
     notif = ProcesadorAlertasIngesta._notificador
     dests = ProcesadorAlertasIngesta._destinatarios
-    if alerta.severidad == SeveridadAlerta.CRITICAL and notif is not None and dispositivo is not None and dests:
-        verificador = ProcesadorAlertasIngesta._verificador_plan
-        if verificador is not None and not verificador(alerta.dispositivo_id):
-            return
+    if alerta.severidad == SeveridadAlerta.CRITICAL and notif and dispositivo and dests:
         cd = ProcesadorAlertasIngesta._cooldown_notificaciones
         if cd.debe_notificar(alerta.dispositivo_id, alerta.tipo_alerta):
             notif.notificar_alerta_critica(alerta, dispositivo, dests)
             cd.registrar_notificacion(alerta.dispositivo_id, alerta.tipo_alerta)
+            kwargs = {"device_id": dispositivo.id, "destinatarios_count": len(dests), "tipo_alerta": alerta.tipo_alerta}
+            (logger.info if logger else _log.info)("notificacion_alerta_critica_enviada", **kwargs)
 
 
 def _alerta_abierta_equivalente(
@@ -98,7 +101,7 @@ def _despachar_alerta_fn(
             mensaje=alerta.mensaje,
             tipo_evento="metrologico",
         )
-    _notificar_alerta_si_corresponde(alerta, dispositivo)
+    _notificar_alerta_si_corresponde(alerta, dispositivo, logger)
 
 
 def _auto_resolver_alertas_fn(
@@ -340,7 +343,6 @@ class ProcesadorAlertasIngesta:
     _supresor_rafagas: ClassVar[SupresorRafagasAlertasService] = SupresorRafagasAlertasService()
     _notificador: ClassVar[NotificadorAlertasPort | None] = None
     _destinatarios: ClassVar[list[str]] = []
-    _verificador_plan: ClassVar[Callable[[str], bool] | None] = None
 
     _evaluar_tension = staticmethod(_evaluar_tension_fn)
     _evaluar_desbalance = staticmethod(_evaluar_desbalance_fn)
@@ -354,11 +356,9 @@ class ProcesadorAlertasIngesta:
         cls,
         notificador: NotificadorAlertasPort | None,
         destinatarios: list[str] | None = None,
-        verificador_plan: Callable[[str], bool] | None = None,
     ) -> None:
         cls._notificador = notificador
         cls._destinatarios = destinatarios or []
-        cls._verificador_plan = verificador_plan
 
     @classmethod
     def limpiar_estado(cls) -> None:
@@ -384,6 +384,7 @@ class ProcesadorAlertasIngesta:
         repo: RepositorioTelemetriaPort,
         pub: PublicadorEventosPort | None,
         log: LoggerPort | None,
+        hay_anomalia_ti: bool = False,
     ) -> None:
         if tension_raw is None:
             cls._auto_resolver_alertas(
@@ -411,28 +412,25 @@ class ProcesadorAlertasIngesta:
             cls._auto_resolver_alertas(dispositivo_id, mac_raw, ["TIS_EN_MISMA_FASE"], recorded_at, repo, pub, log)
         if not ti_desconectado:
             cls._auto_resolver_alertas(dispositivo_id, mac_raw, ["TI_DESCONECTADO"], recorded_at, repo, pub, log)
+        anomalia_ti_presente = hay_anomalia_ti or bool(ti_cruce or ti_misma_fase)
         fp_bajo, fp_sobrecomp = fp_raw
-        if fp_bajo is None:
-            cls._auto_resolver_alertas(dispositivo_id, mac_raw, ["BAJO_FACTOR_POTENCIA"], recorded_at, repo, pub, log)
-        if fp_sobrecomp is None:
-            cls._auto_resolver_alertas(
-                dispositivo_id, mac_raw, ["SOBRECOMPENSACION_REACTIVA"], recorded_at, repo, pub, log
-            )
+        if not anomalia_ti_presente:
+            if fp_bajo is None:
+                cls._auto_resolver_alertas(
+                    dispositivo_id, mac_raw, ["BAJO_FACTOR_POTENCIA"], recorded_at, repo, pub, log
+                )
+            if fp_sobrecomp is None:
+                cls._auto_resolver_alertas(
+                    dispositivo_id, mac_raw, ["SOBRECOMPENSACION_REACTIVA"], recorded_at, repo, pub, log
+                )
         if not thd_raw:
-            cls._auto_resolver_alertas(
-                dispositivo_id,
-                mac_raw,
-                [
-                    "ALTO_THD_TENSION_WARNING",
-                    "ALTO_THD_TENSION_CRITICAL",
-                    "ALTO_THD_CORRIENTE",
-                    "RIESGO_RESONANCIA_CAPACITORES",
-                ],
-                recorded_at,
-                repo,
-                pub,
-                log,
-            )
+            alertas_thd = [
+                "ALTO_THD_TENSION_WARNING",
+                "ALTO_THD_TENSION_CRITICAL",
+                "ALTO_THD_CORRIENTE",
+                "RIESGO_RESONANCIA_CAPACITORES",
+            ]
+            cls._auto_resolver_alertas(dispositivo_id, mac_raw, alertas_thd, recorded_at, repo, pub, log)
         if potencia_neg_raw is None:
             cls._auto_resolver_alertas(dispositivo_id, mac_raw, ["POTENCIA_NEGATIVA"], recorded_at, repo, pub, log)
 
@@ -485,6 +483,7 @@ class ProcesadorAlertasIngesta:
             repo_telemetria,
             publicador,
             logger,
+            hay_anomalia_ti=hay_anomalia_ti,
         )
 
         cls._auto_resolver_alertas(

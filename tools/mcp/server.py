@@ -5,10 +5,12 @@ utilizando FastMCP sobre transporte stdio y cliente HTTP httpx.
 """
 
 import asyncio
+import math
 import os
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -353,6 +355,99 @@ async def _recolectar_planta(planta_id: str, horas: int, token: str | None) -> d
     }
 
 
+_BUCKET_SEGUNDOS = 300
+
+
+def _promedios_por_bucket(lecturas: list[dict[str, Any]]) -> dict[int, tuple[float | None, float | None]]:
+    """P y Q promedio de UN dispositivo por bucket de 5 min."""
+    acumulado: dict[int, tuple[list[float], list[float]]] = {}
+    for lectura in lecturas:
+        marca = lectura.get("registrado_en")
+        if not isinstance(marca, str):
+            continue
+        try:
+            instante = datetime.fromisoformat(marca.replace("Z", "+00:00"))
+            ps, qs = acumulado.setdefault(int(instante.timestamp()) // _BUCKET_SEGUNDOS, ([], []))
+        except (ValueError, TypeError):
+            continue
+        p_w = lectura.get("potencia_activa_total_W")
+        q_var = lectura.get("potencia_reactiva_total_VAR")
+        if p_w is not None:
+            ps.append(float(p_w))
+        if q_var is not None:
+            qs.append(float(q_var))
+    return {
+        clave: (sum(ps) / len(ps) if ps else None, sum(qs) / len(qs) if qs else None)
+        for clave, (ps, qs) in acumulado.items()
+    }
+
+
+def _agregar_serie_planta(lecturas_por_dispositivo: list[list[dict[str, Any]]]) -> list[dict[str, float | None]]:
+    """Promedia P y Q de cada dispositivo por bucket de 5 min y los suma entre dispositivos."""
+    buckets: dict[int, dict[str, Any]] = {}
+    for lecturas in lecturas_por_dispositivo:
+        for clave, (p_w, q_var) in _promedios_por_bucket(lecturas).items():
+            bucket = buckets.setdefault(clave, {"p_w": None, "q_var": None})
+            if p_w is not None:
+                bucket["p_w"] = (bucket["p_w"] or 0.0) + p_w
+            if q_var is not None:
+                bucket["q_var"] = (bucket["q_var"] or 0.0) + q_var
+
+    resultado = []
+    for _, b in sorted(buckets.items()):
+        p_w = b["p_w"]
+        q_var = b["q_var"]
+        p_kw = p_w / 1000.0 if p_w is not None else None
+        q_kvar = q_var / 1000.0 if q_var is not None else None
+
+        fp_bucket = None
+        if p_w is not None or q_var is not None:
+            p_val = p_w or 0.0
+            q_val = q_var or 0.0
+            s_val = math.sqrt(p_val**2 + q_val**2)
+            if s_val > 0:
+                fp_bucket = abs(p_val) / s_val
+
+        resultado.append(
+            {
+                "p_kw": p_kw,
+                "q_kvar": q_kvar,
+                "fp": fp_bucket,
+            }
+        )
+    return resultado
+
+
+def _calcular_fp_reciente_planta(lecturas_por_dispositivo: list[list[dict[str, Any]]]) -> float | None:
+    """Calcula el factor de potencia medio representativo reciente de la planta.
+
+    Prioriza el cálculo vectorial por acumulación de potencias P y Q (CAMMESA / ENRE).
+    Si no existen timestamps para armar buckets, promedia los power_factor directos disponibles.
+    """
+    serie = _agregar_serie_planta(lecturas_por_dispositivo)
+    p_kw = [b["p_kw"] for b in serie if b["p_kw"] is not None]
+    q_kvar = [b["q_kvar"] for b in serie if b["q_kvar"] is not None]
+
+    p_acum = sum(p_kw) if p_kw else 0.0
+    q_acum = sum(q_kvar) if q_kvar else 0.0
+    denominador = math.sqrt(p_acum**2 + q_acum**2)
+    if denominador > 0:
+        return abs(p_acum) / denominador
+
+    fps: list[float] = []
+    for lecturas in lecturas_por_dispositivo:
+        for lec in lecturas:
+            if isinstance(lec, dict) and lec.get("power_factor") is not None:
+                try:
+                    fps.append(float(lec["power_factor"]))
+                except (ValueError, TypeError):
+                    pass
+    if fps:
+        return sum(fps) / len(fps)
+
+    return None
+
+
 @mcp.tool()
 async def datamaq_analizar_factor_potencia(
     planta_id: str,
@@ -456,6 +551,200 @@ async def datamaq_analizar_factor_potencia(
     respuesta["dispositivos_con_error"] = recoleccion.get("con_error", [])
     respuesta["medidores"] = recoleccion.get("medidores", [])
     return _sin_ubicacion(respuesta)
+
+
+@mcp.tool()
+async def datamaq_reportar_consumo_periodo(
+    planta_id: str,
+    desde: str | None = None,
+    hasta: str | None = None,
+    dias: int | None = None,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Genera un reporte consolidado de consumo energético y segregación por franjas horarias para una planta industrial.
+
+    Analiza la energía activa total (kWh) y reactiva inductiva (kVArh) consumida por la planta en un período determinado,
+    discriminando los bloques tarifarios oficiales (Punta, Resto y Valle) según el marco regulatorio argentino y el
+    cuadro tarifario de la distribuidora concesionaria (Edesur, Edenor, Edelap), y calculando el factor de potencia medio ponderado (cos φ).
+
+    Marco Regulatorio y Topología:
+        - Resuelve automáticamente los medidores frontera de la acometida de la planta mediante el árbol unifilar.
+        - Franjas horarias oficiales en hora local (America/Argentina/Buenos_Aires, UTC-3):
+            * Valle: 23:00 a 05:00 (todos los días).
+            * Punta: 18:00 a 23:00 (lunes a viernes hábiles).
+            * Resto: 05:00 a 18:00 (lunes a viernes) y 05:00 a 23:00 (fines de semana).
+        - Si la planta opera bajo contrato de capacidad única (sin discriminación horaria) o no posee
+          cuadro tarifario configurado en la acometida, retorna determinísticamente `estado_franjas="franjas_no_configuradas"`,
+          reportando el consumo total acumulado y `null` en punta/resto/valle sin inventar horas.
+
+    Parámetros:
+        planta_id: Identificador único de la planta industrial (obtenido previamente mediante `datamaq_listar_plantas`).
+        desde: Fecha/hora de inicio en formato ISO 8601 (opcional, ej. "2026-10-01T00:00:00Z").
+        hasta: Fecha/hora de fin en formato ISO 8601 (opcional, ej. "2026-10-31T23:59:59Z").
+        dias: Ventana de días hacia atrás a analizar si no se especifica `desde` (por defecto 30).
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer del cliente.
+
+    Interpretación de la Respuesta:
+        - `energia_activa_total_kwh`: Energía activa total consumida en el período (kWh).
+        - `energia_reactiva_total_kvarh`: Energía reactiva total inductiva consumida (kVArh).
+        - `energia_punta_kwh`, `energia_resto_kwh`, `energia_valle_kwh`: Consumo segregado por franja horaria (o `null` si no aplican franjas).
+        - `factor_potencia_medio`: cos φ medio ponderado del período. Si es inferior a 0.95 (Res. ENRE 628/2024), la planta está expuesta a penalizaciones.
+        - `estado_franjas`: "configuradas" si cuenta con cuadro tarifario con franjas horarias, o "franjas_no_configuradas".
+        - `distribuidora` y `tarifa`: Concesionaria y categoría tarifaria aplicadas.
+        - `dispositivos_involucrados`: Lista de device_ids de los medidores frontera de la acometida considerados.
+        - `descargo_tecnico`: Aclaración técnica sobre el cálculo realizado y cuadro tarifario aplicado.
+
+    Returns:
+        Diccionario con el balance energético del período, consumos por franja, factor de potencia y metadatos técnicos.
+    """
+    token = _resolver_token(ctx)
+    params: dict[str, Any] = {}
+    if desde:
+        params["desde"] = desde
+    if hasta:
+        params["hasta"] = hasta
+    if dias is not None:
+        params["dias"] = dias
+
+    resultado = await _ejecutar_peticion(
+        "GET",
+        f"/api/v1/analitica/consumo-periodo/{planta_id}",
+        token=token,
+        params=params,
+    )
+    if isinstance(resultado, dict):
+        return _sin_ubicacion(resultado)
+    return {"resultado": _sin_ubicacion(resultado)}
+
+
+@mcp.tool()
+async def datamaq_consultar_calidad_enre628(
+    planta_id: str,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Evalúa la calidad del factor de potencia reciente bajo la Resolución ENRE 628/2024.
+
+    Determina la zona del semáforo normativo para la planta industrial:
+    - Verde: cos φ >= 0.95 (cumplimiento normativo y libre de penalización).
+    - Amarillo: 0.85 <= cos φ < 0.95 (zona preventiva de apercibimiento / recargos futuros).
+    - Rojo: cos φ < 0.85 (zona de penalización contractual activa y recargos severos).
+
+    Unidades físicas reportadas:
+    - `fp_reciente`: cos φ adimensional (rango 0.00 a 1.00).
+    - `recargo_proyectado_ars`: en ARS (Pesos Argentinos), proyección de recargo tarifario.
+    - `horas_bajo_fp`: en horas (tiempo acumulado con factor de potencia inferior a 0.95).
+
+    Manejo defensivo y fallbacks:
+    - Si no hay lecturas de telemetría de 24h, utiliza el historial de penalizaciones de los últimos 7 días como fallback normativo.
+    - Si la planta no posee mediciones ni penalizaciones, o si la API retorna 404/vacío, devuelve una estructura válida con advertencia explícita en lugar de propagar excepciones 500 al cliente.
+
+    Args:
+        planta_id: Identificador único de la planta industrial (obtenido con `datamaq_listar_plantas`).
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer.
+
+    Returns:
+        Diccionario estructurado con la zona del semáforo, estado normativo, factor de potencia representativo,
+        recargo proyectado en ARS, horas bajo umbral normativo, acciones técnicas recomendadas y descargo normativo.
+    """
+    token = _resolver_token(ctx)
+
+    penalizaciones_resp: dict[str, Any] = {}
+    advertencia_penalizaciones: str | None = None
+    try:
+        resp_penal = await _ejecutar_peticion(
+            "GET",
+            "/api/v1/analitica/penalizaciones/planta",
+            token=token,
+            params={"planta_id": planta_id, "periodo_dias": 7},
+        )
+        if isinstance(resp_penal, dict):
+            penalizaciones_resp = resp_penal
+    except Exception as exc:
+        advertencia_penalizaciones = f"Analítica de penalizaciones no disponible: {exc}"
+
+    advertencia_telemetria: str | None = None
+    lecturas_dispositivos: list[list[dict[str, Any]]] = []
+    try:
+        recoleccion = await _recolectar_planta(planta_id, 24, token)
+        lecturas_dispositivos = recoleccion.get("lecturas_por_dispositivo", [])
+    except Exception as exc:
+        advertencia_telemetria = f"Telemetría reciente no disponible: {exc}"
+
+    fp_reciente = _calcular_fp_reciente_planta(lecturas_dispositivos)
+
+    recargo_ars: float = 0.0
+    if isinstance(penalizaciones_resp, dict):
+        recargo_ars = float(penalizaciones_resp.get("penalizacion_estimada_ars") or 0.0)
+
+    horas_bajo_raw = penalizaciones_resp.get("horas_bajo_fp") if isinstance(penalizaciones_resp, dict) else None
+    horas_bajo: float | None = float(horas_bajo_raw) if horas_bajo_raw is not None else None
+
+    fp_eval: float | None = None
+    if fp_reciente is not None:
+        fp_eval = round(fp_reciente, 3)
+    elif horas_bajo is not None:
+        fp_eval = 0.80 if horas_bajo > 0 else 0.96
+
+    advertencias: list[str] = []
+    if advertencia_penalizaciones:
+        advertencias.append(advertencia_penalizaciones)
+    if advertencia_telemetria:
+        advertencias.append(advertencia_telemetria)
+
+    if fp_eval is None:
+        zona = "Sin datos"
+        estado = "Sin datos suficientes"
+        acciones = (
+            "La planta no posee mediciones recientes de telemetría ni registros en el módulo de penalizaciones. "
+            "Verificar conexión física de medidores y configuración unifilar."
+        )
+        advertencias.append("Sin mediciones recientes ni historial de penalizaciones disponible para la planta.")
+    elif fp_eval >= 0.95:
+        zona = "Verde"
+        estado = "Optimo"
+        acciones = (
+            "Factor de potencia en cumplimiento con Res. ENRE 628/2024 (cos φ >= 0.95). Mantener monitoreo preventivo."
+        )
+    elif fp_eval >= 0.85:
+        zona = "Amarillo"
+        estado = "Alerta Preventiva"
+        acciones = (
+            "cos φ en rango intermedio (0.85 a 0.94). Planificar compensación reactiva "
+            "adicional para evitar recargos normativos futuros bajo ENRE 628/2024."
+        )
+    else:
+        zona = "Rojo"
+        estado = "Penalizacion Activa"
+        acciones = (
+            "cos φ inferior al umbral contractual de 0.85. Inspección urgente de banco "
+            "automático de capacitores para cortar recargos inmediatos en factura."
+        )
+
+    if fp_reciente is None and fp_eval is not None:
+        advertencias.append(
+            "Sin lecturas de telemetría en las últimas 24h; evaluación estimada a partir del historial de penalizaciones (7 días)."
+        )
+
+    payload: dict[str, Any] = {
+        "planta_id": planta_id,
+        "normativa": "Res. ENRE 628/2024",
+        "zona_semaforo": zona,
+        "estado": estado,
+        "fp_reciente": fp_eval,
+        "recargo_proyectado_ars": recargo_ars,
+        "horas_bajo_fp": horas_bajo,
+        "acciones_recomendadas": acciones,
+        "descargo_normativo": (
+            "Los valores de recargo son proyectados según los cuadros vigentes de la distribuidora "
+            "concesionaria (Res. ENRE 628/2024 y normativas provinciales aplicables) y no constituyen "
+            "liquidación fiscal definitiva."
+        ),
+    }
+
+    if advertencias:
+        payload["advertencia"] = " | ".join(advertencias)
+
+    return _sin_ubicacion(payload)
 
 
 def main() -> None:

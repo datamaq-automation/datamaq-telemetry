@@ -47,7 +47,7 @@ def _lecturas(valores: list[float], inicio: datetime = INICIO) -> list[SimpleNam
 
 def _consultar(series: dict[str, list[SimpleNamespace]], corte: datetime = INICIO - timedelta(days=1)) -> MagicMock:
     def obtener_muestras_bucketizadas(dispositivos_ids, desde, hasta, bucket_segundos=300):
-        """Simula obtener_potencia_bucketizada_sql: suma potencias por dispositivo en cada bucket."""
+        """Simula obtener_potencia_bucketizada: suma potencias por dispositivo en cada bucket."""
         # Crear buckets de 300 s
         buckets = {}
         for device_id in dispositivos_ids:
@@ -64,6 +64,7 @@ def _consultar(series: dict[str, list[SimpleNamespace]], corte: datetime = INICI
         return [sum(valores) / len(valores) for valores in buckets.values()]
 
     repo_telemetria = MagicMock()
+    repo_telemetria.obtener_potencia_bucketizada.side_effect = obtener_muestras_bucketizadas
     repo_telemetria.obtener_potencia_bucketizada_sql.side_effect = obtener_muestras_bucketizadas
 
     consultar = MagicMock()
@@ -101,7 +102,7 @@ def test_potencia_referencia_cuenta_horas_y_no_puntos():
 # --- Caso de uso ---------------------------------------------------------------------------
 
 
-@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada_sql para es_dato_confiable")
+@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada para es_dato_confiable")
 def test_nodo_toma_el_p99_de_la_serie_sumada_y_no_la_suma_de_p99():
     """D2: los picos de A y B no son simultáneos. P99(A) + P99(B) = 2000 W sobreestima; el P99
     de la serie sumada es 1000 W."""
@@ -114,7 +115,7 @@ def test_nodo_toma_el_p99_de_la_serie_sumada_y_no_la_suma_de_p99():
     assert calcular_potencia_referencia(["a", "b"], consultar) == pytest.approx(1000.0)
 
 
-@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada_sql para es_dato_confiable")
+@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada para es_dato_confiable")
 def test_ventana_fija_de_30_dias_a_5_min_sin_hasta():
     consultar = _consultar({"a": _lecturas([100.0] * 400)})
 
@@ -127,7 +128,7 @@ def test_ventana_fija_de_30_dias_a_5_min_sin_hasta():
     assert AHORA - timedelta(days=30, minutes=1) <= kwargs["desde"] <= AHORA - timedelta(days=29, hours=23)
 
 
-@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada_sql para es_dato_confiable")
+@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada para es_dato_confiable")
 def test_descarta_los_puntos_anteriores_al_corte_de_retencion():
     viejas = _lecturas([9000.0] * 100, inicio=INICIO - timedelta(days=2))
     nuevas = _lecturas([100.0] * 400)
@@ -287,7 +288,7 @@ def test_nodo_sin_acceso_no_consulta_la_referencia():
     use_case.potencia_referencia.assert_not_called()
 
 
-@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada_sql para es_dato_confiable")
+@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada para es_dato_confiable")
 def test_registra_duracion_y_muestras_del_calculo():
     # Se parchea el logger del módulo: `capture_logs` no ve nada si otro test ya dejó el logger
     # cacheado con otra configuración de structlog (falla según el reparto de pytest-xdist).

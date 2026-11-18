@@ -10,6 +10,8 @@ class EstadoBalanceEnergia(str, Enum):
     PERDIDAS_ELEVADAS_POR_ARMONICOS = "PERDIDAS_ELEVADAS_POR_ARMONICOS"
     DESBALANCE_CRITICO = "DESBALANCE_CRITICO"
     SOBRECONTEO = "SOBRECONTEO"
+    # Energía de cabecera nula o no registrada: no hay balance que evaluar (R5 de la revisión de capa 1).
+    SIN_DATOS = "SIN_DATOS"
 
 
 @dataclass(frozen=True)
@@ -88,19 +90,24 @@ class BalanceEnergiaService:
                 energia_hijos_sumada_kwh=0.0,
                 residual_kwh=0.0,
                 residual_porcentual=0.0,
-                estado=EstadoBalanceEnergia.CONCILIADO_NORMAL,
-                es_auditable_iso50001=True,
-                detalle="Energía de cabecera nula o no registrada.",
+                estado=EstadoBalanceEnergia.SIN_DATOS,
+                es_auditable_iso50001=False,
+                detalle="Energía de cabecera nula o no registrada: no hay balance que auditar.",
                 thd_i_promedio_pct=thd_i_promedio_pct,
             )
 
-        suma_hijos = round(sum(max(0.0, h) for h in energias_hijos_kwh), 3)
+        hay_hijos_negativos = any(h < 0.0 for h in energias_hijos_kwh)
+        suma_hijos = round(sum(energias_hijos_kwh), 3)
         residual = round(energia_padre_kwh - suma_hijos, 3)
         residual_pct = round(residual / energia_padre_kwh, 4)
 
         estado, auditable, detalle = cls._clasificar_estado_balance(
             residual_pct, residual, suma_hijos, energia_padre_kwh, thd_i_promedio_pct
         )
+
+        if hay_hijos_negativos:
+            auditable = False
+            detalle = f"{detalle} Advertencia: medición anómala en submedición por presencia de lecturas negativas en subcircuitos."
 
         return ResultadoBalanceEnergia(
             energia_padre_kwh=round(energia_padre_kwh, 3),

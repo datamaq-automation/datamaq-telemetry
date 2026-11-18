@@ -144,7 +144,6 @@ def get_telemetria_use_case(
         MySQLPlanesRepository(db),
         buffer_en_vivo=global_telemetria_buffer,
         repo_suscripciones=MySQLSuscripcionesRepository(db),
-        billing_habilitado=False,
     )
 
 
@@ -152,16 +151,11 @@ def get_consumo_mqtt_use_case() -> ConsultarConsumoMqttUseCase:
     return ConsultarConsumoMqttUseCase(RepositorioConsumoMqttSqlAlchemy(get_session_factory()))
 
 
-def get_repositorio_telemetria(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> RepositorioTelemetriaPort:
-    """Repositorio de telemetría sobre la Session de la request (cacheada por get_db_session)."""
+def get_repositorio_telemetria(db: Annotated[Session, Depends(get_db_session)]) -> RepositorioTelemetriaPort:
     return MySQLTelemetriaRepository(db)
 
 
-def get_exportar_telemetria_use_case(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> ExportarTelemetriaUseCase:
+def get_exportar_telemetria_use_case(db: Annotated[Session, Depends(get_db_session)]) -> ExportarTelemetriaUseCase:
     return ExportarTelemetriaUseCase(
         repo_telemetria=MySQLTelemetriaRepository(db), repo_dispositivos=repo_dispositivos_resuelto(db)
     )
@@ -175,9 +169,7 @@ def get_exportar_disponibilidad_use_case(
     )
 
 
-def get_exportar_cargas_use_case(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> ExportarCargasUseCase:
+def get_exportar_cargas_use_case(db: Annotated[Session, Depends(get_db_session)]) -> ExportarCargasUseCase:
     return ExportarCargasUseCase(
         repo_cargas=MySQLCargasRepository(db), repo_intervalos=MySQLIntervalosActividadRepository(db)
     )
@@ -483,12 +475,10 @@ def get_usuario_actual(
     if claims is None:
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
-    # Revocación en memoria, baja y cambio de contraseña (datamaq#127, ISO 27001 A.5.15).
-    if not sesion_vigente(claims, repo_usuarios, get_token_revocation_service()):
-        raise HTTPException(status_code=401, detail="credenciales_invalidas")
-
-    # Access token OAuth (lleva client_id): vale solo mientras la integración siga conectada.
-    if not integracion_oauth_vigente(claims, repo_oauth):
+    # Revocación en memoria y vigencia OAuth (datamaq#127, ISO 27001 A.5.15).
+    if not sesion_vigente(claims, repo_usuarios, get_token_revocation_service()) or not integracion_oauth_vigente(
+        claims, repo_oauth
+    ):
         raise HTTPException(status_code=401, detail="credenciales_invalidas")
 
     return claims
@@ -546,3 +536,11 @@ def get_recomendar_capacidad_convenida_use_case(
     from src.application.use_cases.recomendar_capacidad_convenida import RecomendarCapacidadConvenidaUseCase
 
     return RecomendarCapacidadConvenidaUseCase(repo_facturas, YamlOrganizacionesRepository())
+
+
+def get_reportar_consumo_periodo_use_case(
+    db: Annotated[Session, Depends(get_db_session)],
+) -> Any:
+    from src.application.use_cases.reportar_consumo_periodo import ReportarConsumoPeriodoUseCase
+
+    return ReportarConsumoPeriodoUseCase(YamlOrganizacionesRepository(), MySQLTelemetriaRepository(db))

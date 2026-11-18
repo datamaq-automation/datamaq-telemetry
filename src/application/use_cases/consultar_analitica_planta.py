@@ -53,7 +53,7 @@ class ConsultarAnaliticaPlantaUseCase:
 
     @staticmethod
     def _calcular_banco_sugerido(
-        p_prom: float, fp_prom: float | None, q_prom: float, fp_objetivo: float = 0.96
+        p_prom: float, fp_prom: float | None, q_prom: float, fp_objetivo: float = 0.95
     ) -> tuple[float | None, float | None, list[float]]:
         """Dimensiona banco de capacitores y sus escalones."""
         qc_calc = DimensionadorCompensacionService.calcular_potencia_compensacion(
@@ -121,7 +121,7 @@ class ConsultarAnaliticaPlantaUseCase:
         q_prom = sum(q_kvar_vals) / len(q_kvar_vals)
         q_max = max(q_kvar_vals)
         fp_prom = (sum(fp_vals) / len(fp_vals)) if fp_vals else None
-        fp_objetivo = 0.96
+        fp_objetivo = 0.95
 
         qc_calc, banco_sugerido, escalones = self._calcular_banco_sugerido(p_prom, fp_prom, q_prom, fp_objetivo)
 

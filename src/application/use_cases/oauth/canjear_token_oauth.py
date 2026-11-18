@@ -1,5 +1,6 @@
 """src/application/use_cases/oauth/canjear_token_oauth.py — Canje de autorización y refresh tokens según RFC 6749 y RFC 7636."""
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 from src.application.dtos.oauth_dtos import OAuthTokenRequestDTO, OAuthTokenResponseDTO
@@ -16,6 +17,8 @@ from src.domain.oauth.services import (
     hash_token,
     verificar_code_verifier,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class CanjearTokenOAuthUseCase:
@@ -119,7 +122,19 @@ class CanjearTokenOAuthUseCase:
         token_hash = hash_token(dto.refresh_token)
         token_entidad = self.oauth_repo.obtener_refresh_token(token_hash)
 
-        if token_entidad is None or token_entidad.revoked_at is not None:
+        if token_entidad is None:
+            raise InvalidGrantError("Refresh token inexistente o revocado")
+
+        if token_entidad.revoked_at is not None:
+            # Reuso de un refresh ya rotado o revocado: posible robo (RFC 6819 §5.2.2.3). Se revoca toda la
+            # integración del usuario con ese cliente, así el token que siga activo tampoco sirve. Idempotente:
+            # si el reuso viene de una desconexión legítima, ya estaba todo revocado.
+            logger.warning(
+                "oauth_reuso_refresh_token_detectado client_id=%s user_id=%s",
+                token_entidad.client_id,
+                token_entidad.user_id,
+            )
+            self.oauth_repo.revocar_tokens_usuario_cliente(token_entidad.user_id, token_entidad.client_id, ahora)
             raise InvalidGrantError("Refresh token inexistente o revocado")
 
         if token_entidad.expires_at < ahora:

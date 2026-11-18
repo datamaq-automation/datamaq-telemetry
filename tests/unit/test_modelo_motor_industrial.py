@@ -112,3 +112,23 @@ def test_generar_firma_desde_chapa_produce_valores_fisicos_coherentes():
     assert firma.factor_potencia is not None
     assert 0.75 <= firma.factor_potencia <= 0.88
     assert firma.origen == OrigenFirma.CHAPA
+
+
+def test_generar_firma_desde_chapa_con_cos_phi_cero_o_negativo_no_falla():
+    """cos_phi = 0 o negativo no debe lanzar ZeroDivisionError ni excepción no controlada."""
+    firma_cero = ModeloMotorFisicoService.generar_firma_desde_chapa(
+        potencia_nominal_w=22000.0,
+        factor_carga_esperado=0.75,
+        cos_phi_esperado=0.0,
+    )
+    assert firma_cero.potencia_w == pytest.approx(16500.0)
+    assert firma_cero.potencia_reactiva_var == 0.0
+    assert firma_cero.factor_potencia == 0.0
+
+    firma_negativo = ModeloMotorFisicoService.generar_firma_desde_chapa(
+        potencia_nominal_w=22000.0,
+        factor_carga_esperado=0.75,
+        cos_phi_esperado=-0.5,
+    )
+    assert firma_negativo.potencia_w == pytest.approx(16500.0)
+    assert firma_negativo.potencia_reactiva_var == 0.0

@@ -70,3 +70,34 @@ def test_balance_energia_con_armonicos_elevados_explica_perdidas():
     assert bal.es_auditable_iso50001 is True
     assert "distorsión armónica" in bal.detalle
     assert bal.thd_i_promedio_pct == pytest.approx(22.5)
+
+
+@pytest.mark.parametrize("energia_padre", [0.0, -1.0])
+def test_sin_energia_de_cabecera_no_afirma_conformidad_ni_auditoria(energia_padre):
+    """R5 (capa 1): sin lectura de cabecera no hay balance. No puede salir CONCILIADO_NORMAL ni auditable ISO 50001."""
+    resultado = BalanceEnergiaService.evaluar_balance(energia_padre, [10.0, 20.0])
+
+    assert resultado.estado == EstadoBalanceEnergia.SIN_DATOS
+    assert resultado.es_auditable_iso50001 is False
+
+
+def test_balance_energia_con_hijo_negativo_no_trunca_a_cero_y_advierte():
+    """R6: un hijo con energía negativa (-30 kWh) no debe truncarse a 0; debe computar la suma real (970 kWh),
+
+    marcar es_auditable_iso50001 como False y advertir lecturas negativas en subcircuitos.
+    """
+    e_padre = 1000.0
+    e_hijos = [1000.0, -30.0]  # Suma real = 970 kWh. Con max(0, h) truncaba a 1000 kWh.
+
+    bal = BalanceEnergiaService.evaluar_balance(
+        energia_padre_kwh=e_padre,
+        energias_hijos_kwh=e_hijos,
+    )
+
+    # La suma real no trunca a 0: 1000 + (-30) = 970
+    assert bal.energia_hijos_sumada_kwh == pytest.approx(970.0)
+    assert bal.residual_kwh == pytest.approx(30.0)
+    # Aunque residual_pct (3%) entraría en CONCILIADO_NORMAL, no es auditable para ISO 50001
+    assert bal.es_auditable_iso50001 is False
+    assert "lecturas negativas en subcircuitos" in bal.detalle
+    assert "medición anómala en submedición" in bal.detalle
