@@ -83,8 +83,14 @@ def liveness_check():
 
 @router.get("/health/ready")
 @router.head("/health/ready")
-def readiness_check(response: Response):
+def readiness_check(
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+):
     """Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.
+
+    Expone `commit` (7 caracteres) del build desplegado, leído de `build_info.json`, para detectar
+    divergencia entre `main` y producción sin acceso a la VPS (#26). Es el mismo valor que `/health/build`.
 
     Nota operativa: La indisponibilidad del servicio FastMCP (`mcp_activo: False`) se expone
     como métrica diagnóstica sin degradar el código HTTP a 503 para preservar la continuidad
@@ -95,6 +101,7 @@ def readiness_check(response: Response):
     migraciones = verificar_estado_migraciones()
     data_ok = _validar_datamaq_data()
     mcp_ok = _verificar_estado_mcp()
+    commit = _leer_build_info(settings.ruta_build_info)["commit"]
 
     esta_listo = db_ok and migraciones.get("sincronizado", False) and data_ok.get("valido", False)
     if not esta_listo:
@@ -102,6 +109,7 @@ def readiness_check(response: Response):
         return {
             "status": "not_ready",
             "timestamp": datetime.now(timezone.utc).isoformat(),
+            "commit": commit,
             "database_conectada": db_ok,
             "migraciones": migraciones,
             "mqtt_conectado": listener.esta_conectado() if listener else False,
@@ -112,6 +120,7 @@ def readiness_check(response: Response):
     return {
         "status": "ready",
         "timestamp": datetime.now(timezone.utc).isoformat(),
+        "commit": commit,
         "database_conectada": db_ok,
         "migraciones": migraciones,
         "mqtt_conectado": listener.esta_conectado() if listener else False,
@@ -122,9 +131,12 @@ def readiness_check(response: Response):
 
 @router.get("/health")
 @router.head("/health")
-def health_check(response: Response):
+def health_check(
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+):
     """Chequeo general de salud (compatibilidad con monitores heredados)."""
-    return readiness_check(response)
+    return readiness_check(response, settings)
 
 
 VALOR_BUILD_DESCONOCIDO = "desconocido"

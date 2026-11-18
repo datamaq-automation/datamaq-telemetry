@@ -8,6 +8,7 @@ from typing import Any, Optional
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     Enum,
     ForeignKey,
     Index,
@@ -101,6 +102,10 @@ class DeviceModel(Base):
     phases_with_ct: Mapped[str] = mapped_column(String(20), default="R,S,T", nullable=False)
     ct_inverted_phases: Mapped[str] = mapped_column(String(20), default="", nullable=False)
     ct_phase_angle_offsets: Mapped[str] = mapped_column(String(50), default="", nullable=False)
+    orden_fases: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    invertido: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
+    polaridad_ti: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    offsets_angulares: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     categoria_tarifaria: Mapped[str] = mapped_column(String(10), default="T2", nullable=False)
     penalizacion_reactiva_aplica: Mapped[bool] = mapped_column(default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
@@ -108,7 +113,9 @@ class DeviceModel(Base):
 
     facility: Mapped[Optional["FacilityModel"]] = relationship(back_populates="devices")
     instantaneous_readings: Mapped[list["TelemetryInstantaneousModel"]] = relationship(
-        back_populates="device", cascade="all, delete-orphan"
+        back_populates="device",
+        cascade="all, delete-orphan",
+        primaryjoin="DeviceModel.id == foreign(TelemetryInstantaneousModel.device_id)",
     )
     energy_readings: Mapped[list["TelemetryEnergyModel"]] = relationship(
         back_populates="device", cascade="all, delete-orphan"
@@ -118,6 +125,9 @@ class DeviceModel(Base):
     )
     alerts: Mapped[list["DeviceAlertModel"]] = relationship(back_populates="device", cascade="all, delete-orphan")
     auditoria_cambios_ti: Mapped[list["AuditoriaChangesTIModel"]] = relationship(
+        back_populates="device", cascade="all, delete-orphan"
+    )
+    auditoria_configuracion: Mapped[list["AuditoriaConfiguracionDispositivoModel"]] = relationship(
         back_populates="device", cascade="all, delete-orphan"
     )
 
@@ -130,8 +140,8 @@ class TelemetryInstantaneousModel(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
-    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    device_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True, nullable=False)
 
     # Fase R
     voltage_r: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
@@ -180,7 +190,10 @@ class TelemetryInstantaneousModel(Base):
     es_dato_confiable: Mapped[bool] = mapped_column(default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
 
-    device: Mapped["DeviceModel"] = relationship(back_populates="instantaneous_readings")
+    device: Mapped["DeviceModel"] = relationship(
+        back_populates="instantaneous_readings",
+        primaryjoin="DeviceModel.id == foreign(TelemetryInstantaneousModel.device_id)",
+    )
 
 
 class TelemetryEnergyModel(Base):
@@ -479,28 +492,6 @@ class DispositivoDiagnosticoModel(Base):
     creado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
 
 
-class AuditoriaChangesTIModel(Base):
-    """Auditoría de cambios en configuración de TI (Transformadores de Corriente)."""
-
-    __tablename__ = "auditoria_cambios_ti"
-    __table_args__ = (
-        Index("idx_dispositivo_timestamp", "device_id", "timestamp"),
-        Index("idx_tipo_cambio", "tipo_cambio"),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
-    tipo_cambio: Mapped[str] = mapped_column(String(100), nullable=False)
-    valor_anterior: Mapped[str | None] = mapped_column(Text, nullable=True)
-    valor_nuevo: Mapped[str | None] = mapped_column(Text, nullable=True)
-    motivo: Mapped[str | None] = mapped_column(Text, nullable=True)
-    commit_git: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    usuario: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    timestamp: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
-
-    device: Mapped["DeviceModel"] = relationship(back_populates="auditoria_cambios_ti")
-
-
 class CambioContraseniaValidacionModel(Base):
     """Validación temporal de cambio de contraseña con OTP 4 dígitos (guardado como HMAC-SHA256)."""
 
@@ -533,6 +524,12 @@ class AuditoriaChangeContraseniaModel(Base):
 
     usuario: Mapped["UserModel"] = relationship()
 
+
+# Reexportación de modelos de auditoría
+from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402
+    AuditoriaChangesTIModel,
+    AuditoriaConfiguracionDispositivoModel,
+)
 
 # Reexportación de modelos OAuth 2.0 PKCE para compatibilidad y registro en Base.metadata
 from src.infrastructure.sqlalchemy.models_tokens_mcp import (  # noqa: E402, F401

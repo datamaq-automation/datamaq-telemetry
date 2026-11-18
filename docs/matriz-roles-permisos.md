@@ -1,7 +1,7 @@
 <!-- Generado por scripts/generate_matriz_roles.py. No editar a mano: regenerar. -->
 # Matriz de roles y permisos (generada desde el código)
 
-Endpoints analizados: **122**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
+Endpoints analizados: **124**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
 
 Cómo se lee: "Roles que pasan" es lo que deja el guard de rol que la ruta declara (evaluado con la condición real del guard). Si la columna "Chequeo manual" dice `sí`, el cuerpo de la ruta o de una dependencia propia compara el rol o usa `ROLES_ACCESO_GLOBAL`: ese recorte no está en la columna y hay que leer la ruta para saberlo.
 
@@ -30,6 +30,7 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | PATCH | `/api/v1/alertas/{alerta_id}/resolver` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/alertas_router.py:resolve_alerta` |
 | POST | `/api/v1/alertas/{alerta_id}/resolver` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/alertas_router.py:resolve_alerta` |
 | GET | `/api/v1/analitica/banco-capacitores/planta` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/analitica_router.py:obtener_banco_capacitores_planta` |
+| GET | `/api/v1/analitica/consumo-periodo/{planta_id}` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/analitica_router.py:obtener_consumo_periodo` |
 | GET | `/api/v1/analitica/optimizacion-csc/{planta_id}` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/analitica_router.py:obtener_optimizacion_csc` |
 | GET | `/api/v1/analitica/penalizaciones/planta` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/analitica_router.py:obtener_penalizaciones_planta` |
 | POST | `/api/v1/asistente/preguntar` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistente_router.py:preguntar` |
@@ -88,6 +89,7 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | PATCH | `/api/v1/dispositivos/{device_id}` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/dispositivos_router.py:update_dispositivo` |
 | PUT | `/api/v1/dispositivos/{device_id}` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/dispositivos_router.py:update_dispositivo` |
 | POST | `/api/v1/dispositivos/{device_id}/realtime` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/dispositivos_router.py:activate_realtime_mode` |
+| PATCH | `/api/v1/dispositivos/{dispositivo_id}/calibracion` | `requiere_rol_admin` | `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/dispositivos_router.py:actualizar_calibracion_endpoint` |
 | GET | `/api/v1/nodo/unifilar/{nodo_id}` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/planta_estructura_router.py:resumen_nodo_unifilar_directo` |
 | POST | `/api/v1/oauth/authorize` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/oauth_router.py:autorizar_consentimiento_oauth` |
 | POST | `/api/v1/oauth/consent` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/oauth_router.py:procesar_consentimiento_oauth` |

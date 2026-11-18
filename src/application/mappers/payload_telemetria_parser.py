@@ -132,6 +132,21 @@ def _aplicar_rotacion_angulos(
     return fase_r, fase_s, fase_t
 
 
+def _resolver_calibracion(dispositivo: Any, config: Any) -> tuple[bool, Any, Any, Any]:
+    """Calibración de la caché; si no declara nada, la del dispositivo (YAML/base). Neutro si ninguna."""
+
+    def _pref(nombre: str, neutro: Any) -> Any:
+        valor = getattr(config, nombre, neutro) if config is not None else neutro
+        return valor if valor else getattr(dispositivo, nombre, neutro)
+
+    return (
+        bool(_pref("invertido", False)),
+        _pref("orden_fases", None),
+        _pref("polaridad_ti", None),
+        _pref("offsets_angulares", None),
+    )
+
+
 class TelemetriaPayloadParser:
     """Transforma payloads heterogéneos de firmware MQTT a entidades de dominio."""
 
@@ -145,7 +160,7 @@ class TelemetriaPayloadParser:
 
     @classmethod
     def _extraer_dict_fases(
-        cls, payload: dict[str, Any]
+        cls, payload: dict[str, Any], fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], bool]:
         phases_dict: dict[str, dict[str, Any]] = {}
         if isinstance(payload.get("f"), list):
@@ -178,7 +193,6 @@ class TelemetriaPayloadParser:
             or payload.get("phase_1")
             or payload.get("fase_r")
             or (payload.get("r") if isinstance(payload.get("r"), dict) else None)
-            or payload
         )
         data_s = (
             phases_dict.get("S")
@@ -187,7 +201,6 @@ class TelemetriaPayloadParser:
             or payload.get("phase_2")
             or payload.get("fase_s")
             or (payload.get("s") if isinstance(payload.get("s"), dict) else None)
-            or payload
         )
         data_t = (
             phases_dict.get("T")
@@ -196,9 +209,27 @@ class TelemetriaPayloadParser:
             or payload.get("phase_3")
             or payload.get("fase_t")
             or (payload.get("t") if isinstance(payload.get("t"), dict) else None)
-            or payload
         )
-        return data_r, data_s, data_t, bool(phases_dict)
+
+        has_phases = bool(phases_dict)
+        if not (data_r or data_s or data_t):
+            # Payload plano sin diccionarios de fase:
+            # Asignar payload exclusivamente a las fases declaradas en fases_con_ti
+            if fases_con_ti is not None:
+                permitidas = {str(f).strip().upper() for f in fases_con_ti if str(f).strip()}
+                data_r = payload if "R" in permitidas else {}
+                data_s = payload if "S" in permitidas else {}
+                data_t = payload if "T" in permitidas else {}
+            else:
+                data_r = payload
+                data_s = payload
+                data_t = payload
+        else:
+            data_r = data_r or {}
+            data_s = data_s or {}
+            data_t = data_t or {}
+
+        return data_r, data_s, data_t, has_phases
 
     @staticmethod
     def _extraer_potencia_activa_total(
@@ -207,8 +238,9 @@ class TelemetriaPayloadParser:
         fase_s: MedicionFase,
         fase_t: MedicionFase,
         has_phases_dict: bool,
+        fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None,
     ) -> float | None:
-        return _helpers_extraer_potencia_activa_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
+        return _helpers_extraer_potencia_activa_total(total_data, fase_r, fase_s, fase_t, has_phases_dict, fases_con_ti)
 
     @staticmethod
     def _extraer_potencia_reactiva_total(
@@ -217,8 +249,11 @@ class TelemetriaPayloadParser:
         fase_s: MedicionFase,
         fase_t: MedicionFase,
         has_phases_dict: bool,
+        fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None,
     ) -> float | None:
-        return _helpers_extraer_potencia_reactiva_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
+        return _helpers_extraer_potencia_reactiva_total(
+            total_data, fase_r, fase_s, fase_t, has_phases_dict, fases_con_ti
+        )
 
     @staticmethod
     def _extraer_potencia_aparente_total(
@@ -227,8 +262,11 @@ class TelemetriaPayloadParser:
         fase_s: MedicionFase,
         fase_t: MedicionFase,
         has_phases_dict: bool,
+        fases_con_ti: set[str] | list[str] | tuple[str, ...] | None = None,
     ) -> float | None:
-        return _helpers_extraer_potencia_aparente_total(total_data, fase_r, fase_s, fase_t, has_phases_dict)
+        return _helpers_extraer_potencia_aparente_total(
+            total_data, fase_r, fase_s, fase_t, has_phases_dict, fases_con_ti
+        )
 
     @staticmethod
     def _extraer_fp_total(
@@ -245,26 +283,24 @@ class TelemetriaPayloadParser:
         payload: dict[str, Any],
         dispositivo: Dispositivo,
         recorded_at: datetime,
+        config: Any = None,
     ) -> LecturaInstantanea:
         tipo_instalacion = getattr(dispositivo, "tipo_instalacion", "CONSUMO")
         fases_con_ti_raw = getattr(dispositivo, "fases_con_ti", "R,S,T")
         es_monofasico = AnalizadorCalidadEnergiaService.es_instalacion_monofasica(tipo_instalacion, fases_con_ti_raw)
-        fases_con_ti_set = AnalizadorCalidadEnergiaService.fases_con_ti_como_lista(fases_con_ti_raw)
+        fases_con_ti_set = (
+            {"R"} if es_monofasico else AnalizadorCalidadEnergiaService.fases_con_ti_como_lista(fases_con_ti_raw)
+        )
 
-        data_r, data_s, data_t, has_phases = cls._extraer_dict_fases(payload)
+        data_r, data_s, data_t, has_phases = cls._extraer_dict_fases(payload, fases_con_ti=fases_con_ti_set)
 
         fase_r = parse_fase(data_r, suffix="_r")
         fase_s = parse_fase(data_s, suffix="_s")
         fase_t = parse_fase(data_t, suffix="_t")
 
-        # Preferencia nueva: si el dispositivo declara `orden_fases` o `invertido`,
-        # aplicar la configuración consolidada que reordena/rota/invierte según esos campos.
-        orden = getattr(dispositivo, "orden_fases", None)
-        invertido_flag = getattr(dispositivo, "invertido", False)
-        if orden is not None or invertido_flag:
-            fase_r, fase_s, fase_t = aplicar_configuracion_ti(
-                fase_r, fase_s, fase_t, invertido=invertido_flag, orden_fases=orden
-            )
+        calibracion = _resolver_calibracion(dispositivo, config)
+        if any(v is not None and v is not False for v in calibracion):
+            fase_r, fase_s, fase_t = aplicar_configuracion_ti(fase_r, fase_s, fase_t, *calibracion)
         else:
             fase_r, fase_s, fase_t = _aplicar_fases_invertidas(fase_r, fase_s, fase_t, dispositivo)
             fase_r, fase_s, fase_t = _aplicar_rotacion_angulos(fase_r, fase_s, fase_t, dispositivo)
@@ -279,7 +315,9 @@ class TelemetriaPayloadParser:
         total = payload.get("total") or payload.get("tot")
         total_data = total if isinstance(total, dict) else payload
 
-        p_tot, q_tot, s_tot, fp_tot = _calcular_totales_potencia(total_data, fase_r, fase_s, fase_t, has_phases)
+        p_tot, q_tot, s_tot, fp_tot = _calcular_totales_potencia(
+            total_data, fase_r, fase_s, fase_t, has_phases, fases_con_ti=fases_con_ti_set
+        )
         desbalance_v, voltage_linea_V, i_neutro, v_neutro = _calcular_derivadas_red(
             fase_r, fase_s, fase_t, es_monofasico
         )

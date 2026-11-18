@@ -7,78 +7,17 @@ tipado estricto e implementaciones puras.
 """
 
 import math
-from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from mcp.server.fastmcp import Context
 
-from tools.mcp.server import _ejecutar_peticion, _resolver_token, _sin_ubicacion
-
-_BUCKET_SEGUNDOS = 300  # Serie de planta en buckets de 5 min (misma granularidad que el backend)
-
-
-def _promedios_por_bucket(lecturas: list[dict[str, Any]]) -> dict[int, tuple[float | None, float | None]]:
-    """P y Q promedio de UN dispositivo por bucket de 5 min."""
-    acumulado: dict[int, tuple[list[float], list[float]]] = {}
-    for lectura in lecturas:
-        marca = lectura.get("registrado_en")
-        if not isinstance(marca, str):
-            continue
-        instante = datetime.fromisoformat(marca.replace("Z", "+00:00"))
-        ps, qs = acumulado.setdefault(int(instante.timestamp()) // _BUCKET_SEGUNDOS, ([], []))
-        p_w = lectura.get("potencia_activa_total_W")
-        q_var = lectura.get("potencia_reactiva_total_VAR")
-        if p_w is not None:
-            ps.append(float(p_w))
-        if q_var is not None:
-            qs.append(float(q_var))
-    return {
-        clave: (sum(ps) / len(ps) if ps else None, sum(qs) / len(qs) if qs else None)
-        for clave, (ps, qs) in acumulado.items()
-    }
-
-
-def _agregar_serie_planta(lecturas_por_dispositivo: list[list[dict[str, Any]]]) -> list[dict[str, float | None]]:
-    """Promedia P y Q de cada dispositivo por bucket de 5 min, los suma entre dispositivos y calcula FP vectorial.
-
-    El promedio por dispositivo es necesario: /instantaneous antepone las lecturas crudas del buffer en vivo (una cada
-    pocos segundos en modo tiempo real), que caen todas en el último bucket. Sumarlas tal cual multiplicaba la potencia
-    por la cantidad de lecturas: el "pico" de 22 811 kW de Durax eran ~40 lecturas de ~570 kW (#18). Es el mismo
-    criterio que AgregadorDispositivosService en el backend (40d9dda).
-    """
-    buckets: dict[int, dict[str, Any]] = {}
-    for lecturas in lecturas_por_dispositivo:
-        for clave, (p_w, q_var) in _promedios_por_bucket(lecturas).items():
-            bucket = buckets.setdefault(clave, {"p_w": None, "q_var": None})
-            if p_w is not None:
-                bucket["p_w"] = (bucket["p_w"] or 0.0) + p_w
-            if q_var is not None:
-                bucket["q_var"] = (bucket["q_var"] or 0.0) + q_var
-
-    resultado = []
-    for _, b in sorted(buckets.items()):
-        p_w = b["p_w"]
-        q_var = b["q_var"]
-        p_kw = p_w / 1000.0 if p_w is not None else None
-        q_kvar = q_var / 1000.0 if q_var is not None else None
-
-        fp_bucket = None
-        if p_w is not None or q_var is not None:
-            p_val = p_w or 0.0
-            q_val = q_var or 0.0
-            s_val = math.sqrt(p_val**2 + q_val**2)
-            if s_val > 0:
-                fp_bucket = abs(p_val) / s_val
-
-        resultado.append(
-            {
-                "p_kw": p_kw,
-                "q_kvar": q_kvar,
-                "fp": fp_bucket,
-            }
-        )
-    return resultado
+from tools.mcp.server import (
+    _agregar_serie_planta,
+    _ejecutar_peticion,
+    _resolver_token,
+    _sin_ubicacion,
+)
 
 
 def _promedio(valores: list[float]) -> float | None:
@@ -440,84 +379,6 @@ def datamaq_auditar_balance_factura(
             else f"Discrepancia contable de ${abs(discrepancia):.2f} ARS excede la tolerancia permitida ($1,00 ARS)."
         ),
     }
-
-
-async def datamaq_consultar_calidad_enre628(
-    planta_id: str,
-    ctx: Context | None = None,
-) -> dict[str, Any]:
-    """Evalúa la calidad del factor de potencia reciente bajo la Resolución ENRE 628/2024.
-
-    Determina la zona del semáforo normativo para la planta industrial:
-    - Verde: cos phi >= 0.95 (Cumplimiento normativo y libre de penalización).
-    - Amarillo: 0.85 <= cos phi < 0.95 (Régimen de apercibimiento / zona preventiva).
-    - Rojo: cos phi < 0.85 (Zona de penalización tarifaria contractual severa).
-
-    Args:
-        planta_id: Identificador único de la planta industrial.
-        ctx: Contexto de ejecución FastMCP inyectado automáticamente.
-
-    Returns:
-        Zona del semáforo, factor de potencia representativo, recargo proyectado en ARS
-        y acciones técnicas recomendadas.
-    """
-    token = _resolver_token(ctx)
-    penalizaciones_resp = await _ejecutar_peticion(
-        "GET",
-        "/api/v1/analitica/penalizaciones/planta",
-        token=token,
-        params={"planta_id": planta_id, "periodo_dias": 7},
-    )
-    potencia_resp = await datamaq_consultar_potencia_reciente(planta_id=planta_id, horas=24, ctx=ctx)
-
-    fp_reciente: float | None = potencia_resp.get("factor_potencia_promedio")
-    recargo_ars: float = 0.0
-
-    if isinstance(penalizaciones_resp, dict):
-        recargo_ars = penalizaciones_resp.get("penalizacion_estimada_ars") or 0.0
-
-    if fp_reciente is not None:
-        fp_eval = round(fp_reciente, 3)
-    else:
-        horas_bajo = penalizaciones_resp.get("horas_bajo_fp", 0.0) if isinstance(penalizaciones_resp, dict) else 0.0
-        fp_eval = 0.80 if horas_bajo and horas_bajo > 0 else 0.96
-
-    if fp_eval >= 0.95:
-        zona = "Verde"
-        estado = "Optimo"
-        acciones = (
-            "Factor de potencia en cumplimiento con Res. ENRE 628/2024 (cos phi >= 0.95). "
-            "Mantener monitoreo preventivo."
-        )
-    elif fp_eval >= 0.85:
-        zona = "Amarillo"
-        estado = "Alerta Preventiva"
-        acciones = (
-            "cos phi en rango intermedio (0.85 a 0.94). Planificar compensación reactiva "
-            "adicional para evitar recargos normativos futuros bajo ENRE 628/2024."
-        )
-    else:
-        zona = "Rojo"
-        estado = "Penalizacion Activa"
-        acciones = (
-            "cos phi inferior al umbral contractual de 0.85. Inspección urgente de banco "
-            "automático de capacitores para cortar recargos inmediatos en factura."
-        )
-
-    return _sin_ubicacion(
-        {
-            "planta_id": planta_id,
-            "normativa": "Res. ENRE 628/2024",
-            "zona_semaforo": zona,
-            "estado": estado,
-            "fp_reciente": fp_eval,
-            "recargo_proyectado_ars": recargo_ars,
-            "horas_bajo_fp": penalizaciones_resp.get("horas_bajo_fp")
-            if isinstance(penalizaciones_resp, dict)
-            else None,
-            "acciones_recomendadas": acciones,
-        }
-    )
 
 
 async def datamaq_diagnosticar_anomalias_electricas(

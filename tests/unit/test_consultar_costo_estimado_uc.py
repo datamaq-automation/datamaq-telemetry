@@ -335,3 +335,27 @@ def test_costo_energia_fallback_a_monomica_si_no_hay_tarifa_integral():
     # Al no haber importe_neto_ars, hace fallback a tarifa monómica ($10/kWh)
     assert resultado.valor_energia_ars_kwh_promedio == pytest.approx(10.0)
     assert resultado.costo_energia_ars == pytest.approx(5000.0)
+
+
+def test_costo_estimado_dto_redondea_importes_monetarios_a_dos_decimales_y_documenta_cammesa():
+    from src.application.dtos.sge_dto import CostoEstimadoResponseDTO
+    from src.application.use_cases.consultar_costo_estimado import ConsultarCostoEstimadoUseCase
+
+    # Verificación de documentación formal CAMMESA (A1 #120)
+    doc_uc = ConsultarCostoEstimadoUseCase.__doc__ or ""
+    assert "tarifa integral" in doc_uc and "CAMMESA" in doc_uc
+    assert "2026-10-14" in doc_uc
+    doc_dto = CostoEstimadoResponseDTO.__doc__ or ""
+    assert "tarifa integral" in doc_dto and "CAMMESA" in doc_dto
+
+    # Verificación de redondeo a 2 decimales en DTO (A28 #120)
+    dto = CostoEstimadoResponseDTO(
+        plantaId="planta-1",
+        periodoActual="2026-11",
+        costoEnergiaArs=12345.6789,
+        costoPotenciaArs=98765.4321,
+        penalizacionEstimadaArs=111.999,
+    )
+    assert dto.costo_energia_ars == 12345.68
+    assert dto.costo_potencia_ars == 98765.43
+    assert dto.penalizacion_estimada_ars == 112.0

@@ -146,10 +146,28 @@ class IngestarAutomateUseCase:
     def _actualizar_disponibilidad_por_ppm(
         self, dispositivo_id: str, nuevo_estado: str, ppm: float, ahora: datetime
     ) -> None:
+        """Actualiza la disponibilidad infiriendo nivel de actividad según impulsos recibidos.
+
+        Nota metrológica:
+        La conversión `potencia_simulada = ppm * 10.0` es una aproximación empírica:
+        corresponde a 'potencia estimada por pulsos (ppm*10)' utilizada exclusivamente para
+        alimentar el clasificador de disponibilidad en equipos de pulso digital Automate.
+        NO constituye una medición eléctrica directa de potencia activa ni telemetría de
+        medidor fiscal o analizador de redes.
+        """
         if not self.disponibilidad_use_case:
             return
         try:
+            # Potencia estimada por pulsos (ppm*10), no medición eléctrica directa
             potencia_simulada = ppm * 10.0 if nuevo_estado == "MARCHA" else 0.0
+            if self.logger:
+                self.logger.debug(
+                    "potencia_estimada_por_pulsos",
+                    dispositivo_id=dispositivo_id,
+                    potencia_w=potencia_simulada,
+                    ppm=ppm,
+                    metodo="potencia estimada por pulsos (ppm*10)",
+                )
             self.disponibilidad_use_case.clasificar_lectura(
                 dispositivo_id=dispositivo_id,
                 potencia_w=potencia_simulada,

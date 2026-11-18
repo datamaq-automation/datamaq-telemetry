@@ -234,6 +234,7 @@ class AnalisisConsumoResponseDTO(BaseModel):
     no_atribuidos: int = 0
     cargas_con_firma: int = 0
     advertencia_cadencia: str | None = None
+    serie_truncada: bool = False
 
 
 class ResumenPropuestaDTO(BaseModel):

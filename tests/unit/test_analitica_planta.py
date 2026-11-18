@@ -264,3 +264,20 @@ def test_obtener_penalizaciones_sin_histórico_no_inventa_cifras():
     assert resultado.intervalos_bajo_fp_count is None
     assert resultado.horas_bajo_fp is None
     assert resultado.penalizacion_estimada_ars is None
+
+
+def test_fp_objetivo_enre_628_2024_alineado_a_095():
+    """A15: Validar que el DTO y el caso de uso adoptan fp_objetivo = 0.95 (ENRE 628/2024)."""
+    from src.application.dtos.analitica_dto import AnaliticaBancoCapacitoresPlantaDTO
+
+    dto_field = AnaliticaBancoCapacitoresPlantaDTO.model_fields["fp_objetivo"]
+    assert dto_field.default == 0.95
+    assert "ENRE 628/2024" in (dto_field.description or "")
+    assert "0.95" in (dto_field.description or "")
+
+    mock_consultar = MagicMock()
+    puntos = [_crear_punto_potencia_fake(fp=0.88, potencia_w=100000.0, q_var=80000.0)]
+    with patch("src.application.use_cases.consultar_analitica_planta.calcular_historico", return_value=puntos):
+        use_case = ConsultarAnaliticaPlantaUseCase(consultar_telemetria=mock_consultar)
+        resultado = use_case.obtener_banco_capacitores(planta_id="planta-test", periodo_dias=30)
+    assert resultado.fp_objetivo == 0.95

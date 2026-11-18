@@ -25,15 +25,12 @@ def _sesion() -> Session:
 
 def test_columna_devuelve_aware_utc_desde_la_bd() -> None:
     db = _sesion()
-    db.add(
-        TelemetryInstantaneousModel(
-            id=1, device_id="dev-1", recorded_at=datetime(2026, 9, 1, 23, 20, tzinfo=timezone.utc)
-        )
-    )
+    ts = datetime(2026, 9, 1, 23, 20, tzinfo=timezone.utc)
+    db.add(TelemetryInstantaneousModel(id=1, device_id="dev-1", recorded_at=ts))
     db.commit()
     db.expunge_all()
 
-    leido = db.get(TelemetryInstantaneousModel, 1)
+    leido = db.get(TelemetryInstantaneousModel, (1, ts))
 
     assert leido is not None
     assert leido.recorded_at.tzinfo is not None
@@ -48,7 +45,8 @@ def test_columna_convierte_a_utc_al_escribir_un_offset_local() -> None:
     db.commit()
     db.expunge_all()
 
-    leido = db.get(TelemetryInstantaneousModel, 1)
+    utc_esperado = local.astimezone(timezone.utc)
+    leido = db.get(TelemetryInstantaneousModel, (1, utc_esperado))
 
     assert leido is not None
     assert leido.recorded_at == local

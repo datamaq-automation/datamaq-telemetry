@@ -34,12 +34,20 @@ class Settings(BaseSettings):
     MQTT_TLS_CERTFILE: str = ""
     MQTT_TLS_KEYFILE: str = ""
     MQTT_MAX_PAYLOAD_BYTES: int = 65536
+    # Auto-registro de dispositivos en broker MQTT (#120 - A24).
+    # ADVERTENCIA: En entornos de producción, mantenerlo en True permite que cualquier dispositivo
+    # desconocido que publique en el broker se auto-registre sin planta asignada (dispositivo huérfano).
+    # Se recomienda desactivar (False) en entornos productivos cerrados una vez aprovisionados los medidores.
     MQTT_AUTO_REGISTER_DEVICES: bool = True
     # Sin datos durante este lapso, un dispositivo activo pasa a OFFLINE (#19). 3 x el intervalo normal de 300 s,
     # para no oscilar ONLINE/OFFLINE con un mensaje demorado.
     DISPOSITIVO_OFFLINE_TIMEOUT_S: int = 900
     # Abre además la alerta PÉRDIDA_COMUNICACIÓN. Apagada hasta que el dueño apruebe su texto y su activación.
     DISPOSITIVO_OFFLINE_ALERTA_HABILITADA: bool = False
+    # Alarma sonora Tuya (#108): planta cuya potencia controla el bucle de publicación on/off del lifespan.
+    # None = bucle apagado (decisión 2026-10-31: la alarma queda apagada en el release).
+    ALARMA_TUYA_PLANTA_ID: str | None = None
+    ALARMA_TUYA_INTERVALO_S: float = 10.0
     # Ingesta MQTT. En dev se apaga con false: el listener no se crea ni se conecta.
     MQTT_HABILITADO: bool = True
     # Réplica de solo lectura (develop/api-dev, decisión 2026-10-29): sin persistir ni publicar comandos.
@@ -106,6 +114,12 @@ class Settings(BaseSettings):
     # Notificaciones de Alertas Críticas por Email
     ALERTAS_EMAIL_HABILITADAS: bool = True
     ALERTAS_EMAIL_DESTINATARIOS: str = ""
+    """Lista global de destinatarios de correo (separados por coma) para alertas críticas.
+
+    Canal de uso estricto y exclusivo para la guardia técnica interna / NOC de DataMaq.
+    Queda expresamente prohibido su uso para correos de clientes, tenants u organizaciones
+    externas, debiendo canalizarse las notificaciones a clientes mediante canales dedicados por tenant.
+    """
     ALERTAS_EMAIL_COOLDOWN_MINUTOS: int = 30
 
     # Logging

@@ -10,6 +10,7 @@
 erDiagram
     CHARACTERIZATION_CAMPAIGNS ||--o{ CAMPAIGN_SAMPLES : "FK_campaign_id"
     DEVICES ||--o{ AUDITORIA_CAMBIOS_TI : "FK_device_id"
+    DEVICES ||--o{ AUDITORIA_CONFIGURACION_DISPOSITIVOS : "FK_dispositivo_id"
     DEVICES ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_device_id"
     DEVICES ||--o{ DEVICE_ALERTS : "FK_device_id"
     DEVICES ||--o{ DEVICE_STATUS_LOGS : "FK_device_id"
@@ -19,7 +20,6 @@ erDiagram
     DEVICES ||--o{ MACHINES : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
     DEVICES ||--o{ TELEMETRY_ENERGY : "FK_device_id"
-    DEVICES ||--o{ TELEMETRY_INSTANTANEOUS : "FK_device_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
     LOADS ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_load_id"
     LOADS ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_load_id"
@@ -70,6 +70,17 @@ erDiagram
         string commit_git
         string usuario
         datetime timestamp
+    }
+
+    AUDITORIA_CONFIGURACION_DISPOSITIVOS {
+        bigint id PK
+        string dispositivo_id FK
+        string usuario_id
+        string campo_modificado
+        string valor_anterior
+        string valor_nuevo
+        string motivo
+        datetime creado_en
     }
 
     CAMBIO_CONTRASENA_VALIDACIONES {
@@ -161,6 +172,10 @@ erDiagram
         string phases_with_ct
         string ct_inverted_phases
         string ct_phase_angle_offsets
+        string orden_fases
+        boolean invertido
+        json polaridad_ti
+        json offsets_angulares
         string categoria_tarifaria
         boolean penalizacion_reactiva_aplica
         datetime created_at
@@ -398,8 +413,8 @@ erDiagram
 
     TELEMETRY_INSTANTANEOUS {
         bigint id PK
-        string device_id FK
-        datetime recorded_at
+        string device_id
+        datetime recorded_at PK
         decimal voltage_r
         decimal current_r
         decimal active_power_r
@@ -542,6 +557,23 @@ erDiagram
 - `idx_dispositivo_timestamp`: (`device_id`, `timestamp`)
 - `idx_tipo_cambio`: (`tipo_cambio`)
 
+### Tabla `auditoria_configuracion_dispositivos`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `dispositivo_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `usuario_id` | `VARCHAR(100)` | - | No |
+| `campo_modificado` | `VARCHAR(50)` | - | No |
+| `valor_anterior` | `TEXT` | - | Sí |
+| `valor_nuevo` | `TEXT` | - | Sí |
+| `motivo` | `TEXT` | - | No |
+| `creado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_auditoria_cfg_campo`: (`campo_modificado`)
+- `idx_auditoria_cfg_disp_creado`: (`dispositivo_id`, `creado_en`)
+
 ### Tabla `cambio_contrasena_validaciones`
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
@@ -659,6 +691,10 @@ erDiagram
 | `phases_with_ct` | `VARCHAR(20)` | - | No |
 | `ct_inverted_phases` | `VARCHAR(20)` | - | No |
 | `ct_phase_angle_offsets` | `VARCHAR(50)` | - | No |
+| `orden_fases` | `VARCHAR(10)` | - | Sí |
+| `invertido` | `BOOLEAN` | - | No |
+| `polaridad_ti` | `JSON` | - | Sí |
+| `offsets_angulares` | `JSON` | - | Sí |
 | `categoria_tarifaria` | `VARCHAR(10)` | - | No |
 | `penalizacion_reactiva_aplica` | `BOOLEAN` | - | No |
 | `created_at` | `DATETIME` | - | No |
@@ -978,8 +1014,8 @@ erDiagram
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT` | **PRIMARY KEY** | No |
-| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
-| `recorded_at` | `DATETIME` | - | No |
+| `device_id` | `VARCHAR(36)` | - | No |
+| `recorded_at` | `DATETIME` | **PRIMARY KEY** | No |
 | `voltage_r` | `NUMERIC(6, 2)` | - | Sí |
 | `current_r` | `NUMERIC(6, 2)` | - | Sí |
 | `active_power_r` | `NUMERIC(10, 2)` | - | Sí |

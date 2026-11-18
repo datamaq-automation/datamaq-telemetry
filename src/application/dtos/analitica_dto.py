@@ -1,7 +1,7 @@
 # src/application/dtos/analitica_dto.py
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AnaliticaBancoCapacitoresPlantaDTO(BaseModel):
@@ -18,7 +18,7 @@ class AnaliticaBancoCapacitoresPlantaDTO(BaseModel):
         default=None, description="Potencia reactiva máxima Q_max (kVAr) en el período"
     )
     fp_promedio: float | None = Field(default=None, description="Factor de potencia promedio registrado")
-    fp_objetivo: float = Field(default=0.96, description="Factor de potencia objetivo ENRE (0.96)")
+    fp_objetivo: float = Field(default=0.95, description="Factor de potencia objetivo ENRE 628/2024 (0.95)")
     qc_necesaria_kvar: float | None = Field(
         default=None, description="Potencia reactiva de compensación necesaria Qc (kVAr)"
     )
@@ -68,6 +68,13 @@ class AnaliticaPenalizacionesPlantaDTO(BaseModel):
     tarifa: str | None = Field(default=None, description="Tarifa de la distribuidora aplicada en el período")
     fuente_archivo: str | None = Field(default=None, description="Factura real que respalda la cifra")
     concepto: str | None = Field(default=None, description="Qué mide la cifra (recargo o penalización reactiva)")
+
+    @field_validator("penalizacion_estimada_ars", mode="after")
+    @classmethod
+    def _redondear_penalizacion_ars(cls, v: float | None) -> float | None:
+        if v is not None:
+            return round(v, 2)
+        return v
 
 
 class OptimizacionCSCResponseDTO(BaseModel):
@@ -146,6 +153,11 @@ class OptimizacionCSCResponseDTO(BaseModel):
         validation_alias="descargoLegal",
         serialization_alias="descargoLegal",
     )
+
+    @field_validator("ahorro_anual_estimado_ars", "costo_actual_anual_ars", "costo_optimizado_anual_ars", mode="after")
+    @classmethod
+    def _redondear_costos_ars(cls, v: float) -> float:
+        return round(v, 2)
 
     model_config = {
         "populate_by_name": True,

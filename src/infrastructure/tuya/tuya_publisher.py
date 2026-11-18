@@ -52,6 +52,17 @@ class TuyaPublisher(PublicadorAlarmaPort):
 
         return client
 
+    def desconectar(self) -> None:
+        """Cierra la conexión MQTT y detiene su hilo de red. Llamar una vez al apagar el proceso (#108).
+
+        Evita dejar clientes MQTT abiertos tras el apagado del servidor.
+        """
+        try:
+            if self.client.is_connected():
+                self.client.disconnect()
+        finally:
+            self.client.loop_stop()
+
     async def publicar_alarma_sonora(self, activar: bool) -> bool:
         """Publica comando para activar/desactivar alarma sonora.
 

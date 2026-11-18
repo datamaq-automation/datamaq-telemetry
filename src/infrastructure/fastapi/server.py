@@ -23,6 +23,7 @@ from src.domain.telemetria.servicios.pro15_payload import PREFIJO_PRO15
 from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.acceso_oauth import integracion_oauth_vigente_ws
+from src.infrastructure.fastapi.alarma_tuya_loop import detener_alarma_tuya, iniciar_alarma_tuya
 from src.infrastructure.fastapi.auth_cookies import ORIGENES_CORS_CYBERSYN
 from src.infrastructure.fastapi.campanas_sosten import loop_campanas_activas as _loop_campanas_activas
 from src.infrastructure.fastapi.dependencies import (
@@ -202,7 +203,7 @@ def websocket_broadcast_callback(topico: str, datos: dict):
 
     total_clientes = len(active_websockets)
     if total_clientes == 0:
-        logger.info("ws_broadcast_sin_clientes", topico=topico, bytes=msg_bytes)
+        logger.debug("ws_broadcast_sin_clientes", topico=topico, bytes=msg_bytes)
         ws_metrics.total_broadcasts += 1
         ws_metrics.ultimo_broadcast_en = recibido_en
         ws_metrics.ultimo_topico = topico
@@ -366,6 +367,8 @@ async def lifespan(app: FastAPI):
     campanas_task = asyncio.create_task(_loop_campanas_activas())
     conectividad_task = asyncio.create_task(loop_vigilancia_conectividad())
 
+    alarma_tuya = iniciar_alarma_tuya(get_settings())
+
     logger.info("servidor_datamaq_listo", websockets_route="/ws/live", docs_route="/docs")
 
     try:
@@ -384,6 +387,7 @@ async def lifespan(app: FastAPI):
             await tarea
         except asyncio.CancelledError:
             pass
+    await detener_alarma_tuya(*alarma_tuya)
     listener_mqtt = get_mqtt_listener()
     if listener_mqtt is not None:
         listener_mqtt.stop()

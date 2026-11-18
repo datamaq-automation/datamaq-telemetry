@@ -522,3 +522,41 @@ def test_revocar_token_rfc7009_y_gestion_integraciones(repo, token_service, usua
 
     # Ya no debe estar activo
     assert len(integraciones_uc.listar("u123")) == 0
+
+
+def test_reuso_de_refresh_rotado_revoca_toda_la_integracion(token_service, usuario_repo):
+    """#35 (2): reusar un refresh ya rotado se trata como posible robo (RFC 6819 §5.2.2.3): se revoca la
+    integración del usuario con ese cliente, incluido el token que la rotación dejó activo."""
+    repo = InMemoryOAuthRepository()
+    token_uc = CanjearTokenOAuthUseCase(repo, token_service, usuario_repo)
+    ahora = datetime.now(timezone.utc)
+    repo.guardar_refresh_token(
+        OAuthRefreshToken(
+            token_hash=hash_token("refresh-viejo"),
+            client_id="claude-ai",
+            user_id="u123",
+            organization_id="org-durax",
+            scope="read:telemetria",
+            expires_at=ahora + timedelta(days=30),
+            revoked_at=None,
+            created_at=ahora,
+        )
+    )
+
+    rotado = token_uc.ejecutar(
+        OAuthTokenRequestDTO(grant_type="refresh_token", client_id="claude-ai", refresh_token="refresh-viejo")
+    )
+    assert rotado.refresh_token is not None
+    assert repo.tiene_integracion_activa("u123", "claude-ai") is True
+
+    # El atacante (o el cliente con un token viejo) reusa el refresh ya rotado.
+    with pytest.raises(InvalidGrantError):
+        token_uc.ejecutar(
+            OAuthTokenRequestDTO(grant_type="refresh_token", client_id="claude-ai", refresh_token="refresh-viejo")
+        )
+
+    assert repo.tiene_integracion_activa("u123", "claude-ai") is False
+    with pytest.raises(InvalidGrantError):
+        token_uc.ejecutar(
+            OAuthTokenRequestDTO(grant_type="refresh_token", client_id="claude-ai", refresh_token=rotado.refresh_token)
+        )
