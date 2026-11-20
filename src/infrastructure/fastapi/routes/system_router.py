@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from src.application.dtos.build_info_dto import BuildInfoResponseDTO
 from src.application.dtos.purga_dto import PurgaResultadoDTO, PurgaSolicitudDTO
+from src.application.services.monitor_lag_telemetria import get_monitor_lag_telemetria
 from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
 from src.application.use_cases.purgar_telemetria import (
     PurgarTelemetriaExpiradaUseCase,
@@ -102,6 +103,7 @@ def readiness_check(
     data_ok = _validar_datamaq_data()
     mcp_ok = _verificar_estado_mcp()
     commit = _leer_build_info(settings.ruta_build_info)["commit"]
+    lag_telemetria = get_monitor_lag_telemetria().obtener_resumen_salud()
 
     esta_listo = db_ok and migraciones.get("sincronizado", False) and data_ok.get("valido", False)
     if not esta_listo:
@@ -115,6 +117,7 @@ def readiness_check(
             "mqtt_conectado": listener.esta_conectado() if listener else False,
             "mcp_activo": mcp_ok,
             "datamaq_data": data_ok,
+            "lag_telemetria": lag_telemetria,
         }
 
     return {
@@ -126,6 +129,7 @@ def readiness_check(
         "mqtt_conectado": listener.esta_conectado() if listener else False,
         "mcp_activo": mcp_ok,
         "datamaq_data": data_ok,
+        "lag_telemetria": lag_telemetria,
     }
 
 
