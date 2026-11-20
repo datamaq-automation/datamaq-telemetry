@@ -147,3 +147,28 @@ def test_cli_main_dry_run(capsys):
     captured = capsys.readouterr()
     assert "[SIMULACIÓN]" in captured.out
     assert "ALTER TABLE telemetry_instantaneous REORGANIZE PARTITION" in captured.out
+
+
+def test_cli_main_con_archivar_frias(capsys):
+    session_mock = MagicMock()
+    session_mock.__enter__.return_value = session_mock
+    session_mock.get_bind().dialect.name = "mysql"
+    session_mock.execute.return_value.fetchall.return_value = [
+        ("p_2026_12", "740347", 1),
+        ("p_futuro", "MAXVALUE", 2),
+    ]
+
+    from unittest.mock import patch
+
+    with patch("scripts.archivar_particiones_frias.ejecutar_archivo_frio") as mock_archivo:
+        mock_archivo.return_value = {
+            "exito": True,
+            "mensaje": "1 partición procesada",
+            "particiones_procesadas": [{"particion": "p_2026_01", "filas": 50, "accion": "SIMULACION_EXPORT_Y_DROP"}],
+        }
+        ret = main(["--dry-run", "--archivar-frias"], session_factory=lambda: session_mock)
+        assert ret == 0
+        mock_archivo.assert_called_once()
+        captured = capsys.readouterr()
+        assert "[Archivo Frío]" in captured.out
+        assert "p_2026_01" in captured.out
