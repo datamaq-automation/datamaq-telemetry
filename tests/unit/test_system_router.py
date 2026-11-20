@@ -165,3 +165,25 @@ def test_get_health_ready_db_desconectada_reporta_503_con_mcp_activo(
     assert data["status"] == "not_ready"
     assert data["mcp_activo"] is True
     assert data["database_conectada"] is False
+    assert "lag_telemetria" in data
+
+
+@patch("src.infrastructure.fastapi.routes.system_router._verificar_estado_mcp", return_value=True)
+@patch("src.infrastructure.fastapi.routes.system_router._validar_datamaq_data", return_value={"valido": True})
+@patch(
+    "src.infrastructure.fastapi.routes.system_router.verificar_estado_migraciones", return_value={"sincronizado": True}
+)
+@patch("src.infrastructure.fastapi.routes.system_router.verificar_conexion_db", return_value=True)
+@patch("src.infrastructure.fastapi.routes.system_router.get_mqtt_listener")
+def test_get_health_ready_expone_lag_telemetria(mock_listener, mock_db, mock_migr, mock_data, mock_mcp):
+    """GET /health/ready expone la métrica de salud del lag de telemetría (#201)."""
+    mock_l = MagicMock()
+    mock_l.esta_conectado.return_value = True
+    mock_listener.return_value = mock_l
+
+    response = _cliente_con_sistema_saludable().get("/health/ready")
+    assert response.status_code == 200
+    data = response.json()
+    assert "lag_telemetria" in data
+    assert "dispositivos_con_lag" in data["lag_telemetria"]
+    assert "umbral_advertencia_segundos" in data["lag_telemetria"]

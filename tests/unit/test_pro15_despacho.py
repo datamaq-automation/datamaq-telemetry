@@ -1,5 +1,6 @@
 """tests/unit/test_pro15_despacho.py — despacho Pro15, device_info, identificador de medidor."""
 
+from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -123,3 +124,45 @@ def test_inst_antes_que_onoff_registra_smart_pro15_y_nunca_smartplus():
     alta = repo.guardar.call_args.args[0]
     assert alta.modelo == "Smart Pro15"
     assert alta.modelo != "SmartPlus"
+
+
+def test_status_pro15_usa_hora_recepcion_como_heartbeat_no_power_on():
+    """status/v1 debe usar recepcion como heartbeat/recorded_at en vez de power_on (#204)."""
+    repo = _repo_vacio()
+    telemetria_mock = MagicMock()
+    caso = IngestarPro15UseCase(repo_dispositivos=repo, repo_telemetria=MagicMock(), telemetria=telemetria_mock)
+
+    hora_recepcion = datetime(2026, 11, 20, 16, 0, 0, tzinfo=timezone.utc)
+    # Payload con power_on de hace un mes
+    payload = {
+        "device_info": {"id": MAC, "sn": "317", "fw": "V3.2.2", "power_on": "2026-10-20T10:00:00Z"},
+        "power_on": "2026-10-20T10:00:00Z",
+        "wifi": {"rssi": -65},
+    }
+
+    caso.ejecutar(f"pro15/{MAC}/status/v1", payload, hora_recepcion=hora_recepcion)
+
+    telemetria_mock.procesar_con_dispositivo.assert_called_once()
+    args = telemetria_mock.procesar_con_dispositivo.call_args.args
+    # subtopico == 'status'
+    assert args[2] == "status"
+    # recorded_at debe ser hora_recepcion, NO la fecha de hace un mes
+    recorded_at = args[5]
+    assert recorded_at == hora_recepcion
+
+
+def test_onoff_pro15_usa_power_on():
+    """onoff/v1 debe resolver el dispositivo con power_on."""
+    repo = _repo_vacio()
+    caso = IngestarPro15UseCase(repo_dispositivos=repo, repo_telemetria=MagicMock(), telemetria=MagicMock())
+
+    t_power_on = "2026-11-20T15:30:00Z"
+    t_dt = datetime(2026, 11, 20, 15, 30, 0, tzinfo=timezone.utc)
+    payload = {
+        "device_info": {"id": MAC, "sn": "317", "power_on": t_power_on},
+    }
+
+    caso.ejecutar(f"pro15/{MAC}/onoff/v1", payload, hora_recepcion=t_dt)
+
+    alta = repo.guardar.call_args.args[0]
+    assert alta.visto_por_ultima_vez == t_dt
