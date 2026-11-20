@@ -27,6 +27,11 @@ import pdfplumber
 from src.domain.sge.entities import FacturaDistribuidora
 from src.domain.sge.ports import ParserFacturaDistribuidoraPort
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.pdfplumber.cammesa_helpers import (
+    _extraer_datos_principales_cammesa,
+    _extraer_desglose_cammesa,
+    _numero_ar,
+)
 
 _DISTRIBUIDORAS_CONOCIDAS = {
     "EMPRESA DISTRIBUIDORA LA PLATA": "EDELAP",
@@ -35,17 +40,8 @@ _DISTRIBUIDORAS_CONOCIDAS = {
 }
 
 
-def _numero_ar(texto: str) -> float:
-    """Convierte un importe en $ con formato AR ('21.031.736,78', '.' miles ',' decimal) a float.
-
-    También sirve para números sin decimales pero con separador de miles ('1.332.048')."""
-    limpio = texto.strip().replace(".", "").replace(",", ".")
-    return float(limpio)
 
 
-def _numero_coma(texto: str) -> float:
-    """Convierte un número con coma decimal simple, sin separador de miles ('353,610' -> 353.61)."""
-    return float(texto.strip().replace(",", "."))
 
 
 def _numero_kw(texto: str) -> float:
@@ -94,7 +90,10 @@ def _normalizar_distribuidora(texto: str) -> str:
 # constante · consumo · marca. `extract_text()` pega a continuación la columna de cargos de OTRO
 # renglón (la fila de reactiva punta trae el cargo de valle), así que se lee solo hasta la marca.
 _RE_FILA_ENERGIA = re.compile(
-    r"^\d+ Energia (activa|reactiva) (punta|resto|valle) \d+ \d+ [\d.]+ (\d+) (\S+)(?: |$)", re.IGNORECASE
+    r"^\s*\d+\s*[|\[]?\s*Energia\s+"
+    r"(activa|reactiva)\s+(punta|resto|valle)\s+"
+    r"\d+\s+\d+\s*[|Í]?[|]?\s*\d+\.\d+1?\s*(\d+)\s*(R)",
+    re.IGNORECASE,
 )
 _RE_TOTAL_ENERGIA = re.compile(r"Total de energ[ií]a activa:\s*(\d+)\s*KWh")
 _FRANJAS = ("punta", "resto", "valle")
@@ -121,7 +120,7 @@ def _energia_registrada(texto: str, ruta_pdf: str) -> _EnergiaRegistrada:
     """
     suma: dict[tuple[str, str], float] = {}
     for linea in texto.splitlines():
-        if not re.match(r"^\d+ Energia ", linea):
+        if not re.match(r"^\s*\d+\s*[|\[]?\s*Energia\s+", linea, re.IGNORECASE):
             continue
         fila = _RE_FILA_ENERGIA.match(linea)
         if fila is None:
@@ -173,8 +172,8 @@ _RE_SUBTOTAL_EXENTOS = re.compile(r"SUBTOTAL CARGOS VARIOS EXENTOS\s*([\d.]+,\d{
 def _extraer_importes_edelap(texto: str) -> tuple[float, float | None, float | None]:
     """Extrae importe de potencia, subtotal neto e importe total de impuestos/tasas."""
     importes_potencia = re.findall(
-        r"(?:Potencia (?:Fuera de )?Pico por Transporte|Exceso de Potencia (?:en|Fuera de) Pico Transporte)"
-        r"\s*\d+kW\s*\*[\d.,]+\s*\$/kW\s*([\d.]+,\d{2})",
+        r"(?:Potencia (?:Fuera de )?Pico por Transporte|(?:Exceso de )?Potencia en Pico Transporte|Exceso de Potencia Fuera de Pico Transporte)"
+        r"\s*\d+kW\s*\*[\d.,]+\s*[$S]/[kK][wW]\s*([\d.]+,\d{2})",
         texto,
     )
     importe_potencia = sum(_numero_ar(m) for m in importes_potencia)
@@ -202,28 +201,31 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
     (`ParserFacturaEnergiaCammesa`). Decisión 2026-09-28, D1 a D3.
     """
 
+
     def parsear(self, ruta_pdf: str, planta_id: str) -> FacturaDistribuidora:
+        """Mantiene la interfaz original para procesar PDFs con texto nativo."""
         texto = _extraer_texto(ruta_pdf)
+        return self.parsear_texto(texto, ruta_pdf, planta_id)
 
-        periodo_m = re.search(r"Per[ií]odo:\s*\n?\s*(\d{4})(\d{2})\s+N[ºo°]\s*de\s*factura", texto)
+    def parsear_texto(
+        self,
+        texto: str,
+        ruta_pdf: str,
+        planta_id: str,
+    ) -> FacturaDistribuidora:
+        """Procesa el texto de una factura EdeLAP, sea nativo u obtenido por OCR."""
+        periodo_m = re.search(r"Per[ií]odo:\s*\n?\s*(\d{4})(\d{2})\s+N[ºoO°]\s*de\s*factura", texto)
         contratadas_m = re.search(r"Transporte Punta:\s*([\d.]+)\s*Transporte Fuera Punta:\s*([\d.]+)", texto)
-
         if periodo_m is None or contratadas_m is None:
             raise FacturaDistribuidoraIlegibleError(
                 f"No se pudieron extraer los campos obligatorios (período o potencia contratada) "
                 f"de '{ruta_pdf}' con el parser de EdeLAP."
             )
-
         periodo = f"{periodo_m.group(1)}-{periodo_m.group(2)}"
         contratada_punta = _numero_kw(contratadas_m.group(1))
         contratada_fp = _numero_kw(contratadas_m.group(2))
-
-        # Demanda registrada por el medidor ("241609298 Potencia punta 605 583 1.800 1049 R"): es la
-        # medición, no un derivado de contratada + exceso (que pondría la contratada en un mes sin
-        # exceso, ej. 2024-02 con 508 kW). Un cambio de medidor duplica la línea con 0, por eso el
-        # máximo. Fuera de punta = máx(resto, valle), verificado contra las 11 facturas con exceso.
         registrada: dict[str, float] = {}
-        for franja, valor in re.findall(r"Potencia (punta|resto|valle) \d+ \d+ [\d.]+ (\d+) R", texto):
+        for franja, valor in re.findall(r"Potencia\s+(punta|resto|valle)\s+\d+\s+\d+\s*\|?\s+[\d.]+\s*\|?\s*(\d+)\s*R\b", texto, re.IGNORECASE):
             registrada[franja] = max(registrada.get(franja, 0.0), float(valor))
         if "punta" not in registrada or not {"resto", "valle"} & registrada.keys():
             raise FacturaDistribuidoraIlegibleError(
@@ -231,26 +233,21 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
             )
         adquirida_punta = registrada["punta"]
         adquirida_fp = max(registrada.get("resto", 0.0), registrada.get("valle", 0.0))
-
-        numero_factura = re.search(r"N[ºo°]\s*de\s*factura:\s*([\d-]+)", texto)
+        numero_factura = re.search(r"N[ºoO°]\s*de\s*factura:\s*([\d-]+)", texto)
         tarifa = re.search(r"Tipo de tarifa:\s*([A-Z0-9]+)", texto)
         dias = re.search(r"D[ií]as:\s*(\d+)", texto)
-
         importe_potencia, importe_neto, importe_impuestos = _extraer_importes_edelap(texto)
-
-        # El PDF real trae "Vencimientos Recargo\n1º 10/12/2024 21.031.736,78" (verificado con las
-        # 11 facturas de UPP 2023-12..2024-11); se tolera también el "1º2º" pegado en la cabecera.
         vencimiento_m = re.search(
-            r"Vencimientos Recargo\s*1[ºo°]\s*(?:2[ºo°]\s*)?\d{2}/\d{2}/\d{4}\s+([\d.]+,\d{2})", texto
+            r"^\s*1[ºoO°%]\s*\d{2}/\d{2}/\d{4}\s+([\d.]+,\d{2})",
+            texto,
+            re.MULTILINE,
         )
         if vencimiento_m is None:
-            # #180: un total no hallado jamás se completa con 0.0: falla fuerte y se corrige el parser/PDF.
             raise FacturaDistribuidoraIlegibleError(
                 f"No se pudo extraer el total a pagar (Vencimientos Recargo) de '{ruta_pdf}' con el parser de EdeLAP."
             )
         importe_total = _numero_ar(vencimiento_m.group(1))
         energia = _energia_registrada(texto, ruta_pdf)
-
         return FacturaDistribuidora(
             id=f"{planta_id}-{periodo}-potencia",
             planta_id=planta_id,
@@ -279,133 +276,16 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
         )
 
 
-_RE_MONEDA_AR = re.compile(r"^[\d.]+(?:,\d{1,2})?$")
-_RE_CANTIDAD_MWH = re.compile(r"^[\d.]+,\d{2,3}$")
-_RE_CANTIDAD_MW = re.compile(r"^[\d.]+,\d{2,3}$")
-_RE_NUMERO_FACTURA_CAMMESA = re.compile(r"^\d{4}-\d{8}$")
 
 
-def _extraer_potencia_mem(palabras: list[dict], fila_fn) -> tuple[float | None, float | None]:
-    potencia_label = next(
-        (p for p in palabras if p["text"] == "Potencia" and any(q["text"] == "Cargos" for q in fila_fn(p["top"]))),
-        None,
-    )
-    pot_kw: float | None = None
-    if potencia_label is not None:
-        cand_pot = next((p for p in fila_fn(potencia_label["top"]) if _RE_CANTIDAD_MW.match(p["text"])), None)
-        if cand_pot is not None:
-            pot_kw = _numero_coma(cand_pot["text"]) * 1000
-
-    subtotal_pot_label = next(
-        (p for p in palabras if p["text"] == "POTENCIA" and any(q["text"] == "SUBTOTAL" for q in fila_fn(p["top"]))),
-        None,
-    )
-    imp_pot: float | None = None
-    if subtotal_pot_label is not None:
-        cand_imp = next(
-            (p for p in reversed(fila_fn(subtotal_pot_label["top"])) if _RE_MONEDA_AR.match(p["text"])), None
-        )
-        if cand_imp is not None:
-            imp_pot = _numero_ar(cand_imp["text"])
-    return pot_kw, imp_pot
 
 
-def _extraer_adicionales_transporte(
-    palabras: list[dict], fila_fn
-) -> tuple[dict | None, float | None, dict | None, float | None]:
-    adic_lbl = next(
-        (p for p in palabras if p["text"] == "MEM" and any(q["text"] == "ADICIONALES" for q in fila_fn(p["top"]))),
-        None,
-    )
-    imp_adic: float | None = None
-    if adic_lbl is not None:
-        cand_adic = next((p for p in reversed(fila_fn(adic_lbl["top"])) if _RE_MONEDA_AR.match(p["text"])), None)
-        if cand_adic is not None:
-            imp_adic = _numero_ar(cand_adic["text"])
-
-    transp_lbl = next(
-        (p for p in palabras if p["text"] == "TRANSPORTE" and any(q["text"] == "SUBTOTAL" for q in fila_fn(p["top"]))),
-        None,
-    )
-    imp_transp: float | None = None
-    if transp_lbl is not None:
-        cand_transp = next((p for p in reversed(fila_fn(transp_lbl["top"])) if _RE_MONEDA_AR.match(p["text"])), None)
-        if cand_transp is not None:
-            imp_transp = _numero_ar(cand_transp["text"])
-    return adic_lbl, imp_adic, transp_lbl, imp_transp
 
 
-def _extraer_otros_cargos_mem(palabras: list[dict], top_desde: float, top_hasta: float) -> float | None:
-    intermedias = [p for p in palabras if top_desde < p["top"] < top_hasta]
-    filas: dict[float, list[dict]] = {}
-    for p in intermedias:
-        top_k = next((k for k in filas if abs(k - p["top"]) <= 2.0), None)
-        if top_k is None:
-            filas[p["top"]] = [p]
-        else:
-            filas[top_k].append(p)
-
-    total_otros = 0.0
-    hubo_otros = False
-    for k in sorted(filas.keys()):
-        fila_k = sorted(filas[k], key=lambda x: x["x0"])
-        cand_imp = next((p for p in reversed(fila_k) if p["x0"] > 450 and _RE_MONEDA_AR.match(p["text"])), None)
-        if cand_imp is not None:
-            total_otros += _numero_ar(cand_imp["text"])
-            hubo_otros = True
-    return round(total_otros, 2) if hubo_otros else None
 
 
-def _extraer_neto_total_impuestos(
-    palabras: list[dict], fila_fn, top_transp: float | None
-) -> tuple[float | None, float | None, float | None]:
-    subtotal_neto_lbl = next(
-        (p for p in palabras if p["text"] == "SUBTOTAL" and (top_transp is None or p["top"] > top_transp)),
-        None,
-    )
-    imp_neto: float | None = None
-    if subtotal_neto_lbl is not None:
-        cand_neto = next(
-            (p for p in reversed(fila_fn(subtotal_neto_lbl["top"])) if _RE_MONEDA_AR.match(p["text"])), None
-        )
-        if cand_neto is not None:
-            imp_neto = _numero_ar(cand_neto["text"])
 
-    total_lbl = next((p for p in palabras if p["text"] == "TOTAL"), None)
-    imp_total: float | None = None
-    if total_lbl is not None:
-        candidatos = [
-            p
-            for p in palabras
-            if p["top"] >= total_lbl["top"] - 1
-            and p["top"] <= total_lbl["top"] + 3
-            and _RE_MONEDA_AR.match(p["text"])
-            and p["x0"] > total_lbl["x0"]
-        ]
-        if candidatos:
-            imp_total = _numero_ar(max(candidatos, key=lambda p: p["x0"])["text"])
 
-    imp_impuestos: float | None = None
-    if subtotal_neto_lbl is not None and total_lbl is not None:
-        filas_imp: dict[float, dict] = {}
-        for p in palabras:
-            if (
-                subtotal_neto_lbl["top"] + 2 < p["top"] < total_lbl["top"] - 2
-                and p["x0"] > 450
-                and _RE_MONEDA_AR.match(p["text"])
-            ):
-                top_k = next((k for k in filas_imp if abs(k - p["top"]) <= 2.0), None)
-                if top_k is None:
-                    filas_imp[p["top"]] = p
-                else:
-                    if p["x0"] > filas_imp[top_k]["x0"]:
-                        filas_imp[top_k] = p
-        if filas_imp:
-            imp_impuestos = round(sum(_numero_ar(p["text"]) for p in filas_imp.values()), 2)
-        elif imp_neto is not None and imp_total is not None and imp_total > imp_neto:
-            imp_impuestos = round(imp_total - imp_neto, 2)
-
-    return imp_neto, imp_total, imp_impuestos
 
 
 class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
@@ -422,59 +302,39 @@ class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
     - Importe total de la liquidación.
     """
 
+
     def parsear(self, ruta_pdf: str, planta_id: str) -> FacturaDistribuidora:
+        """Mantiene la interfaz original para PDFs con texto nativo."""
         try:
             with pdfplumber.open(ruta_pdf) as pdf:
                 palabras = pdf.pages[0].extract_words()
         except Exception as e:
-            raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF '{ruta_pdf}': {e}") from e
+            raise FacturaDistribuidoraIlegibleError(
+                f"No se pudo abrir o leer el PDF '{ruta_pdf}': {e}"
+            ) from e
 
-        def _fila(top: float, tolerancia: float = 1.5) -> list[dict]:
-            return sorted((p for p in palabras if abs(p["top"] - top) <= tolerancia), key=lambda p: p["x0"])
+        return self.parsear_palabras(palabras, ruta_pdf, planta_id)
 
-        periodo_label = next((p for p in palabras if p["text"] == "Periodo"), None)
-        energia_label = next((p for p in palabras if p["text"] == "Demandada"), None)
-        subtotal_energia_label = next(
-            (p for p in palabras if p["text"] == "DEMANDADA" and any(q["text"] == "SUBTOTAL" for q in _fila(p["top"]))),
-            None,
+    def parsear_palabras(
+        self,
+        palabras: list[dict],
+        ruta_pdf: str,
+        planta_id: str,
+    ) -> FacturaDistribuidora:
+        """Procesa palabras posicionadas de CAMMESA, nativas u obtenidas por OCR."""
+        periodo, energia_kwh, importe_energia, numero_factura = (
+            _extraer_datos_principales_cammesa(palabras, ruta_pdf)
         )
-
-        if periodo_label is None or energia_label is None or subtotal_energia_label is None:
-            raise FacturaDistribuidoraIlegibleError(
-                f"No se pudieron ubicar las etiquetas obligatorias (Periodo, Energía Demandada) "
-                f"de '{ruta_pdf}' con el parser de CAMMESA."
-            )
-
-        fechas = [p for p in _fila(periodo_label["top"]) if re.fullmatch(r"\d{2}/\d{2}/\d{4}", p["text"])]
-        cantidad_energia = next((p for p in _fila(energia_label["top"]) if _RE_CANTIDAD_MWH.match(p["text"])), None)
-        importe_energia = next(
-            (p for p in reversed(_fila(subtotal_energia_label["top"])) if _RE_MONEDA_AR.match(p["text"])), None
-        )
-        numero_factura = next((p for p in palabras if _RE_NUMERO_FACTURA_CAMMESA.match(p["text"])), None)
-
-        if fechas is None or len(fechas) < 2 or cantidad_energia is None or importe_energia is None:
-            raise FacturaDistribuidoraIlegibleError(
-                f"No se pudieron extraer los valores obligatorios (período o energía demandada) "
-                f"de '{ruta_pdf}' con el parser de CAMMESA."
-            )
-
-        _, mes, anio = fechas[-1]["text"].split("/")
-        periodo = f"{anio}-{mes}"
-        energia_total_kwh = _numero_coma(cantidad_energia["text"]) * 1000
-
-        pot_kw, imp_pot = _extraer_potencia_mem(palabras, _fila)
-        adic_lbl, imp_adic, transp_lbl, imp_transp = _extraer_adicionales_transporte(palabras, _fila)
-
-        imp_otros: float | None = None
-        if adic_lbl is not None and transp_lbl is not None:
-            imp_otros = _extraer_otros_cargos_mem(palabras, adic_lbl["top"], transp_lbl["top"])
-
-        top_transp = transp_lbl["top"] if transp_lbl is not None else None
-        imp_neto, imp_total, imp_impuestos = _extraer_neto_total_impuestos(palabras, _fila, top_transp)
-        if imp_total is None:
-            raise FacturaDistribuidoraIlegibleError(
-                f"No se pudo extraer el importe total de la liquidación de '{ruta_pdf}' con el parser de CAMMESA."
-            )
+        (
+            pot_kw,
+            imp_pot,
+            imp_adic,
+            imp_transp,
+            imp_otros,
+            imp_neto,
+            imp_total,
+            imp_impuestos,
+        ) = _extraer_desglose_cammesa(palabras)
 
         return FacturaDistribuidora(
             id=f"{planta_id}-{periodo}-energia",
@@ -482,10 +342,10 @@ class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
             periodo=periodo,
             proveedor="CAMMESA",
             tipo_dato="energia",
-            numero_factura=numero_factura["text"] if numero_factura else "",
+            numero_factura=numero_factura,
             importe_total_ars=imp_total,
-            energia_activa_total_kwh=energia_total_kwh,
-            importe_energia_ars=_numero_ar(importe_energia["text"]),
+            energia_activa_total_kwh=energia_kwh,
+            importe_energia_ars=importe_energia,
             potencia_adquirida_mem_kw=pot_kw,
             importe_potencia_mem_ars=imp_pot,
             importe_adicionales_mem_ars=imp_adic,

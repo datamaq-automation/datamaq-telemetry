@@ -25,7 +25,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError  # noqa: E402
-from src.infrastructure.pdfplumber.factura_parser_factory import FacturaParserFactory  # noqa: E402
+from src.infrastructure.ocr.procesador_factura_ocr import procesar_factura_pdf  # noqa: E402
 
 
 def _bloque_yaml(f) -> str:
@@ -93,12 +93,14 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        if args.tipo:
-            parser_factura = FacturaParserFactory.crear_por_tipo(args.tipo)
-        else:
-            parser_factura = FacturaParserFactory.detectar_y_crear(args.ruta_pdf)
-        factura = parser_factura.parsear(args.ruta_pdf, args.planta_id)
-    except (FacturaDistribuidoraIlegibleError, ValueError) as e:
+        contenido_pdf = Path(args.ruta_pdf).read_bytes()
+        factura = procesar_factura_pdf(
+            contenido_pdf,
+            args.ruta_pdf,
+            args.planta_id,
+            args.tipo,
+        )
+    except (FacturaDistribuidoraIlegibleError, ValueError, OSError) as e:
         print(f"[ERROR] No se pudo parsear la factura: {e}", file=sys.stderr)
         return 1
 

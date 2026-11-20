@@ -501,6 +501,54 @@ def test_edelap_factura_202402_sin_exceso_usa_demanda_registrada(tmp_path):
     )
 
 
+
+def test_edelap_factura_acepta_letra_o_mayuscula_en_numero_de_factura_ocr(tmp_path):
+    """El OCR puede confundir el símbolo ordinal Nº con las letras NO."""
+    lineas = [
+        linea.replace(
+            "Período: 202402 Nº de factura:",
+            "Período: 202402 NO de factura:",
+        )
+        for linea in LINEAS_EDELAP_202402
+    ]
+    assert any("Período: 202402 NO de factura:" in linea for linea in lineas)
+
+    ruta_pdf = str(tmp_path / "edelap_202402_ocr.pdf")
+    _generar_pdf(ruta_pdf, lineas)
+
+    factura = ParserFacturaPotenciaEdelap().parsear(ruta_pdf, PLANTA_ID)
+
+    assert factura.periodo == "2024-02"
+    assert factura.numero_factura == "0020-01766800"
+    assert factura.potencia_contratada_punta_kw == pytest.approx(800.0)
+    assert factura.potencia_contratada_fuera_punta_kw == pytest.approx(850.0)
+
+
+
+def test_edelap_factura_ocr_extrae_total_del_primer_vencimiento(tmp_path):
+    """El OCR puede reconocer mal el ordinal del primer vencimiento."""
+    lineas = [
+        linea.replace(
+            "Vencimientos Recargo Importe:",
+            "Vencimientos Recargo",
+        ).replace(
+            "1º 11/03/2024 4.325.173,17",
+            "1% 09/02/2024 5.143.346,53",
+        ).replace(
+            "2º 18/03/2024 146.959,92 4.472.133,09",
+            "14/02/2024 134.749,46 5.278.095,99",
+        )
+        for linea in LINEAS_EDELAP_202402
+    ]
+
+    ruta_pdf = str(tmp_path / "edelap_202402_ocr_vencimientos.pdf")
+    _generar_pdf(ruta_pdf, lineas)
+
+    factura = ParserFacturaPotenciaEdelap().parsear(ruta_pdf, PLANTA_ID)
+
+    assert factura.importe_total_ars == pytest.approx(5143346.53)
+
+
 def _registrada(factura) -> tuple:
     return (
         factura.energia_registrada_punta_kwh,

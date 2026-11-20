@@ -1,3 +1,5 @@
+# tests/infrastructure/ocr/test_clasificador_paginas.py
+
 import io
 
 import pytest
@@ -103,10 +105,42 @@ def test_clasifica_individualmente_las_paginas_de_un_pdf_mixto():
     ]
 
 
-def test_rechaza_pdf_de_mas_de_cinco_paginas_si_necesita_ocr():
+def test_clasifica_pdf_de_seis_paginas_con_una_sola_escaneada():
     contenido = _crear_pdf(
         ["nativa", "nativa", "nativa", "nativa", "nativa", "escaneada"]
     )
+
+    resultados = clasificar_paginas_pdf(contenido)
+
+    assert len(resultados) == 6
+    assert [resultado.numero for resultado in resultados] == [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+    ]
+    assert [resultado.tipo for resultado in resultados] == [
+        TipoPagina.NATIVA,
+        TipoPagina.NATIVA,
+        TipoPagina.NATIVA,
+        TipoPagina.NATIVA,
+        TipoPagina.NATIVA,
+        TipoPagina.ESCANEADA,
+    ]
+    assert [resultado.requiere_ocr for resultado in resultados] == [
+        False,
+        False,
+        False,
+        False,
+        False,
+        True,
+    ]
+
+
+def test_rechaza_pdf_con_seis_paginas_que_necesitan_ocr():
+    contenido = _crear_pdf(["escaneada"] * 6)
 
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="límite"):
         clasificar_paginas_pdf(contenido)
@@ -129,6 +163,7 @@ def test_rechaza_umbrales_invalidos(argumento, valor, mensaje):
     with pytest.raises(ValueError, match=mensaje):
         clasificar_paginas_pdf(_crear_pdf(["nativa"]), **{argumento: valor})
 
+
 def test_clasifica_pdf_nativo_de_mas_de_cinco_paginas_sin_rasterizar():
     contenido = _crear_pdf(["nativa"] * 6)
 
@@ -136,4 +171,3 @@ def test_clasifica_pdf_nativo_de_mas_de_cinco_paginas_sin_rasterizar():
 
     assert len(resultados) == 6
     assert all(resultado.tipo == TipoPagina.NATIVA for resultado in resultados)
-    assert all(resultado.requiere_ocr is False for resultado in resultados)

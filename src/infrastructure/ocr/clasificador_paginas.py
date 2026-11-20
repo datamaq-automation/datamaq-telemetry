@@ -1,3 +1,5 @@
+# src/infrastructure/ocr/clasificador_paginas.py
+
 """Clasificación de páginas PDF según su contenido y calidad para OCR."""
 
 from dataclasses import dataclass
@@ -7,7 +9,7 @@ from io import BytesIO
 import pdfplumber
 from PIL import Image, ImageStat
 
-from src.infrastructure.ocr.rasterizador_pdf import rasterizar_pdf
+from src.infrastructure.ocr.rasterizador_pdf import rasterizar_paginas_pdf
 
 
 class TipoPagina(str, Enum):
@@ -76,98 +78,96 @@ def _calcular_contraste(imagen: Image.Image) -> float:
     return ImageStat.Stat(escala_grises).stddev[0]
 
 
+def _crear_resultado_pagina_nativa(indice: int, texto: str) -> ResultadoPagina:
+    """Construye el resultado de una página con texto nativo suficiente."""
+    cantidad = len(texto)
+    return ResultadoPagina(
+        numero=indice + 1,
+        tipo=TipoPagina.NATIVA,
+        requiere_ocr=False,
+        caracteres_extraidos=cantidad,
+        resolucion_dpi=None,
+        contraste=None,
+        motivo="La página contiene texto extraíble suficiente.",
+    )
+
+
+def _crear_resultado_pagina_sin_texto(
+    indice: int,
+    pagina,
+    imagen,
+    dpi_minimos: float,
+    contraste_minimo: float,
+    cantidad_caracteres: int,
+) -> ResultadoPagina:
+    """Evalúa resolución y contraste para clasificar una página sin texto."""
+    resolucion = _calcular_resolucion_dpi(pagina)
+    contraste = _calcular_contraste(imagen)
+
+    es_escaneada = (
+        resolucion is not None
+        and resolucion >= dpi_minimos
+        and contraste >= contraste_minimo
+    )
+
+    return ResultadoPagina(
+        numero=indice + 1,
+        tipo=TipoPagina.ESCANEADA if es_escaneada else TipoPagina.ILEGIBLE,
+        requiere_ocr=es_escaneada,
+        caracteres_extraidos=cantidad_caracteres,
+        resolucion_dpi=resolucion,
+        contraste=contraste,
+        motivo=(
+            "Página sin texto extraíble, con imagen de cobertura y calidad "
+            "suficientes para intentar OCR."
+            if es_escaneada
+            else "La página no reúne los criterios mínimos para procesarse "
+            "con OCR automáticamente."
+        ),
+    )
+
+
 def clasificar_paginas_pdf(
     contenido_pdf: bytes,
     caracteres_minimos: int = 20,
     dpi_minimos: float = 150.0,
     contraste_minimo: float = 15.0,
 ) -> list[ResultadoPagina]:
-    """Clasifica cada página como nativa, escaneada o ilegible.
-
-    Las páginas con texto extraíble suficiente se consideran nativas.
-    Las páginas sin texto se evalúan mediante cobertura de imagen,
-    resolución estimada y contraste.
-
-    Los umbrales son configurables y deben validarse con documentos reales.
-    El rasterizador conserva su límite de cinco páginas por documento.
-    """
+    """Clasifica cada página como nativa, escaneada o ilegible."""
     if not contenido_pdf:
         raise ValueError("El contenido del PDF está vacío.")
-
     if caracteres_minimos < 0:
         raise ValueError("El mínimo de caracteres no puede ser negativo.")
-
     if dpi_minimos <= 0:
         raise ValueError("El DPI mínimo debe ser mayor que cero.")
-
     if contraste_minimo < 0:
         raise ValueError("El contraste mínimo no puede ser negativo.")
 
     resultados = []
-
     with pdfplumber.open(BytesIO(contenido_pdf)) as documento:
-        cantidad_paginas = len(documento.pages)
-
-        if cantidad_paginas == 0:
+        if not documento.pages:
             raise ValueError("El PDF no contiene páginas.")
 
         textos = [pagina.extract_text() or "" for pagina in documento.pages]
-
         indices_sin_texto = [
-            indice
-            for indice, texto in enumerate(textos)
+            i for i, texto in enumerate(textos)
             if len(texto.strip()) < caracteres_minimos
         ]
-
-        imagenes = []
-
-        if indices_sin_texto:
-            # Se respeta el límite de páginas del rasterizador.
-            imagenes = rasterizar_pdf(contenido_pdf)
+        imagenes = rasterizar_paginas_pdf(contenido_pdf, indices_sin_texto)
 
         for indice, pagina in enumerate(documento.pages):
             texto = textos[indice].strip()
-            cantidad_caracteres = len(texto)
-
-            if cantidad_caracteres >= caracteres_minimos:
-                resultados.append(
-                    ResultadoPagina(
-                        numero=indice + 1,
-                        tipo=TipoPagina.NATIVA,
-                        requiere_ocr=False,
-                        caracteres_extraidos=cantidad_caracteres,
-                        resolucion_dpi=None,
-                        contraste=None,
-                        motivo="La página contiene texto extraíble suficiente.",
-                    )
+            if len(texto) >= caracteres_minimos:
+                resultado = _crear_resultado_pagina_nativa(indice, texto)
+            else:
+                resultado = _crear_resultado_pagina_sin_texto(
+                    indice,
+                    pagina,
+                    imagenes[indice],
+                    dpi_minimos,
+                    contraste_minimo,
+                    len(texto),
                 )
-                continue
-
-            resolucion = _calcular_resolucion_dpi(pagina)
-            contraste = _calcular_contraste(imagenes[indice])
-
-            es_escaneada = (
-                resolucion is not None
-                and resolucion >= dpi_minimos
-                and contraste >= contraste_minimo
-            )
-
-            resultados.append(
-                ResultadoPagina(
-                    numero=indice + 1,
-                    tipo=TipoPagina.ESCANEADA if es_escaneada else TipoPagina.ILEGIBLE,
-                    requiere_ocr=es_escaneada,
-                    caracteres_extraidos=cantidad_caracteres,
-                    resolucion_dpi=resolucion,
-                    contraste=contraste,
-                    motivo=(
-                        "Página sin texto extraíble, con imagen de cobertura y calidad "
-                        "suficientes para intentar OCR."
-                        if es_escaneada
-                        else "La página no reúne los criterios mínimos para procesarse "
-                        "con OCR automáticamente."
-                    ),
-                )
-            )
+            resultados.append(resultado)
 
     return resultados

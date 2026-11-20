@@ -253,3 +253,168 @@ def extraer_texto_ocr(
         time.monotonic() - inicio,
     )
     return texto
+
+
+def _validar_parametros_palabras_ocr(
+    paginas: Sequence[Image.Image],
+    dpi: float,
+    numeros_paginas: Sequence[int] | None,
+    timeout_pagina_s: float,
+    timeout_total_s: float,
+) -> tuple[list[int], float]:
+    """Valida los parámetros y prepara los números de página y la conversión."""
+    if not paginas:
+        raise ValueError("paginas no puede estar vacío.")
+    if not math.isfinite(dpi) or dpi <= 0:
+        raise ValueError(f"dpi debe ser un número finito mayor que 0, se recibió {dpi}.")
+
+    for nombre, valor in (
+        ("timeout_pagina_s", timeout_pagina_s),
+        ("timeout_total_s", timeout_total_s),
+    ):
+        if not (math.isfinite(valor) and valor > 0):
+            raise ValueError(
+                f"{nombre} debe ser un número finito mayor que 0, se recibió {valor}."
+            )
+
+    numeros = (
+        list(range(1, len(paginas) + 1))
+        if numeros_paginas is None
+        else list(numeros_paginas)
+    )
+    if len(numeros) != len(paginas):
+        raise ValueError("Debe indicarse un número de página por cada imagen.")
+    if any(
+        not isinstance(numero, int) or isinstance(numero, bool) or numero < 1
+        for numero in numeros
+    ):
+        raise ValueError("Los números de página deben ser enteros positivos.")
+    if len(set(numeros)) != len(numeros):
+        raise ValueError("Los números de página no pueden repetirse.")
+
+    return numeros, 72 / dpi
+
+
+def _extraer_palabras_de_pagina_ocr(
+    imagen: Image.Image,
+    numero: int,
+    idioma: str,
+    timeout: float,
+    mensaje_timeout: str,
+    factor_conversion: float,
+) -> tuple[list[dict[str, Any]], list[str], list[float]]:
+    """Reconoce una página y convierte sus palabras a coordenadas PDF."""
+    datos = _reconocer_pagina(
+        imagen, idioma, timeout, numero, mensaje_timeout
+    )
+    lineas = _reconstruir_lineas(datos)
+    confianzas = _confianzas_de_palabras(datos)
+    palabras = []
+
+    columnas = zip(
+        datos["text"],
+        datos["left"],
+        datos["top"],
+        datos["width"],
+        datos["height"],
+        datos["conf"],
+        datos["block_num"],
+        datos["par_num"],
+        datos["line_num"],
+        strict=True,
+    )
+
+    for texto, izquierda, arriba, ancho, alto, confianza, bloque, parrafo, linea in columnas:
+        palabra = texto.strip()
+        confianza = float(confianza)
+        if not palabra or confianza < 0:
+            continue
+
+        x0 = float(izquierda) * factor_conversion
+        top = float(arriba) * factor_conversion
+        width = float(ancho) * factor_conversion
+        height = float(alto) * factor_conversion
+
+        palabras.append({
+            "text": palabra,
+            "x0": x0,
+            "top": top,
+            "x1": x0 + width,
+            "bottom": top + height,
+            "width": width,
+            "height": height,
+            "conf": confianza,
+            "page_num": numero,
+            "block_num": int(bloque),
+            "par_num": int(parrafo),
+            "line_num": int(linea),
+        })
+
+    return palabras, lineas, confianzas
+
+
+def extraer_palabras_ocr(
+    paginas: Sequence[Image.Image],
+    *,
+    dpi: float = 300,
+    numeros_paginas: Sequence[int] | None = None,
+    idioma: str = IDIOMA_POR_DEFECTO,
+    timeout_pagina_s: float = TIMEOUT_PAGINA_S,
+    timeout_total_s: float = TIMEOUT_TOTAL_S,
+) -> list[dict[str, Any]]:
+    """Extrae palabras OCR con coordenadas y estructura de líneas."""
+    numeros, factor_conversion = _validar_parametros_palabras_ocr(
+        paginas, dpi, numeros_paginas, timeout_pagina_s, timeout_total_s
+    )
+    verificar_tesseract(idioma)
+
+    inicio = time.monotonic()
+    palabras_resultado = []
+    lineas = []
+    confianzas = []
+
+    for imagen, numero in zip(paginas, numeros, strict=True):
+        restante = timeout_total_s - (time.monotonic() - inicio)
+        if restante <= 0:
+            raise OcrTiempoExcedidoError(
+                f"El OCR superó el tiempo total máximo de {timeout_total_s:g} s "
+                f"antes de procesar la página {numero}."
+            )
+
+        if restante < timeout_pagina_s:
+            mensaje_timeout = (
+                f"El OCR superó el tiempo total máximo de {timeout_total_s:g} s "
+                f"en la página {numero}."
+            )
+        else:
+            mensaje_timeout = (
+                f"El OCR de la página {numero} superó el tiempo máximo "
+                f"de {timeout_pagina_s:g} s."
+            )
+
+        palabras, texto_lineas, confianza_pagina = _extraer_palabras_de_pagina_ocr(
+            imagen,
+            numero,
+            idioma,
+            min(timeout_pagina_s, restante),
+            mensaje_timeout,
+            factor_conversion,
+        )
+        palabras_resultado.extend(palabras)
+        lineas.extend(texto_lineas)
+        confianzas.extend(confianza_pagina)
+
+    texto = "\n".join(lineas)
+    confianza_media = sum(confianzas) / len(confianzas) if confianzas else 0.0
+    _validar_resultado(texto, confianza_media)
+
+    logger.info(
+        "OCR estructurado completado: paginas=%d palabras=%d caracteres=%d "
+        "confianza_media=%.1f duracion_s=%.2f",
+        len(paginas),
+        len(palabras_resultado),
+        len(texto),
+        confianza_media,
+        time.monotonic() - inicio,
+    )
+    return palabras_resultado
