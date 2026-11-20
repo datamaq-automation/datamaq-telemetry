@@ -115,57 +115,8 @@ async def _recolectar_planta(planta_id: str, horas: int, token: str | None) -> d
     }
 
 
-async def datamaq_consultar_alertas(
-    planta_id: str,
-    solo_abiertas: bool = True,
-    ctx: Context | None = None,
-) -> list[dict[str, Any]]:
-    """Lista las alertas eléctricas y operativas aisladas para la planta especificada.
-
-    Aisla y enriquece las alertas correspondientes a los medidores de la planta con
-    `planta_id` y `dispositivo_tag`. Discrimina alertas por bajo factor de potencia según
-    los criterios normativos:
-    - Umbral tarifario clásico de distribuidoras (FP < 0.85): penalizaciones severas y recargos.
-    - Umbral normativo regulatorio vigente ENRE 628/2024 (FP < 0.95): requerimiento federal
-      de eficiencia y base de dimensionamiento de bancos de capacitores.
-
-    Args:
-        planta_id: Identificador de la planta industrial.
-        solo_abiertas: Si es True, solo retorna alertas no resueltas.
-        ctx: Contexto de ejecución FastMCP inyectado automáticamente.
-    """
-    token = _resolver_token(ctx)
-    dispositivos_resp = await _ejecutar_peticion(
-        "GET", "/api/v1/dispositivos", token=token, params={"planta_id": planta_id}
-    )
-    dispositivos_map: dict[str, str] = {}
-    if isinstance(dispositivos_resp, list):
-        for d in dispositivos_resp:
-            if isinstance(d, dict) and d.get("id"):
-                dispositivos_map[d["id"]] = d.get("ubicacion_tag") or d.get("nombre") or d["id"]
-
-    parametros: dict[str, Any] = {
-        "planta_id": planta_id,
-        "solo_abiertas": solo_abiertas,
-    }
-    resultado = await _ejecutar_peticion("GET", "/api/v1/alertas", token=token, params=parametros)
-    alertas_raw = resultado if isinstance(resultado, list) else [resultado]
-
-    alertas_filtradas: list[dict[str, Any]] = []
-    for a in alertas_raw:
-        if not isinstance(a, dict):
-            continue
-        dev_id = a.get("dispositivo_id")
-        if dev_id and dev_id in dispositivos_map:
-            alerta_enriquecida = dict(a)
-            alerta_enriquecida["planta_id"] = planta_id
-            alerta_enriquecida["dispositivo_tag"] = dispositivos_map[dev_id]
-            alertas_filtradas.append(alerta_enriquecida)
-
-    return _sin_ubicacion(alertas_filtradas)
-
-
 # Tool #2 certificada y promovida a tools/mcp/server.py: datamaq_analizar_factor_potencia (Issue #201, Res. ENRE 628/2024).
+# Tool #5 certificada y promovida a tools/mcp/server.py: datamaq_consultar_alertas (Épico #195).
 
 
 async def datamaq_consultar_penalizaciones(

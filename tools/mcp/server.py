@@ -747,6 +747,72 @@ async def datamaq_consultar_calidad_enre628(
     return _sin_ubicacion(payload)
 
 
+@mcp.tool()
+async def datamaq_consultar_alertas(
+    planta_id: str,
+    solo_abiertas: bool = True,
+    ctx: Context | None = None,
+) -> list[dict[str, Any]]:
+    """Consulta el historial de alertas eléctricas, operativas y metrológicas de una planta industrial.
+
+    Identifica y aisla los eventos de anomalía en los medidores de la planta especificada, enriqueciendo
+    cada alerta con el tag descriptivo del medidor (`dispositivo_tag`) y garantizando aislamiento multitenant.
+
+    Tipos de alerta diagnosticados:
+    - `BAJO_FACTOR_POTENCIA`: Factor de potencia medio por debajo del umbral regulatorio (Res. ENRE 628/2024 cos φ < 0.95)
+      o contractual histórico (cos φ < 0.85).
+    - `SOBRECOMPENSACION_REACTIVA`: Inyección capacitiva indebida a la red por banco descalibrado (Q < 0, cos φ capacitivo).
+    - `TI_INVERTIDO`: Transformador de intensidad conectado en contrafase (potencia activa negativa anómala).
+    - `TI_DESCONECTADO`: Falta de señal de corriente en fase bajo carga activa.
+    - `TENSION_FUERA_DE_RANGO`: Desviación de tensión superior al límite de tolerancia de red (+10% / -10%).
+    - `DISPOSITIVO_OFFLINE`: Pérdida de comunicación o enlace del concentrador/medidor por más de 15 minutos.
+
+    Privacidad y DLP (Ley 25.326 / ISO 27001):
+    - Se eliminan coordenadas geográficas, direcciones postales y datos de contacto en las respuestas.
+
+    Args:
+        planta_id: Identificador único de la planta industrial (obtenido con `datamaq_listar_plantas`).
+        solo_abiertas: Si es True, retorna solo alertas activas no resueltas. Si es False, incluye históricas resueltas.
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer.
+
+    Returns:
+        Lista de alertas ordenadas cronológicamente, con ID, tipo, severidad, mensaje, dispositivo_id,
+        dispositivo_tag y marcas temporales (creada_en, resuelta_en).
+    """
+    token = _resolver_token(ctx)
+    dispositivos_resp = await _ejecutar_peticion(
+        "GET", "/api/v1/dispositivos", token=token, params={"planta_id": planta_id}
+    )
+    dispositivos_map: dict[str, str] = {}
+    if isinstance(dispositivos_resp, list):
+        for d in dispositivos_resp:
+            if isinstance(d, dict) and d.get("id"):
+                dispositivos_map[d["id"]] = d.get("ubicacion_tag") or d.get("nombre") or d["id"]
+
+    if not dispositivos_map:
+        return []
+
+    parametros: dict[str, Any] = {
+        "planta_id": planta_id,
+        "solo_abiertas": solo_abiertas,
+    }
+    resultado = await _ejecutar_peticion("GET", "/api/v1/alertas", token=token, params=parametros)
+    alertas_raw = resultado if isinstance(resultado, list) else [resultado]
+
+    alertas_filtradas: list[dict[str, Any]] = []
+    for a in alertas_raw:
+        if not isinstance(a, dict):
+            continue
+        dev_id = a.get("dispositivo_id")
+        if dev_id and dev_id in dispositivos_map:
+            alerta_enriquecida = dict(a)
+            alerta_enriquecida["planta_id"] = planta_id
+            alerta_enriquecida["dispositivo_tag"] = dispositivos_map[dev_id]
+            alertas_filtradas.append(alerta_enriquecida)
+
+    return _sin_ubicacion(alertas_filtradas)
+
+
 def main() -> None:
     """Punto de entrada principal para ejecutar el servidor MCP en modo stdio."""
     mcp.run(transport="stdio")
