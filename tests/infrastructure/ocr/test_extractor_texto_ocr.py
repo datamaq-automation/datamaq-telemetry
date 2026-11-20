@@ -4,9 +4,14 @@ import copy
 
 import pytest
 
+from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.ocr.extractor_texto_ocr import (
+    CONFIANZA_MINIMA_OCR,
+    MIN_CARACTERES_OCR,
     MIN_CARACTERES_TEXTO_NATIVO,
+    MIN_PROPORCION_ALFANUMERICA,
     _reconstruir_lineas,
+    _validar_resultado,
     texto_nativo_es_insuficiente,
 )
 
@@ -160,3 +165,190 @@ def test_reconstruye_la_estructura_real_que_entrega_tesseract():
     datos = {nombre: [fila[i] for fila in filas] for i, nombre in enumerate(columnas)}
 
     assert _reconstruir_lineas(datos) == ["EDENOR", "FACTURA DE SERVICIO ELECTRICO", "Cliente:"]
+
+
+# Factura sintética (datos ficticios) de 140 caracteres: lo suficientemente larga y limpia para ser válida.
+TEXTO_FACTURA = (
+    "EDENOR\nFACTURA DE SERVICIO ELECTRICO\nCliente: 12345678\nPeriodo: 11/2026\n"
+    "Consumo: 1250 kWh\nTOTAL A PAGAR: $125.430,50\nVencimiento: 25/11/2026"
+)
+
+
+def _mensaje(texto, confianza, **umbrales):
+    """Devuelve el mensaje con el que `_validar_resultado` rechaza el resultado (falla si no lo rechaza)."""
+    with pytest.raises(FacturaDistribuidoraIlegibleError) as error:
+        _validar_resultado(texto, confianza, **umbrales)
+    return str(error.value)
+
+
+def test_los_umbrales_del_ocr_son_los_aprobados_y_provisionales():
+    assert MIN_CARACTERES_OCR == 100
+    assert MIN_PROPORCION_ALFANUMERICA == 0.5
+    assert CONFIANZA_MINIMA_OCR == 60
+
+
+def test_un_resultado_valido_no_devuelve_nada():
+    assert _validar_resultado(TEXTO_FACTURA, 91.7) is None
+
+
+def test_texto_vacio_se_rechaza_con_un_mensaje_propio():
+    assert _mensaje("", 90.0) == "El OCR no reconoció texto en el documento."
+
+
+@pytest.mark.parametrize("texto", ["   ", "\n\n\n", "\t \u00a0\n"])
+def test_texto_de_solo_blancos_se_rechaza_como_vacio(texto):
+    assert _mensaje(texto, 90.0) == "El OCR no reconoció texto en el documento."
+
+
+def test_justo_por_debajo_del_minimo_de_caracteres_se_rechaza():
+    assert _mensaje("a" * 99, 90.0) == "El OCR devolvió solo 99 caracteres (mínimo 100)."
+
+
+def test_justo_en_el_minimo_de_caracteres_se_acepta():
+    assert _validar_resultado("a" * 100, 90.0) is None
+
+
+def test_los_blancos_de_los_bordes_no_cuentan_para_el_minimo():
+    assert "solo 99 caracteres" in _mensaje("  \n" + "a" * 99 + "\n  ", 90.0)
+
+
+def test_texto_que_parece_ruido_se_rechaza():
+    ruido = "|.,~_-" * 20  # 120 caracteres, ninguno alfanumérico
+    esperado = "El texto del OCR parece ruido: solo el 0,0 % de sus caracteres son letras o dígitos (mínimo 50 %)."
+
+    assert _mensaje(ruido, 90.0) == esperado
+
+
+def test_proporcion_alfanumerica_justo_en_el_minimo_se_acepta():
+    assert _validar_resultado("a" * 50 + "." * 50, 90.0) is None  # 50 de 100 = 0,5
+
+
+def test_proporcion_alfanumerica_justo_por_debajo_del_minimo_se_rechaza():
+    esperado = "El texto del OCR parece ruido: solo el 49,0 % de sus caracteres son letras o dígitos (mínimo 50 %)."
+
+    assert _mensaje("a" * 49 + "." * 51, 90.0) == esperado  # 49 de 100 = 0,49
+
+
+def test_los_blancos_no_cuentan_en_la_proporcion_alfanumerica():
+    texto = "a" * 60 + " " * 200 + "b" * 40  # 100 caracteres alfanuméricos separados por muchos blancos
+
+    assert _validar_resultado(texto, 90.0) is None
+
+
+def test_las_letras_con_tilde_y_la_enie_cuentan_como_alfanumericas():
+    assert _validar_resultado("ñáéíóú" * 20, 90.0) is None
+
+
+def test_confianza_justo_en_el_minimo_se_acepta():
+    assert _validar_resultado(TEXTO_FACTURA, 60.0) is None
+
+
+def test_confianza_justo_por_debajo_del_minimo_se_rechaza():
+    assert _mensaje(TEXTO_FACTURA, 59.9) == "El OCR tiene una confianza media de 59,9 (mínima 60)."
+
+
+def test_confianza_baja_informa_la_cifra_y_el_minimo():
+    assert _mensaje(TEXTO_FACTURA, 53.3) == "El OCR tiene una confianza media de 53,3 (mínima 60)."
+
+
+def test_informa_solo_el_primer_criterio_que_falla():
+    # "." * 10 incumple caracteres, proporción y confianza: se informa solo el de caracteres.
+    mensaje = _mensaje("." * 10, 10.0)
+    assert "solo 10 caracteres" in mensaje
+    assert "ruido" not in mensaje and "confianza" not in mensaje
+
+    # "." * 150 pasa el mínimo de caracteres pero es ruido y además tiene baja confianza: se informa el ruido.
+    mensaje = _mensaje("." * 150, 10.0)
+    assert "parece ruido" in mensaje
+    assert "confianza" not in mensaje
+
+
+@pytest.mark.parametrize(
+    ("texto", "confianza"),
+    [
+        ("TOKENPRIVADO", 90.0),  # rechazado por corto
+        ("TOKENPRIVADO" + "|" * 200, 90.0),  # rechazado por ruido
+        ("TOKENPRIVADO " * 20, 10.0),  # rechazado por confianza baja
+    ],
+)
+def test_el_mensaje_nunca_incluye_el_texto_reconocido(texto, confianza):
+    assert "TOKENPRIVADO" not in _mensaje(texto, confianza)
+
+
+def test_la_excepcion_es_de_dominio_y_conserva_el_mensaje():
+    with pytest.raises(FacturaDistribuidoraIlegibleError) as error:
+        _validar_resultado("", 90.0)
+
+    assert error.value.mensaje == str(error.value)
+
+
+def test_los_umbrales_son_configurables():
+    assert _validar_resultado("a" * 10, 90.0, min_caracteres=10) is None
+    assert "solo 10 caracteres (mínimo 11)" in _mensaje("a" * 10, 90.0, min_caracteres=11)
+    assert "mínimo 90 %" in _mensaje("a" * 80 + "." * 20, 90.0, min_proporcion_alfanumerica=0.9)
+    assert "mínima 80" in _mensaje(TEXTO_FACTURA, 70.0, confianza_minima=80)
+
+
+@pytest.mark.parametrize(
+    ("parametro", "valor"),
+    [
+        ("min_caracteres", 0),
+        ("min_caracteres", -1),
+        ("min_proporcion_alfanumerica", 0),
+        ("min_proporcion_alfanumerica", -0.1),
+        ("min_proporcion_alfanumerica", 1.1),
+        ("min_proporcion_alfanumerica", float("nan")),
+        ("confianza_minima", -1),
+        ("confianza_minima", 100.1),
+        ("confianza_minima", float("nan")),
+    ],
+)
+def test_umbral_fuera_de_rango_es_un_error_de_uso(parametro, valor):
+    with pytest.raises(ValueError, match=parametro):
+        _validar_resultado(TEXTO_FACTURA, 90.0, **{parametro: valor})
+
+
+@pytest.mark.parametrize("confianza", [-0.1, 100.1, float("nan"), float("inf")])
+def test_confianza_media_fuera_de_rango_es_un_error_de_uso(confianza):
+    with pytest.raises(ValueError, match="confianza_media"):
+        _validar_resultado(TEXTO_FACTURA, confianza)
+
+
+def test_los_extremos_de_los_rangos_son_validos():
+    assert _validar_resultado(TEXTO_FACTURA, 100.0) is None
+    assert _validar_resultado(TEXTO_FACTURA, 0.0, confianza_minima=0) is None
+    assert _validar_resultado("a" * 100, 90.0, min_proporcion_alfanumerica=1) is None
+    assert _validar_resultado("a", 90.0, min_caracteres=1) is None
+
+
+def test_los_parametros_se_validan_antes_que_el_texto():
+    with pytest.raises(ValueError, match="min_caracteres"):
+        _validar_resultado("", 90.0, min_caracteres=0)  # con texto vacío, igual es un error de uso
+
+
+@pytest.mark.parametrize(
+    ("confianza", "mostrada"),
+    [(59.96, "59,9"), (59.99, "59,9"), (59.9, "59,9"), (50, "50,0"), (0.0, "0,0")],
+)
+def test_la_confianza_se_trunca_y_nunca_se_muestra_igual_al_minimo(confianza, mostrada):
+    # 59,96 redondeado a un decimal sería 60,0: igual al mínimo, pero está por debajo. Se trunca a 59,9.
+    assert _mensaje(TEXTO_FACTURA, confianza) == f"El OCR tiene una confianza media de {mostrada} (mínima 60)."
+
+
+@pytest.mark.parametrize(
+    ("alfanumericos", "total", "mostrada"),
+    [(4996, 10000, "49,9"), (4999, 10000, "49,9"), (499, 1000, "49,9"), (49, 100, "49,0")],
+)
+def test_la_proporcion_se_trunca_y_nunca_se_muestra_igual_al_minimo(alfanumericos, total, mostrada):
+    # 49,96 % redondeado a un decimal sería 50,0 %: igual al mínimo, pero está por debajo. Se trunca a 49,9 %.
+    texto = "a" * alfanumericos + "." * (total - alfanumericos)
+    esperado = (
+        f"El texto del OCR parece ruido: solo el {mostrada} % de sus caracteres son letras o dígitos (mínimo 50 %)."
+    )
+
+    assert _mensaje(texto, 90.0) == esperado
+
+
+def test_los_minimos_con_decimales_se_muestran_con_coma():
+    assert "(mínimo 75,5 %)" in _mensaje("a" * 75 + "." * 25, 90.0, min_proporcion_alfanumerica=0.755)
+    assert "(mínima 59,5)" in _mensaje(TEXTO_FACTURA, 59.0, confianza_minima=59.5)
