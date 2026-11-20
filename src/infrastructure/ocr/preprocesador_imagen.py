@@ -1,13 +1,17 @@
 """src/infrastructure/ocr/preprocesador_imagen.py — limpia una página rasterizada antes de pasarla al OCR.
 
-Un OCR rinde mucho mejor sobre una imagen limpia y en blanco y negro. Este módulo aplica, con Pillow
-solamente (sin OpenCV ni NumPy), cuatro pasos sobre una página ya convertida a imagen:
+Un OCR rinde mucho mejor sobre una imagen limpia y con buen contraste. Este módulo aplica, con Pillow
+solamente (sin OpenCV ni NumPy), estos pasos sobre una página ya convertida a imagen:
 
 1. Escala de grises: el color no aporta información para leer texto.
 2. Autocontraste: estira el histograma para aprovechar todo el rango de grises (0-255).
 3. Reducción de ruido: un filtro de mediana elimina puntos aislados sin borrar los trazos del texto.
-4. Binarización: cada píxel pasa a negro o blanco según un umbral que se calcula automáticamente
-   con el método de Otsu (no es un valor fijo, se adapta a cada imagen).
+4. (Opcional) Binarización con Otsu: cada píxel pasa a negro o blanco según un umbral que se calcula
+   automáticamente con el método de Otsu. NO se aplica por defecto: es un umbral global y, cuando la
+   iluminación es desigual (por ejemplo, una sombra sobre la hoja), puede dejar zonas enteras en negro y
+   destruir el texto. En una prueba local con una única factura sintética degradada con sombra, los pasos
+   1 a 3 leyeron mejor que los pasos 1 a 4; el resultado es preliminar y no permite generalizar. Se
+   mantiene disponible para poder compararlo (`aplicar_otsu=True`).
 
 Es independiente de la distribuidora: solo recibe y devuelve imágenes.
 """
@@ -65,13 +69,20 @@ def binarizar(imagen: Image.Image, umbral: int) -> Image.Image:
     return imagen.point(tabla)
 
 
-def preprocesar_pagina(imagen: Image.Image) -> Image.Image:
-    """Devuelve una copia de la página lista para Tesseract: modo "L" con solo los valores 0 y 255.
+def preprocesar_pagina(imagen: Image.Image, *, aplicar_otsu: bool = False) -> Image.Image:
+    """Devuelve una copia de la página lista para Tesseract, siempre en modo "L" (escala de grises).
+
+    Por defecto aplica escala de grises, autocontraste y filtro de mediana: la imagen conserva sus
+    tonos de gris. Con `aplicar_otsu=True` agrega además la binarización con el umbral de Otsu y la
+    imagen queda solo con los valores 0 y 255. `aplicar_otsu` se pasa siempre por nombre, para que no
+    se active por accidente con un argumento posicional.
 
     No modifica la imagen recibida. Acepta cualquier modo de color de Pillow (RGB, RGBA, L, 1, P).
     """
     gris = ImageOps.grayscale(imagen)
     contrastada = ImageOps.autocontrast(gris)
     sin_ruido = contrastada.filter(ImageFilter.MedianFilter(size=_TAMANO_VENTANA_RUIDO))
+    if not aplicar_otsu:
+        return sin_ruido
     umbral = calcular_umbral_otsu(sin_ruido.histogram())
     return binarizar(sin_ruido, umbral)
