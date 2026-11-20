@@ -15,6 +15,7 @@ from mcp.server.fastmcp import Context
 from tools.mcp.server import (
     _limpiar_rate_limit_pat,
     datamaq_analizar_factor_potencia,
+    datamaq_consultar_alertas,
     datamaq_consultar_calidad_enre628,
     datamaq_listar_plantas,
     datamaq_optimizar_capacidad_convenida,
@@ -42,6 +43,7 @@ def test_herramientas_registradas():
         "datamaq_analizar_factor_potencia",
         "datamaq_reportar_consumo_periodo",
         "datamaq_consultar_calidad_enre628",
+        "datamaq_consultar_alertas",
     }
     assert nombres_herramientas == esperadas, f"Diferencia en herramientas: {nombres_herramientas ^ esperadas}"
 
@@ -269,6 +271,36 @@ def _handler_con_ubicacion(request: httpx.Request) -> httpx.Response:
     ruta = request.url.path
     if ruta == "/api/v1/plantas":
         return httpx.Response(200, json=[planta])
+    if ruta == "/api/v1/dispositivos":
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "medidor-alpha",
+                    "nombre": "Medidor Principal",
+                    "ubicacion_tag": "TGBT General",
+                    "direccion": "Av. Siempre Viva 742",
+                    "latitud": -34.6,
+                    "longitud": -58.4,
+                }
+            ],
+        )
+    if ruta == "/api/v1/alertas":
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": 101,
+                    "dispositivo_id": "medidor-alpha",
+                    "tipo_alerta": "TI_INVERTIDO",
+                    "severidad": "CRITICAL",
+                    "mensaje": "Fase en contrafase",
+                    "direccion": "Av. Siempre Viva 742",
+                    "latitud": -34.6,
+                    "longitud": -58.4,
+                }
+            ],
+        )
     return httpx.Response(200, json={"planta": planta, "direccion": "Av. Siempre Viva 742", "valor": 1.0})
 
 
@@ -280,6 +312,7 @@ def _handler_con_ubicacion(request: httpx.Request) -> httpx.Response:
         (datamaq_optimizar_capacidad_convenida, {"planta_id": "planta-alpha"}),
         (datamaq_reportar_consumo_periodo, {"planta_id": "planta-alpha"}),
         (datamaq_consultar_calidad_enre628, {"planta_id": "planta-alpha"}),
+        (datamaq_consultar_alertas, {"planta_id": "planta-alpha"}),
     ],
 )
 async def test_ninguna_herramienta_expone_direccion_ni_coordenadas(herramienta, argumentos):
@@ -742,3 +775,124 @@ async def test_datamaq_reportar_consumo_periodo_error_404():
 
     with pytest.raises(RuntimeError, match=r"Error 404.*no existe"):
         await datamaq_reportar_consumo_periodo(planta_id="inexistente")
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_alertas_exito_aislamiento_y_enriquecimiento():
+    """Valida enriquecimiento con dispositivo_tag y aislamiento multi-tenant en alertas."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ruta = request.url.path
+        if ruta == "/api/v1/dispositivos":
+            return httpx.Response(
+                200,
+                json=[
+                    {"id": "dev-tgbt", "ubicacion_tag": "TGBT Principal"},
+                    {"id": "dev-horno", "ubicacion_tag": "Horno Fusor"},
+                ],
+            )
+        if ruta == "/api/v1/alertas":
+            assert request.url.params.get("planta_id") == "planta-durax"
+            assert request.url.params.get("solo_abiertas") == "true"
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 1,
+                        "dispositivo_id": "dev-tgbt",
+                        "tipo_alerta": "TI_INVERTIDO",
+                        "severidad": "CRITICAL",
+                        "mensaje": "Fase invertida",
+                    },
+                    {
+                        "id": 2,
+                        "dispositivo_id": "dev-externo",
+                        "tipo_alerta": "BAJO_FACTOR_POTENCIA",
+                        "severidad": "WARNING",
+                        "mensaje": "Alerta de otra planta no aislada",
+                    },
+                    {
+                        "id": 3,
+                        "dispositivo_id": "dev-horno",
+                        "tipo_alerta": "TENSION_FUERA_DE_RANGO",
+                        "severidad": "WARNING",
+                        "mensaje": "Tensión 425V fuera de rango",
+                    },
+                ],
+            )
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    res = await datamaq_consultar_alertas(planta_id="planta-durax", solo_abiertas=True)
+
+    assert len(res) == 2
+    assert res[0]["id"] == 1
+    assert res[0]["dispositivo_tag"] == "TGBT Principal"
+    assert res[0]["planta_id"] == "planta-durax"
+    assert res[1]["id"] == 3
+    assert res[1]["dispositivo_tag"] == "Horno Fusor"
+    assert res[1]["planta_id"] == "planta-durax"
+    # dev-externo debe haber sido filtrado por aislamiento
+    assert all(a["dispositivo_id"] != "dev-externo" for a in res)
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_alertas_solo_abiertas_false():
+    """Valida paso del parámetro solo_abiertas=False hacia la API."""
+    recibido: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ruta = request.url.path
+        if ruta == "/api/v1/dispositivos":
+            return httpx.Response(200, json=[{"id": "dev-1", "nombre": "Medidor Entrada"}])
+        if ruta == "/api/v1/alertas":
+            recibido["solo_abiertas"] = str(request.url.params.get("solo_abiertas"))
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 10,
+                        "dispositivo_id": "dev-1",
+                        "tipo_alerta": "DISPOSITIVO_OFFLINE",
+                        "resuelta_en": "2026-11-20T10:00:00Z",
+                    }
+                ],
+            )
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    res = await datamaq_consultar_alertas(planta_id="planta-1", solo_abiertas=False)
+
+    assert recibido.get("solo_abiertas") == "false"
+    assert len(res) == 1
+    assert res[0]["dispositivo_tag"] == "Medidor Entrada"
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_alertas_sin_dispositivos_devuelve_vacio():
+    """Valida retorno defensivo de lista vacía si la planta no tiene medidores registrados."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/dispositivos":
+            return httpx.Response(200, json=[])
+        return httpx.Response(500, json={"error": "No debió llamarse"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    res = await datamaq_consultar_alertas(planta_id="planta-vacia")
+    assert res == []
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_alertas_error_404_planta_inexistente():
+    """Valida que una planta inexistente arroje RuntimeError 404."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "Planta no encontrada"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    with pytest.raises(RuntimeError, match=r"Error 404.*no existe"):
+        await datamaq_consultar_alertas(planta_id="planta-fantasma")
