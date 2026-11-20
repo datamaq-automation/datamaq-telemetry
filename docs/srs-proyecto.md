@@ -1,366 +1,145 @@
 # SRS — Especificación de Requisitos de Software
-## DataMaq Telemetry
+## Módulo de procesamiento y análisis de facturas eléctricas
 
-**Versión:** 1.0 — Documento para revisión del proyecto integrador
+**Proyecto:** DataMaq Telemetry
 
-**Tipo de sistema:** Plataforma de monitoreo, gestión y análisis de telemetría eléctrica.
+###  Introducción
 
----
+**Propósito**
 
-## 1. Introducción
+Este documento describe los requisitos funcionales y no funcionales del módulo de procesamiento y análisis de facturas eléctricas desarrollado como parte del proyecto DataMaq Telemetry.
 
-### 1.1. Propósito
+**Alcance**
 
-Este documento especifica los requisitos funcionales y no funcionales de DataMaq Telemetry. Su finalidad es describir las capacidades del sistema, delimitar su alcance, establecer condiciones de calidad y servir como referencia para el desarrollo, las pruebas y la evolución del producto.
+El módulo permite recibir facturas eléctricas en formato PDF, validar los archivos, extraer información disponible y generar un diagnóstico a partir de los datos obtenidos.
 
-### 1.2. Alcance
+El alcance de esta especificación se limita al módulo de facturas y no comprende el funcionamiento general de la plataforma de telemetría.
 
-DataMaq Telemetry es una plataforma backend orientada a centralizar y gestionar información eléctrica proveniente de dispositivos de medición.
+**Objetivos**
 
-El sistema contempla:
-- Recepción y procesamiento de datos de telemetría.
-- Organización de información por organizaciones, plantas y áreas o procesos.
-- Gestión de dispositivos y mediciones.
-- Consulta de información mediante API REST.
-- Comunicación en tiempo real mediante WebSockets.
-- Gestión de alertas.
-- Autenticación, autorización y aislamiento organizacional.
-- Procesamiento de facturas eléctricas y generación de diagnósticos técnicos.
+- Automatizar la extracción de información de facturas eléctricas.
+- Organizar los datos obtenidos en estructuras reutilizables.
+- Generar diagnósticos y recomendaciones cuando la información disponible lo permita.
+- Facilitar el análisis de los datos de consumo y facturación.
 
-El módulo de facturas incorpora un flujo de extracción en memoria, independiente de la persistencia histórica y de la asociación obligatoria con una planta.
+### Descripción general
 
-### 1.3. Objetivos
+**Perspectiva del producto**
 
-1. Centralizar información eléctrica de distintas instalaciones y dispositivos.
-2. Facilitar el seguimiento de mediciones y alertas.
-3. Proporcionar información estructurada para apoyar decisiones técnicas y operativas.
-4. Incorporar herramientas de procesamiento y análisis de facturas eléctricas.
-5. Mantener una arquitectura que permita evolucionar e integrar nuevas funcionalidades.
+El módulo forma parte de DataMaq Telemetry y está implementado mediante una API desarrollada con FastAPI. Utiliza Python, pdfplumber y DTO para procesar y organizar la información extraída.
 
----
+**Actores**
 
-## 2. Descripción general
+- **Usuario o sistema cliente:** envía una factura PDF para su procesamiento.
+- **Consumidor del diagnóstico:** solicita la generación de un informe a partir de los datos de una factura procesada.
 
-### 2.1. Perspectiva del producto
-
-DataMaq Telemetry es una plataforma backend desarrollada con Python y FastAPI. Su arquitectura contempla distintos mecanismos de comunicación e integración:
-
-- MQTT para la recepción de información de dispositivos.
-- Mosquitto como broker MQTT documentado.
-- MySQL/MariaDB para la persistencia.
-- API REST para exponer funcionalidades.
-- WebSockets para comunicación en tiempo real.
-
-La información se organiza mediante una estructura jerárquica que contempla organizaciones, plantas, áreas o procesos y dispositivos.
-
-### 2.2. Actores
-
-| Actor | Descripción |
-|---|---|
-| Administrador | Gestiona usuarios, permisos y recursos dentro de su ámbito autorizado. |
-| Usuario operativo | Consulta información de dispositivos, mediciones y alertas. |
-| Responsable técnico o energético | Utiliza la información disponible para analizar el comportamiento eléctrico. |
-| Dispositivo de medición | Transmite información eléctrica a la plataforma. |
-| Sistema externo | Consume los servicios expuestos mediante las interfaces de integración. |
-
-Los permisos concretos de cada perfil se rigen por la matriz de roles y permisos del proyecto.
-
-### 2.3. Entorno tecnológico
+**Entorno operativo**
 
 - Lenguaje: Python.
-- Framework backend: FastAPI.
-- Comunicación con dispositivos: MQTT.
-- Broker: Mosquitto.
-- Persistencia: MySQL/MariaDB.
-- Comunicación en tiempo real: WebSockets.
+- Framework: FastAPI.
 - Procesamiento de PDF: pdfplumber.
-
----
-
-## 3. Requisitos funcionales
-
-Los requisitos se identifican mediante códigos para facilitar su trazabilidad con los componentes y las pruebas.
-
-### 3.1. Organizaciones, instalaciones y dispositivos
-
-**RF-01. Organización jerárquica**
-
-El sistema debe organizar los recursos mediante una estructura de organizaciones, plantas y áreas o procesos.
-
-**RF-02. Gestión de dispositivos**
-
-El sistema debe contemplar la gestión de dispositivos de medición asociados a la estructura organizacional.
-
-### 3.2. Telemetría y comunicación
-
-**RF-03. Recepción de telemetría**
-
-El sistema debe recibir información transmitida por dispositivos de medición mediante MQTT.
-
-**RF-04. Procesamiento de mediciones**
-
-El sistema debe procesar los datos recibidos y disponer de información estructurada para su utilización.
-
-**RF-05. Persistencia de mediciones**
-
-El sistema debe almacenar la información de telemetría contemplada por el modelo de datos.
-
-**RF-06. Consulta de información**
-
-El sistema debe exponer servicios REST para consultar información de dispositivos y telemetría.
-
-**RF-07. Comunicación en tiempo real**
-
-El sistema debe ofrecer mecanismos de comunicación mediante WebSockets.
-
-### 3.3. Alertas y seguridad
-
-**RF-08. Gestión de alertas**
-
-El sistema debe contemplar la gestión de alertas relacionadas con el comportamiento de dispositivos y mediciones.
-
-**RF-09. Consulta de alertas**
-
-El sistema debe permitir consultar las alertas disponibles de acuerdo con los permisos del usuario.
-
-**RF-10. Autenticación**
-
-El sistema debe disponer de mecanismos de autenticación para proteger las funcionalidades correspondientes.
-
-**RF-11. Autorización**
-
-El sistema debe aplicar permisos de acceso según los roles y el contexto organizacional.
-
-**RF-12. Aislamiento organizacional**
-
-El sistema debe impedir que un usuario acceda a información de organizaciones para las cuales no posee autorización.
-
-### 3.4. Procesamiento de facturas eléctricas
-
-**RF-13. Recepción de archivos**
-
-El sistema debe permitir recibir facturas en formato PDF mediante el endpoint de procesamiento correspondiente.
-
-**RF-14. Validación de documentos**
-
-El sistema debe validar el tipo de contenido, el tamaño y la posibilidad de procesar el archivo. El flujo relevado establece un límite máximo de 10 MiB.
-
-**RF-15. Extracción de información**
-
-El extractor en memoria debe identificar información de facturas EDELAP. Entre los datos contemplados se encuentran:
-- Distribuidora.
-- Período de facturación.
-- Número de factura.
-- Tarifa.
-- Potencias contratadas y registradas por franja, cuando están disponibles.
-- Energía activa y reactiva.
-- Días facturados.
-- Total a pagar.
-
-**RF-16. Procesamiento en memoria**
-
-El extractor debe procesar el contenido del PDF directamente desde bytes, sin requerir su escritura en disco ni una asociación obligatoria con una planta.
-
-**RF-17. Representación estructurada**
-
-El resultado de la extracción debe representarse mediante `FacturaParseadaDTO`, independiente de la entidad de persistencia histórica de facturas.
-
-**RF-18. Generación de diagnóstico**
-
-El sistema debe disponer de un caso de uso que genere un diagnóstico técnico y económico a partir de un DTO de factura.
-
-**RF-19. Evaluación de potencias**
-
-El diagnóstico debe comparar las potencias registradas con las contratadas cuando dispone de los datos correspondientes.
-
-**RF-20. Evaluación del factor de potencia**
-
-El diagnóstico debe evaluar el factor de potencia cuando está disponible y utilizar 0,98 como objetivo de referencia.
-
-**RF-21. Manejo de errores**
-
-El sistema debe informar errores controlados ante documentos vacíos, ilegibles, sin texto extraíble o no compatibles con el extractor.
-
----
-
-## 4. Requisitos no funcionales
-
-**RNF-01. Seguridad**
-
-El sistema debe proteger las funcionalidades que requieren autenticación y autorización.
-
-**RNF-02. Aislamiento de información**
-
-La información de cada organización debe mantenerse aislada de la correspondiente a otras organizaciones.
-
-**RNF-03. Protección de comunicaciones**
-
-Las comunicaciones y credenciales deben gestionarse mediante mecanismos de protección adecuados al entorno de despliegue.
-
-**RNF-04. Separación de responsabilidades**
-
-La arquitectura debe mantener separadas las responsabilidades de dominio, aplicación e infraestructura.
-
-**RNF-05. Desacoplamiento**
-
-Los casos de uso deben evitar dependencias innecesarias de mecanismos de persistencia o infraestructura cuando su responsabilidad no lo requiera.
-
-**RNF-06. Mantenibilidad**
-
-El código debe facilitar la evolución de funcionalidades y la modificación independiente de componentes.
-
-**RNF-07. Validación de datos**
-
-La información recibida debe validarse antes de su procesamiento o utilización.
-
-**RNF-08. Manejo explícito de errores**
-
-Los errores deben gestionarse de forma explícita, evitando fallos silenciosos y permitiendo su diagnóstico.
-
-**RNF-09. Calidad y pruebas**
-
-Las funcionalidades deben contar con pruebas automatizadas acordes con sus responsabilidades y niveles arquitectónicos.
-
-**RNF-10. Uso eficiente de recursos**
-
-El procesamiento de facturas en memoria debe limitar el tamaño de los documentos y evitar escrituras innecesarias en disco.
-
-**RNF-11. Comunicación en tiempo real**
-
-La plataforma debe disponer de mecanismos de comunicación que permitan transmitir información sin depender exclusivamente de consultas periódicas a la API REST.
-
----
-
-## 5. Interfaces externas
-
-### 5.1. Comunicación con dispositivos
-
-La plataforma utiliza MQTT para recibir información transmitida por los dispositivos de medición compatibles.
-
-### 5.2. API REST
-
-Los servicios de la plataforma se organizan bajo el prefijo `/api/v1/`.
-
-Endpoints relevados del módulo de facturas:
-
-- `POST /api/v1/facturas/parsear-pdf`
-- `POST /api/v1/facturas/generar-informe`
-
-### 5.3. WebSockets
-
-La plataforma contempla comunicación en tiempo real mediante la ruta `/ws/live`.
-
-### 5.4. Procesamiento documental
-
-El módulo de facturas utiliza pdfplumber para extraer información textual de documentos PDF. El flujo nuevo procesa los bytes del documento en memoria y devuelve información estructurada.
-
----
-
-## 6. Criterios de aceptación
-
-| ID | Criterio |
-|---|---|
-| CA-01 | Una medición válida puede recibirse y procesarse mediante el flujo de telemetría. |
-| CA-02 | La información disponible puede consultarse mediante los servicios correspondientes. |
-| CA-03 | La plataforma ofrece comunicación mediante WebSockets. |
-| CA-04 | Un usuario sin autorización no puede acceder a información de otra organización. |
-| CA-05 | Una factura EDELAP legible y dentro del límite permitido puede procesarse en memoria. |
-| CA-06 | Un archivo vacío, excesivo, ilegible o no compatible genera un error controlado. |
-| CA-07 | La extracción devuelve un DTO con los campos que pudieron identificarse. |
-| CA-08 | El diagnóstico informa cuando faltan datos necesarios para una evaluación. |
-| CA-09 | El diagnóstico evalúa excesos de potencia cuando dispone de valores contratados y registrados. |
-| CA-10 | El diagnóstico evalúa el factor de potencia cuando recibe un valor válido. |
-| CA-11 | El procesamiento en memoria no requiere asociar obligatoriamente la factura a una planta ni persistir el documento. |
-
-Los criterios deberán vincularse con las pruebas automatizadas correspondientes para completar su validación.
-
----
-
-## 7. Casos de uso principales
-
-### CU-01. Recepción de telemetría
-
-**Actor:** Dispositivo de medición.
-
-1. El dispositivo transmite información mediante MQTT.
-2. La plataforma recibe el mensaje.
-3. El sistema procesa la información.
-4. Los datos se gestionan según el flujo de persistencia correspondiente.
-
-**Resultado esperado:** la medición queda disponible para los mecanismos de consulta previstos.
-
-### CU-02. Consulta de telemetría
-
-**Actor:** Usuario autorizado.
-
-1. El usuario solicita información de una instalación.
-2. El sistema verifica los permisos correspondientes.
-3. El sistema consulta los datos disponibles.
-4. La API devuelve la información autorizada.
-
-**Resultado esperado:** el usuario accede a la información correspondiente a su ámbito de autorización.
-
-### CU-03. Procesamiento de factura
-
-**Actor:** Consumidor autorizado del servicio.
-
-1. Se envía un archivo PDF al endpoint de procesamiento.
-2. El sistema valida el tipo y el tamaño.
-3. El contenido se procesa en memoria.
-4. El extractor identifica los datos disponibles.
-5. El sistema devuelve un DTO estructurado.
-
-**Resultado esperado:** se obtiene información de una factura EDELAP soportada, sin necesidad de persistir el documento.
-
-### CU-04. Generación de diagnóstico
-
-**Actor:** Consumidor del servicio.
-
-1. Se proporciona un DTO de factura.
-2. El caso de uso evalúa los datos disponibles.
-3. Se analizan las potencias y el factor de potencia cuando corresponde.
-4. Se generan parámetros técnicos y recomendaciones.
-5. Se devuelve un diagnóstico estructurado.
-
-**Resultado esperado:** se obtiene un diagnóstico acorde con los datos disponibles, indicando las limitaciones cuando corresponda.
-
----
-
-## 8. Restricciones y limitaciones conocidas
-
-1. El extractor nuevo en memoria contempla actualmente facturas EDELAP.
-2. Los parsers tradicionales y el extractor en memoria tienen responsabilidades y entradas diferentes.
-3. La presencia de EDENOR y EDESUR en una tabla de normalización no demuestra que existan extractores operativos para esas distribuidoras.
-4. Los resultados del diagnóstico dependen de los campos presentes en el DTO.
-5. El extractor en memoria no completa actualmente todos los campos que el diagnóstico puede utilizar, como factor de potencia, potencia máxima registrada y recargos individuales.
-6. El cálculo de compensación reactiva requiere información adicional y representa una estimación teórica, no un ahorro garantizado.
-7. El campo de ahorro mensual estimado no cuenta actualmente con un cálculo implementado en el caso de uso relevado.
-8. El procesamiento en memoria no implica almacenamiento histórico ni asociación automática con una planta.
-
----
-
-## 9. Evolución futura
-
-Se consideran posibles líneas de evolución, sujetas a priorización y validación:
-
-- Incorporar soporte de extracción para nuevas distribuidoras.
-- Ampliar los campos extraídos para enriquecer los diagnósticos.
-- Mejorar la precisión de los análisis técnicos y económicos.
-- Evaluar mecanismos complementarios de reconocimiento documental cuando la extracción textual no sea suficiente.
-- Integrar los resultados del procesamiento de facturas con otros módulos de la plataforma, si se define ese alcance.
-- Incorporar cálculos económicos adicionales cuando existan datos y criterios de estimación validados.
-
-Estas propuestas no deben interpretarse como funcionalidades ya implementadas.
-
----
-
-## 10. Trazabilidad y mantenimiento
-
-Cada requisito deberá relacionarse progresivamente con:
-
-- El componente o caso de uso responsable.
-- Las pruebas automatizadas que verifican su comportamiento.
-- Su estado de implementación.
-- Las modificaciones aprobadas durante la evolución del proyecto.
-
-**Estado del documento:** versión de trabajo para revisión técnica y validación con el repositorio y el equipo de desarrollo.
+- Validación y transferencia de datos: DTO y modelos correspondientes.
+
+### Requisitos funcionales
+
+- **RF-01. Recepción de archivos:** el sistema debe permitir recibir facturas eléctricas en formato PDF.
+- **RF-02. Validación del formato:** debe verificar que el archivo recibido corresponda a un PDF.
+- **RF-03. Validación del tamaño:** debe rechazar archivos vacíos o superiores a 10 MiB.
+- **RF-04. Extracción de información:** debe extraer los datos disponibles de las facturas compatibles.
+- **RF-05. Identificación de distribuidora:** la implementación del extractor en memoria debe procesar facturas de EDELAP.
+- **RF-06. Organización de datos:** debe estructurar la información obtenida mediante `FacturaParseadaDTO`.
+- **RF-07. Procesamiento en memoria:** el extractor debe procesar el contenido recibido sin requerir guardar el PDF en disco.
+- **RF-08. Generación de diagnóstico:** debe permitir generar un informe a partir de los datos de una factura procesada.
+- **RF-09. Evaluación de parámetros:** debe comparar potencias contratadas y registradas cuando esos datos estén disponibles.
+- **RF-10. Evaluación del factor de potencia:** debe contemplar el análisis del coseno de phi cuando el dato esté disponible.
+- **RF-11. Recomendaciones:** debe generar observaciones y recomendaciones según los parámetros que puedan evaluarse.
+- **RF-12. Gestión de errores:** debe informar los errores producidos por archivos inválidos o facturas que no puedan procesarse.
+
+### Requisitos no funcionales
+
+- **RNF-01. Validación:** los archivos deben validarse antes de iniciar su procesamiento.
+- **RNF-02. Separación de responsabilidades:** la recepción, extracción y generación del diagnóstico deben mantenerse organizadas en componentes diferenciados.
+- **RNF-03. Mantenibilidad:** el código debe permitir realizar modificaciones y mejoras sin afectar innecesariamente otros componentes.
+- **RNF-04. Desacoplamiento:** la lógica de negocio debe mantenerse separada de los detalles de infraestructura.
+- **RNF-05. Manejo de errores:** los errores deben tratarse de manera controlada.
+- **RNF-06. Eficiencia:** el procesamiento del extractor en memoria debe evitar escrituras innecesarias de archivos temporales.
+- **RNF-07. Pruebas:** los componentes deben contar con pruebas que permitan verificar su comportamiento.
+
+### Interfaces del sistema
+
+El módulo expone los siguientes endpoints REST:
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| POST | `/api/v1/facturas/parsear-pdf` | Recibe y procesa una factura PDF. |
+| POST | `/api/v1/facturas/generar-informe` | Genera un diagnóstico a partir de los datos recibidos. |
+
+La comunicación se realiza mediante solicitudes HTTP y datos estructurados.
+
+### Criterios de aceptación
+
+- **CA-01:** el sistema acepta archivos PDF válidos.
+- **CA-02:** rechaza archivos que no sean PDF.
+- **CA-03:** rechaza archivos vacíos o que superen los 10 MiB.
+- **CA-04:** procesa correctamente las facturas EDELAP compatibles con el extractor en memoria.
+- **CA-05:** extrae los datos disponibles de período, tarifa, potencias, energía y total de factura.
+- **CA-06:** devuelve la información organizada en una estructura de datos.
+- **CA-07:** permite generar un diagnóstico a partir de una factura procesada.
+- **CA-08:** realiza evaluaciones únicamente cuando dispone de los datos necesarios.
+- **CA-09:** genera recomendaciones de acuerdo con los parámetros evaluados.
+- **CA-10:** informa adecuadamente los errores de procesamiento.
+
+### Casos de uso principales
+
+**CU-01. Procesar factura eléctrica**
+
+1. El usuario o sistema cliente envía un archivo PDF.
+2. El sistema valida el formato, el tamaño y el contenido.
+3. El extractor procesa el archivo.
+4. Se obtiene la información disponible.
+5. Los datos se organizan en un DTO.
+6. El sistema devuelve el resultado del procesamiento.
+
+**CU-02. Generar diagnóstico**
+
+1. El sistema cliente envía los datos de una factura procesada.
+2. El caso de uso analiza los parámetros disponibles.
+3. Evalúa las condiciones que pueden verificarse.
+4. Genera observaciones y recomendaciones.
+5. Devuelve el diagnóstico correspondiente.
+
+### Restricciones y limitaciones
+
+- El extractor nuevo en memoria está orientado actualmente a facturas EDELAP.
+- El proyecto también contiene un parser tradicional con implementaciones diferenciadas para otros formatos, pero esto no significa que el extractor nuevo sea compatible con todas las distribuidoras.
+- La información extraída depende del formato y del contenido de cada factura.
+- Algunos datos, como el coseno de phi, la potencia máxima registrada y los recargos individuales, no son completados actualmente por el extractor en memoria.
+- El diagnóstico depende de la disponibilidad de los parámetros necesarios.
+- El valor objetivo de coseno de phi utilizado por el caso de uso es 0,98.
+- El cálculo de compensación reactiva es teórico y depende de los datos disponibles.
+- No se encuentra implementado el cálculo del ahorro mensual estimado en pesos.
+- El extractor en memoria no persiste automáticamente la información ni la asocia a una planta.
+- Esta especificación no contempla una solución comercial completa ni un sistema de cobro.
+
+### Evolución futura
+
+Como posibles mejoras se consideran:
+
+- Incorporar y validar nuevos formatos de facturas de otras distribuidoras.
+- Ampliar la cantidad de datos extraídos.
+- Mejorar los diagnósticos y las recomendaciones.
+- Incorporar informes comparativos entre distintos períodos.
+- Evaluar cálculos económicos cuando se disponga de información suficiente y validada.
+- Analizar alternativas de almacenamiento y seguimiento histórico de facturas.
+
+### Trazabilidad
+
+Los requisitos de este documento se relacionan con los componentes desarrollados para el módulo:
+
+- **Rutas:** `src/infrastructure/fastapi/routes/facturas_router.py`
+- **DTO:** `src/application/dtos/factura_dtos.py`
+- **Caso de uso de diagnóstico:** `src/application/use_cases/generar_diagnostico_factura.py`
+- **Extractor en memoria:** `src/infrastructure/pdfplumber/extractor_factura_en_memoria.py`
+- **Parser tradicional:** `src/infrastructure/pdfplumber/parser_factura_distribuidora.py`
+
+Este documento describe el alcance funcional y técnico del módulo de procesamiento y análisis de facturas eléctricas.
