@@ -1,160 +1,88 @@
-# Modelo de ingresos — DataMaq Telemetry
+# Modelo de ingresos — Servicio de análisis de facturas eléctricas
 
-## 1. Introducción
+##  Propuesta comercial
 
-DataMaq Telemetry propone un modelo de negocio B2B (Business to Business), orientado a organizaciones que necesitan monitorear, analizar y gestionar sus consumos eléctricos.
+Se propone ofrecer un servicio B2B de procesamiento y análisis de facturas eléctricas en formato PDF, dirigido inicialmente a pequeños comercios y negocios.
 
-La propuesta combina el acceso a una plataforma de monitoreo y análisis de telemetría con servicios complementarios de procesamiento de facturas eléctricas y elaboración de diagnósticos energéticos.
+El servicio permite extraer y organizar información disponible en las facturas, facilitando la consulta de consumos, períodos e importes mediante planillas e informes.
 
-El objetivo comercial es ofrecer herramientas que faciliten la supervisión de instalaciones, la interpretación de información energética y la identificación de posibles oportunidades de mejora.
+El modelo constituye una propuesta comercial inicial, cuyos precios y condiciones deberán validarse con potenciales clientes.
 
-Este documento describe un modelo de ingresos propuesto. Los precios, planes comerciales, condiciones de contratación y acuerdos con terceros deberán definirse y validarse posteriormente.
+## Clientes objetivo
 
-## 2. Segmentos de clientes
+- Pequeños comercios y negocios que reciben facturas eléctricas periódicas.
+- Pequeñas empresas interesadas en organizar y revisar sus gastos de electricidad.
+- Administradores de locales o establecimientos comerciales.
 
-Los principales clientes potenciales son:
+Los estudios contables podrán funcionar como posibles aliados para recomendar el servicio a sus clientes.
 
-- Industrias y establecimientos productivos con consumo eléctrico significativo.
-- Empresas que administran una o varias instalaciones.
-- Organizaciones que necesitan controlar consumos y costos energéticos.
-- Administradores de infraestructura y responsables de mantenimiento.
-- Empresas que requieren analizar periódicamente sus facturas eléctricas.
+##  Fuentes de ingresos
 
-El enfoque inicial es el mercado empresarial, aunque la propuesta podría adaptarse a otros segmentos en futuras etapas.
+Se proponen las siguientes modalidades de cobro:
 
-## 3. Fuentes de ingresos
+- **Por factura procesada:** tarifa por cada documento recibido y analizado.
+- **Por lote de facturas:** precio por procesar varias facturas de un mismo cliente.
+- **Por informes comparativos:** servicio adicional para analizar diferencias entre períodos cuando se disponga de información suficiente.
+- **Por seguimiento mensual:** servicio periódico para organizar y analizar nuevas facturas.
 
-Se proponen cuatro fuentes principales de ingresos.
+Los precios y las modalidades de contratación deberán definirse según el volumen de trabajo y la demanda.
 
-### 3.1. Suscripción a la plataforma
+## Captación y comercialización
 
-Consiste en cobrar una tarifa periódica por el acceso y utilización de DataMaq Telemetry.
+La captación de clientes se realizará principalmente mediante:
 
-La suscripción podría organizarse mediante distintos planes, según las necesidades y dimensiones de cada organización.
+- Contacto directo con pequeños comercios y negocios.
+- Difusión por correo electrónico, WhatsApp Business y redes profesionales.
+- Presentaciones demostrativas del servicio.
+- Posibles acuerdos de colaboración con estudios contables.
 
-Algunos criterios posibles para diferenciar los planes son:
+Como estrategia inicial, se podrán mostrar ejemplos de informes elaborados con datos ficticios o autorizados, para explicar el funcionamiento y los resultados del servicio.
 
-- Cantidad de instalaciones o plantas administradas.
-- Cantidad de dispositivos monitoreados.
-- Volumen de información procesada.
-- Funcionalidades y reportes disponibles.
-- Cantidad de usuarios y niveles de acceso.
-- Nivel de soporte contratado.
+## Prestación del servicio
 
-La modalidad de suscripción permite proyectar ingresos recurrentes y establecer una relación comercial continua con los clientes.
+El proceso comercial y operativo contempla las siguientes etapas:
 
-### 3.2. Procesamiento y análisis de facturas
+1. Contacto con el potencial cliente y presentación del servicio.
+2. Recepción de la factura eléctrica en formato PDF.
+3. Validación y procesamiento del documento.
+4. Revisión de los datos extraídos.
+5. Organización de la información en planillas e informes.
+6. Entrega de los resultados y asistencia ante consultas.
 
-Se propone ofrecer servicios de procesamiento de facturas eléctricas para extraer información relevante y facilitar su análisis.
+##  Recursos y estructura de costos
 
-La comercialización podría realizarse mediante:
+Los principales recursos necesarios son la computadora, conexión a Internet, herramientas de desarrollo y procesamiento de PDF, aplicación desarrollada en Python y FastAPI, y planillas de cálculo.
 
-- Cobro por factura procesada.
-- Paquetes de procesamiento mensual.
-- Inclusión de un cupo de facturas dentro de determinados planes de suscripción.
+Los costos previstos incluyen:
 
-El procesamiento de facturas constituye un servicio complementario a la plataforma de monitoreo.
+- Tiempo de procesamiento y revisión de documentos.
+- Mantenimiento y actualización del software.
+- Equipamiento y conectividad.
+- Herramientas tecnológicas utilizadas.
+- Difusión y captación de clientes.
+- Adaptación del sistema a nuevos formatos de facturas.
 
-### 3.3. Diagnósticos y reportes energéticos
+##  Alcance y crecimiento
 
-Se propone ofrecer diagnósticos basados en los datos disponibles de consumo y facturación.
+La implementación inicial está orientada al procesamiento de facturas de EDELAP. La incorporación de otras distribuidoras requerirá adaptar y validar sus respectivos formatos.
 
-Estos servicios podrían incluir:
+A futuro, el servicio podrá ampliarse mediante nuevas funcionalidades de análisis, informes comparativos y seguimiento periódico, de acuerdo con las necesidades de los clientes y las posibilidades técnicas del sistema.
 
-- Análisis de parámetros eléctricos disponibles.
-- Identificación de diferencias entre potencias contratadas y registradas.
-- Evaluación del factor de potencia cuando se disponga del dato.
-- Identificación de recargos cuando la información esté disponible.
-- Elaboración de informes técnicos y recomendaciones.
+## Evaluación de viabilidad
 
-Los diagnósticos más específicos podrían comercializarse como servicios adicionales o paquetes especializados.
+Para evaluar la viabilidad comercial se propone observar:
 
-Las estimaciones de ahorro económico deberán incorporarse únicamente cuando exista información suficiente y un método de cálculo validado.
-
-### 3.4. Implementación, configuración e integración
-
-Se propone cobrar servicios iniciales o adicionales relacionados con la puesta en marcha de la solución.
-
-Podrían contemplarse:
-
-- Configuración inicial de la plataforma.
-- Incorporación y configuración de dispositivos.
-- Integración con sistemas existentes.
-- Adaptación de reportes a necesidades particulares.
-- Capacitación y acompañamiento inicial.
-
-La contratación de estos servicios dependerá del alcance y complejidad de cada implementación.
-
-## 4. Modalidad de comercialización
-
-Se propone una modalidad comercial combinada:
-
-- **Suscripción periódica:** acceso a la plataforma y funcionalidades incluidas en el plan contratado.
-- **Servicios adicionales:** procesamiento de facturas, diagnósticos especializados e informes.
-- **Servicios de implementación:** configuración, integración y capacitación, según las necesidades del cliente.
-
-Esta combinación permite ofrecer una solución escalable: el cliente puede comenzar con las funcionalidades principales y contratar servicios adicionales a medida que sus necesidades crezcan.
-
-## 5. Estructura de costos
-
-Para sostener el servicio será necesario contemplar los siguientes costos:
-
-- Desarrollo, mantenimiento y evolución del software.
-- Infraestructura de servidores, almacenamiento y procesamiento.
-- Conectividad y servicios tecnológicos utilizados por la plataforma.
-- Mantenimiento y soporte de dispositivos de monitoreo.
-- Investigación y desarrollo de nuevas funcionalidades.
-- Atención y soporte a clientes.
-- Implementación e integración de nuevas instalaciones.
-- Seguridad, respaldo y mantenimiento de la información.
-
-La estructura definitiva de costos deberá calcularse considerando la infraestructura utilizada, el volumen de clientes y los recursos humanos necesarios.
-
-## 6. Propuesta de planes comerciales
-
-Como primera aproximación, se proponen tres niveles de servicio:
-
-| Plan | Orientación | Alcance propuesto |
-|---|---|---|
-| Básico | Organizaciones pequeñas | Acceso a funcionalidades esenciales de monitoreo y consulta. |
-| Profesional | Empresas con mayores necesidades de control | Funcionalidades ampliadas, análisis y reportes adicionales. |
-| Empresarial | Organizaciones con múltiples instalaciones | Administración de varias instalaciones, configuración adaptada y servicios especializados. |
-
-Los nombres, límites, funcionalidades, precios y condiciones de cada plan son preliminares. Deberán validarse mediante pruebas comerciales y consultas a clientes potenciales.
-
-## 7. Estrategia de crecimiento
-
-El crecimiento comercial podría desarrollarse progresivamente:
-
-1. Validar la propuesta de valor con organizaciones que necesiten monitorear sus consumos eléctricos.
-2. Incorporar clientes iniciales y relevar sus necesidades operativas.
-3. Definir planes de suscripción y condiciones comerciales.
-4. Ampliar los servicios de procesamiento de facturas y diagnósticos.
-5. Evaluar nuevas integraciones y distribuidoras eléctricas según la demanda.
-6. Escalar la solución hacia organizaciones con múltiples instalaciones.
-
-La evolución del producto deberá acompañar las necesidades reales de los clientes y las capacidades técnicas efectivamente disponibles.
-
-## 8. Indicadores para evaluar la viabilidad comercial
-
-Se proponen los siguientes indicadores:
-
-- Cantidad de clientes activos.
-- Ingresos recurrentes mensuales.
-- Ingreso promedio por cliente.
-- Cantidad de instalaciones monitoreadas.
+- Cantidad de clientes interesados y contrataciones concretadas.
 - Cantidad de facturas procesadas.
-- Porcentaje de clientes que contratan servicios adicionales.
-- Costo de infraestructura por cliente.
-- Tasa de renovación y cancelación de suscripciones.
-- Costo de adquisición de clientes.
+- Ingresos obtenidos por cada modalidad de servicio.
+- Tiempo y costo de procesamiento por factura.
+- Porcentaje de clientes que solicitan servicios periódicos.
+- Nivel de satisfacción de los clientes.
 
-Estos indicadores permitirán evaluar la sostenibilidad económica y orientar futuras decisiones comerciales.
+##  Conclusión
 
-## 9. Conclusión
+El modelo propone generar ingresos mediante la prestación de un servicio individual de procesamiento y análisis de facturas eléctricas para pequeños comercios y negocios.
 
-DataMaq Telemetry propone un modelo de ingresos B2B basado principalmente en suscripciones periódicas a una plataforma de monitoreo y análisis energético, complementadas por servicios de procesamiento de facturas, diagnósticos, reportes e implementación.
+La comercialización se basa en el cobro por factura, lotes de documentos, informes adicionales y posibles servicios de seguimiento mensual.
 
-La combinación de ingresos recurrentes y servicios especializados permite proyectar una oferta flexible y escalable, adaptable a organizaciones de distintos tamaños y necesidades.
-
-El modelo presentado constituye una propuesta inicial que deberá validarse mediante el análisis de costos, la definición de precios y la evaluación de la demanda del mercado.
+Se trata de una propuesta inicial que deberá validarse mediante el contacto con potenciales clientes, el análisis de costos y la definición de precios. No se consideran actualmente clientes, contratos ni ingresos existentes.
