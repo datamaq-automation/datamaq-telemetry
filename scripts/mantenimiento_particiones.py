@@ -211,6 +211,17 @@ def _crear_parser() -> argparse.ArgumentParser:
         help="Aplica los cambios en MySQL. Por defecto corre en modo dry-run / simulación.",
     )
     parser.add_argument(
+        "--archivar-frias",
+        action="store_true",
+        default=False,
+        help="Ejecuta también el pipeline de archivo frío para particiones de más de 6 meses.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default="/var/backups/cold-storage/telemetry",
+        help="Directorio de destino para particiones frías archivadas.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         default=False,
@@ -237,6 +248,20 @@ def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Sessio
     if res.get("sql_ddl") and not aplicar:
         print("\nSentencia DDL planificada:")
         print(res["sql_ddl"])
+
+    if args.archivar_frias:
+        from scripts.archivar_particiones_frias import ejecutar_archivo_frio
+
+        res_archivo = ejecutar_archivo_frio(
+            session_factory=session_factory,
+            tabla=args.tabla,
+            directorio_salida=args.output_dir,
+            aplicar=aplicar,
+        )
+        print("\n[Archivo Frío]")
+        print(res_archivo.get("mensaje", ""))
+        for p in res_archivo.get("particiones_procesadas", []):
+            print(f" - Partición {p['particion']}: {p['filas']} filas -> {p.get('accion')}")
 
     return 0
 
