@@ -1,88 +1,77 @@
-# Business Model Canvas — DataMaq Telemetry
+# Business Model Canvas — Servicio de análisis de facturas eléctricas
 
-**Producto:** Plataforma de monitoreo y análisis inteligente de información eléctrica.
+**Producto/servicio:** Servicio de procesamiento y análisis de facturas eléctricas en formato PDF.
 
 **Modelo comercial propuesto:** B2B (empresa a empresa).
 
 ## 1. Segmentos de clientes
-- Empresas industriales con instalaciones eléctricas que necesitan supervisar sus consumos.
-- Organizaciones con múltiples plantas, áreas o procesos productivos.
-- Responsables de mantenimiento, ingeniería y gestión energética.
-- Administradores de instalaciones e infraestructura eléctrica.
+- Pequeños comercios y negocios que reciben facturas eléctricas periódicas.
+- Pequeñas empresas que necesitan organizar y revisar sus gastos de electricidad.
+- Administradores de locales o establecimientos comerciales.
+- Estudios contables que puedan recomendar el servicio a sus clientes.
 
 ## 2. Propuesta de valor
-DataMaq Telemetry centraliza y facilita el monitoreo de información eléctrica proveniente de dispositivos de medición.
-
-Su propuesta de valor consiste en:
-- Centralizar información de diferentes dispositivos e instalaciones.
-- Facilitar el seguimiento de mediciones y alertas.
-- Consultar información eléctrica mediante servicios digitales.
-- Proporcionar información estructurada para apoyar decisiones técnicas y operativas.
-- Complementar el monitoreo con procesamiento de facturas eléctricas y diagnósticos energéticos.
+- Procesamiento de facturas eléctricas en PDF para extraer y organizar la información disponible.
+- Presentación de datos de consumo, períodos, potencias e importes en planillas de fácil consulta.
+- Elaboración de informes que faciliten la comprensión de los gastos eléctricos.
+- Comparación entre períodos cuando se dispone de varias facturas.
+- Ahorro de tiempo en la carga y organización manual de información.
 
 ## 3. Canales
-- Comercialización directa a empresas.
-- Presentaciones y demostraciones de la plataforma.
-- Sitio web y canales digitales institucionales.
-- Contacto con responsables de mantenimiento y gestión energética.
-- Alianzas con integradores y proveedores de soluciones eléctricas.
+- Contacto directo con comercios y pequeñas empresas mediante correo electrónico, WhatsApp Business y visitas.
+- Difusión del servicio en redes profesionales como LinkedIn.
+- Colaboración con estudios contables para llegar a potenciales clientes.
+- Presentaciones demostrativas del procesamiento y de los informes generados.
 
 ## 4. Relación con los clientes
-- Asesoramiento durante la incorporación de la plataforma.
-- Acompañamiento técnico y capacitación.
-- Soporte ante consultas e inconvenientes.
-- Servicios especializados de análisis de información energética.
-- Seguimiento de necesidades y oportunidades de mejora.
+- Atención personalizada durante la recepción de las facturas.
+- Entrega de planillas e informes con explicaciones claras.
+- Asistencia ante dudas sobre los datos procesados.
+- Seguimiento periódico opcional para clientes que requieran analizar nuevas facturas.
 
 ## 5. Fuentes de ingresos
-- Suscripciones al uso de la plataforma, según cantidad de instalaciones o dispositivos y alcance contratado.
-- Servicios de procesamiento y análisis de facturas eléctricas.
-- Elaboración de diagnósticos técnicos y reportes energéticos.
-- Servicios de implementación, configuración e integración.
-- Soporte y mantenimiento especializado.
+- Cobro por el procesamiento de cada factura.
+- Tarifas por procesamiento de lotes de facturas.
+- Cobro adicional por informes comparativos entre períodos.
+- Servicio mensual de seguimiento y organización de facturas.
 
-La suscripción y los servicios de análisis constituyen las principales líneas comerciales propuestas. Los precios y modalidades deberán definirse según el mercado y los costos operativos.
+Los precios y las modalidades de contratación deberán definirse y validarse con potenciales clientes.
 
 ## 6. Recursos clave
-- Plataforma de software DataMaq Telemetry.
-- Arquitectura backend y servicios de procesamiento.
-- Infraestructura de servidores y bases de datos.
-- Integración con dispositivos de medición y protocolos de comunicación.
-- Componentes de análisis de telemetría y procesamiento documental.
-- Equipo de desarrollo y conocimiento técnico especializado.
+- Aplicación desarrollada en Python y FastAPI.
+- Herramientas de extracción y procesamiento de archivos PDF.
+- Planillas de cálculo para organizar los resultados.
+- Computadora, conexión a Internet y herramientas de desarrollo.
+- Conocimientos de programación y análisis de información eléctrica.
 
 ## 7. Actividades clave
-- Desarrollo y mantenimiento de la plataforma.
-- Recepción, procesamiento y almacenamiento de telemetría.
-- Gestión de dispositivos, mediciones y alertas.
-- Desarrollo de funcionalidades de análisis energético.
-- Procesamiento de facturas eléctricas y generación de diagnósticos.
-- Implementación, capacitación y soporte a clientes.
+- Recepción y validación de facturas eléctricas en PDF.
+- Extracción de los datos disponibles mediante el sistema desarrollado.
+- Revisión de la información obtenida.
+- Organización de los resultados en planillas e informes.
+- Atención a clientes, entrega de resultados y seguimiento del servicio.
+- Adaptación y validación del procesamiento para nuevos formatos de facturas.
 
 ## 8. Socios clave
-- Fabricantes y proveedores de medidores eléctricos.
-- Empresas de instalación y mantenimiento eléctrico.
-- Proveedores de infraestructura tecnológica y servicios cloud.
-- Integradores de soluciones industriales.
-- Especialistas y consultores en eficiencia energética.
-
-Estos socios representan alianzas potenciales para ampliar la integración, comercialización y prestación de servicios.
+- Estudios contables que puedan recomendar el servicio a sus clientes.
+- Profesionales o técnicos del área eléctrica para consultas y posibles colaboraciones.
+- Proveedores de herramientas tecnológicas y software utilizados en el desarrollo.
+- Potenciales aliados comerciales vinculados a pequeños negocios y empresas.
 
 ## 9. Estructura de costos
-- Desarrollo y mantenimiento de software.
-- Infraestructura tecnológica, servidores y almacenamiento.
-- Servicios de bases de datos y comunicaciones.
-- Integración y compatibilidad con dispositivos.
-- Personal técnico y especializado.
-- Soporte, capacitación y atención al cliente.
-- Comercialización y adquisición de clientes.
-
----
+- Tiempo de desarrollo, procesamiento y revisión de facturas.
+- Equipamiento informático y conexión a Internet.
+- Mantenimiento y actualización del software.
+- Herramientas tecnológicas utilizadas.
+- Difusión y promoción del servicio.
+- Adaptación del sistema a nuevos formatos de facturas.
 
 ## Síntesis del modelo de negocio
 
-DataMaq Telemetry propone un modelo B2B basado en la comercialización de una plataforma de monitoreo eléctrico mediante suscripción, complementada por servicios especializados de procesamiento de facturas y análisis energético.
+Se propone ofrecer un servicio B2B de procesamiento y análisis de facturas eléctricas, dirigido inicialmente a pequeños comercios y negocios. El cliente entrega sus facturas en PDF y recibe información organizada en planillas e informes que facilitan la revisión de consumos e importes.
 
-La combinación de una solución tecnológica recurrente con servicios profesionales permite desarrollar distintas fuentes de ingresos y acompañar a las organizaciones en el control y análisis de su consumo eléctrico.
+El modelo contempla ingresos por factura procesada, lotes de documentos, informes comparativos y posibles servicios de seguimiento mensual.
 
-**Nota:** Este Canvas representa una propuesta de negocio. Las modalidades comerciales, los precios y las alianzas deberán validarse; no se presentan como acuerdos o ingresos actualmente existentes.
+El alcance inicial del procesamiento está orientado a facturas de EDELAP. La incorporación de otras distribuidoras requiere adaptar y validar sus formatos.
+
+**Nota:** Se trata de una propuesta de negocio en etapa inicial. Los precios, la demanda y las posibles alianzas comerciales deberán validarse. No se consideran clientes, contratos ni ingresos actualmente existentes.
