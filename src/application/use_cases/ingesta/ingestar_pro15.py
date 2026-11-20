@@ -66,7 +66,13 @@ class IngestarPro15UseCase:
 
         if subtopico in ("onoff", "status") and isinstance(payload, dict):
             # Equipo completo (medidor 0): onoff actualiza el equipo; status va como log de estado del medidor 0.
-            ahora = self._ahora(payload.get("power_on") or payload.get("time"))
+            if subtopico == "status":
+                ahora = recepcion
+            else:
+                dev_info_payload = payload.get("device_info")
+                dev_info_raw: dict[str, Any] = dev_info_payload if isinstance(dev_info_payload, dict) else {}
+                power_on_val = payload.get("power_on") or dev_info_raw.get("power_on") or payload.get("time")
+                ahora = self._ahora(power_on_val)
             disp = self._resolver(mac, dev_info, ahora, medidor_id=0, hora_recepcion=recepcion)
             if disp is None:
                 return

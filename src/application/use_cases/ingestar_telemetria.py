@@ -18,6 +18,10 @@ from src.application.services.energia_potencia_corregida import (
     configurar_integrador_compartido,
     integrador_compartido,
 )
+from src.application.services.monitor_lag_telemetria import (
+    UMBRAL_LAG_ADVERTENCIA_SEGUNDOS,
+    get_monitor_lag_telemetria,
+)
 from src.application.services.repositorio_configuracion_dispositivo import RepositorioConfiguracionDispositivo
 from src.application.use_cases.gestionar_disponibilidad import (
     GestionarDisponibilidadUseCase,
@@ -137,6 +141,32 @@ def _validar_coherencia_fasorial(
     except Exception as e:
         if logger:
             logger.error("error_validar_coherencia", error=str(e))
+
+
+def _monitorear_lag(
+    dispositivo_id: str,
+    device_uid: str,
+    recorded_at: datetime,
+    logger: LoggerPort | None,
+    fuente: str | None = None,
+) -> float:
+    lag_seg = get_monitor_lag_telemetria().registrar_muestra(
+        dispositivo_id=dispositivo_id,
+        device_uid=device_uid,
+        recorded_at=recorded_at,
+    )
+    if logger and lag_seg >= UMBRAL_LAG_ADVERTENCIA_SEGUNDOS:
+        extra = {"fuente": fuente} if fuente else {}
+        logger.warning(
+            "telemetria_recibida_con_lag",
+            device_uid=device_uid,
+            dispositivo_id=dispositivo_id,
+            lag_segundos=round(lag_seg, 2),
+            umbral_segundos=UMBRAL_LAG_ADVERTENCIA_SEGUNDOS,
+            recorded_at=recorded_at.isoformat(),
+            **extra,
+        )
+    return lag_seg
 
 
 class IngestarTelemetriaUseCase:
@@ -342,6 +372,8 @@ class IngestarTelemetriaUseCase:
             # Capa 1: Validar coherencia fasorial
             self._validar_coherencia_instantanea(lectura, dispositivo.id, recorded_at)
 
+        lag_seg = _monitorear_lag(dispositivo.id, dispositivo.device_uid.valor, recorded_at, self.logger)
+
         if self.logger:
             fp_tot = lectura.factor_potencia_total.valor if lectura.factor_potencia_total else None
             self.logger.info(
@@ -350,6 +382,7 @@ class IngestarTelemetriaUseCase:
                 p_activa_W=float(p_tot) if p_tot is not None else None,
                 fp=float(fp_tot) if fp_tot is not None else None,
                 persistido_db=debe_persistir,
+                lag_segundos=round(lag_seg, 2),
             )
 
     def _procesar_energia(
@@ -396,6 +429,8 @@ class IngestarTelemetriaUseCase:
             with self._lock:
                 self._ultimas_persistencias[clave_throttle] = recorded_at
 
+        _monitorear_lag(dispositivo.id, dispositivo.device_uid.valor, recorded_at, self.logger, fuente=fuente)
+
         if self.logger:
             e_act = acumulado.energia_activa_neta.kwh if acumulado.energia_activa_neta else None
             self.logger.debug(
@@ -423,21 +458,11 @@ class IngestarTelemetriaUseCase:
             logger=self.logger,
         )
 
-    def _procesar_event(
-        self,
-        payload: dict[str, Any],
-        dispositivo: Dispositivo,
-    ) -> None:
+    def _procesar_event(self, payload: dict[str, Any], dispositivo: Dispositivo) -> None:
         alerta = TelemetriaPayloadParser.parsear_alerta_evento(payload, dispositivo.id)
         self.repo_telemetria.guardar_alerta(alerta)
 
-    def _validar_coherencia_instantanea(
-        self,
-        lectura: Any,
-        dispositivo_id: str,
-        recorded_at: datetime,
-    ) -> None:
-        """Capa 1: Valida coherencia fasorial. Flag si error_s > 15%."""
+    def _validar_coherencia_instantanea(self, lectura: Any, dispositivo_id: str, recorded_at: datetime) -> None:
         _validar_coherencia_fasorial(lectura, dispositivo_id, recorded_at, self.repo_telemetria, self.logger)
 
 
