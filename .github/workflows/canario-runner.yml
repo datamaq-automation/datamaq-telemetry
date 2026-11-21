@@ -67,3 +67,26 @@ jobs:
           key: canario-runner-${{ github.run_id }}
           restore-keys: |
             canario-runner-
+
+      # Diagnóstico de toolchain: responde si setup-python y setup-node funcionan en la estación
+      # Debian (riesgo 2 de decisions/2026-11-21_ci-en-runner-autoalojado.md). continue-on-error:
+      # un fallo aquí no tumba el canario; el resultado de cada paso se ve por separado.
+      - name: Diagnóstico setup-python 3.12
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Diagnóstico python --version
+        continue-on-error: true
+        run: python --version
+
+      - name: Diagnóstico setup-node 22
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Diagnóstico node --version
+        continue-on-error: true
+        run: node --version
