@@ -956,6 +956,175 @@ async def datamaq_consultar_potencia_reciente(
     return _sin_ubicacion(respuesta)
 
 
+def _calcular_desbalances_fase(
+    lista_lecturas: list[dict[str, Any]],
+) -> tuple[list[float], list[float], int, int]:
+    """Calcula desbalances porcentuales de tensión y corriente y cuenta anomalías fuera de norma."""
+    desbalances_tension: list[float] = []
+    desbalances_corriente: list[float] = []
+    anomalias_sobretension = 0
+    anomalias_subtension = 0
+
+    for lectura in lista_lecturas:
+        if not isinstance(lectura, dict):
+            continue
+        desb_v = lectura.get("desbalance_tension")
+        if desb_v is not None:
+            desbalances_tension.append(float(desb_v))
+        else:
+            vr = lectura.get("voltage_a") or lectura.get("voltage_linea_V")
+            vs = lectura.get("voltage_b")
+            vt = lectura.get("voltage_c")
+            if vr is not None and vs is not None and vt is not None:
+                v_avg = (float(vr) + float(vs) + float(vt)) / 3.0
+                if v_avg > 0:
+                    max_dev = max(abs(float(vr) - v_avg), abs(float(vs) - v_avg), abs(float(vt) - v_avg))
+                    desbalances_tension.append((max_dev / v_avg) * 100.0)
+
+        cr = lectura.get("current_a")
+        cs = lectura.get("current_b")
+        ct = lectura.get("current_c")
+        if cr is not None and cs is not None and ct is not None:
+            c_avg = (float(cr) + float(cs) + float(ct)) / 3.0
+            if c_avg > 1.0:
+                max_dev_c = max(abs(float(cr) - c_avg), abs(float(cs) - c_avg), abs(float(ct) - c_avg))
+                desbalances_corriente.append((max_dev_c / c_avg) * 100.0)
+
+        for v_val in (lectura.get("voltage_a"), lectura.get("voltage_b"), lectura.get("voltage_c")):
+            if v_val is not None:
+                val = float(v_val)
+                if val > 242.0:
+                    anomalias_sobretension += 1
+                elif 0 < val < 198.0:
+                    anomalias_subtension += 1
+
+    return desbalances_tension, desbalances_corriente, anomalias_sobretension, anomalias_subtension
+
+
+@mcp.tool()
+async def datamaq_diagnosticar_anomalias_electricas(
+    dispositivo_id: str,
+    horas: int = 24,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Evalúa desbalances de fase y anomalías de tensión y corriente en un medidor eléctrico.
+
+    Analiza las lecturas instantáneas y alertas del medidor en la ventana especificada,
+    detectando desbalances de tensión y corriente superiores al umbral crítico del 15%
+    (estándar IEEE 1159), subtensiones (<198 V), sobretensiones (>242 V) y alertas abiertas.
+
+    Precondiciones:
+    - `dispositivo_id` debe ser un identificador único válido (UUID o MAC) del medidor o equipo.
+    - Se requiere token Bearer o variable DATAMAQ_AUTH_TOKEN configurada.
+
+    Marco Normativo y Algoritmo:
+    - Desbalance de tensión calculado según definición NEMA / IEEE: desviación máxima respecto
+      al promedio trifásico dividida por la tensión promedio.
+    - Desbalance de corriente evaluado sobre regímenes de carga efectiva (corriente media > 1.0 A).
+    - Detección de anomalías de tensión nominal en base 220 V ± 10% (rango admisible 198 V a 242 V).
+
+    Descargo Legal y Técnico:
+    - Diagnóstico metrológico basado en telemetría instantánea viva. Sujeto a continuidad
+      de comunicación del medidor y validación presencial en campo.
+
+    Args:
+        dispositivo_id: Identificador único (UUID o MAC) del medidor.
+        horas: Ventana temporal de análisis en horas (1 a 720 horas, por defecto 24).
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente.
+
+    Returns:
+        Diccionario con desbalances máximos y promedio de tensión y corriente, conteo de
+        anomalías de tensión, alertas activas y diagnóstico operativo en lenguaje claro.
+    """
+    if horas < 1 or horas > 720:
+        raise ValueError("El parámetro horas debe estar comprendido entre 1 y 720 horas.")
+
+    token = _resolver_token(ctx)
+
+    advertencia_telemetria: str | None = None
+    try:
+        lecturas_resp = await _ejecutar_peticion(
+            "GET",
+            f"/api/v1/telemetria/instantaneous/{dispositivo_id}",
+            token=token,
+            params={"hours": horas, "granularity": "auto", "limit": 5000},
+        )
+    except Exception as exc:
+        lecturas_resp = []
+        advertencia_telemetria = f"Telemetría no disponible: {exc}"
+
+    try:
+        alertas_resp = await _ejecutar_peticion(
+            "GET",
+            "/api/v1/alertas",
+            token=token,
+            params={"device_id": dispositivo_id, "solo_abiertas": True, "limit": 100},
+        )
+    except Exception:
+        alertas_resp = []
+
+    alertas = alertas_resp if isinstance(alertas_resp, list) else []
+    lista_lecturas = lecturas_resp if isinstance(lecturas_resp, list) else []
+
+    (
+        desbalances_v,
+        desbalances_c,
+        sobretensiones,
+        subtensiones,
+    ) = _calcular_desbalances_fase(lista_lecturas)
+
+    max_desbalance_v = max(desbalances_v) if desbalances_v else 0.0
+    prom_desbalance_v = (sum(desbalances_v) / len(desbalances_v)) if desbalances_v else 0.0
+    max_desbalance_c = max(desbalances_c) if desbalances_c else 0.0
+
+    umbral_excedido = max_desbalance_v > 15.0 or max_desbalance_c > 15.0
+
+    alertas_limpias = [
+        {
+            "tipo_alerta": a.get("tipo_alerta"),
+            "severidad": a.get("severidad"),
+            "mensaje": a.get("mensaje"),
+            "fecha_inicio": a.get("fecha_inicio"),
+        }
+        for a in alertas
+        if isinstance(a, dict)
+    ]
+
+    if not lista_lecturas and advertencia_telemetria:
+        diagnostico = f"Sin lecturas de telemetría disponibles en el período ({advertencia_telemetria})."
+    elif not lista_lecturas:
+        diagnostico = "Sin lecturas de telemetría registradas en la ventana temporal especificada."
+    elif umbral_excedido or sobretensiones > 0 or subtensiones > 0:
+        diagnostico = (
+            "Calidad de suministro degradada: se detectaron desbalances superiores al 15% o tensiones fuera de norma."
+        )
+    else:
+        diagnostico = "Parámetros eléctricos dentro de tolerancia operativa normal."
+
+    resultado: dict[str, Any] = {
+        "dispositivo_id": dispositivo_id,
+        "horas_analizadas": horas,
+        "muestras_analizadas": len(lista_lecturas),
+        "desbalance_tension_max_pct": round(max_desbalance_v, 2),
+        "desbalance_tension_promedio_pct": round(prom_desbalance_v, 2),
+        "desbalance_corriente_max_pct": round(max_desbalance_c, 2),
+        "supera_umbral_critico_15_pct": umbral_excedido,
+        "anomalias_sobretension_count": sobretensiones,
+        "anomalias_subtension_count": subtensiones,
+        "alertas_abiertas_count": len(alertas_limpias),
+        "alertas_abiertas": alertas_limpias,
+        "diagnostico": diagnostico,
+        "descargo_tecnico": (
+            "Diagnóstico metrológico basado en telemetría instantánea y estándar IEEE 1159 / ENRE. "
+            "Valores sujetos a continuidad de comunicación del medidor."
+        ),
+    }
+    if advertencia_telemetria:
+        resultado["advertencia_telemetria"] = advertencia_telemetria
+
+    return _sin_ubicacion(resultado)
+
+
 def main() -> None:
     """Punto de entrada principal para ejecutar el servidor MCP en modo stdio."""
     mcp.run(transport="stdio")
