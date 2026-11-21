@@ -34,7 +34,10 @@ class CrearTokenMcpUseCase:
         token_hash = hashlib.sha256(secreto_plano.encode("utf-8")).hexdigest()
 
         ahora = datetime.now(timezone.utc)
-        expira_en = ahora + timedelta(days=expira_dias) if expira_dias is not None else None
+        dias = expira_dias if expira_dias is not None else dto.dias_vigencia
+        if dias < 1 or dias > 180:
+            raise ValueError("dias_vigencia debe estar entre 1 y 180 dias bajo ISO/IEC 27001")
+        expira_en = ahora + timedelta(days=dias)
 
         entidad = TokenAccesoPersonal(
             id=token_id,
@@ -54,5 +57,6 @@ class CrearTokenMcpUseCase:
             nombre=entidad.nombre,
             token_secreto=secreto_plano,
             prefijo=entidad.prefijo,
+            expira_en=expira_en,
             creado_en=entidad.creado_en,
         )

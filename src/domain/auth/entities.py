@@ -127,8 +127,11 @@ class TokenAccesoPersonal:
     def esta_vigente(self, ahora: datetime | None = None) -> bool:
         if self.revocado_en is not None:
             return False
+        # ISO/IEC 27001 (A.8.24 / A.5.15): tokens perpetuos sin caducidad explícita no son válidos
+        if self.expira_en is None:
+            return False
         momento = ahora if ahora is not None else ahora_utc()
-        if self.expira_en is not None and self.expira_en <= momento:
+        if self.expira_en <= momento:
             return False
         return True
 
