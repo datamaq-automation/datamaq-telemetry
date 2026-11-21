@@ -66,6 +66,7 @@ def test_crear_y_listar_token_mcp() -> None:
     assert resp.nombre == "Claude Desktop Oficina"
     assert resp.token_secreto.startswith("dmk_live_")
     assert resp.prefijo == resp.token_secreto[:16]
+    assert resp.expira_en is not None
     assert resp.id in repo.tokens
 
     tokens_usuario = listar_uc.ejecutar("usr-1")
@@ -148,3 +149,27 @@ def test_validar_token_mcp_fallas() -> None:
     assert token_entidad is not None
     token_entidad.revocar()
     assert validar_uc.ejecutar(resp.token_secreto) is None
+
+
+def test_crear_token_mcp_vigencia_por_defecto_y_limites() -> None:
+    repo = InMemoryTokensMcpRepository()
+    crear_uc = CrearTokenMcpUseCase(repo)
+
+    # Por defecto 90 días (Control A.8.24)
+    dto = CrearTokenMcpRequestDTO(nombre="Default 90 días")
+    resp = crear_uc.ejecutar(usuario_id="usr-1", dto=dto)
+    dias_calculados = (resp.expira_en - resp.creado_en).days
+    assert dias_calculados in (89, 90)
+
+    # Límite máximo 180 días
+    dto_max = CrearTokenMcpRequestDTO(nombre="Max 180", dias_vigencia=180)
+    resp_max = crear_uc.ejecutar(usuario_id="usr-1", dto=dto_max)
+    dias_max = (resp_max.expira_en - resp_max.creado_en).days
+    assert dias_max in (179, 180)
+
+    # Fuera de rango debe fallar
+    with pytest.raises(ValueError):
+        crear_uc.ejecutar(usuario_id="usr-1", dto=dto, expira_dias=0)
+
+    with pytest.raises(ValueError):
+        crear_uc.ejecutar(usuario_id="usr-1", dto=dto, expira_dias=181)
