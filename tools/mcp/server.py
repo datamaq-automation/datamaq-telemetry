@@ -880,6 +880,82 @@ async def datamaq_consultar_penalizaciones(
     return _sin_ubicacion(payload)
 
 
+@mcp.tool()
+async def datamaq_consultar_potencia_reciente(
+    planta_id: str,
+    horas: int = 24,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Consulta el resumen de demanda activa (kW) y reactiva (kVAr) de una planta en una ventana reciente.
+
+    Recorre los medidores de la planta agregando vectorialmente las potencias activa (P) y
+    reactiva (Q) por bucket de 5 min (S = sqrt(P^2 + Q^2), FP = |P| / S). El factor de potencia
+    promedio del período se calcula sobre las sumas acumuladas vectoriales conforme a la regulación
+    ENRE/CAMMESA, evitando distorsiones aritméticas en plantas multi-medidor.
+    Incluye porcentaje de cobertura de mediciones y advertencia si es menor al 80%.
+    Permite evaluar el desempeño frente al umbral tarifario contractual (0.85) y normativo ENRE 628/2024 (0.95).
+
+    Privacidad y DLP (Ley 25.326 / ISO 27001):
+    - Se eliminan coordenadas geográficas, direcciones postales y datos de contacto en las respuestas.
+
+    Descargo Legal y Técnico:
+    - Información obtenida por agregación de telemetría viva de campo con fines de diagnóstico y gestión energética.
+
+    Args:
+        planta_id: Identificador único de la planta industrial (obtenido con `datamaq_listar_plantas`).
+        horas: Cantidad de horas recientes a consultar (1 a 720 horas, por defecto 24).
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer.
+
+    Returns:
+        Diccionario con potencias activa y reactiva (promedio y máxima), factor de potencia medio,
+        cobertura porcentual, medidores analizados, advertencias de calidad y de datos.
+    """
+    if horas < 1 or horas > 720:
+        raise ValueError("El parámetro horas debe estar comprendido entre 1 y 720 horas.")
+
+    token = _resolver_token(ctx)
+    recoleccion = await _recolectar_planta(planta_id, horas, token)
+    ids = recoleccion["ids"]
+    con_error = recoleccion["con_error"]
+    medidores = recoleccion["medidores"]
+    advertencias_calidad = recoleccion["advertencias_calidad"]
+
+    serie = _agregar_serie_planta(recoleccion["lecturas_por_dispositivo"])
+    p_kw = [b["p_kw"] for b in serie if b["p_kw"] is not None]
+    q_kvar = [b["q_kvar"] for b in serie if b["q_kvar"] is not None]
+
+    p_acum = sum(p_kw) if p_kw else 0.0
+    q_acum = sum(q_kvar) if q_kvar else 0.0
+    denominador = math.sqrt(p_acum**2 + q_acum**2)
+    fp_global = (abs(p_acum) / denominador) if denominador > 0 else None
+
+    puntos_esperados = (horas * 3600) // 300
+    puntos_count = len(serie)
+    cobertura_puntos_pct = round((puntos_count / puntos_esperados) * 100, 1) if puntos_esperados > 0 else 0.0
+
+    respuesta: dict[str, Any] = {
+        "planta_id": planta_id,
+        "horas": horas,
+        "metodo": "promedio por dispositivo y suma entre dispositivos, por bucket de 5 min",
+        "dispositivos_consultados": len(ids),
+        "dispositivos_con_error": con_error,
+        "advertencias_calidad": advertencias_calidad,
+        "medidores": medidores,
+        "puntos_medicion_count": puntos_count,
+        "cobertura_puntos_pct": cobertura_puntos_pct,
+        "potencia_activa_promedio_kw": round(sum(p_kw) / len(p_kw), 2) if p_kw else None,
+        "potencia_activa_max_kw": round(max(p_kw), 2) if p_kw else None,
+        "potencia_reactiva_promedio_kvar": round(sum(q_kvar) / len(q_kvar), 2) if q_kvar else None,
+        "potencia_reactiva_max_kvar": round(max(q_kvar), 2) if q_kvar else None,
+        "factor_potencia_promedio": round(fp_global, 3) if fp_global is not None else None,
+        "descargo_tecnico": "Mediciones de telemetría viva SSOT. Sujetas a conectividad de medidores y Res. ENRE 628/2024.",
+    }
+    if cobertura_puntos_pct < 80.0:
+        respuesta["advertencia_datos"] = "Datos incompletos (<80% de cobertura)"
+
+    return _sin_ubicacion(respuesta)
+
+
 def main() -> None:
     """Punto de entrada principal para ejecutar el servidor MCP en modo stdio."""
     mcp.run(transport="stdio")
