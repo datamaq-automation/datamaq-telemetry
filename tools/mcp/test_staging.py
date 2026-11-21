@@ -11,7 +11,6 @@ from tools.mcp.staging import (
     _cobertura_fases,
     datamaq_auditar_balance_factura,
     datamaq_consultar_facturas_distribuidora,
-    datamaq_consultar_penalizaciones,
     datamaq_consultar_potencia_reciente,
     datamaq_diagnosticar_anomalias_electricas,
 )
@@ -74,63 +73,6 @@ def _handler_banco(lecturas: dict[str, Any], alertas: list[dict[str, Any]] | Non
 def _rafaga(desde_seg: int, n: int, p_w: float, q_var: float) -> list[dict[str, Any]]:
     """Lecturas crudas del buffer en vivo (modo tiempo real: una cada ~7 s) dentro del bucket de las 12:05."""
     return [_lectura(f"2026-10-10T12:05:{(desde_seg + 7 * i) % 60:02d}Z", p_w, q_var, 0.95) for i in range(n)]
-
-
-@pytest.mark.asyncio
-async def test_datamaq_consultar_penalizaciones():
-    """Prueba datamaq_consultar_penalizaciones con recargos calculados."""
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/v1/analitica/penalizaciones/planta"
-        assert request.url.params.get("planta_id") == "planta-pacheco"
-        assert request.url.params.get("periodo_dias") == "7"
-        return httpx.Response(
-            200,
-            json={
-                "planta_id": "planta-pacheco",
-                "periodo_dias": 7,
-                "intervalos_bajo_fp_count": 58,
-                "horas_bajo_fp": 14.5,
-                "penalizacion_estimada_ars": 45200.50,
-                "moneda": "ARS",
-                "timestamp_calculo": "2026-10-10T12:00:00Z",
-            },
-        )
-
-    mock_client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler),
-        base_url="http://datamaq.local",
-    )
-    set_client(mock_client)
-
-    penalizaciones = await datamaq_consultar_penalizaciones(planta_id="planta-pacheco", periodo_dias=7)
-
-    assert penalizaciones["planta_id"] == "planta-pacheco"
-    assert penalizaciones["penalizacion_estimada_ars"] == 45200.50
-    assert penalizaciones["horas_bajo_fp"] == 14.5
-
-
-@pytest.mark.asyncio
-async def test_datamaq_consultar_penalizaciones_periodo_personalizado():
-    """Prueba que el parámetro periodo_dias sea enviado correctamente a la API."""
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/v1/analitica/penalizaciones/planta"
-        assert request.url.params.get("planta_id") == "planta-pacheco"
-        assert request.url.params.get("periodo_dias") == "14"
-        return httpx.Response(
-            200,
-            json={"planta_id": "planta-pacheco", "periodo_dias": 14, "disponible": True},
-        )
-
-    mock_client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler),
-        base_url="http://datamaq.local",
-    )
-    set_client(mock_client)
-
-    res = await datamaq_consultar_penalizaciones(planta_id="planta-pacheco", periodo_dias=14)
-    assert res["periodo_dias"] == 14
 
 
 def test_advertencias_calidad_solo_marca_alertas_de_ti_y_signo_abiertas_de_la_planta():

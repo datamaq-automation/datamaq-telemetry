@@ -106,6 +106,6 @@ def test_mcp_listar_herramientas_via_http() -> None:
         assert "datamaq_listar_plantas" in tools_res.text
         assert "datamaq_optimizar_capacidad_convenida" in tools_res.text
         assert "datamaq_consultar_alertas" in tools_res.text
+        assert "datamaq_consultar_penalizaciones" in tools_res.text
         assert "datamaq_analizar_capacitores" not in tools_res.text
-        assert "datamaq_consultar_penalizaciones" not in tools_res.text
         assert "datamaq_consultar_potencia_reciente" not in tools_res.text
