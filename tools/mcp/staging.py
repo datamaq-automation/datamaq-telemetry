@@ -6,14 +6,12 @@ en el catálogo activo de producción (sin decoradores `@mcp.tool()`), preservan
 tipado estricto e implementaciones puras.
 """
 
-import math
 from decimal import Decimal
 from typing import Any
 
 from mcp.server.fastmcp import Context
 
 from tools.mcp.server import (
-    _agregar_serie_planta,
     _ejecutar_peticion,
     _resolver_token,
     _sin_ubicacion,
@@ -24,161 +22,10 @@ def _promedio(valores: list[float]) -> float | None:
     return sum(valores) / len(valores) if valores else None
 
 
-# Alertas que invalidan el número agregado: TI mal cableado o signo invertido (ver #31, caso del medidor 369).
-TIPOS_ALERTA_CALIDAD_TI = frozenset({"TI_INVERTIDO", "TI_DESCONECTADO", "POTENCIA_NEGATIVA"})
-_CAMPOS_FASE = {"R": "fase_r", "S": "fase_s", "T": "fase_t"}
-
-
-def _advertencias_calidad(alertas: list[dict[str, Any]], dispositivos_map: dict[str, str]) -> list[dict[str, Any]]:
-    """Alertas abiertas de TI o de signo de los medidores de la planta. Si hay alguna, el agregado no es confiable."""
-    advertencias: list[dict[str, Any]] = []
-    for alerta in alertas:
-        dev_id = alerta.get("dispositivo_id")
-        if alerta.get("tipo_alerta") in TIPOS_ALERTA_CALIDAD_TI and dev_id in dispositivos_map:
-            advertencias.append(
-                {
-                    "dispositivo_id": dev_id,
-                    "dispositivo_tag": dispositivos_map[dev_id],
-                    "tipo_alerta": alerta["tipo_alerta"],
-                    "mensaje": alerta.get("mensaje"),
-                }
-            )
-    return advertencias
-
-
-def _cobertura_fases(lecturas: list[dict[str, Any]]) -> dict[str, Any]:
-    """Fases con potencia activa medida en las lecturas de UN medidor. Una fase sin dato no cuenta como cero."""
-    total = len(lecturas)
-    cobertura: dict[str, float] = {}
-    for fase, campo in _CAMPOS_FASE.items():
-        con_dato = sum(
-            1
-            for lectura in lecturas
-            if isinstance(lectura.get(campo), dict) and lectura[campo].get("net_active_power_W") is not None
-        )
-        cobertura[fase] = round(100.0 * con_dato / total, 1) if total else 0.0
-    return {
-        "muestras": total,
-        "cobertura_fase_pct": cobertura,
-        "fases_medidas": [fase for fase, pct in cobertura.items() if pct > 0],
-        "fases_faltantes": [fase for fase, pct in cobertura.items() if pct == 0],
-    }
-
-
-async def _recolectar_planta(planta_id: str, horas: int, token: str | None) -> dict[str, Any]:
-    """Lecturas instantáneas de cada medidor de la planta en las últimas `horas`, con su cobertura por fase y las
-    alertas abiertas de TI o de signo. Base común de las herramientas que agregan a nivel planta (#31)."""
-    dispositivos = await _ejecutar_peticion("GET", "/api/v1/dispositivos", token=token, params={"planta_id": planta_id})
-    ids = (
-        [d["id"] for d in dispositivos if isinstance(d, dict) and d.get("id")] if isinstance(dispositivos, list) else []
-    )
-    dispositivos_map: dict[str, str] = {
-        d["id"]: d.get("ubicacion_tag") or d.get("nombre") or d["id"]
-        for d in (dispositivos if isinstance(dispositivos, list) else [])
-        if isinstance(d, dict) and d.get("id")
-    }
-
-    lecturas_por_dispositivo: list[list[dict[str, Any]]] = []
-    medidores: list[dict[str, Any]] = []
-    con_error: list[str] = []
-    for dispositivo_id in ids:
-        try:
-            lecturas = await _ejecutar_peticion(
-                "GET",
-                f"/api/v1/telemetria/instantaneous/{dispositivo_id}",
-                token=token,
-                params={"hours": horas, "granularity": "5m", "limit": 5000},
-            )
-        except RuntimeError:
-            con_error.append(dispositivo_id)
-            continue
-        if isinstance(lecturas, list):
-            lista = [x for x in lecturas if isinstance(x, dict)]
-            lecturas_por_dispositivo.append(lista)
-            medidores.append(
-                {
-                    "dispositivo_id": dispositivo_id,
-                    "dispositivo_tag": dispositivos_map.get(dispositivo_id, dispositivo_id),
-                    **_cobertura_fases(lista),
-                }
-            )
-
-    alertas = await _ejecutar_peticion(
-        "GET", "/api/v1/alertas", token=token, params={"planta_id": planta_id, "solo_abiertas": True}
-    )
-    return {
-        "ids": ids,
-        "con_error": con_error,
-        "medidores": medidores,
-        "lecturas_por_dispositivo": lecturas_por_dispositivo,
-        "advertencias_calidad": _advertencias_calidad(alertas if isinstance(alertas, list) else [], dispositivos_map),
-    }
-
-
 # Tool #2 certificada y promovida a tools/mcp/server.py: datamaq_analizar_factor_potencia (Issue #201, Res. ENRE 628/2024).
 # Tool #5 certificada y promovida a tools/mcp/server.py: datamaq_consultar_alertas (Épico #195).
 # Tool #6 certificada y promovida a tools/mcp/server.py: datamaq_consultar_penalizaciones (Épico #195, Res. ENRE 628/2024).
-
-
-async def datamaq_consultar_potencia_reciente(
-    planta_id: str,
-    horas: int = 24,
-    ctx: Context | None = None,
-) -> dict[str, Any]:
-    """Consulta el resumen de demanda activa (kW) y reactiva (kVAr) de una planta en una ventana reciente.
-
-    Recorre los medidores de la planta agregando vectorialmente las potencias activa (P) y
-    reactiva (Q) por bucket de 5 min (S = sqrt(P^2 + Q^2), FP = |P| / S). El factor de potencia
-    promedio del período se calcula sobre las sumas acumuladas vectoriales conforme a la regulación
-    ENRE/CAMMESA, evitando distorsiones aritméticas en plantas multi-medidor.
-    Incluye porcentaje de cobertura de mediciones y advertencia si es menor al 80%.
-    Permite evaluar el desempeño frente al umbral tarifario (0.85) y normativo ENRE 628/2024 (0.95).
-
-    Args:
-        planta_id: Identificador único de la planta industrial.
-        horas: Cantidad de horas recientes a consultar (por defecto 24, máximo 720).
-        ctx: Contexto de ejecución FastMCP inyectado automáticamente.
-    """
-    token = _resolver_token(ctx)
-    recoleccion = await _recolectar_planta(planta_id, horas, token)
-    ids = recoleccion["ids"]
-    con_error = recoleccion["con_error"]
-    medidores = recoleccion["medidores"]
-    advertencias_calidad = recoleccion["advertencias_calidad"]
-
-    serie = _agregar_serie_planta(recoleccion["lecturas_por_dispositivo"])
-    p_kw = [b["p_kw"] for b in serie if b["p_kw"] is not None]
-    q_kvar = [b["q_kvar"] for b in serie if b["q_kvar"] is not None]
-
-    p_acum = sum(p_kw) if p_kw else 0.0
-    q_acum = sum(q_kvar) if q_kvar else 0.0
-    denominador = math.sqrt(p_acum**2 + q_acum**2)
-    fp_global = (abs(p_acum) / denominador) if denominador > 0 else None
-
-    puntos_esperados = (horas * 3600) // 300
-    puntos_count = len(serie)
-    cobertura_puntos_pct = round((puntos_count / puntos_esperados) * 100, 1) if puntos_esperados > 0 else 0.0
-
-    respuesta: dict[str, Any] = {
-        "planta_id": planta_id,
-        "horas": horas,
-        "metodo": "promedio por dispositivo y suma entre dispositivos, por bucket de 5 min",
-        "dispositivos_consultados": len(ids),
-        "dispositivos_con_error": con_error,
-        "advertencias_calidad": advertencias_calidad,
-        "medidores": medidores,
-        "puntos_medicion_count": puntos_count,
-        "cobertura_puntos_pct": cobertura_puntos_pct,
-        "potencia_activa_promedio_kw": round(sum(p_kw) / len(p_kw), 2) if p_kw else None,
-        "potencia_activa_max_kw": round(max(p_kw), 2) if p_kw else None,
-        "potencia_reactiva_promedio_kvar": round(sum(q_kvar) / len(q_kvar), 2) if q_kvar else None,
-        "potencia_reactiva_max_kvar": round(max(q_kvar), 2) if q_kvar else None,
-        "factor_potencia_promedio": round(fp_global, 3) if fp_global is not None else None,
-    }
-    if cobertura_puntos_pct < 80.0:
-        respuesta["advertencia_datos"] = "Datos incompletos (<80% de cobertura)"
-
-    return respuesta
+# Tool #7 certificada y promovida a tools/mcp/server.py: datamaq_consultar_potencia_reciente (Épico #195, Res. ENRE 628/2024).
 
 
 async def datamaq_consultar_facturas_distribuidora(
