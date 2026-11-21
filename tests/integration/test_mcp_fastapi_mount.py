@@ -108,4 +108,6 @@ def test_mcp_listar_herramientas_via_http() -> None:
         assert "datamaq_consultar_alertas" in tools_res.text
         assert "datamaq_consultar_penalizaciones" in tools_res.text
         assert "datamaq_consultar_potencia_reciente" in tools_res.text
+        assert "datamaq_consultar_facturas_distribuidora" in tools_res.text
+        assert "datamaq_auditar_balance_factura" in tools_res.text
         assert "datamaq_analizar_capacitores" not in tools_res.text
