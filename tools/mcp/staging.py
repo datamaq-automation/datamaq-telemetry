@@ -117,42 +117,7 @@ async def _recolectar_planta(planta_id: str, horas: int, token: str | None) -> d
 
 # Tool #2 certificada y promovida a tools/mcp/server.py: datamaq_analizar_factor_potencia (Issue #201, Res. ENRE 628/2024).
 # Tool #5 certificada y promovida a tools/mcp/server.py: datamaq_consultar_alertas (Épico #195).
-
-
-async def datamaq_consultar_penalizaciones(
-    planta_id: str,
-    periodo_dias: int = 7,
-    periodo_facturacion: str | None = None,
-    ctx: Context | None = None,
-) -> dict[str, Any]:
-    """Obtiene el acumulado estimado de recargos y multas por bajo factor de potencia (cos phi).
-
-    Evalúa los intervalos donde el factor de potencia global de la planta desciende por debajo
-    del umbral tarifario contractual (0.85), a partir de mediciones reales agregadas a nivel planta.
-    Permite parametrizar la ventana de análisis (`periodo_dias`, 1 a 30 días, por defecto 7).
-    Distingue el umbral tarifario de penalización (0.85) del estándar normativo ENRE 628/2024 (0.95).
-
-    Args:
-        planta_id: Identificador único de la planta industrial.
-        periodo_dias: Ventana de análisis en días (por defecto 7, de 1 a 30 días).
-        periodo_facturacion: Período de facturación AAAA-MM. Si se indica, la cifra sale solo de la
-            factura verificada de ese período, con distribuidora, tarifa y fuente. Sin factura
-            verificada devuelve null con motivo.
-        ctx: Contexto de ejecución FastMCP inyectado automáticamente.
-    """
-    token = _resolver_token(ctx)
-    parametros: dict[str, Any] = {
-        "planta_id": planta_id,
-        "periodo_dias": periodo_dias,
-    }
-    if periodo_facturacion is not None:
-        parametros["periodo_facturacion"] = periodo_facturacion
-    resultado = await _ejecutar_peticion(
-        "GET", "/api/v1/analitica/penalizaciones/planta", token=token, params=parametros
-    )
-    if isinstance(resultado, dict):
-        return _sin_ubicacion(resultado)
-    return {"resultado": _sin_ubicacion(resultado)}
+# Tool #6 certificada y promovida a tools/mcp/server.py: datamaq_consultar_penalizaciones (Épico #195, Res. ENRE 628/2024).
 
 
 async def datamaq_consultar_potencia_reciente(
