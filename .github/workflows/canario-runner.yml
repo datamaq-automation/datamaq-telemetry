@@ -34,3 +34,36 @@ jobs:
 
       - name: node --version
         run: node --version || true
+
+      # Los dos pasos siguientes dependen de los servicios de Actions (artefactos y caché), que
+      # podrían seguir bloqueados por facturación aunque el job arranque en el runner propio.
+      # continue-on-error: el job termina igual y se ve qué paso falló.
+      - name: Preparar archivo para el artefacto
+        run: |
+          mkdir -p canario-salida
+          echo "canario runner datamaq-ci run ${GITHUB_RUN_ID}" > canario-salida/canario.txt
+
+      - name: Subir artefacto (upload-artifact@v4)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: canario-runner-${{ github.run_id }}
+          path: canario-salida/canario.txt
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Preparar carpeta para la caché
+        run: |
+          mkdir -p canario-cache
+          echo "canario cache run ${GITHUB_RUN_ID}" > canario-cache/dato.txt
+
+      - name: Guardar caché (cache@v4)
+        if: always()
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: canario-cache
+          key: canario-runner-${{ github.run_id }}
+          restore-keys: |
+            canario-runner-
