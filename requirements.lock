@@ -84,7 +84,9 @@ mcp==1.30.0
 nodeenv==1.11.0
     # via pyright
 packaging==26.3
-    # via pytest
+    # via
+    #   pytesseract
+    #   pytest
 paho-mqtt==2.1.0
     # via -r requirements.txt
 pdfminer-six==20260107
@@ -93,7 +95,9 @@ pdfplumber==0.11.10
     # via -r requirements.txt
 pillow==12.3.0
     # via
+    #   -r requirements.txt
     #   pdfplumber
+    #   pytesseract
     #   reportlab
 pluggy==1.6.0
     # via
@@ -122,8 +126,12 @@ pymysql==1.2.3
 pyotp==2.10.0
     # via -r requirements.txt
 pypdfium2==5.13.0
-    # via pdfplumber
+    # via
+    #   -r requirements.txt
+    #   pdfplumber
 pyright==1.1.414
+    # via -r requirements.txt
+pytesseract==0.3.13
     # via -r requirements.txt
 pytest==9.1.1
     # via
