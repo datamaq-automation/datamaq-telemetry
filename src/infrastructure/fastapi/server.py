@@ -37,6 +37,7 @@ from src.infrastructure.fastapi.dependencies import (
 from src.infrastructure.fastapi.duracion_requests import DuracionRequestMiddleware
 from src.infrastructure.fastapi.error_handler import manejar_404, manejar_estructura_unifilar_invalida
 from src.infrastructure.fastapi.headers_historico import HEADER_DATOS_DESDE, HEADER_POTENCIA_REFERENCIA
+from src.infrastructure.fastapi.limite_payload import LimitePayloadMiddleware
 from src.infrastructure.fastapi.middleware import (
     NormalizarMcpRutaMiddleware,
     RequestIdMiddleware,
@@ -509,6 +510,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(DuracionRequestMiddleware)  # Por dentro de RequestId: ya tiene el request_id.
     app.add_middleware(RateLimit404Middleware, settings=settings)
     app.add_middleware(RechazoPathInseguroMiddleware)
+    app.add_middleware(LimitePayloadMiddleware, settings=settings)
     app.add_middleware(RequestIdMiddleware)
     app.add_exception_handler(EstructuraUnifilarInvalidaError, manejar_estructura_unifilar_invalida)
     app.add_exception_handler(Exception, manejar_excepcion_no_mapeada)

@@ -11,6 +11,12 @@ class CrearTokenMcpRequestDTO(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     nombre: str = Field(min_length=1, max_length=100, description="Nombre descriptivo del conector o herramienta")
+    dias_vigencia: int = Field(
+        default=90,
+        ge=1,
+        le=180,
+        description="Días de vigencia del token (mínimo 1, máximo 180 bajo ISO/IEC 27001)",
+    )
 
 
 class CrearTokenMcpResponseDTO(BaseModel):
@@ -22,6 +28,7 @@ class CrearTokenMcpResponseDTO(BaseModel):
     nombre: str
     token_secreto: str
     prefijo: str
+    expira_en: datetime
     creado_en: datetime
 
 

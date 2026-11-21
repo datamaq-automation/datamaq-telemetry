@@ -747,6 +747,215 @@ async def datamaq_consultar_calidad_enre628(
     return _sin_ubicacion(payload)
 
 
+@mcp.tool()
+async def datamaq_consultar_alertas(
+    planta_id: str,
+    solo_abiertas: bool = True,
+    ctx: Context | None = None,
+) -> list[dict[str, Any]]:
+    """Consulta el historial de alertas eléctricas, operativas y metrológicas de una planta industrial.
+
+    Identifica y aisla los eventos de anomalía en los medidores de la planta especificada, enriqueciendo
+    cada alerta con el tag descriptivo del medidor (`dispositivo_tag`) y garantizando aislamiento multitenant.
+
+    Tipos de alerta diagnosticados:
+    - `BAJO_FACTOR_POTENCIA`: Factor de potencia medio por debajo del umbral regulatorio (Res. ENRE 628/2024 cos φ < 0.95)
+      o contractual histórico (cos φ < 0.85).
+    - `SOBRECOMPENSACION_REACTIVA`: Inyección capacitiva indebida a la red por banco descalibrado (Q < 0, cos φ capacitivo).
+    - `TI_INVERTIDO`: Transformador de intensidad conectado en contrafase (potencia activa negativa anómala).
+    - `TI_DESCONECTADO`: Falta de señal de corriente en fase bajo carga activa.
+    - `TENSION_FUERA_DE_RANGO`: Desviación de tensión superior al límite de tolerancia de red (+10% / -10%).
+    - `DISPOSITIVO_OFFLINE`: Pérdida de comunicación o enlace del concentrador/medidor por más de 15 minutos.
+
+    Privacidad y DLP (Ley 25.326 / ISO 27001):
+    - Se eliminan coordenadas geográficas, direcciones postales y datos de contacto en las respuestas.
+
+    Args:
+        planta_id: Identificador único de la planta industrial (obtenido con `datamaq_listar_plantas`).
+        solo_abiertas: Si es True, retorna solo alertas activas no resueltas. Si es False, incluye históricas resueltas.
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer.
+
+    Returns:
+        Lista de alertas ordenadas cronológicamente, con ID, tipo, severidad, mensaje, dispositivo_id,
+        dispositivo_tag y marcas temporales (creada_en, resuelta_en).
+    """
+    token = _resolver_token(ctx)
+    dispositivos_resp = await _ejecutar_peticion(
+        "GET", "/api/v1/dispositivos", token=token, params={"planta_id": planta_id}
+    )
+    dispositivos_map: dict[str, str] = {}
+    if isinstance(dispositivos_resp, list):
+        for d in dispositivos_resp:
+            if isinstance(d, dict) and d.get("id"):
+                dispositivos_map[d["id"]] = d.get("ubicacion_tag") or d.get("nombre") or d["id"]
+
+    if not dispositivos_map:
+        return []
+
+    parametros: dict[str, Any] = {
+        "planta_id": planta_id,
+        "solo_abiertas": solo_abiertas,
+    }
+    resultado = await _ejecutar_peticion("GET", "/api/v1/alertas", token=token, params=parametros)
+    alertas_raw = resultado if isinstance(resultado, list) else [resultado]
+
+    alertas_filtradas: list[dict[str, Any]] = []
+    for a in alertas_raw:
+        if not isinstance(a, dict):
+            continue
+        dev_id = a.get("dispositivo_id")
+        if dev_id and dev_id in dispositivos_map:
+            alerta_enriquecida = dict(a)
+            alerta_enriquecida["planta_id"] = planta_id
+            alerta_enriquecida["dispositivo_tag"] = dispositivos_map[dev_id]
+            alertas_filtradas.append(alerta_enriquecida)
+
+    return _sin_ubicacion(alertas_filtradas)
+
+
+@mcp.tool()
+async def datamaq_consultar_penalizaciones(
+    planta_id: str,
+    periodo_dias: int = 7,
+    periodo_facturacion: str | None = None,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Obtiene el acumulado estimado de recargos y penalizaciones por bajo factor de potencia (cos phi).
+
+    Evalúa los intervalos donde el factor de potencia global de la planta desciende por debajo
+    del umbral contractual (0.85) o regulatorio (Res. ENRE 628/2024 cos phi < 0.95), calculando
+    las horas totales bajo penalización y el monto estimado en pesos ($ ARS) según el régimen tarifario.
+
+    Parámetros de ventana y facturación:
+    - `periodo_dias`: Ventana móvil de análisis en días (1 a 30 días, por defecto 7 días).
+    - `periodo_facturacion`: Opcional (formato 'AAAA-MM', ej. '2026-10'). Si se especifica, la cifra
+      proviene exclusivamente de la factura oficial verificada de la distribuidora para ese período.
+
+    Marco Regulatorio y Técnico:
+    - Resolución ENRE 628/2024: Exigencia de factor de potencia medio inductivo >= 0.95 y penalización
+      por inyección capacitiva a la red pública (cos phi capacitivo).
+    - Régimen de Distribuidoras (Edenor / Edesur / provinciales): Recargo porcentual sobre la facturación
+      de potencia y energía activa cuando cos phi < 0.85 (umbral histórico de aplicación comercial).
+
+    Privacidad y DLP (Ley 25.326 / ISO 27001):
+    - Se eliminan coordenadas geográficas, direcciones postales y datos de contacto en la respuesta.
+
+    Descargo Legal y Técnico:
+    - Las cifras calculadas sobre telemetría viva constituyen estimaciones metrológicas preliminares.
+      Los valores vinculantes y liquidaciones definitivas corresponden a la factura emitida por la distribuidora.
+
+    Args:
+        planta_id: Identificador único de la planta industrial (obtenido con `datamaq_listar_plantas`).
+        periodo_dias: Ventana de análisis en días (1 a 30 días, por defecto 7).
+        periodo_facturacion: Período de facturación en formato 'AAAA-MM' (ej. '2026-10').
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer.
+
+    Returns:
+        Diccionario con el estado de cálculo, horas bajo FP, intervalos afectados, monto estimado en ARS,
+        distribuidora, tarifa y descargo técnico normativo.
+    """
+    if periodo_dias < 1 or periodo_dias > 30:
+        raise ValueError("El parámetro periodo_dias debe estar comprendido entre 1 y 30 días.")
+
+    token = _resolver_token(ctx)
+    parametros: dict[str, Any] = {
+        "planta_id": planta_id,
+        "periodo_dias": periodo_dias,
+    }
+    if periodo_facturacion is not None:
+        parametros["periodo_facturacion"] = periodo_facturacion
+
+    resultado = await _ejecutar_peticion(
+        "GET", "/api/v1/analitica/penalizaciones/planta", token=token, params=parametros
+    )
+    if isinstance(resultado, dict):
+        payload = dict(resultado)
+    else:
+        payload = {"resultado": resultado}
+
+    payload.setdefault(
+        "descargo_tecnico",
+        "Estimación metrológica según telemetría SSOT. Sujeta a liquidación de la distribuidora y Res. ENRE 628/2024.",
+    )
+    return _sin_ubicacion(payload)
+
+
+@mcp.tool()
+async def datamaq_consultar_potencia_reciente(
+    planta_id: str,
+    horas: int = 24,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Consulta el resumen de demanda activa (kW) y reactiva (kVAr) de una planta en una ventana reciente.
+
+    Recorre los medidores de la planta agregando vectorialmente las potencias activa (P) y
+    reactiva (Q) por bucket de 5 min (S = sqrt(P^2 + Q^2), FP = |P| / S). El factor de potencia
+    promedio del período se calcula sobre las sumas acumuladas vectoriales conforme a la regulación
+    ENRE/CAMMESA, evitando distorsiones aritméticas en plantas multi-medidor.
+    Incluye porcentaje de cobertura de mediciones y advertencia si es menor al 80%.
+    Permite evaluar el desempeño frente al umbral tarifario contractual (0.85) y normativo ENRE 628/2024 (0.95).
+
+    Privacidad y DLP (Ley 25.326 / ISO 27001):
+    - Se eliminan coordenadas geográficas, direcciones postales y datos de contacto en las respuestas.
+
+    Descargo Legal y Técnico:
+    - Información obtenida por agregación de telemetría viva de campo con fines de diagnóstico y gestión energética.
+
+    Args:
+        planta_id: Identificador único de la planta industrial (obtenido con `datamaq_listar_plantas`).
+        horas: Cantidad de horas recientes a consultar (1 a 720 horas, por defecto 24).
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer.
+
+    Returns:
+        Diccionario con potencias activa y reactiva (promedio y máxima), factor de potencia medio,
+        cobertura porcentual, medidores analizados, advertencias de calidad y de datos.
+    """
+    if horas < 1 or horas > 720:
+        raise ValueError("El parámetro horas debe estar comprendido entre 1 y 720 horas.")
+
+    token = _resolver_token(ctx)
+    recoleccion = await _recolectar_planta(planta_id, horas, token)
+    ids = recoleccion["ids"]
+    con_error = recoleccion["con_error"]
+    medidores = recoleccion["medidores"]
+    advertencias_calidad = recoleccion["advertencias_calidad"]
+
+    serie = _agregar_serie_planta(recoleccion["lecturas_por_dispositivo"])
+    p_kw = [b["p_kw"] for b in serie if b["p_kw"] is not None]
+    q_kvar = [b["q_kvar"] for b in serie if b["q_kvar"] is not None]
+
+    p_acum = sum(p_kw) if p_kw else 0.0
+    q_acum = sum(q_kvar) if q_kvar else 0.0
+    denominador = math.sqrt(p_acum**2 + q_acum**2)
+    fp_global = (abs(p_acum) / denominador) if denominador > 0 else None
+
+    puntos_esperados = (horas * 3600) // 300
+    puntos_count = len(serie)
+    cobertura_puntos_pct = round((puntos_count / puntos_esperados) * 100, 1) if puntos_esperados > 0 else 0.0
+
+    respuesta: dict[str, Any] = {
+        "planta_id": planta_id,
+        "horas": horas,
+        "metodo": "promedio por dispositivo y suma entre dispositivos, por bucket de 5 min",
+        "dispositivos_consultados": len(ids),
+        "dispositivos_con_error": con_error,
+        "advertencias_calidad": advertencias_calidad,
+        "medidores": medidores,
+        "puntos_medicion_count": puntos_count,
+        "cobertura_puntos_pct": cobertura_puntos_pct,
+        "potencia_activa_promedio_kw": round(sum(p_kw) / len(p_kw), 2) if p_kw else None,
+        "potencia_activa_max_kw": round(max(p_kw), 2) if p_kw else None,
+        "potencia_reactiva_promedio_kvar": round(sum(q_kvar) / len(q_kvar), 2) if q_kvar else None,
+        "potencia_reactiva_max_kvar": round(max(q_kvar), 2) if q_kvar else None,
+        "factor_potencia_promedio": round(fp_global, 3) if fp_global is not None else None,
+        "descargo_tecnico": "Mediciones de telemetría viva SSOT. Sujetas a conectividad de medidores y Res. ENRE 628/2024.",
+    }
+    if cobertura_puntos_pct < 80.0:
+        respuesta["advertencia_datos"] = "Datos incompletos (<80% de cobertura)"
+
+    return _sin_ubicacion(respuesta)
+
+
 def main() -> None:
     """Punto de entrada principal para ejecutar el servidor MCP en modo stdio."""
     mcp.run(transport="stdio")
