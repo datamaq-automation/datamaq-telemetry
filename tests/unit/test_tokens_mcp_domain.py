@@ -65,7 +65,7 @@ def test_token_acceso_personal_registrar_uso() -> None:
     assert token.ultimo_uso_en == ahora
 
 
-def test_token_acceso_personal_sin_expiracion() -> None:
+def test_token_acceso_personal_sin_expiracion_rechazado_bajo_iso27001() -> None:
     token = TokenAccesoPersonal(
         id="tok-2",
         usuario_id="usr-2",
@@ -74,6 +74,7 @@ def test_token_acceso_personal_sin_expiracion() -> None:
         token_hash="hash456",
         expira_en=None,
     )
-    assert token.esta_vigente() is True
+    # Control A.8.24 / A.5.15: sin expiración explícita no es válido
+    assert token.esta_vigente() is False
     token.revocar()
     assert token.esta_vigente() is False

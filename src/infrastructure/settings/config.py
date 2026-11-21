@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_404_MAX_INTENTOS: int = 30
     RATE_LIMIT_404_VENTANA_SEGUNDOS: int = 60
 
+    # Límite de tamaño de payload HTTP (Control A.8.26 Anti-DoS)
+    MAX_PAYLOAD_BYTES_GENERAL: int = 2 * 1024 * 1024  # 2 MB general
+    MAX_PAYLOAD_BYTES_FACTURAS: int = 10 * 1024 * 1024  # 10 MB facturas/archivos
+
     # SMTP / Email de recuperación
     SMTP_HOST: str = "127.0.0.1"
     SMTP_PORT: int = 25
