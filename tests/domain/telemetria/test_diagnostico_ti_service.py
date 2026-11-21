@@ -193,3 +193,54 @@ class TestRankingCandidatos:
 
         candidatos = DiagnosticoTIService.rankear_candidatos(registros, ("R", "S", "T"))
         assert len(candidatos) == 0
+
+    def test_ranking_penaliza_candidatos_con_potencia_negativa(self) -> None:
+        """Incidente #87: candidatos que produzcan P activa negativa en consumo deben penalizarse."""
+        registros_p_negativa = [
+            {
+                "p_r": -1500.0,  # P negativa anómala
+                "p_s": 1000.0,
+                "p_t": 1000.0,
+                "q_r": 500.0,
+                "q_s": 500.0,
+                "q_t": 500.0,
+                "s_r": 1581.14,
+                "s_s": 1118.03,
+                "s_t": 1118.03,
+                "fp_r": 0.948,
+                "fp_s": 0.894,
+                "fp_t": 0.894,
+            }
+        ]
+        candidatos = DiagnosticoTIService.rankear_candidatos(registros_p_negativa, ("R", "S", "T"), es_consumo=True)
+        assert len(candidatos) > 0
+        # El candidato directo con P_R negativa debe reflejar penalización
+        candidato_directo = next(c for c in candidatos if c.asociacion_tension_corriente == ("R", "S", "T"))
+        assert candidato_directo.score < 0.90
+        assert "Inviable: P negativa" in candidato_directo.justificacion
+
+    def test_ranking_modo_generacion_no_penaliza_p_negativa(self) -> None:
+        """En modo generación (es_consumo=False), P negativa es admisible y no se penaliza."""
+        registros_p_negativa = [
+            {
+                "p_r": -1500.0,
+                "p_s": -1500.0,
+                "p_t": -1500.0,
+                "q_r": 0.0,
+                "q_s": 0.0,
+                "q_t": 0.0,
+                "s_r": 1500.0,
+                "s_s": 1500.0,
+                "s_t": 1500.0,
+                "fp_r": 1.0,
+                "fp_s": 1.0,
+                "fp_t": 1.0,
+            }
+        ]
+        candidatos = DiagnosticoTIService.rankear_candidatos(registros_p_negativa, ("R", "S", "T"), es_consumo=False)
+        assert len(candidatos) > 0
+        candidato_directo = next(
+            c for c in candidatos if c.asociacion_tension_corriente == ("R", "S", "T") and not c.polaridad_ti
+        )
+        assert candidato_directo.score > 0.95
+        assert "Inviable: P negativa" not in candidato_directo.justificacion
