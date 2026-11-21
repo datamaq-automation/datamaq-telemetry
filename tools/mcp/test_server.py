@@ -21,6 +21,7 @@ from tools.mcp.server import (
     datamaq_consultar_calidad_enre628,
     datamaq_consultar_penalizaciones,
     datamaq_consultar_potencia_reciente,
+    datamaq_diagnosticar_anomalias_electricas,
     datamaq_listar_plantas,
     datamaq_optimizar_capacidad_convenida,
     datamaq_reportar_consumo_periodo,
@@ -50,6 +51,7 @@ def test_herramientas_registradas():
         "datamaq_consultar_alertas",
         "datamaq_consultar_penalizaciones",
         "datamaq_consultar_potencia_reciente",
+        "datamaq_diagnosticar_anomalias_electricas",
     }
     assert nombres_herramientas == esperadas, f"Diferencia en herramientas: {nombres_herramientas ^ esperadas}"
 
@@ -1290,3 +1292,145 @@ async def test_datamaq_consultar_potencia_reciente_error_404_planta_inexistente(
 
     with pytest.raises(RuntimeError, match=r"Error 404.*no existe"):
         await datamaq_consultar_potencia_reciente(planta_id="inexistente")
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas_degradada():
+    """Prueba el diagnóstico de desbalance de fases y anomalías de tensión/corriente degradadas."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "voltage_a": 220.0,
+                        "voltage_b": 221.0,
+                        "voltage_c": 219.0,
+                        "current_a": 100.0,
+                        "current_b": 98.0,
+                        "current_c": 102.0,
+                        "desbalance_tension": 2.5,
+                    },
+                    {
+                        "voltage_a": 250.0,
+                        "voltage_b": 210.0,
+                        "voltage_c": 180.0,
+                        "current_a": 120.0,
+                        "current_b": 50.0,
+                        "current_c": 40.0,
+                        "desbalance_tension": 18.0,
+                    },
+                ],
+            )
+        if "/api/v1/alertas" in request.url.path:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "tipo_alerta": "DESBALANCE_TENSION",
+                        "severidad": "CRITICAL",
+                        "mensaje": "Desbalance de tensión excede 15%",
+                        "fecha_inicio": "2026-11-09T10:00:00Z",
+                    }
+                ],
+            )
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-1", horas=24)
+
+    assert diag["dispositivo_id"] == "medidor-1"
+    assert diag["muestras_analizadas"] == 2
+    assert diag["supera_umbral_critico_15_pct"] is True
+    assert diag["anomalias_sobretension_count"] == 1
+    assert diag["anomalias_subtension_count"] == 1
+    assert diag["alertas_abiertas_count"] == 1
+    assert "degradada" in diag["diagnostico"].lower()
+    assert "descargo_tecnico" in diag
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas_normal():
+    """Prueba diagnóstico cuando todas las variables están dentro de los rangos nominales."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "voltage_a": 220.0,
+                        "voltage_b": 220.5,
+                        "voltage_c": 219.5,
+                        "current_a": 50.0,
+                        "current_b": 50.2,
+                        "current_c": 49.8,
+                    }
+                ],
+            )
+        if "/api/v1/alertas" in request.url.path:
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-ok", horas=12)
+
+    assert diag["dispositivo_id"] == "medidor-ok"
+    assert diag["muestras_analizadas"] == 1
+    assert diag["supera_umbral_critico_15_pct"] is False
+    assert diag["anomalias_sobretension_count"] == 0
+    assert diag["anomalias_subtension_count"] == 0
+    assert diag["alertas_abiertas_count"] == 0
+    assert "normal" in diag["diagnostico"].lower()
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas_sin_datos():
+    """Prueba manejo defensivo cuando no hay lecturas registradas."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(200, json=[])
+        if "/api/v1/alertas" in request.url.path:
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-vacio", horas=24)
+
+    assert diag["muestras_analizadas"] == 0
+    assert "sin lecturas" in diag["diagnostico"].lower()
+
+
+def test_datamaq_diagnosticar_anomalias_electricas_validacion_horas():
+    """Valida rechazo sincrónico si horas está fuera de [1, 720]."""
+    import asyncio
+
+    with pytest.raises(ValueError, match=r"horas debe estar comprendido entre 1 y 720"):
+        asyncio.run(datamaq_diagnosticar_anomalias_electricas("medidor-1", horas=0))
+
+    with pytest.raises(ValueError, match=r"horas debe estar comprendido entre 1 y 720"):
+        asyncio.run(datamaq_diagnosticar_anomalias_electricas("medidor-1", horas=721))
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas_fallo_telemetria_defensivo():
+    """Prueba que un fallo en el endpoint de telemetría retorna advertencia sin excepción."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(500, json={"detail": "Error interno"})
+        if "/api/v1/alertas" in request.url.path:
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-error", horas=24)
+
+    assert diag["muestras_analizadas"] == 0
+    assert "advertencia_telemetria" in diag
