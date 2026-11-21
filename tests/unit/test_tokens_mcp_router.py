@@ -112,6 +112,8 @@ def test_flujo_completo_endpoints_tokens_mcp(test_app: FastAPI, tokens_repo: InM
     assert data_crear["nombre"] == "Claude Desktop Planta"
     assert "token_secreto" in data_crear
     assert data_crear["token_secreto"].startswith("dmk_live_")
+    assert "expira_en" in data_crear
+    assert data_crear["expira_en"] is not None
     token_id = data_crear["id"]
 
     # 3. Listar ahora contiene el token sin exponer el secreto
@@ -186,3 +188,18 @@ def test_autenticacion_dual_con_pat_en_get_usuario_actual(
     tok_entidad.revocar()
     resp_revocado = client.get("/api/v1/auth/tokens-mcp", headers=headers)
     assert resp_revocado.status_code == 401
+
+
+def test_crear_token_mcp_validacion_dias_vigencia(test_app: FastAPI) -> None:
+    client = TestClient(test_app)
+    # Válido con días personalizados dentro del rango (Control A.8.24)
+    resp_ok = client.post("/api/v1/auth/tokens-mcp", json={"nombre": "Token 30d", "dias_vigencia": 30})
+    assert resp_ok.status_code == 201
+
+    # Inválido por exceder 180 días (Control A.8.24) -> 422
+    resp_bad = client.post("/api/v1/auth/tokens-mcp", json={"nombre": "Token Excesivo", "dias_vigencia": 181})
+    assert resp_bad.status_code == 422
+
+    # Inválido por 0 días -> 422
+    resp_zero = client.post("/api/v1/auth/tokens-mcp", json={"nombre": "Token Cero", "dias_vigencia": 0})
+    assert resp_zero.status_code == 422
