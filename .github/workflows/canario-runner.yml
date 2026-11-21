@@ -1,0 +1,36 @@
+name: Canario runner autoalojado
+
+# Canario de la decisión 2026-11-21 (decisions/2026-11-21_ci-en-runner-autoalojado.md, repo padre):
+# confirma que un job en el runner autoalojado `datamaq-ci` arranca aunque la facturación de
+# GitHub Actions esté bloqueada. No es CI: no corre tests, no usa secrets y no toca la VPS.
+# Se dispara con push a su propia rama (corre sin PR) o a mano (workflow_dispatch, que GitHub
+# solo lista cuando el archivo ya existe en la rama por defecto).
+
+on:
+  push:
+    branches: [chore/canario-runner]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  canario:
+    name: Canario runner datamaq-ci
+    runs-on: [self-hosted, linux, datamaq-ci]
+    timeout-minutes: 10
+    steps:
+      - name: echo ok
+        run: echo ok
+
+      - name: uname -a
+        run: uname -a
+
+      - name: whoami
+        run: whoami
+
+      - name: python3 --version
+        run: python3 --version
+
+      - name: node --version
+        run: node --version || true
