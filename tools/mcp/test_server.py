@@ -17,6 +17,7 @@ from tools.mcp.server import (
     datamaq_analizar_factor_potencia,
     datamaq_consultar_alertas,
     datamaq_consultar_calidad_enre628,
+    datamaq_consultar_penalizaciones,
     datamaq_listar_plantas,
     datamaq_optimizar_capacidad_convenida,
     datamaq_reportar_consumo_periodo,
@@ -44,6 +45,7 @@ def test_herramientas_registradas():
         "datamaq_reportar_consumo_periodo",
         "datamaq_consultar_calidad_enre628",
         "datamaq_consultar_alertas",
+        "datamaq_consultar_penalizaciones",
     }
     assert nombres_herramientas == esperadas, f"Diferencia en herramientas: {nombres_herramientas ^ esperadas}"
 
@@ -301,6 +303,17 @@ def _handler_con_ubicacion(request: httpx.Request) -> httpx.Response:
                 }
             ],
         )
+    if ruta == "/api/v1/analitica/penalizaciones/planta":
+        return httpx.Response(
+            200,
+            json={
+                "planta_id": "planta-alpha",
+                "penalizacion_estimada_ars": 15000.0,
+                "direccion": "Av. Siempre Viva 742",
+                "latitud": -34.6,
+                "longitud": -58.4,
+            },
+        )
     return httpx.Response(200, json={"planta": planta, "direccion": "Av. Siempre Viva 742", "valor": 1.0})
 
 
@@ -313,6 +326,7 @@ def _handler_con_ubicacion(request: httpx.Request) -> httpx.Response:
         (datamaq_reportar_consumo_periodo, {"planta_id": "planta-alpha"}),
         (datamaq_consultar_calidad_enre628, {"planta_id": "planta-alpha"}),
         (datamaq_consultar_alertas, {"planta_id": "planta-alpha"}),
+        (datamaq_consultar_penalizaciones, {"planta_id": "planta-alpha"}),
     ],
 )
 async def test_ninguna_herramienta_expone_direccion_ni_coordenadas(herramienta, argumentos):
@@ -896,3 +910,99 @@ async def test_datamaq_consultar_alertas_error_404_planta_inexistente():
 
     with pytest.raises(RuntimeError, match=r"Error 404.*no existe"):
         await datamaq_consultar_alertas(planta_id="planta-fantasma")
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_penalizaciones_exito_default_7_dias():
+    """Valida llamada exitosa por defecto a 7 días y enriquecimiento normativo."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/analitica/penalizaciones/planta"
+        assert request.url.params.get("planta_id") == "planta-durax"
+        assert request.url.params.get("periodo_dias") == "7"
+        return httpx.Response(
+            200,
+            json={
+                "planta_id": "planta-durax",
+                "periodo_dias": 7,
+                "disponible": True,
+                "intervalos_bajo_fp_count": 42,
+                "horas_bajo_fp": 10.5,
+                "penalizacion_estimada_ars": 38500.0,
+                "moneda": "ARS",
+                "timestamp_calculo": "2026-11-20T12:00:00Z",
+            },
+        )
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    res = await datamaq_consultar_penalizaciones(planta_id="planta-durax")
+
+    assert res["planta_id"] == "planta-durax"
+    assert res["periodo_dias"] == 7
+    assert res["disponible"] is True
+    assert res["penalizacion_estimada_ars"] == 38500.0
+    assert res["horas_bajo_fp"] == 10.5
+    assert "ENRE 628/2024" in res["descargo_tecnico"]
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_penalizaciones_periodo_personalizado_y_facturacion():
+    """Valida paso de ventana personalizada (14 días) y período de facturación AAAA-MM."""
+    params_recibidos: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/analitica/penalizaciones/planta"
+        params_recibidos.update(dict(request.url.params))
+        return httpx.Response(
+            200,
+            json={
+                "planta_id": "planta-durax",
+                "periodo_dias": 14,
+                "periodo_facturacion": "2026-10",
+                "disponible": True,
+                "distribuidora": "edesur",
+                "tarifa": "T3-MT",
+                "penalizacion_estimada_ars": 72000.0,
+            },
+        )
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    res = await datamaq_consultar_penalizaciones(
+        planta_id="planta-durax", periodo_dias=14, periodo_facturacion="2026-10"
+    )
+
+    assert params_recibidos.get("periodo_dias") == "14"
+    assert params_recibidos.get("periodo_facturacion") == "2026-10"
+    assert res["distribuidora"] == "edesur"
+    assert res["tarifa"] == "T3-MT"
+    assert res["penalizacion_estimada_ars"] == 72000.0
+
+
+def test_datamaq_consultar_penalizaciones_validacion_rango_dias():
+    """Valida rechazo sincrónico si periodo_dias está fuera del rango [1, 30]."""
+    import pytest
+
+    with pytest.raises(ValueError, match=r"periodo_dias debe estar comprendido entre 1 y 30"):
+        import asyncio
+
+        asyncio.run(datamaq_consultar_penalizaciones(planta_id="planta-durax", periodo_dias=0))
+
+    with pytest.raises(ValueError, match=r"periodo_dias debe estar comprendido entre 1 y 30"):
+        import asyncio
+
+        asyncio.run(datamaq_consultar_penalizaciones(planta_id="planta-durax", periodo_dias=31))
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_penalizaciones_error_404_planta_inexistente():
+    """Valida manejo de error 404 al consultar penalizaciones de una planta inexistente."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "Planta no encontrada"})
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    with pytest.raises(RuntimeError, match=r"Error 404.*no existe"):
+        await datamaq_consultar_penalizaciones(planta_id="inexistente")

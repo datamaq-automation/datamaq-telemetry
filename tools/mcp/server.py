@@ -813,6 +813,73 @@ async def datamaq_consultar_alertas(
     return _sin_ubicacion(alertas_filtradas)
 
 
+@mcp.tool()
+async def datamaq_consultar_penalizaciones(
+    planta_id: str,
+    periodo_dias: int = 7,
+    periodo_facturacion: str | None = None,
+    ctx: Context | None = None,
+) -> dict[str, Any]:
+    """Obtiene el acumulado estimado de recargos y penalizaciones por bajo factor de potencia (cos phi).
+
+    Evalúa los intervalos donde el factor de potencia global de la planta desciende por debajo
+    del umbral contractual (0.85) o regulatorio (Res. ENRE 628/2024 cos phi < 0.95), calculando
+    las horas totales bajo penalización y el monto estimado en pesos ($ ARS) según el régimen tarifario.
+
+    Parámetros de ventana y facturación:
+    - `periodo_dias`: Ventana móvil de análisis en días (1 a 30 días, por defecto 7 días).
+    - `periodo_facturacion`: Opcional (formato 'AAAA-MM', ej. '2026-10'). Si se especifica, la cifra
+      proviene exclusivamente de la factura oficial verificada de la distribuidora para ese período.
+
+    Marco Regulatorio y Técnico:
+    - Resolución ENRE 628/2024: Exigencia de factor de potencia medio inductivo >= 0.95 y penalización
+      por inyección capacitiva a la red pública (cos phi capacitivo).
+    - Régimen de Distribuidoras (Edenor / Edesur / provinciales): Recargo porcentual sobre la facturación
+      de potencia y energía activa cuando cos phi < 0.85 (umbral histórico de aplicación comercial).
+
+    Privacidad y DLP (Ley 25.326 / ISO 27001):
+    - Se eliminan coordenadas geográficas, direcciones postales y datos de contacto en la respuesta.
+
+    Descargo Legal y Técnico:
+    - Las cifras calculadas sobre telemetría viva constituyen estimaciones metrológicas preliminares.
+      Los valores vinculantes y liquidaciones definitivas corresponden a la factura emitida por la distribuidora.
+
+    Args:
+        planta_id: Identificador único de la planta industrial (obtenido con `datamaq_listar_plantas`).
+        periodo_dias: Ventana de análisis en días (1 a 30 días, por defecto 7).
+        periodo_facturacion: Período de facturación en formato 'AAAA-MM' (ej. '2026-10').
+        ctx: Contexto de ejecución FastMCP inyectado automáticamente para extracción del token Bearer.
+
+    Returns:
+        Diccionario con el estado de cálculo, horas bajo FP, intervalos afectados, monto estimado en ARS,
+        distribuidora, tarifa y descargo técnico normativo.
+    """
+    if periodo_dias < 1 or periodo_dias > 30:
+        raise ValueError("El parámetro periodo_dias debe estar comprendido entre 1 y 30 días.")
+
+    token = _resolver_token(ctx)
+    parametros: dict[str, Any] = {
+        "planta_id": planta_id,
+        "periodo_dias": periodo_dias,
+    }
+    if periodo_facturacion is not None:
+        parametros["periodo_facturacion"] = periodo_facturacion
+
+    resultado = await _ejecutar_peticion(
+        "GET", "/api/v1/analitica/penalizaciones/planta", token=token, params=parametros
+    )
+    if isinstance(resultado, dict):
+        payload = dict(resultado)
+    else:
+        payload = {"resultado": resultado}
+
+    payload.setdefault(
+        "descargo_tecnico",
+        "Estimación metrológica según telemetría SSOT. Sujeta a liquidación de la distribuidora y Res. ENRE 628/2024.",
+    )
+    return _sin_ubicacion(payload)
+
+
 def main() -> None:
     """Punto de entrada principal para ejecutar el servidor MCP en modo stdio."""
     mcp.run(transport="stdio")
