@@ -10,14 +10,15 @@
 4. Abrir el PR hacia `develop` con el resumen del gauntlet local en el cuerpo. Se mergea sin CI en la nube.
    La plantilla de PR es la del repo padre (`datamaq-automation/datamaq`, `.github/PULL_REQUEST_TEMPLATE.md`). Este repo no tiene una propia.
 5. Release: abrir el PR `develop` → `main`. Ese PR corre el CI en la nube; se mergea solo con el CI en verde
-   (verificar con `gh pr checks`). El merge a `main` dispara el CD de producción.
+   (verificar con `gh pr checks`). El merge a `main` no despliega: el deploy a producción es manual, por DevOps
+   con confirmación del dueño (decisión 2026-11-21_deploys-manuales-por-devops, repo padre).
 
 ## CI/CD (decisión 2026-10-27: CI solo en PR a `main`)
 
 | Workflow | Disparador | Qué hace |
 |---|---|---|
 | `ci.yml` | `pull_request` a `main` | Gauntlet completo (integridad, ruff, pyright, unit con cobertura ≥ 85 %, integración) |
-| `deploy.yml` | `push` a `main` + `workflow_dispatch` | Deploy a producción (api, 8885) con verificación de `/health/build` y rollback |
+| `deploy.yml` | `workflow_dispatch` (manual; sin `push` a `main` desde 2026-11-21) | Deploy a producción (api, 8885) con verificación de `/health/build` y rollback |
 | `deploy-staging.yml` | `workflow_dispatch` | Deploy a staging (api-dev, 8886) desde `develop` |
 | `ci-nightly.yml` | `workflow_dispatch` | Gauntlet con dependencias frescas, antes de actualizar dependencias |
 
