@@ -27,6 +27,7 @@ import pdfplumber
 from src.domain.sge.entities import FacturaDistribuidora
 from src.domain.sge.ports import ParserFacturaDistribuidoraPort
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.ocr.extractor_texto_ocr import texto_nativo_es_insuficiente
 
 _DISTRIBUIDORAS_CONOCIDAS = {
     "EMPRESA DISTRIBUIDORA LA PLATA": "EDELAP",
@@ -78,6 +79,11 @@ def _extraer_texto_desde_bytes(contenido_pdf: bytes) -> str:
 
     if not texto.strip():
         raise FacturaDistribuidoraIlegibleError("El PDF no contiene texto extraíble.")
+
+    if texto_nativo_es_insuficiente(texto):
+        raise FacturaDistribuidoraIlegibleError(
+            "El texto nativo del PDF es insuficiente para extracción determinista (posible escaneo)."
+        )
 
     return texto
 

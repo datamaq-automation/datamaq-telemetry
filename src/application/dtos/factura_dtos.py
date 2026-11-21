@@ -133,6 +133,18 @@ class FacturaParseadaDTO(BaseModel):
         validation_alias="totalAPagarArs",
         serialization_alias="totalAPagarArs",
     )
+    origen_extraccion: str = Field(
+        default="nativo",
+        validation_alias="origenExtraccion",
+        serialization_alias="origenExtraccion",
+        description="Origen de los datos: 'nativo' (PDF vectorial) u 'ocr' (escaneo o fotografía).",
+    )
+    advertencia: str | None = Field(
+        default=None,
+        validation_alias="advertencia",
+        serialization_alias="advertencia",
+        description="Advertencia de confirmación humana obligatoria si los datos provienen de OCR.",
+    )
 
     model_config = ConfigDict(
         populate_by_name=True,

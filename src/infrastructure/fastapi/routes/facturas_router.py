@@ -11,8 +11,13 @@ from src.application.use_cases.generar_diagnostico_factura import (
     GenerarDiagnosticoFacturaUseCase,
 )
 from src.application.use_cases.parsear_factura_pdf import ParsearFacturaPdfUseCase
-from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.domain.telemetria.exceptions import (
+    FacturaDistribuidoraIlegibleError,
+    OcrNoDisponibleError,
+    OcrTiempoExcedidoError,
+)
 from src.infrastructure.fastapi.error_handler import manejar_error_http
+from src.infrastructure.ocr.extractor_factura_ocr import ExtractorFacturaOcr
 from src.infrastructure.pdfplumber.extractor_factura_en_memoria import (
     ExtractorFacturaEnMemoria,
 )
@@ -23,7 +28,10 @@ MAX_TAMANO_PDF_BYTES = 10 * 1024 * 1024
 
 
 def get_parsear_factura_pdf_use_case() -> ParsearFacturaPdfUseCase:
-    return ParsearFacturaPdfUseCase(ExtractorFacturaEnMemoria())
+    return ParsearFacturaPdfUseCase(
+        extractor=ExtractorFacturaEnMemoria(),
+        extractor_ocr=ExtractorFacturaOcr(),
+    )
 
 
 def get_generar_diagnostico_factura_use_case() -> GenerarDiagnosticoFacturaUseCase:
@@ -65,7 +73,7 @@ async def parsear_pdf(
 
     try:
         return use_case.ejecutar(contenido)
-    except FacturaDistribuidoraIlegibleError as exc:
+    except (FacturaDistribuidoraIlegibleError, OcrNoDisponibleError, OcrTiempoExcedidoError) as exc:
         manejar_error_http(exc)
 
 

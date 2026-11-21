@@ -43,14 +43,24 @@ from src.domain.telemetria.exceptions import (
     FactorPotenciaInvalidoError,
     MacAddressInvalidaError,
     NodoUnifilarNoEncontradoError,
+    OcrNoDisponibleError,
+    OcrTiempoExcedidoError,
     PlantaNoEncontradaError,
     TensionInvalidaError,
 )
 
-_ERRORES_CAMBIO_CONTRASENA: dict[type[Exception], tuple[int, dict[str, str]]] = {
+_ERRORES_EXACTOS: dict[type[Exception], tuple[int, dict[str, str]]] = {
     CodigoCambioInvalidoError: (400, {"error": "ValidationError", "mensaje": "codigo_invalido_o_expirado"}),
     NoSePudoEnviarCodigoError: (503, {"error": "ServiceUnavailable", "mensaje": "envio_codigo_no_disponible"}),
+    Codigo2FAInvalidoError: (400, {"error": "ValidationError", "mensaje": "codigo_2fa_invalido"}),
+    Setup2FAInvalidoError: (400, {"error": "ValidationError", "mensaje": "setup_2fa_invalido"}),
+    TokenRecuperacionInvalidoError: (400, {"error": "ValidationError", "mensaje": "token_recuperacion_invalido"}),
+    ContrasenaDebilError: (400, {"error": "ValidationError", "mensaje": "contrasena_debil"}),
+    CredencialesInvalidasError: (401, {"error": "Unauthorized", "mensaje": "credenciales_invalidas"}),
+    TokenMFAPendienteInvalidoError: (401, {"error": "Unauthorized", "mensaje": "token_mfa_invalido"}),
+    UsuarioInactivoError: (403, {"error": "Forbidden", "mensaje": "usuario_inactivo"}),
 }
+_ERRORES_CAMBIO_CONTRASENA = _ERRORES_EXACTOS
 
 
 class ErrorPresenter:
@@ -97,6 +107,10 @@ class ErrorPresenter:
             return 403, {"error": "Forbidden", "mensaje": exc.mensaje}
         elif isinstance(exc, CapacitacionYaRegistradaError):
             return 409, {"error": "Conflict", "mensaje": exc.mensaje}
+        elif isinstance(exc, OcrNoDisponibleError):
+            return 503, {"error": "ServiceUnavailable", "mensaje": exc.mensaje}
+        elif isinstance(exc, OcrTiempoExcedidoError):
+            return 504, {"error": "GatewayTimeout", "mensaje": exc.mensaje}
         elif isinstance(
             exc,
             (
@@ -109,22 +123,8 @@ class ErrorPresenter:
             return 422, {"error": "DomainError", "mensaje": exc.mensaje}
         elif isinstance(exc, NombreUsuarioInvalidoError):
             return 422, {"error": "ValidationError", "mensaje": exc.mensaje}
-        elif isinstance(exc, CredencialesInvalidasError):
-            return 401, {"error": "Unauthorized", "mensaje": "credenciales_invalidas"}
-        elif isinstance(exc, TokenMFAPendienteInvalidoError):
-            return 401, {"error": "Unauthorized", "mensaje": "token_mfa_invalido"}
-        elif isinstance(exc, Codigo2FAInvalidoError):
-            return 400, {"error": "ValidationError", "mensaje": "codigo_2fa_invalido"}
-        elif isinstance(exc, Setup2FAInvalidoError):
-            return 400, {"error": "ValidationError", "mensaje": "setup_2fa_invalido"}
-        elif isinstance(exc, TokenRecuperacionInvalidoError):
-            return 400, {"error": "ValidationError", "mensaje": "token_recuperacion_invalido"}
-        elif isinstance(exc, ContrasenaDebilError):
-            return 400, {"error": "ValidationError", "mensaje": "contrasena_debil"}
-        elif type(exc) in _ERRORES_CAMBIO_CONTRASENA:
-            return _ERRORES_CAMBIO_CONTRASENA[type(exc)]
-        elif isinstance(exc, UsuarioInactivoError):
-            return 403, {"error": "Forbidden", "mensaje": "usuario_inactivo"}
+        elif type(exc) in _ERRORES_EXACTOS:
+            return _ERRORES_EXACTOS[type(exc)]
         elif isinstance(exc, DemasiadosIntentosError):
             return 429, {"error": "TooManyRequests", "mensaje": exc.mensaje}
 

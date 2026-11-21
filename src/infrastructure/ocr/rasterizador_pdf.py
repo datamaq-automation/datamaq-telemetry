@@ -7,7 +7,11 @@ Un PDF escaneado no tiene texto: cada página es una imagen. Para poder leerla c
 Es independiente de la distribuidora: solo recibe bytes y devuelve imágenes.
 """
 
+import shutil
+import subprocess
+import tempfile
 import threading
+from pathlib import Path
 
 import pypdfium2 as pdfium
 from PIL import Image
@@ -93,3 +97,58 @@ def _renderizar_pagina(pagina: pdfium.PdfPage, escala: float, dpi: int) -> Image
             mapa_de_bits.close()
     finally:
         pagina.close()
+
+
+def rasterizar_con_poppler(
+    contenido_pdf: bytes,
+    dpi: int = DPI_POR_DEFECTO,
+    max_paginas: int = MAX_PAGINAS_POR_DEFECTO,
+) -> list[Image.Image]:
+    """Convierte cada página de un PDF en una imagen PIL utilizando `pdftoppm` (Poppler).
+
+    Si `pdftoppm` no está instalado en el sistema, recurre automáticamente a `rasterizar_pdf` (pypdfium2).
+    """
+    if not 1 <= dpi <= DPI_MAXIMO:
+        raise ValueError(f"dpi debe estar entre 1 y {DPI_MAXIMO}, se recibió {dpi}.")
+    if max_paginas < 1:
+        raise ValueError(f"max_paginas debe ser al menos 1, se recibió {max_paginas}.")
+    if not contenido_pdf:
+        raise FacturaDistribuidoraIlegibleError("El archivo PDF está vacío.")
+
+    ruta_pdftoppm = shutil.which("pdftoppm")
+    if not ruta_pdftoppm:
+        return rasterizar_pdf(contenido_pdf, dpi=dpi, max_paginas=max_paginas)
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        pdf_path = Path(temp_dir) / "documento.pdf"
+        pdf_path.write_bytes(contenido_pdf)
+        prefijo = Path(temp_dir) / "pagina"
+
+        cmd = [
+            ruta_pdftoppm,
+            "-png",
+            "-r",
+            str(dpi),
+            str(pdf_path),
+            str(prefijo),
+        ]
+        try:
+            res = subprocess.run(cmd, capture_output=True, timeout=30)
+            if res.returncode != 0:
+                return rasterizar_pdf(contenido_pdf, dpi=dpi, max_paginas=max_paginas)
+        except Exception:
+            return rasterizar_pdf(contenido_pdf, dpi=dpi, max_paginas=max_paginas)
+
+        png_paths = sorted(Path(temp_dir).glob("pagina-*.png"))
+        if not png_paths:
+            # Si pdftoppm no generó imágenes pero no dio error, validar con rasterizar_pdf
+            return rasterizar_pdf(contenido_pdf, dpi=dpi, max_paginas=max_paginas)
+
+        _validar_cantidad_de_paginas(len(png_paths), max_paginas)
+
+        imagenes: list[Image.Image] = []
+        for p in png_paths:
+            with Image.open(p) as img:
+                imagenes.append(img.copy().convert("RGB"))
+
+        return imagenes
