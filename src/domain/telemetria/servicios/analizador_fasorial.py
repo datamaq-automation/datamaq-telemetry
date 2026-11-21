@@ -153,15 +153,67 @@ class AnalizadorFasorialService:
         )
 
     @staticmethod
+    def _evaluar_desfasajes_por_fase(
+        diag_r: EvaluacionRotacionFase,
+        diag_s: EvaluacionRotacionFase,
+        diag_t: EvaluacionRotacionFase,
+        fases_vigiladas: set[str],
+        alertas_mf: list,
+        alertas_desc: list,
+    ) -> list[str]:
+        anomalias: list[str] = []
+        shifts_anomalos = ("-60°", "+60°", "-120°", "+120°", "180°", "-180°", "+180°")
+
+        if "R" in fases_vigiladas and not alertas_mf:
+            if (diag_r.fp_original or 0) < 0.80 and diag_r.rotacion_optima_sugerida in shifts_anomalos:
+                anomalias.append(
+                    f"Fase R con desfasaje cruzado de {diag_r.rotacion_optima_sugerida} "
+                    "(posible cruce de bornes de tensión o polaridad de TI invertida)"
+                )
+        if "S" in fases_vigiladas and not alertas_mf:
+            if (diag_s.fp_original or 0) < 0.80 and diag_s.rotacion_optima_sugerida in shifts_anomalos:
+                anomalias.append(
+                    f"Fase S con desfasaje cruzado de {diag_s.rotacion_optima_sugerida} (I_S midiendo contra tensión no colineal)"
+                )
+        if "T" in fases_vigiladas and not alertas_desc:
+            if (diag_t.fp_original or 0) < 0.50 and diag_t.rotacion_optima_sugerida in shifts_anomalos:
+                anomalias.append(
+                    f"Fase T con desfasaje fasorial de {diag_t.rotacion_optima_sugerida} (cruce de tensión V_T/V_S)"
+                )
+        return anomalias
+
+    @staticmethod
+    def _detectar_cargas_capacitivas(
+        diag_r: EvaluacionRotacionFase,
+        diag_s: EvaluacionRotacionFase,
+        diag_t: EvaluacionRotacionFase,
+        fases_vigiladas: set[str],
+    ) -> list[str]:
+        anomalias_cap: list[str] = []
+        for nom_fase, d in [("R", diag_r), ("S", diag_s), ("T", diag_t)]:
+            if nom_fase in fases_vigiladas:
+                p_w = d.potencia_activa_w
+                q_var = d.potencia_reactiva_var
+                if p_w is not None and q_var is not None and abs(p_w) < 2000.0 and q_var < -5000.0:
+                    anomalias_cap.append(
+                        f"Fase {nom_fase}: Carga puramente capacitiva (posible banco de capacitores energizado con planta en vacío; "
+                        "no aplicar rotación por FP máximo sin contraste presencial)"
+                    )
+        return anomalias_cap
+
+    @classmethod
     def _procesar_alertas_fasoriales(
+        cls,
         alertas_mf: list,
         alertas_desc: list,
         diag_r: EvaluacionRotacionFase,
         diag_s: EvaluacionRotacionFase,
         diag_t: EvaluacionRotacionFase,
+        fases_con_ti: list[str] | set[str] | tuple[str, ...] | None = None,
     ) -> tuple[list[str], str, str, str, list[str]]:
         alertas_fasoriales: list[str] = []
         estado_r, estado_s, estado_t = diag_r.estado_ti, diag_s.estado_ti, diag_t.estado_ti
+        fases_vigiladas = {f.upper() for f in fases_con_ti} if fases_con_ti else {"R", "S", "T"}
 
         for a in alertas_mf:
             alertas_fasoriales.append(f"[CRÍTICO] TIs en misma fase: {a.mensaje}")
@@ -180,15 +232,9 @@ class AnalizadorFasorialService:
             elif a.fase == "T":
                 estado_t = "DESCONECTADO"
 
-        anomalias = []
-        if (diag_s.fp_original or 0) < 0.80 and diag_s.rotacion_optima_sugerida == "-60°" and not alertas_mf:
-            anomalias.append("Fase S con desfasaje cruzado de -60° (I_S midiendo contra tensión no colineal)")
-        if (
-            (diag_t.fp_original or 0) < 0.50
-            and diag_t.rotacion_optima_sugerida in ("+60°", "-120°")
-            and not alertas_desc
-        ):
-            anomalias.append("Fase T con desfasaje fasorial de +60° / -120° (cruce de tensión V_T/V_S)")
+        anomalias = cls._evaluar_desfasajes_por_fase(
+            diag_r, diag_s, diag_t, fases_vigiladas, alertas_mf, alertas_desc
+        ) + cls._detectar_cargas_capacitivas(diag_r, diag_s, diag_t, fases_vigiladas)
 
         for anom in anomalias:
             alertas_fasoriales.append(f"[ADVERTENCIA] {anom}")
@@ -221,7 +267,7 @@ class AnalizadorFasorialService:
         )
 
         alertas_fasoriales, estado_r, estado_s, estado_t, anomalias = cls._procesar_alertas_fasoriales(
-            alertas_mf, alertas_desc, diag_r, diag_s, diag_t
+            alertas_mf, alertas_desc, diag_r, diag_s, diag_t, fases_con_ti=fases_con_ti
         )
 
         diag_r = replace(diag_r, estado_ti=estado_r)
@@ -233,7 +279,10 @@ class AnalizadorFasorialService:
             rec = "Revisar tablero eléctrico: verificar TIs en misma fase y conexiones de secundarios abiertos."
         elif anomalias:
             gen = "Desfasaje fasorial detectado en fases secundarias: " + "; ".join(anomalias)
-            rec = "Verificar físicamente el orden de bornes de tensión V_S y V_T en el medidor, o intercambiar bornes de transformadores de corriente CT_S y CT_T."
+            rec = (
+                "Verificar físicamente el orden de bornes de tensión y polaridad de transformadores de corriente "
+                "en el medidor antes de intervenir la configuración."
+            )
         else:
             gen = "Fasores equilibrados y coherentes con carga trifásica normal."
             rec = "No se requiere intervención física en el cableado."
