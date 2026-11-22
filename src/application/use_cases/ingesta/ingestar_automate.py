@@ -20,7 +20,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar, NamedTuple
 
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
-from src.domain.automate.entities import EstadoEntradaAutomate, LecturaProduccionAutomate
+from src.application.use_cases.ingesta.contador_produccion_automate import ContadorProduccionAutomate
+from src.domain.automate.entities import EstadoEntradaAutomate
 from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort, RepositorioProduccionAutomatePort
 from src.domain.automate.servicios import a_nivel, interpretar_marca_de_tiempo
 from src.domain.automate.value_objects import FuenteEstadoAutomate
@@ -117,7 +118,6 @@ class IngestarAutomateUseCase:
     _conocidos: ClassVar[dict[tuple[str, int], _Conocido]] = {}
     _secuencia: ClassVar[ControlSecuencia] = ControlSecuencia()
     _calculador_compartido: ClassVar[CalculadorCadenciaProduccionService | None] = None
-    _acumulados: ClassVar[dict[tuple[str, int], int]] = {}
     # Carga conectada a cada canal (None si no hay) y hasta cuándo sirve el dato (reloj monótono).
     _cargas_por_canal: ClassVar[dict[tuple[str, int], tuple[Carga | None, float]]] = {}
 
@@ -143,7 +143,7 @@ class IngestarAutomateUseCase:
         self.repo_estados = repo_estados
         self.desvio_maximo_s = desvio_maximo_s
         self.zona_automate = zona_automate
-        self.repo_produccion = repo_produccion
+        self.contador_produccion = ContadorProduccionAutomate(repo_produccion) if repo_produccion else None
 
     @classmethod
     def _calculador_de_proceso(cls) -> CalculadorCadenciaProduccionService:
@@ -160,8 +160,8 @@ class IngestarAutomateUseCase:
             cls._conocidos.clear()
             cls._secuencia = ControlSecuencia()
             cls._calculador_compartido = None
-            cls._acumulados.clear()
             cls._cargas_por_canal.clear()
+            ContadorProduccionAutomate.limpiar()
 
     def _obtener_o_crear_dispositivo(self, device_uid_raw: str, ahora: datetime) -> Dispositivo | None:
         uid_limpio = device_uid_raw.replace(":", "").replace("-", "").upper()
@@ -333,42 +333,10 @@ class IngestarAutomateUseCase:
         nuevo_estado = self.calculador_cadencia.determinar_estado(ppm)
         if self.disponibilidad_use_case:
             self._actualizar_disponibilidad_por_ppm(dispositivo.id, nuevo_estado, ppm, registro.t_utc)
-        if self.repo_produccion is not None:
-            self._persistir_conteo(dispositivo.id, registro, fuente, ahora)
-
-    def _persistir_conteo(
-        self, dispositivo_id: str, registro: _Registro, fuente: FuenteEstadoAutomate, ahora: datetime
-    ) -> None:
-        """Guarda el total acumulado hasta este flanco. Sigue el conteo a través de reinicios: el primer
-        acumulado del proceso se lee de la base."""
-        clave = (dispositivo_id, registro.canal)
-        acumulado = self._acumulado_actual(dispositivo_id, registro.canal) + 1
-        lectura = LecturaProduccionAutomate(
-            dispositivo_id=dispositivo_id,
-            canal=registro.canal,
-            t_utc=registro.t_utc,
-            acumulado=acumulado,
-            fuente=fuente,
-            recibido_en=ahora,
-            hora_confiable=registro.confiable,
-        )
-        if self.repo_produccion is not None and self.repo_produccion.guardar(lectura):
-            with self._lock:
-                self._acumulados[clave] = acumulado
-        else:
-            with self._lock:
-                self._acumulados.pop(clave, None)  # la fila ya existía o falló: se vuelve a leer de la base
-
-    def _acumulado_actual(self, dispositivo_id: str, canal: int) -> int:
-        clave = (dispositivo_id, canal)
-        with self._lock:
-            if clave in self._acumulados:
-                return self._acumulados[clave]
-        ultimo = self.repo_produccion.ultimo_acumulado(dispositivo_id, canal) if self.repo_produccion else None
-        base = ultimo or 0
-        with self._lock:
-            self._acumulados[clave] = base
-        return base
+        if self.contador_produccion is not None:
+            self.contador_produccion.registrar(
+                dispositivo.id, registro.canal, registro.t_utc, registro.confiable, fuente, ahora
+            )
 
     def _carga_de_canal(self, dispositivo_id: str, canal: int) -> Carga | None:
         """Carga conectada al canal, con caché de TTL_CACHE_CANAL_S (también cachea «sin carga»).
