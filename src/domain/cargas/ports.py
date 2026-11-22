@@ -159,3 +159,18 @@ class DescubridorCargasPort(ABC):
         Lanza DescubridorNoDisponibleError si el servicio no responde o responde != 200.
         """
         pass
+
+
+class RepositorioEnergiaAcumuladaPort(ABC):
+    """Contador de energía activa acumulada, indexado por instante de lectura.
+
+    Va en un puerto aparte de `RepositorioSeriePotenciaPort` a propósito: agregarle un
+    método abstracto a ese rompería cada fake que ya lo implementa en los tests.
+    """
+
+    @abstractmethod
+    def listar_energia_acumulada_kwh(
+        self, dispositivo_id: str, desde: datetime, hasta: datetime
+    ) -> dict[datetime, float]:
+        """Mapa `instante -> kWh acumulados` en `[desde, hasta]`. Solo incluye instantes con valor."""
+        pass

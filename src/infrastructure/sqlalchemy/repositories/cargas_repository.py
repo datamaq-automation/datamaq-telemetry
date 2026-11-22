@@ -7,7 +7,11 @@ from sqlalchemy import asc, func
 from sqlalchemy.orm import Session
 
 from src.domain.cargas.entities import Carga
-from src.domain.cargas.ports import RepositorioCargasPort, RepositorioSeriePotenciaPort
+from src.domain.cargas.ports import (
+    RepositorioCargasPort,
+    RepositorioEnergiaAcumuladaPort,
+    RepositorioSeriePotenciaPort,
+)
 from src.domain.cargas.value_objects import (
     CategoriaCarga,
     FirmaCarga,
@@ -197,3 +201,25 @@ class MySQLSeriePotenciaRepository(RepositorioSeriePotenciaPort):
         if cantidad < 2 or minimo is None or maximo is None:
             return None
         return round(float(maximo) - float(minimo), 4)
+
+
+class MySQLEnergiaAcumuladaRepository(RepositorioEnergiaAcumuladaPort):
+    """Lee el contador acumulado de `telemetry_energy` por instante, sin interpolar."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def listar_energia_acumulada_kwh(
+        self, dispositivo_id: str, desde: datetime, hasta: datetime
+    ) -> dict[datetime, float]:
+        filas = (
+            self.db.query(TelemetryEnergyModel.recorded_at, TelemetryEnergyModel.net_active_energy_kwh)
+            .filter(
+                TelemetryEnergyModel.device_id == dispositivo_id,
+                TelemetryEnergyModel.recorded_at >= desde,
+                TelemetryEnergyModel.recorded_at <= hasta,
+                TelemetryEnergyModel.net_active_energy_kwh.isnot(None),
+            )
+            .all()
+        )
+        return {fila[0]: float(fila[1]) for fila in filas}
