@@ -16,8 +16,11 @@ y excluye `derecha` y `abajo`.
 
 import math
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
+
+from src.infrastructure.ocr.palabras_ocr import PalabraOcr
 
 
 class Direccion(Enum):
@@ -167,12 +170,62 @@ class ResultadoLocalizacion:
         return self.regiones[0] if self.estado is EstadoLocalizacion.ENCONTRADA else None
 
 
+def localizar_region(
+    palabras: Sequence[PalabraOcr], campo: ConfiguracionCampo, tamano_imagen: tuple[int, int]
+) -> ResultadoLocalizacion:
+    """Busca la etiqueta de `campo` entre las `palabras` y calcula la región vecina donde se espera su valor.
+
+    `tamano_imagen` es (ancho, alto) en píxeles de la imagen sobre la que Tesseract midió las cajas. Se ignoran las
+    palabras con caja inválida (ancho o alto no positivos, coordenadas negativas o totalmente fuera de la imagen),
+    las que no tienen letras ni dígitos y las que no alcanzan `confianza_minima_etiqueta`. Una etiqueta que sobresale
+    de la imagen se recorta a sus límites.
+
+    Lanza `ValueError` si el tamaño de la imagen no es positivo (error de uso).
+    """
+    ancho, alto = tamano_imagen
+    if ancho <= 0 or alto <= 0:
+        raise ValueError(f"tamano_imagen debe tener ancho y alto positivos, se recibió {tamano_imagen}.")
+
+    etiquetas = _buscar_etiquetas(palabras, campo, tamano_imagen)
+    candidatas = [
+        RegionCampo(campo.nombre, caja_etiqueta, region)
+        for caja_etiqueta in etiquetas
+        if (region := _calcular_region(caja_etiqueta, campo, tamano_imagen)) is not None
+    ]
+    if not candidatas:
+        estado = EstadoLocalizacion.FUERA_DE_LA_IMAGEN if etiquetas else EstadoLocalizacion.NO_ENCONTRADA
+        return ResultadoLocalizacion(campo.nombre, estado)
+    if len(candidatas) == 1 or campo.ocurrencia is Ocurrencia.PRIMERA:
+        return ResultadoLocalizacion(campo.nombre, EstadoLocalizacion.ENCONTRADA, (candidatas[0],))
+    if campo.ocurrencia is Ocurrencia.ULTIMA:
+        return ResultadoLocalizacion(campo.nombre, EstadoLocalizacion.ENCONTRADA, (candidatas[-1],))
+    return ResultadoLocalizacion(campo.nombre, EstadoLocalizacion.AMBIGUA, tuple(candidatas))
+
+
+def localizar_regiones(
+    palabras: Sequence[PalabraOcr], campos: Sequence[ConfiguracionCampo], tamano_imagen: tuple[int, int]
+) -> dict[str, ResultadoLocalizacion]:
+    """Localiza varios campos a la vez. La clave del resultado es el nombre de cada campo.
+
+    Lanza `ValueError` si dos campos tienen el mismo nombre (el resultado de uno taparía al otro).
+    """
+    nombres = [campo.nombre for campo in campos]
+    if len(set(nombres)) != len(nombres):
+        raise ValueError(f"Los nombres de los campos no pueden repetirse: {nombres}.")
+    return {campo.nombre: localizar_region(palabras, campo, tamano_imagen) for campo in campos}
+
+
 def _es_finito(valor: float) -> bool:
     """Como `math.isfinite`, pero un entero demasiado grande para un `float` también cuenta como no finito."""
     try:
         return math.isfinite(valor)
     except OverflowError:
         return False
+
+
+def _acotar(valor: float, maximo: int) -> float:
+    """Limita `valor` al rango [0, maximo]. Funciona también con infinitos, que quedan en un extremo."""
+    return min(max(valor, 0.0), float(maximo))
 
 
 def _normalizar_palabra(texto: str) -> str:
@@ -183,3 +236,86 @@ def _normalizar_palabra(texto: str) -> str:
 
 def _normalizar_frase(frase: str) -> list[str]:
     return [palabra for palabra in (_normalizar_palabra(p) for p in frase.split()) if palabra]
+
+
+def _caja_visible(palabra: PalabraOcr, tamano_imagen: tuple[int, int]) -> Caja | None:
+    """La caja de la palabra recortada a la imagen, o `None` si es inválida o queda totalmente fuera."""
+    if not palabra.tiene_caja_valida:
+        return None
+    ancho, alto = tamano_imagen
+    caja = Caja(palabra.izquierda, palabra.arriba, min(palabra.derecha, ancho), min(palabra.abajo, alto))
+    return caja if caja.ancho > 0 and caja.alto > 0 else None
+
+
+def _buscar_etiquetas(
+    palabras: Sequence[PalabraOcr], campo: ConfiguracionCampo, tamano_imagen: tuple[int, int]
+) -> list[Caja]:
+    """Cajas de todas las etiquetas del campo, en orden de lectura. Si dos variantes se superponen, gana la más larga.
+
+    Una palabra con caja inválida o con confianza insuficiente NO se saca de la secuencia: ocupa su lugar y hace que
+    ninguna etiqueta que la incluya coincida. Si se la sacara, "Total", una palabra descartada y "a pagar" se
+    leerían como la etiqueta "total a pagar" aunque entre ellas haya otra palabra. Solo se pasan por alto las
+    palabras formadas únicamente por signos (como un guion suelto), que no cuentan como palabras de la etiqueta.
+    """
+    # Una posición por palabra con letras o dígitos: (palabra normalizada, palabra, caja visible o None si es inutilizable).
+    posiciones: list[tuple[str, PalabraOcr, Caja | None]] = []
+    for palabra in palabras:
+        normalizada = _normalizar_palabra(palabra.texto)
+        if not normalizada:
+            continue
+        caja = _caja_visible(palabra, tamano_imagen)
+        utilizable = caja is not None and palabra.confianza >= campo.confianza_minima_etiqueta
+        posiciones.append((normalizada, palabra, caja if utilizable else None))
+
+    coincidencias: list[tuple[int, int]] = []  # (posición de la primera palabra, cantidad de palabras)
+    for frase in campo.frases_normalizadas():
+        for inicio in range(len(posiciones) - len(frase) + 1):
+            ventana = posiciones[inicio : inicio + len(frase)]
+            todas_utilizables = all(caja is not None for _, _, caja in ventana)
+            misma_linea = len({palabra.clave_de_linea for _, palabra, _ in ventana}) == 1
+            if todas_utilizables and misma_linea and tuple(normalizada for normalizada, _, _ in ventana) == frase:
+                coincidencias.append((inicio, len(frase)))
+
+    ocupadas: set[int] = set()
+    elegidas: list[tuple[int, int]] = []
+    for inicio, largo in sorted(set(coincidencias), key=lambda c: (-c[1], c[0])):
+        lugares = set(range(inicio, inicio + largo))
+        if not lugares & ocupadas:
+            ocupadas |= lugares
+            elegidas.append((inicio, largo))
+
+    return [_unir([caja for _, _, caja in posiciones[i : i + n] if caja is not None]) for i, n in sorted(elegidas)]
+
+
+def _unir(cajas: Sequence[Caja]) -> Caja:
+    return Caja(
+        min(c.izquierda for c in cajas),
+        min(c.arriba for c in cajas),
+        max(c.derecha for c in cajas),
+        max(c.abajo for c in cajas),
+    )
+
+
+def _calcular_region(etiqueta: Caja, campo: ConfiguracionCampo, tamano_imagen: tuple[int, int]) -> Caja | None:
+    """Región vecina a la etiqueta, recortada a la imagen; `None` si no queda ningún píxel dentro de ella."""
+    altura = etiqueta.alto
+    separacion = campo.separacion_en_alturas * altura
+    largo = campo.largo_en_alturas * altura
+    margen = campo.margen_en_alturas * altura
+    if campo.direccion is Direccion.DERECHA:
+        izquierda, derecha = etiqueta.derecha + separacion, etiqueta.derecha + separacion + largo
+        arriba, abajo = etiqueta.arriba - margen, etiqueta.abajo + margen
+    else:
+        arriba, abajo = etiqueta.abajo + separacion, etiqueta.abajo + separacion + largo
+        izquierda, derecha = etiqueta.izquierda - margen, etiqueta.derecha + margen
+
+    # Primero se acota a la imagen y recién después se redondea a enteros: con parámetros finitos pero enormes los
+    # cálculos de arriba pueden dar infinito, y `math.floor`/`math.ceil` fallarían con `OverflowError`.
+    ancho_imagen, alto_imagen = tamano_imagen
+    region = Caja(
+        math.floor(_acotar(izquierda, ancho_imagen)),
+        math.floor(_acotar(arriba, alto_imagen)),
+        math.ceil(_acotar(derecha, ancho_imagen)),
+        math.ceil(_acotar(abajo, alto_imagen)),
+    )
+    return region if region.ancho > 0 and region.alto > 0 else None
