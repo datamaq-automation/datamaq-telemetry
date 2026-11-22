@@ -13,6 +13,7 @@ mensaje, y un estado por instancia se perdería en cada uno.
 """
 
 import threading
+import time
 import uuid
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -23,6 +24,7 @@ from src.domain.automate.entities import EstadoEntradaAutomate, LecturaProduccio
 from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort, RepositorioProduccionAutomatePort
 from src.domain.automate.servicios import a_nivel, interpretar_marca_de_tiempo
 from src.domain.automate.value_objects import FuenteEstadoAutomate
+from src.domain.cargas.entities import Carga
 from src.domain.cargas.ports import RepositorioCargasPort
 from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_MIN
 from src.domain.disponibilidad.value_objects import EstadoMaquina
@@ -33,6 +35,8 @@ from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
 # Canal de producción de bolsas que la guía de planta cuenta por pulsos, cuando no hay contactor conectado.
 PUERTO_PRODUCCION_LEGADO = 1
 DESVIO_MAXIMO_S_POR_DEFECTO = 5.0
+# La búsqueda de la carga por canal se repite en cada lectura (ráfaga: cada 1 a 5 s). Se cachea este tiempo.
+TTL_CACHE_CANAL_S = 60.0
 _FUENTE_POR_SUBTOPICO: dict[tuple[str, str], FuenteEstadoAutomate] = {
     ("inst", "io"): FuenteEstadoAutomate.INST,
     ("rt", "io"): FuenteEstadoAutomate.RT,
@@ -114,6 +118,8 @@ class IngestarAutomateUseCase:
     _secuencia: ClassVar[ControlSecuencia] = ControlSecuencia()
     _calculador_compartido: ClassVar[CalculadorCadenciaProduccionService | None] = None
     _acumulados: ClassVar[dict[tuple[str, int], int]] = {}
+    # Carga conectada a cada canal (None si no hay) y hasta cuándo sirve el dato (reloj monótono).
+    _cargas_por_canal: ClassVar[dict[tuple[str, int], tuple[Carga | None, float]]] = {}
 
     def __init__(
         self,
@@ -155,6 +161,7 @@ class IngestarAutomateUseCase:
             cls._secuencia = ControlSecuencia()
             cls._calculador_compartido = None
             cls._acumulados.clear()
+            cls._cargas_por_canal.clear()
 
     def _obtener_o_crear_dispositivo(self, device_uid_raw: str, ahora: datetime) -> Dispositivo | None:
         uid_limpio = device_uid_raw.replace(":", "").replace("-", "").upper()
@@ -267,9 +274,7 @@ class IngestarAutomateUseCase:
         previo = self._conocido(dispositivo.id, registro.canal)
         if previo is not None and registro.t_utc <= previo.t_utc:
             return  # repetido o atrasado: no cambia lo que ya se sabe del canal
-        carga = (
-            self.repo_cargas.obtener_por_canal_automate(dispositivo.id, registro.canal) if self.repo_cargas else None
-        )
+        carga = self._carga_de_canal(dispositivo.id, registro.canal)
         # El nivel crudo se interpreta según el cableado del canal: 1 o 0 es «contacto cerrado» (issue #289).
         activo = registro.nivel == (bool(carga.nivel_activo) if carga is not None else True)
         cambio = previo is None or previo.activo != activo
@@ -364,6 +369,25 @@ class IngestarAutomateUseCase:
         with self._lock:
             self._acumulados[clave] = base
         return base
+
+    def _carga_de_canal(self, dispositivo_id: str, canal: int) -> Carga | None:
+        """Carga conectada al canal, con caché de TTL_CACHE_CANAL_S (también cachea «sin carga»).
+
+        Un cambio en la asignación del canal tarda hasta TTL_CACHE_CANAL_S en verse en la ingesta.
+        """
+        if self.repo_cargas is None:
+            return None
+        clave = (dispositivo_id, canal)
+        ahora_mono = time.monotonic()
+        with self._lock:
+            if clave in self._cargas_por_canal:
+                carga, vence = self._cargas_por_canal[clave]
+                if ahora_mono < vence:
+                    return carga
+        carga = self.repo_cargas.obtener_por_canal_automate(dispositivo_id, canal)
+        with self._lock:
+            self._cargas_por_canal[clave] = (carga, ahora_mono + TTL_CACHE_CANAL_S)
+        return carga
 
     def _conocido(self, dispositivo_id: str, canal: int) -> _Conocido | None:
         """Último estado del canal: de la memoria del proceso, o de la base la primera vez."""
