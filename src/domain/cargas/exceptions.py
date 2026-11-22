@@ -47,3 +47,11 @@ class IntervaloActividadNoEncontradoError(DominioCargasException):
 
 class DescubridorNoDisponibleError(DominioCargasException):
     """Lanzada cuando el servicio externo de descubrimiento de cargas no responde."""
+
+
+class LecturasExcedenLimiteError(DominioCargasException):
+    """Lanzada cuando la extracción de un día supera el máximo de filas permitido.
+
+    Se falla en vez de devolver un corte: un día truncado en silencio entregaría una
+    atribución con huecos que nadie vería.
+    """
