@@ -138,9 +138,18 @@ class RepositorioIntervalosActividadPort(ABC):
 
     @abstractmethod
     def reemplazar_ventana(
-        self, dispositivo_id: str, desde: datetime, hasta: datetime, intervalos: list[IntervaloActividadCarga]
+        self,
+        dispositivo_id: str,
+        desde: datetime,
+        hasta: datetime,
+        intervalos: list[IntervaloActividadCarga],
+        hasta_exclusivo: bool = False,
     ) -> int:
         """Deja la ventana con exactamente estos intervalos, **sin tocar las correcciones humanas**.
+
+        La ventana es `[desde, hasta]` por defecto y `[desde, hasta)` con `hasta_exclusivo`.
+        El modo semiabierto es el del día argentino: un intervalo que empieza justo en el
+        cierre pertenece al día siguiente y no puede borrarse desde este.
 
         Devuelve cuántos se escribieron. Esas filas corregidas a mano son el dataset
         etiquetado del proyecto: que el batch las pisara al reprocesar destruiría lo
