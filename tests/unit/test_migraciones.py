@@ -17,7 +17,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 ALEMBIC_INI = RAIZ / "alembic.ini"
 ENV_PY = RAIZ / "alembic" / "env.py"
 REVISION_INICIAL = "209ce0774d59"
-REVISION_HEAD = "7c1d2e3f4a5b"
+REVISION_HEAD = "4f5a6b7c8d9e"
 
 TABLAS_MODELO = {
     "plans",
