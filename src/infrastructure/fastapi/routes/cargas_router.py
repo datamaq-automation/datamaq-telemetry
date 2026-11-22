@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 
+from src.application.dtos.audit_dto import RegistrarAuditLogDTO
 from src.application.dtos.carga_dto import (
     AnalisisConsumoResponseDTO,
     AtribucionConsumoResponseDTO,
@@ -14,6 +15,7 @@ from src.application.dtos.carga_dto import (
     CargaCreateDTO,
     CargaResponseDTO,
     CargaUpdateDTO,
+    ConfirmarFirmaRequestDTO,
     CorregirIntervaloRequestDTO,
     FirmaManualRequestDTO,
     IntervaloActividadResponseDTO,
@@ -24,6 +26,7 @@ from src.application.use_cases.analizar_consumo import ZONA_POR_DEFECTO, Analiza
 from src.application.use_cases.atribuir_consumo import AtribuirConsumoUseCase
 from src.application.use_cases.caracterizar_carga import CaracterizarCargaUseCase
 from src.application.use_cases.exportar_cargas import ExportarCargasUseCase
+from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
 from src.application.use_cases.gestionar_cargas import GestionarCargasUseCase
 from src.domain.cargas.servicios.presets_cargas import CatalogoPresetsCargas
 from src.infrastructure.fastapi.dependencies import (
@@ -32,6 +35,7 @@ from src.infrastructure.fastapi.dependencies import (
     get_caracterizacion_use_case,
     get_cargas_use_case,
     get_exportar_cargas_use_case,
+    get_registrar_auditoria_use_case,
     get_usuario_actual,
     requiere_rol_escritura,
 )
@@ -41,6 +45,9 @@ from src.infrastructure.fastapi.device_ownership import (
     verificar_propiedad_dispositivo,
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
+from src.infrastructure.settings.logger import get_logger
+
+logger = get_logger("cargas")
 
 router = APIRouter(
     prefix="/api/v1/cargas",
@@ -332,6 +339,48 @@ def fijar_firma_manual(
         return use_case.fijar_firma_manual(carga_id, dto)
     except Exception as e:
         manejar_error_http(e)
+
+
+@router.post(
+    "/{carga_id}/firma/confirmar",
+    response_model=CargaResponseDTO,
+    dependencies=[Depends(requiere_rol_escritura), Depends(verificar_acceso_a_carga)],
+)
+def confirmar_firma(
+    carga_id: str,
+    use_case: Annotated[GestionarCargasUseCase, Depends(get_cargas_use_case)],
+    claims: Annotated[dict, Depends(get_usuario_actual)],
+    audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
+    dto: ConfirmarFirmaRequestDTO | None = None,
+):
+    """Un operador confirma la firma inferida por el motor: INFERIDA → CONFIRMADA.
+
+    Idempotente: si la firma ya está CONFIRMADA responde 200 sin cambios. Responde 409 si la
+    carga no tiene firma o si su firma es CHAPA o CAMPANA (solo se confirma una INFERIDA).
+    Solo las transiciones reales quedan en la auditoría.
+    """
+    try:
+        resultado = use_case.confirmar_firma(carga_id, dto or ConfirmarFirmaRequestDTO())
+    except Exception as e:
+        manejar_error_http(e)
+
+    if resultado.transicion and audit_use_case is not None:
+        try:
+            audit_use_case.ejecutar(
+                RegistrarAuditLogDTO(
+                    categoria="METROLOGIA",
+                    accion="FIRMA_CONFIRMADA",
+                    resultado="EXITO",
+                    actor_usuario_id=claims.get("sub"),
+                    actor_email=claims.get("usuario"),
+                    recurso_tipo="carga",
+                    recurso_id=carga_id,
+                    metadatos={"dispositivo_id": resultado.carga.dispositivo_id},
+                )
+            )
+        except Exception as e:
+            logger.warning("error_auditoria_firma", extra={"error": str(e), "carga_id": carga_id})
+    return resultado.carga
 
 
 @router.post(
