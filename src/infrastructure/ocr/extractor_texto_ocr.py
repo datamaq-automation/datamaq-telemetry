@@ -5,6 +5,9 @@ Contiene la regla que decide cuándo el texto nativo de un PDF no alcanza y hay 
 (`extraer_texto_ocr`). Este se apoya en tres piezas internas: la reconstrucción de líneas a partir de la salida
 de Tesseract (`_reconstruir_lineas`), el cálculo de la confianza media y la validación mínima del texto
 (`_validar_resultado`). La rasterización y el preprocesado de las páginas se hacen antes, en sus propios módulos.
+
+`reconocer_palabras` ejecuta el mismo reconocimiento sobre una página pero devuelve las palabras con su caja
+(`palabras_ocr.PalabraOcr`), para quien necesite ubicar regiones (`localizador_regiones`).
 """
 
 import logging
@@ -22,6 +25,7 @@ from src.domain.telemetria.exceptions import (
     OcrNoDisponibleError,
     OcrTiempoExcedidoError,
 )
+from src.infrastructure.ocr.palabras_ocr import PalabraOcr, palabras_desde_datos
 from src.infrastructure.ocr.verificador_tesseract import IDIOMA_POR_DEFECTO, verificar_tesseract
 
 logger = logging.getLogger(__name__)
@@ -253,3 +257,22 @@ def extraer_texto_ocr(
         time.monotonic() - inicio,
     )
     return texto
+
+
+def reconocer_palabras(
+    imagen: Image.Image, *, idioma: str = IDIOMA_POR_DEFECTO, timeout_s: float = TIMEOUT_PAGINA_S
+) -> list[PalabraOcr]:
+    """Reconoce con Tesseract UNA página y devuelve sus palabras con la caja de cada una, en orden de lectura.
+
+    Es la contraparte de `extraer_texto_ocr` para quien necesita la geometría: ejecuta Tesseract con las mismas
+    verificaciones, el mismo tope de tiempo y la misma traducción de errores (`OcrNoDisponibleError` y
+    `OcrTiempoExcedidoError`), pero no valida la calidad del texto ni lo une en líneas. Las cajas están en
+    píxeles de la `imagen` recibida. No registra el texto reconocido, que puede tener datos privados.
+
+    Lanza `ValueError` si `timeout_s` no es un número finito mayor que 0 (error de uso).
+    """
+    if not (math.isfinite(timeout_s) and timeout_s > 0):
+        raise ValueError(f"timeout_s debe ser un número finito mayor que 0, se recibió {timeout_s}.")
+    verificar_tesseract(idioma)
+    mensaje_timeout = f"El OCR de la página superó el tiempo máximo de {timeout_s:g} s."
+    return palabras_desde_datos(_reconocer_pagina(imagen, idioma, timeout_s, 1, mensaje_timeout))
