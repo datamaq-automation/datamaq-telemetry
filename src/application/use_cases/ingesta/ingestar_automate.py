@@ -19,8 +19,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar, NamedTuple
 
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
-from src.domain.automate.entities import EstadoEntradaAutomate
-from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort
+from src.domain.automate.entities import EstadoEntradaAutomate, LecturaProduccionAutomate
+from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort, RepositorioProduccionAutomatePort
 from src.domain.automate.servicios import a_nivel, interpretar_marca_de_tiempo
 from src.domain.automate.value_objects import FuenteEstadoAutomate
 from src.domain.cargas.ports import RepositorioCargasPort
@@ -113,6 +113,7 @@ class IngestarAutomateUseCase:
     _conocidos: ClassVar[dict[tuple[str, int], _Conocido]] = {}
     _secuencia: ClassVar[ControlSecuencia] = ControlSecuencia()
     _calculador_compartido: ClassVar[CalculadorCadenciaProduccionService | None] = None
+    _acumulados: ClassVar[dict[tuple[str, int], int]] = {}
 
     def __init__(
         self,
@@ -125,6 +126,7 @@ class IngestarAutomateUseCase:
         repo_estados: RepositorioEstadosEntradaAutomatePort | None = None,
         desvio_maximo_s: float = DESVIO_MAXIMO_S_POR_DEFECTO,
         zona_automate: str = "UTC",
+        repo_produccion: RepositorioProduccionAutomatePort | None = None,
     ) -> None:
         self.repo_dispositivos = repo_dispositivos
         self.disponibilidad_use_case = disponibilidad_use_case
@@ -135,6 +137,7 @@ class IngestarAutomateUseCase:
         self.repo_estados = repo_estados
         self.desvio_maximo_s = desvio_maximo_s
         self.zona_automate = zona_automate
+        self.repo_produccion = repo_produccion
 
     @classmethod
     def _calculador_de_proceso(cls) -> CalculadorCadenciaProduccionService:
@@ -151,6 +154,7 @@ class IngestarAutomateUseCase:
             cls._conocidos.clear()
             cls._secuencia = ControlSecuencia()
             cls._calculador_compartido = None
+            cls._acumulados.clear()
 
     def _obtener_o_crear_dispositivo(self, device_uid_raw: str, ahora: datetime) -> Dispositivo | None:
         uid_limpio = device_uid_raw.replace(":", "").replace("-", "").upper()
@@ -288,7 +292,7 @@ class IngestarAutomateUseCase:
                 )
             return
         if registro.canal == PUERTO_PRODUCCION_LEGADO and previo is not None and activo and not previo.activo:
-            self._contar_impulso_legado(dispositivo, registro.t_utc)
+            self._contar_impulso_legado(dispositivo, registro, fuente, ahora)
 
     def _registrar_secuencia(self, dispositivo_id: str, seq: int | None) -> None:
         if seq is None:
@@ -317,11 +321,49 @@ class IngestarAutomateUseCase:
     def _desvio(registro: _Registro, ahora: datetime) -> float:
         return abs((ahora - registro.t_utc).total_seconds())
 
-    def _contar_impulso_legado(self, dispositivo: Dispositivo, t_utc: datetime) -> None:
-        ppm = self.calculador_cadencia.registrar_impulso(dispositivo.id, t_utc)
+    def _contar_impulso_legado(
+        self, dispositivo: Dispositivo, registro: _Registro, fuente: FuenteEstadoAutomate, ahora: datetime
+    ) -> None:
+        ppm = self.calculador_cadencia.registrar_impulso(dispositivo.id, registro.t_utc)
         nuevo_estado = self.calculador_cadencia.determinar_estado(ppm)
         if self.disponibilidad_use_case:
-            self._actualizar_disponibilidad_por_ppm(dispositivo.id, nuevo_estado, ppm, t_utc)
+            self._actualizar_disponibilidad_por_ppm(dispositivo.id, nuevo_estado, ppm, registro.t_utc)
+        if self.repo_produccion is not None:
+            self._persistir_conteo(dispositivo.id, registro, fuente, ahora)
+
+    def _persistir_conteo(
+        self, dispositivo_id: str, registro: _Registro, fuente: FuenteEstadoAutomate, ahora: datetime
+    ) -> None:
+        """Guarda el total acumulado hasta este flanco. Sigue el conteo a través de reinicios: el primer
+        acumulado del proceso se lee de la base."""
+        clave = (dispositivo_id, registro.canal)
+        acumulado = self._acumulado_actual(dispositivo_id, registro.canal) + 1
+        lectura = LecturaProduccionAutomate(
+            dispositivo_id=dispositivo_id,
+            canal=registro.canal,
+            t_utc=registro.t_utc,
+            acumulado=acumulado,
+            fuente=fuente,
+            recibido_en=ahora,
+            hora_confiable=registro.confiable,
+        )
+        if self.repo_produccion is not None and self.repo_produccion.guardar(lectura):
+            with self._lock:
+                self._acumulados[clave] = acumulado
+        else:
+            with self._lock:
+                self._acumulados.pop(clave, None)  # la fila ya existía o falló: se vuelve a leer de la base
+
+    def _acumulado_actual(self, dispositivo_id: str, canal: int) -> int:
+        clave = (dispositivo_id, canal)
+        with self._lock:
+            if clave in self._acumulados:
+                return self._acumulados[clave]
+        ultimo = self.repo_produccion.ultimo_acumulado(dispositivo_id, canal) if self.repo_produccion else None
+        base = ultimo or 0
+        with self._lock:
+            self._acumulados[clave] = base
+        return base
 
     def _conocido(self, dispositivo_id: str, canal: int) -> _Conocido | None:
         """Último estado del canal: de la memoria del proceso, o de la base la primera vez."""

@@ -30,3 +30,19 @@ class EstadoEntradaAutomateModel(Base):
     recibido_en: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     desvio_reloj: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     hora_confiable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+
+
+class ProduccionAutomateModel(Base):
+    """Contador de producción del Automate (issue #291). Una fila por flanco contado en un canal de producción."""
+
+    __tablename__ = "produccion_automate"
+    __table_args__ = (UniqueConstraint("device_id", "canal", "t_utc", name="uq_produccion_automate_dev_canal_t"),)
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
+    canal: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    t_utc: Mapped[datetime] = mapped_column(UtcDateTimeMs, nullable=False)
+    acumulado: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    fuente: Mapped[str] = mapped_column(String(10), nullable=False)
+    hora_confiable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    recibido_en: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)

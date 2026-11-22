@@ -534,6 +534,7 @@ from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402
 # Estados de entradas digitales del Automate 24V-4M (issue #289): verdad de terreno de los contactores
 from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401
     EstadoEntradaAutomateModel,
+    ProduccionAutomateModel,
 )
 
 # Reexportación de modelos OAuth 2.0 PKCE para compatibilidad y registro en Base.metadata

@@ -29,3 +29,22 @@ class EstadoEntradaAutomate:
             raise ValueError(f"El canal debe estar entre {CANAL_AUTOMATE_MIN} y {CANAL_AUTOMATE_MAX}.")
         if self.t_utc.tzinfo is None or self.recibido_en.tzinfo is None:
             raise ValueError("Las marcas de tiempo del estado deben ser UTC con zona horaria.")
+
+
+@dataclass(frozen=True)
+class LecturaProduccionAutomate:
+    """Un conteo de producción: un flanco de un canal de producción, con el total acumulado hasta ese instante."""
+
+    dispositivo_id: str
+    canal: int
+    t_utc: datetime
+    acumulado: int
+    fuente: FuenteEstadoAutomate
+    recibido_en: datetime
+    hora_confiable: bool = True
+
+    def __post_init__(self) -> None:
+        if self.acumulado < 0:
+            raise ValueError("El acumulado de producción no puede ser negativo.")
+        if self.t_utc.tzinfo is None:
+            raise ValueError("La marca de tiempo de producción debe ser UTC con zona horaria.")
