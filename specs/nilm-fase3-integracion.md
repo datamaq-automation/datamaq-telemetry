@@ -70,7 +70,11 @@
 - **Repositorio** (`src/infrastructure/sqlalchemy/repositories/intervalos_repository.py`, `reemplazar_ventana`): una transacción. Borra la ventana salvo `CORRECCION_HUMANA`, inserta, y ante cualquier error hace rollback. Antes de este cambio, un error dejaba los borrados sin confirmar.
 - **Infraestructura de energía** (`MySQLEnergiaAcumuladaRepository`, `src/infrastructure/sqlalchemy/repositories/cargas_repository.py`).
 - **Exportador de firmas** (`ExportarFirmasConfirmadasUseCase`, solo lectura): cargas activas del medidor con firma `CONFIRMADA`, en el catálogo `--firmas` de datamaq-ml. Claves exactas: `machine_id`, `nombre`, `potencia_nominal_kw`, `reactiva_tipica_kvar`, `tolerancia_kw`, `load_id`. `machine_id` y `load_id` valen el `loads.id`. La potencia es la de la firma (no la de placa). La tolerancia es la dispersión medida, con el default de datamaq-ml (5.0 kW) si no hay dispersión, y la carga se reporta. Sin firmas confirmadas falla con código 2 y no escribe archivo. `umbral_marcha_kw` no se exporta (default de datamaq-ml).
-- **Pipeline diario** (`scripts/nilm_diario.sh`): encadena firmas → extracción → `./run.sh disaggregate --firmas --salida-json` de datamaq-ml → importación. Propaga el código del paso que falla. Configuración por variables de entorno obligatorias (`NILM_DEVICE_ID`, `NILM_WORK_DIR`, `NILM_ML_DIR`); `NILM_DRY_RUN=1` imprime sin ejecutar. Es el punto de entrada del timer de DevOps.
+- **Pipeline diario** (`scripts/nilm_diario.sh`): por cada dispositivo, encadena firmas → extracción → `./run.sh disaggregate --firmas --salida-json` de datamaq-ml → importación. Es el punto de entrada del timer de DevOps.
+  - Dispositivos: sin `NILM_DEVICE_ID` ni `NILM_DISPOSITIVOS`, la lista sale de `scripts/listar_dispositivos_nilm.py`: los medidores con al menos una carga activa con firma `CONFIRMADA`. Esa confirmación es el gate del NILM.
+  - Un dispositivo con error no frena a los demás. Al final hay un resumen por dispositivo.
+  - Código de salida: el primero que falló; si no hubo fallas, 4 si alguna importación tuvo colisiones omitidas; si no, 0. Sin dispositivos para procesar, 2.
+  - Configuración por variables de entorno obligatorias: `NILM_WORK_DIR` y `NILM_ML_DIR`. `NILM_DRY_RUN=1` imprime sin ejecutar ni consultar la base.
 - **Scripts (capa delgada, sin lógica):**
   - `scripts/extraer_lecturas_nilm.py`: `--salida-dir` (nombre automático) o `--salida` (ruta exacta). Escribe de forma atómica. Código 2 si el día excede el máximo.
   - `scripts/importar_intervalos_nilm.py`: `--archivo`, con `--validar-solo`. Códigos 0 / 1 / 2.
@@ -109,6 +113,7 @@ Todas con repositorios en memoria o SQLite en memoria (la base de test del repo)
 - [x] **Commit 10 (Exportador):** `c9a10282` `feat(nilm): exportador de firmas confirmadas al catálogo --firmas de datamaq-ml`.
 - [x] **Commit 11 (CLI y pipeline):** `d7f1dcf0` `feat(nilm): CLI del exportador y pipeline diario nilm_diario.sh`.
 - [x] **Commit 12 (Caso de uso de confirmación):** `7771d1d7` `feat(cargas): caso de uso para confirmar una firma INFERIDA`.
+- [x] **Commits 14 y 15 (Dispositivos del NILM):** `06f9718c` listado de dispositivos con firma CONFIRMADA como gate; `b00938b1` `nilm_diario.sh` itera esa lista y propaga el peor código. `5ff4d854` borra el caso de uso `ConsultarMaquinasInferida` sin uso.
 - [x] **Commit 13 (Ruta de confirmación):** `f2d8526e` `feat(cargas): ruta POST /firma/confirmar para que un operador confirme la firma`, más la documentación de 404 y 409 en OpenAPI.
 
 ## Contrato de confirmación de firma (para app-datamaq)
