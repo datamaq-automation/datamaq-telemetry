@@ -58,6 +58,7 @@ class CargaUpdateDTO(BaseModel):
     nodo_alimentacion_id: str | None = Field(None, min_length=1, max_length=36)
     automate_device_id: str | None = Field(None, min_length=1, max_length=36)
     canal_entrada: int | None = Field(None, ge=1, le=12)
+    nivel_activo: int | None = Field(None, ge=0, le=1)
     tipo_proceso: TipoProcesoCarga | None = None
     forma_arranque: FormaArranque | None = None
 
@@ -100,6 +101,7 @@ class CargaResponseDTO(CargaBaseDTO):
     nodo_alimentacion_id: str | None = None
     automate_device_id: str | None = None
     canal_entrada: int | None = None
+    nivel_activo: int = 1
     tipo_proceso: TipoProcesoCarga | None = None
     forma_arranque: FormaArranque | None = None
     creado_en: FechaHoraUTC

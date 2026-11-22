@@ -54,6 +54,7 @@ class CargaMapper:
             nodo_alimentacion_id=entity.nodo_alimentacion_id,
             automate_device_id=entity.automate_device_id,
             canal_entrada=entity.canal_entrada,
+            nivel_activo=entity.nivel_activo,
             tipo_proceso=entity.tipo_proceso,
             forma_arranque=entity.forma_arranque,
             creado_en=entity.creado_en,

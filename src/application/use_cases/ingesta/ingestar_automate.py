@@ -261,13 +261,14 @@ class IngestarAutomateUseCase:
         previo = self._conocido(dispositivo.id, registro.canal)
         if previo is not None and registro.t_utc <= previo.t_utc:
             return  # repetido o atrasado: no cambia lo que ya se sabe del canal
-        activo = registro.nivel  # con `nivel_activo` por canal, en el paso siguiente
-        cambio = previo is None or previo.activo != activo
-        self._recordar(dispositivo.id, registro.canal, activo, registro.t_utc)
-
         carga = (
             self.repo_cargas.obtener_por_canal_automate(dispositivo.id, registro.canal) if self.repo_cargas else None
         )
+        # El nivel crudo se interpreta según el cableado del canal: 1 o 0 es «contacto cerrado» (issue #289).
+        activo = registro.nivel == (bool(carga.nivel_activo) if carga is not None else True)
+        cambio = previo is None or previo.activo != activo
+        self._recordar(dispositivo.id, registro.canal, activo, registro.t_utc)
+
         if carga is not None:
             if cambio and self.repo_estados is not None:
                 self.repo_estados.guardar(

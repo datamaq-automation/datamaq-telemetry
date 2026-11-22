@@ -103,6 +103,8 @@ class GestionarCargasUseCase:
             carga.automate_device_id = dto.automate_device_id
         if dto.canal_entrada is not None:
             carga.canal_entrada = dto.canal_entrada
+        if dto.nivel_activo is not None:
+            carga.nivel_activo = dto.nivel_activo
         if dto.tipo_proceso is not None:
             carga.tipo_proceso = dto.tipo_proceso
         if dto.forma_arranque is not None:

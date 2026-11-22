@@ -58,6 +58,7 @@ class LoadModel(Base):
         String(36), ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
     )
     canal_entrada: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    nivel_activo: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1", nullable=False)
     tipo_proceso: Mapped[str | None] = mapped_column(String(20), nullable=True)
     forma_arranque: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)

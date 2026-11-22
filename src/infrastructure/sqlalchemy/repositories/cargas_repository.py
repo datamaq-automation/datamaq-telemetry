@@ -79,6 +79,7 @@ class MySQLCargasRepository(RepositorioCargasPort):
             nodo_alimentacion_id=model.nodo_alimentacion_id,
             automate_device_id=model.automate_device_id,
             canal_entrada=model.canal_entrada,
+            nivel_activo=model.nivel_activo,
             tipo_proceso=TipoProcesoCarga(model.tipo_proceso) if model.tipo_proceso else None,
             forma_arranque=FormaArranque(model.forma_arranque) if model.forma_arranque else None,
             creado_en=model.created_at,
@@ -95,6 +96,7 @@ class MySQLCargasRepository(RepositorioCargasPort):
         model.nodo_alimentacion_id = carga.nodo_alimentacion_id
         model.automate_device_id = carga.automate_device_id
         model.canal_entrada = carga.canal_entrada
+        model.nivel_activo = carga.nivel_activo
         model.tipo_proceso = carga.tipo_proceso.value if carga.tipo_proceso else None
         model.forma_arranque = carga.forma_arranque.value if carga.forma_arranque else None
 

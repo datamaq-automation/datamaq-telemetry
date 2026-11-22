@@ -54,6 +54,8 @@ class Carga:
     canal_entrada: int | None = None
     tipo_proceso: TipoProcesoCarga | None = None
     forma_arranque: FormaArranque | None = None
+    # 0 o 1: el nivel crudo que significa contacto cerrado (issue #289, punto 4).
+    nivel_activo: int = 1
     creado_en: datetime = field(default_factory=ahora_utc)
     actualizado_en: datetime = field(default_factory=ahora_utc)
 
@@ -62,6 +64,8 @@ class Carga:
 
     def validar_conexion_automate(self) -> None:
         """Un canal exige autómata y un número entre 1 y 12. Se llama al construir y después de cada cambio."""
+        if self.nivel_activo not in (0, 1):
+            raise CanalAutomateInvalidoError("El nivel activo del canal debe ser 0 o 1.")
         if self.canal_entrada is None:
             return
         if self.automate_device_id is None:
