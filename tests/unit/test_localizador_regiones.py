@@ -8,10 +8,298 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from src.infrastructure.ocr.localizador_regiones import (
+    Caja,
     ConfiguracionCampo,
     Direccion,
+    EstadoLocalizacion,
     Ocurrencia,
+    localizar_region,
 )
+from src.infrastructure.ocr.palabras_ocr import PalabraOcr
+
+IMAGEN = (1000, 800)  # (ancho, alto)
+
+
+def _palabra(texto, izquierda, arriba, ancho=60, alto=20, linea=1, confianza=95.0, bloque=1, parrafo=1):
+    return PalabraOcr(texto, izquierda, arriba, ancho, alto, confianza, bloque, parrafo, linea)
+
+
+def _campo(etiquetas=("total",), direccion=Direccion.DERECHA, **opciones):
+    opciones.setdefault("largo_en_alturas", 10)
+    return ConfiguracionCampo("total", etiquetas, direccion, **opciones)
+
+
+def test_encuentra_la_etiqueta_y_calcula_la_region_a_la_derecha():
+    # Etiqueta: x 100..160, y 200..220 (alto 20). Separación 0,5 -> 10 px; largo 10 -> 200 px; margen 0,3 -> 6 px.
+    palabras = [_palabra("Total", 100, 200)]
+
+    resultado = localizar_region(palabras, _campo(), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+    assert resultado.region is not None
+    assert resultado.region.etiqueta == Caja(100, 200, 160, 220)
+    assert resultado.region.region == Caja(170, 194, 370, 226)
+
+
+def test_calcula_la_region_debajo_de_la_etiqueta():
+    # y: desde 220 + 10 hasta 230 + largo (3 alturas = 60); x: de 100 - 6 a 160 + 6.
+    palabras = [_palabra("Total", 100, 200)]
+
+    resultado = localizar_region(palabras, _campo(direccion=Direccion.DEBAJO, largo_en_alturas=3), IMAGEN)
+
+    assert resultado.region is not None
+    assert resultado.region.region == Caja(94, 230, 166, 290)
+
+
+def test_la_region_resultante_lleva_el_nombre_del_campo():
+    resultado = localizar_region([_palabra("Total", 100, 200)], _campo(), IMAGEN)
+
+    assert resultado.campo == "total"
+    assert resultado.region is not None
+    assert resultado.region.campo == "total"
+
+
+def test_una_etiqueta_de_varias_palabras_une_sus_cajas():
+    palabras = [
+        _palabra("Total", 100, 200, ancho=50),
+        _palabra("a", 160, 202, ancho=10, alto=16),
+        _palabra("pagar", 180, 198, ancho=55, alto=24),
+    ]
+
+    resultado = localizar_region(palabras, _campo(etiquetas=("total a pagar",)), IMAGEN)
+
+    assert resultado.region is not None
+    assert resultado.region.etiqueta == Caja(100, 198, 235, 222)  # unión de las tres cajas
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["TOTAL", "total", "Total:", "TÓTAL", "(Total)"],
+    ids=["mayusculas", "minusculas", "con_dos_puntos", "con_tilde", "con_parentesis"],
+)
+def test_la_comparacion_ignora_mayusculas_tildes_y_signos(texto):
+    resultado = localizar_region([_palabra(texto, 100, 200)], _campo(), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+
+
+def test_la_etiqueta_se_puede_escribir_con_tildes_y_signos():
+    resultado = localizar_region([_palabra("emision", 100, 200)], _campo(etiquetas=("Emisión:",)), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+
+
+def test_acepta_etiquetas_alternativas():
+    campo = _campo(etiquetas=("total a pagar", "importe total"))
+    palabras = [_palabra("Importe", 100, 200), _palabra("total", 170, 200)]
+
+    assert localizar_region(palabras, campo, IMAGEN).estado is EstadoLocalizacion.ENCONTRADA
+
+
+def test_las_palabras_de_la_etiqueta_deben_ser_consecutivas_y_estar_en_orden():
+    campo = _campo(etiquetas=("total a pagar",))
+    salteada = [
+        _palabra("Total", 100, 200),
+        _palabra("neto", 170, 200),
+        _palabra("a", 230, 200),
+        _palabra("pagar", 260, 200),
+    ]
+    desordenada = [_palabra("pagar", 100, 200), _palabra("a", 170, 200), _palabra("total", 200, 200)]
+
+    assert localizar_region(salteada, campo, IMAGEN).estado is EstadoLocalizacion.NO_ENCONTRADA
+    assert localizar_region(desordenada, campo, IMAGEN).estado is EstadoLocalizacion.NO_ENCONTRADA
+
+
+def test_las_palabras_de_la_etiqueta_deben_estar_en_la_misma_linea():
+    campo = _campo(etiquetas=("total a pagar",))
+    palabras = [
+        _palabra("Total", 100, 200, linea=1),
+        _palabra("a", 170, 240, linea=2),
+        _palabra("pagar", 200, 240, linea=2),
+    ]
+
+    assert localizar_region(palabras, campo, IMAGEN).estado is EstadoLocalizacion.NO_ENCONTRADA
+
+
+def test_una_palabra_que_solo_contiene_la_etiqueta_no_coincide():
+    # "totales" no es "total": se compara palabra por palabra, no por subcadena.
+    assert (
+        localizar_region([_palabra("totales", 100, 200)], _campo(), IMAGEN).estado is EstadoLocalizacion.NO_ENCONTRADA
+    )
+
+
+def test_si_se_superponen_dos_variantes_de_la_etiqueta_gana_la_mas_larga():
+    campo = _campo(etiquetas=("total", "total a pagar"), ocurrencia=Ocurrencia.UNICA)
+    palabras = [_palabra("Total", 100, 200), _palabra("a", 170, 200, ancho=10), _palabra("pagar", 190, 200)]
+
+    resultado = localizar_region(palabras, campo, IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA  # no es ambigua: es una sola etiqueta
+    assert resultado.region is not None
+    assert resultado.region.etiqueta == Caja(100, 200, 250, 220)
+
+
+def test_ignora_las_palabras_que_son_solo_signos():
+    campo = _campo(etiquetas=("total a pagar",))
+    palabras = [
+        _palabra("Total", 100, 200),
+        _palabra("-", 170, 200, ancho=8),
+        _palabra("a", 190, 200, ancho=10),
+        _palabra("pagar", 210, 200),
+    ]
+
+    assert localizar_region(palabras, campo, IMAGEN).estado is EstadoLocalizacion.ENCONTRADA
+
+
+def test_ignora_las_palabras_con_confianza_menor_que_la_minima():
+    campo = _campo(confianza_minima_etiqueta=60)
+
+    assert (
+        localizar_region([_palabra("Total", 100, 200, confianza=59.9)], campo, IMAGEN).estado
+        is EstadoLocalizacion.NO_ENCONTRADA
+    )
+    assert (
+        localizar_region([_palabra("Total", 100, 200, confianza=60.0)], campo, IMAGEN).estado
+        is EstadoLocalizacion.ENCONTRADA
+    )
+
+
+@pytest.mark.parametrize(
+    ("izquierda", "arriba"),
+    [(0, 0), (100, 200), (400, 50), (700, 700)],
+    ids=["esquina", "izquierda", "arriba", "abajo"],
+)
+def test_la_region_acompana_a_la_etiqueta_donde_este(izquierda, arriba):
+    resultado = localizar_region([_palabra("Total", izquierda, arriba)], _campo(largo_en_alturas=5), IMAGEN)
+
+    assert resultado.region is not None
+    region = resultado.region.region
+    assert region.izquierda == izquierda + 60 + 10  # borde derecho de la etiqueta más la separación
+    assert region.derecha == region.izquierda + 100  # largo: 5 alturas de 20 px
+    assert region.arriba == max(0, arriba - 6)
+    assert region.abajo == arriba + 20 + 6
+
+
+def test_la_region_es_proporcional_a_la_altura_de_la_etiqueta():
+    # La misma página al doble de resolución: todas las medidas, y por lo tanto la región, se duplican.
+    simple = localizar_region([_palabra("Total", 100, 200, ancho=60, alto=20)], _campo(), (1000, 800))
+    doble = localizar_region([_palabra("Total", 200, 400, ancho=120, alto=40)], _campo(), (2000, 1600))
+
+    assert simple.region is not None
+    assert doble.region is not None
+    region = simple.region.region
+    assert doble.region.region == Caja(region.izquierda * 2, region.arriba * 2, region.derecha * 2, region.abajo * 2)
+
+
+@pytest.mark.parametrize("tamano", [(300, 200), (1000, 800), (4000, 6000)])
+def test_funciona_con_imagenes_de_distintos_tamanos(tamano):
+    resultado = localizar_region([_palabra("Total", 20, 20)], _campo(largo_en_alturas=5), tamano)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+    assert resultado.region is not None
+    assert resultado.region.region == Caja(90, 14, 190, 46)
+
+
+def test_la_region_se_recorta_a_los_limites_de_la_imagen():
+    # Etiqueta cerca del borde derecho: la región de 200 px se queda en lo que cabe.
+    resultado = localizar_region([_palabra("Total", 900, 200)], _campo(), IMAGEN)
+
+    assert resultado.region is not None
+    assert resultado.region.region == Caja(970, 194, 1000, 226)
+
+
+def test_la_region_arriba_o_abajo_se_recorta_en_los_bordes():
+    arriba = localizar_region([_palabra("Total", 100, 2)], _campo(), IMAGEN)
+    abajo = localizar_region([_palabra("Total", 100, 785)], _campo(), IMAGEN)
+
+    assert arriba.region is not None
+    assert arriba.region.region.arriba == 0
+    assert abajo.region is not None
+    assert abajo.region.region.abajo == 800
+
+
+def test_la_region_debajo_se_recorta_en_el_borde_inferior():
+    resultado = localizar_region([_palabra("Total", 100, 760)], _campo(direccion=Direccion.DEBAJO), IMAGEN)
+
+    assert resultado.region is not None
+    assert resultado.region.region.abajo == 800
+
+
+def test_si_la_region_queda_totalmente_fuera_de_la_imagen_el_resultado_lo_indica():
+    # La etiqueta toca el borde derecho: la región empezaría en x = 1005, fuera de la imagen.
+    resultado = localizar_region([_palabra("Total", 940, 200)], _campo(), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.FUERA_DE_LA_IMAGEN
+    assert resultado.regiones == ()
+    assert resultado.region is None
+
+
+def test_una_region_debajo_totalmente_fuera_de_la_imagen_tambien_se_informa():
+    resultado = localizar_region([_palabra("Total", 100, 790)], _campo(direccion=Direccion.DEBAJO), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.FUERA_DE_LA_IMAGEN
+
+
+def test_una_candidata_fuera_de_la_imagen_no_vuelve_ambigua_a_la_otra():
+    palabras = [_palabra("Total", 940, 200), _palabra("Total", 100, 500, linea=2)]
+
+    resultado = localizar_region(palabras, _campo(), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+    assert resultado.region is not None
+    assert resultado.region.etiqueta.arriba == 500
+
+
+def test_una_etiqueta_que_sobresale_de_la_imagen_se_recorta():
+    resultado = localizar_region([_palabra("Total", 970, 200, ancho=60)], _campo(direccion=Direccion.DEBAJO), IMAGEN)
+
+    assert resultado.region is not None
+    assert resultado.region.etiqueta == Caja(970, 200, 1000, 220)  # recortada al ancho de la imagen
+    assert resultado.region.region.derecha == 1000
+
+
+@pytest.mark.parametrize(
+    "caja",
+    [
+        {"ancho": 0},
+        {"alto": 0},
+        {"ancho": -10},
+        {"alto": -10},
+        {"izquierda": -5},
+        {"arriba": -5},
+        {"izquierda": 1200},  # totalmente a la derecha de la imagen
+        {"arriba": 900},  # totalmente debajo de la imagen
+    ],
+    ids=[
+        "ancho_cero",
+        "alto_cero",
+        "ancho_negativo",
+        "alto_negativo",
+        "x_negativa",
+        "y_negativa",
+        "fuera_x",
+        "fuera_y",
+    ],
+)
+def test_una_etiqueta_con_caja_invalida_se_ignora(caja):
+    valores = {"izquierda": 100, "arriba": 200, "ancho": 60, "alto": 20} | caja
+    palabra = PalabraOcr(
+        "Total", valores["izquierda"], valores["arriba"], valores["ancho"], valores["alto"], 95.0, 1, 1, 1
+    )
+
+    resultado = localizar_region([palabra], _campo(), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.NO_ENCONTRADA
+
+
+def test_una_caja_invalida_no_impide_encontrar_otra_etiqueta_valida():
+    palabras = [_palabra("Total", 100, 200, ancho=0), _palabra("Total", 100, 500, linea=2)]
+
+    resultado = localizar_region(palabras, _campo(), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+    assert resultado.region is not None
+    assert resultado.region.etiqueta.arriba == 500
 
 
 @pytest.mark.parametrize(
