@@ -8,7 +8,7 @@
 ## Contexto cruzado (certezas verificadas)
 
 - El destino de la salida NILM es `load_activity_intervals`, no `machine_availability_events`. `machines.device_id` es UNIQUE (`src/infrastructure/sqlalchemy/models.py:288`): un medidor no puede tener dos máquinas, y NILM atribuye varias cargas por medidor.
-- `load_activity_intervals` tiene `UNIQUE (device_id, start_at, end_at)` (`src/infrastructure/sqlalchemy/models_cargas.py:119`). **Consecuencia:** dos cargas distintas no pueden compartir la misma ventana exacta en un medidor. El contrato rechaza ventanas repetidas en el archivo.
+- `load_activity_intervals` tiene `UNIQUE (device_id, start_at, end_at)` (`src/infrastructure/sqlalchemy/models_cargas.py:119`). **Consecuencia:** dos cargas distintas no pueden compartir la misma ventana exacta en un medidor. El contrato acepta ventanas repetidas, y la importación omite la colisión y la reporta (ver «Dudas»).
 - La cadencia permanente es de 300 s (`docs/desagregacion-cargas-nilm.md:20-22`): ~288 lecturas por medidor y día. Durante ráfagas (1–5 s, `docs/desagregacion-cargas-nilm.md:16`) el volumen sube.
 - Nadie escribe `es_dato_confiable` en el código: solo la migración `alembic/versions/w7x8y9z0a1b2_add_es_dato_confiable_telemetry_instantaneous.py`, para un dispositivo de San Martín antes de 2026-09-27 17:00. Hoy el filtro casi no filtra.
 - Mapeo de medidores (adenda): «Trafo arriba» → `a01b1642-ed29-4c3e-a793-f57de09504f8` (medidor «TGBT Arriba», `data/organizaciones.yml:249`); «Trafo abajo» → `ce7e5a9a-c5e8-4936-be9a-a2057ccf8b4c` («TGBT Abajo», `data/organizaciones.yml:255`).
@@ -18,7 +18,7 @@
 
 - **Resuelto:** el contrato sigue el JSON fijado por datamaq-ml (su test de contrato). La versión inicial de este bloque usaba otros nombres y se reemplazó en `2b3ff2ca`.
 - **Carga con `load_id` nulo:** no se inserta; se cuenta en `omitidos_sin_carga` y se reporta en el log. Decisión tomada en la implementación, a confirmar por el padre: la alternativa es crear un `NO_ATRIBUIDO`.
-- **Mismas ventanas en dos cargas:** la unicidad `(device_id, start_at, end_at)` no permite dos cargas con el mismo inicio y fin en un medidor. El contrato lo rechaza. Si datamaq-ml llega a emitirlo, el fallo es explícito. Corregirlo exige una migración que incluya `load_id` en la clave; no se hace en este issue.
+- **Mismas ventanas en dos cargas (límite conocido):** la unicidad `(device_id, start_at, end_at)` no permite dos cargas con el mismo inicio y fin en un medidor. La importación conserva la primera, omite la colisión y la reporta con un WARNING (`device_id`, inicio, fin y ambas cargas). El resto del día se importa igual. El proceso termina con código 4 («importado con omisiones») para que DevOps lo vea. **No hay migración de la clave**: corregirlo exige incluir `load_id` en la UNIQUE, y queda para otro issue.
 
 ## Repo: `datamaq-telemetry`
 
@@ -60,7 +60,7 @@
   - `medidor`: `device_id`, `etiqueta_ml`, `ultima_lectura_utc` (nula o dentro del día).
   - `cargas[]`: `load_id` (uuid o nulo), `nombre`, `intervalos[]`.
   - Intervalo: `inicio_utc`, `fin_utc`, `horas` (4 decimales, validado contra `fin - inicio` con 1 s de tolerancia), `energia_kwh_medida` ≥ 0, `potencia_media_kw` ≥ 0, `delta_reactiva_kvar` (nulo o número), `confianza` en [0,1], `origen` = `INFERIDA`.
-  - Validación de archivo: ventana igual a `ventana_dia_argentina(fecha_local)`; intervalos dentro del día; sin ventanas repetidas entre cargas.
+  - Validación de archivo: ventana igual a `ventana_dia_argentina(fecha_local)`; intervalos dentro del día; las ventanas repetidas entre cargas se aceptan aquí y se resuelven al importar.
 - **`ImportarIntervalosNilmUseCase`** (`src/application/use_cases/importar_intervalos_nilm.py`):
   - Verifica antes de escribir las cargas con `load_id`: deben existir y pertenecer al medidor. Si una falla, se rechaza el archivo entero.
   - `load_id` nulo: no se inserta, se cuenta en `omitidos_sin_carga`.
@@ -81,8 +81,8 @@ Todas con repositorios en memoria o SQLite en memoria (la base de test del repo)
 | `tests/unit/test_extraer_lecturas_nilm.py` | 9 | Ventana semiabierta; límite+1 y exclusión de `hasta`; W→kW y var→kvar; reactiva ausente = None; energía solo en instante coincidente; exactamente el máximo no falla; superar el máximo falla; `max_filas` > 0; CSV con cabecera UTC y vacíos. |
 | `tests/unit/test_nombre_archivo_mediciones.py` | 1 | Nombre `<device-id>_<AAAA-MM-DD>.csv`. |
 | `tests/unit/test_extraccion_nilm_repositorio.py` | 3 | Serie con Q; filtro `es_dato_confiable` y de ventana; límite; energía por instante y solo del dispositivo. |
-| `tests/unit/test_intervalos_nilm_dto.py` | 20 | Contrato válido y forma; `load_id` nulo; cargas y última lectura vacías; reactiva nula; versión, zona, ventana y fecha incorrectas; última lectura fuera del día; intervalo fuera del día; fin no posterior; `horas` inconsistente; tolerancia al redondeo; ventana repetida entre cargas; origen distinto; campos de más en intervalo y raíz (`machine_id`, `cos_phi_medio`); hora sin zona; valores fuera de rango. |
-| `tests/unit/test_importar_intervalos_nilm.py` | 8 | Resolución por `load_id`; conversión de unidades y origen `INFERIDA`; ventana semiabierta y medidor; reactiva nula; carga de otro medidor rechaza el archivo; `load_id` inexistente sin escribir; `load_id` nulo omitido y contado; correcciones humanas contadas. |
+| `tests/unit/test_intervalos_nilm_dto.py` | 20 | Contrato válido y forma; `load_id` nulo; cargas y última lectura vacías; reactiva nula; versión, zona, ventana y fecha incorrectas; última lectura fuera del día; intervalo fuera del día; fin no posterior; `horas` inconsistente; tolerancia al redondeo; ventana repetida entre cargas aceptada; origen distinto; campos de más en intervalo y raíz (`machine_id`, `cos_phi_medio`); hora sin zona; valores fuera de rango. |
+| `tests/unit/test_importar_intervalos_nilm.py` | 11 | Resolución por `load_id`; conversión de unidades y origen `INFERIDA`; ventana semiabierta y medidor; reactiva nula; carga de otro medidor rechaza el archivo; `load_id` inexistente sin escribir; `load_id` nulo omitido y contado; correcciones humanas contadas; colisión de ventana (se conserva la primera, se omite la segunda y se reporta; el resto se importa); sin colisiones la lista queda vacía. |
 | `tests/unit/test_importar_intervalos_repositorio.py` | 6 | Round-trip de `INFERIDA`; idempotencia; no pisa `CORRECCION_HUMANA`; borde semiabierto; modo cerrado por defecto; rollback ante ventana repetida en el lote. |
 | Regresión: `test_cargas_repositorio`, `test_cargas_atribucion`, `test_cargas_batch_atribucion`, `test_cargas_atribucion_reglas` | existentes | Sin cambios de comportamiento de `reemplazar_ventana` por defecto. |
 

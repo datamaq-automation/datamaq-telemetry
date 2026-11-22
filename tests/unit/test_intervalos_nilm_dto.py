@@ -147,7 +147,9 @@ def test_tolera_el_redondeo_a_cuatro_decimales_de_horas() -> None:
     )
 
 
-def test_rechaza_ventana_repetida_entre_cargas_del_mismo_medidor() -> None:
+def test_acepta_ventana_repetida_entre_cargas_la_resuelve_el_importador() -> None:
+    # Dos cargas con la misma ventana exacta son válidas en el contrato. La colisión contra la
+    # UNIQUE de la tabla se maneja en la importación (se omite y se reporta), no aquí.
     una = _intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)
     otra = _intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)
     cargas = [
@@ -155,8 +157,9 @@ def test_rechaza_ventana_repetida_entre_cargas_del_mismo_medidor() -> None:
         {"load_id": None, "nombre": "B", "intervalos": [otra]},
     ]
 
-    with pytest.raises(ValidationError, match="repetida"):
-        ContratoIntervalosNilmDTO.model_validate(_contrato(cargas=cargas))
+    dto = ContratoIntervalosNilmDTO.model_validate(_contrato(cargas=cargas))
+
+    assert len(dto.cargas) == 2
 
 
 def test_rechaza_origen_distinto_de_inferida() -> None:
