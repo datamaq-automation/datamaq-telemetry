@@ -6,6 +6,10 @@ día argentino, con los intervalos agrupados por carga. Los campos desconocidos 
 
 `load_id` puede venir nulo (catálogo de firmas de datamaq-ml). La importación no inventa
 cargas: esos grupos se omiten y se cuentan (ver `ImportarIntervalosNilmUseCase`).
+
+Dos cargas con la misma ventana exacta (inicio, fin) son válidas en el contrato. La tabla
+receptora no las admite a la vez (UNIQUE por dispositivo, inicio y fin): la importación
+conserva la primera, omite la colisión y la reporta, sin rechazar el día entero.
 """
 
 from datetime import date, datetime
@@ -88,15 +92,8 @@ class ContratoIntervalosNilmDTO(BaseModel):
         if ultima is not None and not (desde <= ultima < hasta):
             raise ValueError("ultima_lectura_utc queda fuera de la ventana del día")
 
-        vistos: set[tuple[datetime, datetime]] = set()
         for carga in self.cargas:
             for intervalo in carga.intervalos:
                 if intervalo.inicio_utc < desde or intervalo.fin_utc > hasta:
                     raise ValueError(f"intervalo fuera de la ventana del día: {intervalo.inicio_utc.isoformat()}")
-                clave = (intervalo.inicio_utc, intervalo.fin_utc)
-                if clave in vistos:
-                    # La tabla receptora es UNIQUE por (dispositivo, inicio, fin): dos cargas
-                    # no pueden compartir la misma ventana exacta en un medidor.
-                    raise ValueError(f"ventana repetida en el archivo: {intervalo.inicio_utc.isoformat()}")
-                vistos.add(clave)
         return self

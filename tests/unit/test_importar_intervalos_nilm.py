@@ -215,3 +215,57 @@ def test_intervalos_de_dominio_no_traen_correccion_humana() -> None:
     intervalo: IntervaloActividadCarga = intervalos.llamadas[0]["intervalos"][0]
     assert intervalo.corregido_por_usuario_id is None
     assert intervalo.corregido_at is None
+
+
+OTRA_CARGA = {"load_id": "carga-otra-misma-ventana", "nombre": "Otra", "intervalos": []}
+
+
+def _carga_con_ventana(load_id: str, nombre: str, inicio: str, fin: str, horas: float) -> dict:
+    return {"load_id": load_id, "nombre": nombre, "intervalos": [_item(inicio, fin, horas)]}
+
+
+def test_colision_de_ventana_conserva_la_primera_y_omite_la_segunda() -> None:
+    cargas_extra = [_carga("carga-otra-misma-ventana", "Otra")]
+    intervalos = IntervalosEnMemoria()
+    uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS + cargas_extra), intervalos)
+    primera = _carga_con_ventana("carga-bomba", "Bomba 2", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)
+    segunda = _carga_con_ventana(
+        "carga-otra-misma-ventana", "Otra", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5
+    )
+
+    resultado = uc.ejecutar(_contrato([primera, segunda]))
+
+    (escrito,) = intervalos.llamadas[0]["intervalos"]
+    assert escrito.carga_id == "carga-bomba"
+    assert resultado.omitidos_ventana_repetida == 1
+    (colision,) = resultado.colisiones
+    assert colision.carga_conservada_id == "carga-bomba"
+    assert colision.carga_omitida_id == "carga-otra-misma-ventana"
+    assert colision.inicio_utc == datetime(2026, 11, 21, 10, 0, tzinfo=timezone.utc)
+
+
+def test_colision_no_impide_importar_el_resto_del_dia() -> None:
+    cargas_extra = [_carga("carga-otra-misma-ventana", "Otra")]
+    intervalos = IntervalosEnMemoria()
+    uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS + cargas_extra), intervalos)
+    primera = _carga_con_ventana("carga-bomba", "Bomba 2", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)
+    segunda = _carga_con_ventana(
+        "carga-otra-misma-ventana", "Otra", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5
+    )
+    libre = _carga_con_ventana("carga-bomba", "Bomba 2", "2026-11-21T14:00:00Z", "2026-11-21T14:20:00Z", 0.3333)
+
+    resultado = uc.ejecutar(_contrato([primera, segunda, libre]))
+
+    assert len(intervalos.llamadas[0]["intervalos"]) == 2
+    assert resultado.escritos == 2
+    assert resultado.omitidos_ventana_repetida == 1
+
+
+def test_sin_colisiones_la_lista_queda_vacia() -> None:
+    intervalos = IntervalosEnMemoria()
+    uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
+
+    resultado = uc.ejecutar(_contrato([BOMBA]))
+
+    assert resultado.colisiones == ()
+    assert resultado.omitidos_ventana_repetida == 0
