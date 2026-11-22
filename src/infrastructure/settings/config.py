@@ -82,6 +82,8 @@ class Settings(BaseSettings):
     MQTT_LOG_LEVEL: str = "WARNING"
     # Buffer de resiliencia MQTT ante caídas de BD (#60)
     MQTT_BUFFER_MAX_SIZE: int = 1000
+    # Desvío máximo entre el reloj del Automate y el del servidor antes de marcar un estado (issue #289).
+    AUTOMATE_DESVIO_MAX_S: float = 5.0
     MQTT_RETRY_BACKOFF_BASE_S: float = 2.0
     MQTT_RETRY_BACKOFF_MAX_S: float = 60.0
 
