@@ -59,6 +59,9 @@ class OrigenClasificacionCarga(str, Enum):
 
     REGLA = "REGLA"
     CORRECCION_HUMANA = "CORRECCION_HUMANA"
+    # Salida del motor NILM de datamaq-ml: un modelo lo infirió del agregado, no una regla
+    # fija ni una persona. Cabe en `origin` VARCHAR(20) sin migración.
+    INFERIDA = "INFERIDA"
 
 
 class OrigenFirma(str, Enum):
