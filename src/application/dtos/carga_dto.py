@@ -65,6 +65,20 @@ class FirmaManualRequestDTO(BaseModel):
     duracion_apagado_s: float | None = Field(None, gt=0.0)
 
 
+class ConfirmarFirmaRequestDTO(BaseModel):
+    """Ajustes opcionales al confirmar una firma inferida.
+
+    Sin body se confirma tal como la infirió el motor. `potencia_nominal_kw` reemplaza la
+    potencia de la firma, y `tolerancia_kw` la dispersión (la misma convención que usa el
+    catálogo de datamaq-ml). Si la carga ya está CONFIRMADA, los ajustes se ignoran.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    potencia_nominal_kw: float | None = Field(default=None, gt=0.0)
+    tolerancia_kw: float | None = Field(default=None, gt=0.0)
+
+
 class CargaResponseDTO(CargaBaseDTO):
     id: str
     categoria: CategoriaCarga

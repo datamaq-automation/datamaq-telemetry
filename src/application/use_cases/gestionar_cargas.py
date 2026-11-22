@@ -1,12 +1,14 @@
 """src/application/use_cases/gestionar_cargas.py."""
 
 import uuid
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from src.application.dtos.carga_dto import (
     CargaCreateDTO,
     CargaResponseDTO,
     CargaUpdateDTO,
+    ConfirmarFirmaRequestDTO,
     FirmaManualRequestDTO,
 )
 from src.application.mappers.carga_mapper import CargaMapper
@@ -15,9 +17,18 @@ from src.domain.cargas.exceptions import (
     CargaDuplicadaError,
     CargaNoEncontradaError,
     FirmaCargaInvalidaError,
+    FirmaNoConfirmableError,
 )
 from src.domain.cargas.ports import RepositorioCargasPort
 from src.domain.cargas.value_objects import FirmaCarga, OrigenFirma
+
+
+@dataclass(frozen=True)
+class ResultadoConfirmacionFirma:
+    """`transicion` es True solo cuando la firma pasó de INFERIDA a CONFIRMADA en esta llamada."""
+
+    carga: CargaResponseDTO
+    transicion: bool
 
 
 class GestionarCargasUseCase:
@@ -106,3 +117,33 @@ class GestionarCargasUseCase:
             medida_en=datetime.now(timezone.utc),
         )
         return CargaMapper.to_dto(self.repo_cargas.guardar(carga))
+
+    def confirmar_firma(self, carga_id: str, dto: ConfirmarFirmaRequestDTO) -> ResultadoConfirmacionFirma:
+        """Pasa la firma de INFERIDA a CONFIRMADA: la confirma un operador, no el motor.
+
+        Solo se transiciona desde INFERIDA. Si ya está CONFIRMADA, es idempotente: devuelve la
+        carga tal cual, sin aplicar los ajustes del body. CHAPA, CAMPANA o una carga sin firma no
+        se confirman (409). Los ajustes respetan la regla de la firma: la dispersión no puede
+        superar a la potencia.
+        """
+        carga = self._obtener_o_fallar(carga_id)
+        firma = carga.firma
+        if firma is None:
+            raise FirmaNoConfirmableError(f"La carga '{carga_id}' no tiene firma: no hay nada que confirmar.")
+        if firma.origen == OrigenFirma.CONFIRMADA:
+            return ResultadoConfirmacionFirma(carga=CargaMapper.to_dto(carga), transicion=False)
+        if firma.origen != OrigenFirma.INFERIDA:
+            raise FirmaNoConfirmableError(
+                f"La firma de '{carga_id}' tiene origen {firma.origen.value}: solo se confirma una firma INFERIDA."
+            )
+
+        potencia_w = dto.potencia_nominal_kw * 1000.0 if dto.potencia_nominal_kw is not None else firma.potencia_w
+        dispersion_w = dto.tolerancia_kw * 1000.0 if dto.tolerancia_kw is not None else firma.dispersion_w
+        if dispersion_w > potencia_w:
+            raise FirmaCargaInvalidaError(
+                "La dispersión no puede superar a la potencia: describiría una carga que apaga y prende sola."
+            )
+
+        carga.firma = replace(firma, potencia_w=potencia_w, dispersion_w=dispersion_w, origen=OrigenFirma.CONFIRMADA)
+        guardada = self.repo_cargas.guardar(carga)
+        return ResultadoConfirmacionFirma(carga=CargaMapper.to_dto(guardada), transicion=True)
