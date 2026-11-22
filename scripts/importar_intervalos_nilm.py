@@ -1,13 +1,21 @@
 """Importa el JSON `nilm.intervalos.v1` de datamaq-ml a `load_activity_intervals`.
 
 Último paso del pipeline NILM (decisión 2026-11-21, repo padre). Reemplaza el día argentino
-del medidor en una transacción; re-importar el mismo archivo es seguro. Los grupos con
-`load_id` nulo no se insertan y se cuentan en el log (ver el caso de uso).
+del medidor en una transacción; re-importar el mismo archivo es seguro.
 
-`--validar-solo` valida el contrato y no toca la base: útil antes de importar en producción.
+Qué se omite y se reporta (no es error):
+- Grupos con `load_id` nulo: no se insertan (`omitidos_sin_carga`).
+- Colisiones de ventana: dos cargas con la misma ventana exacta; se conserva la primera y se
+  omite la otra (`omitidos_ventana_repetida`), con un WARNING por colisión.
+- Filas corregidas a mano (`CORRECCION_HUMANA`): se preservan (`omitidos_por_correccion_humana`).
 
-Códigos de salida: 0 ok · 1 error inesperado · 2 archivo o contrato inválido / carga no
-encontrada (nada se escribió).
+`--validar-solo` valida el contrato y no toca la base.
+
+Códigos de salida:
+- 0 importado sin omisiones de colisión.
+- 4 importado, con colisiones omitidas (para que DevOps lo vea en el timer).
+- 1 error inesperado.
+- 2 archivo o contrato inválido, o carga no encontrada (nada se escribió).
 """
 
 import argparse
@@ -32,13 +40,18 @@ from src.infrastructure.sqlalchemy.repositories.intervalos_repository import (
 
 logger = get_logger("importar_intervalos_nilm")
 
+CODIGO_OK = 0
+CODIGO_ERROR = 1
+CODIGO_ARCHIVO_INVALIDO = 2
+CODIGO_IMPORTADO_CON_OMISIONES = 4
+
 
 def _cantidad_intervalos(contrato: ContratoIntervalosNilmDTO) -> int:
     return sum(len(carga.intervalos) for carga in contrato.cargas)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--archivo", required=True, help="JSON nilm.intervalos.v1 producido por datamaq-ml.")
     parser.add_argument("--validar-solo", action="store_true", help="Solo valida el contrato; no escribe.")
     args = parser.parse_args()
@@ -49,10 +62,10 @@ def main() -> int:
         contrato = ContratoIntervalosNilmDTO.model_validate(crudo)
     except (OSError, json.JSONDecodeError) as e:
         logger.error("archivo_no_legible", archivo=args.archivo, error=str(e))
-        return 2
+        return CODIGO_ARCHIVO_INVALIDO
     except ValidationError as e:
         logger.error("contrato_invalido", archivo=args.archivo, errores=e.errors(include_url=False))
-        return 2
+        return CODIGO_ARCHIVO_INVALIDO
 
     if args.validar_solo:
         logger.info(
@@ -62,7 +75,7 @@ def main() -> int:
             cargas=len(contrato.cargas),
             intervalos=_cantidad_intervalos(contrato),
         )
-        return 0
+        return CODIGO_OK
 
     db = get_session_factory()()
     try:
@@ -72,12 +85,22 @@ def main() -> int:
         ).ejecutar(contrato)
     except CargaNoEncontradaError as e:
         logger.error("importacion_rechazada", error=str(e))
-        return 2
+        return CODIGO_ARCHIVO_INVALIDO
     except Exception as e:
         logger.error("importacion_fallida", error=str(e), exc_info=True)
-        return 1
+        return CODIGO_ERROR
     finally:
         db.close()
+
+    for colision in resultado.colisiones:
+        logger.warning(
+            "ventana_repetida_omitida",
+            dispositivo_id=contrato.medidor.device_id,
+            inicio_utc=colision.inicio_utc.isoformat(),
+            fin_utc=colision.fin_utc.isoformat(),
+            carga_conservada_id=colision.carga_conservada_id,
+            carga_omitida_id=colision.carga_omitida_id,
+        )
 
     logger.info(
         "importacion_completada",
@@ -86,8 +109,11 @@ def main() -> int:
         escritos=resultado.escritos,
         omitidos_por_correccion_humana=resultado.omitidos_por_correccion_humana,
         omitidos_sin_carga=resultado.omitidos_sin_carga,
+        omitidos_ventana_repetida=resultado.omitidos_ventana_repetida,
     )
-    return 0
+    if resultado.omitidos_ventana_repetida:
+        return CODIGO_IMPORTADO_CON_OMISIONES
+    return CODIGO_OK
 
 
 if __name__ == "__main__":
