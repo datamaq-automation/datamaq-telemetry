@@ -8,7 +8,9 @@ on:
 jobs:
   gauntlet:
     name: Gauntlet (integridad, ruff, pyright, unit, cobertura, integración)
-    runs-on: ubuntu-latest
+    # Decisión 2026-11-21 (decisions/2026-11-21_ci-en-runner-autoalojado.md): CI en el runner propio
+    # `datamaq-ci` porque la facturación de GitHub Actions bloquea los runners de GitHub.
+    runs-on: [self-hosted, linux, datamaq-ci]
     env:
       APP_ENV: test
     steps:
