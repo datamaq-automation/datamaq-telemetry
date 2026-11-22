@@ -15,6 +15,8 @@ erDiagram
     DEVICES ||--o{ DEVICE_ALERTS : "FK_device_id"
     DEVICES ||--o{ DEVICE_STATUS_LOGS : "FK_device_id"
     DEVICES ||--o{ DISPOSITIVO_DIAGNOSTICOS : "FK_device_id"
+    DEVICES ||--o{ ESTADOS_ENTRADA_AUTOMATE : "FK_device_id"
+    DEVICES ||--o{ LOADS : "FK_automate_device_id"
     DEVICES ||--o{ LOADS : "FK_device_id"
     DEVICES ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_device_id"
     DEVICES ||--o{ MACHINES : "FK_device_id"
@@ -210,6 +212,18 @@ erDiagram
         boolean revocado
     }
 
+    ESTADOS_ENTRADA_AUTOMATE {
+        bigint id PK
+        string device_id FK
+        int canal
+        boolean valor
+        datetime t_utc
+        string fuente
+        bigint seq
+        datetime recibido_en
+        boolean desvio_reloj
+    }
+
     FACILITIES {
         string id PK
         string organization_id FK
@@ -286,6 +300,12 @@ erDiagram
         datetime signature_measured_at
         boolean is_active
         string notes
+        string nodo_alimentacion_id
+        string automate_device_id FK
+        int canal_entrada
+        int nivel_activo
+        string tipo_proceso
+        string forma_arranque
         datetime created_at
         datetime updated_at
     }
@@ -742,6 +762,20 @@ erDiagram
 - `idx_dispositivos_confiables_hash` (UNIQUE): (`token_hash`)
 - `idx_dispositivos_confiables_usuario`: (`usuario_id`)
 
+### Tabla `estados_entrada_automate`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `canal` | `SMALLINT` | - | No |
+| `valor` | `BOOLEAN` | - | No |
+| `t_utc` | `DATETIME` | - | No |
+| `fuente` | `VARCHAR(10)` | - | No |
+| `seq` | `BIGINT` | - | Sí |
+| `recibido_en` | `DATETIME` | - | No |
+| `desvio_reloj` | `BOOLEAN` | - | No |
+
 ### Tabla `facilities`
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
@@ -834,6 +868,12 @@ erDiagram
 | `signature_measured_at` | `DATETIME` | - | Sí |
 | `is_active` | `BOOLEAN` | - | No |
 | `notes` | `TEXT` | - | Sí |
+| `nodo_alimentacion_id` | `VARCHAR(36)` | - | Sí |
+| `automate_device_id` | `VARCHAR(36)` | FK -> `devices.id` | Sí |
+| `canal_entrada` | `SMALLINT` | - | Sí |
+| `nivel_activo` | `SMALLINT` | - | No |
+| `tipo_proceso` | `VARCHAR(20)` | - | Sí |
+| `forma_arranque` | `VARCHAR(30)` | - | Sí |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
 
