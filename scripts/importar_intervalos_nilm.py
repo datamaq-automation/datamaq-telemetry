@@ -1,7 +1,8 @@
 """Importa el JSON `nilm.intervalos.v1` de datamaq-ml a `load_activity_intervals`.
 
 Último paso del pipeline NILM (decisión 2026-11-21, repo padre). Reemplaza el día argentino
-del medidor en una transacción; re-importar el mismo archivo es seguro.
+del medidor en una transacción; re-importar el mismo archivo es seguro. Los grupos con
+`load_id` nulo no se insertan y se cuentan en el log (ver el caso de uso).
 
 `--validar-solo` valida el contrato y no toca la base: útil antes de importar en producción.
 
@@ -32,6 +33,10 @@ from src.infrastructure.sqlalchemy.repositories.intervalos_repository import (
 logger = get_logger("importar_intervalos_nilm")
 
 
+def _cantidad_intervalos(contrato: ContratoIntervalosNilmDTO) -> int:
+    return sum(len(carga.intervalos) for carga in contrato.cargas)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archivo", required=True, help="JSON nilm.intervalos.v1 producido por datamaq-ml.")
@@ -52,9 +57,10 @@ def main() -> int:
     if args.validar_solo:
         logger.info(
             "contrato_valido",
-            dispositivo_id=contrato.dispositivo_id,
-            fecha=contrato.fecha.isoformat(),
-            intervalos=len(contrato.intervalos),
+            dispositivo_id=contrato.medidor.device_id,
+            fecha=contrato.fecha_local.isoformat(),
+            cargas=len(contrato.cargas),
+            intervalos=_cantidad_intervalos(contrato),
         )
         return 0
 
@@ -75,10 +81,11 @@ def main() -> int:
 
     logger.info(
         "importacion_completada",
-        dispositivo_id=contrato.dispositivo_id,
-        fecha=contrato.fecha.isoformat(),
+        dispositivo_id=contrato.medidor.device_id,
+        fecha=contrato.fecha_local.isoformat(),
         escritos=resultado.escritos,
         omitidos_por_correccion_humana=resultado.omitidos_por_correccion_humana,
+        omitidos_sin_carga=resultado.omitidos_sin_carga,
     )
     return 0
 

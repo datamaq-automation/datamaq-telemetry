@@ -1,7 +1,6 @@
-"""tests/unit/test_intervalos_nilm_dto.py — Validación del contrato `nilm.intervalos.v1`."""
+"""tests/unit/test_intervalos_nilm_dto.py — Validación del contrato `nilm.intervalos.v1` (forma final de datamaq-ml)."""
 
 from copy import deepcopy
-from datetime import date
 
 import pytest
 from pydantic import ValidationError
@@ -9,18 +8,18 @@ from pydantic import ValidationError
 from src.application.dtos.intervalos_nilm_dto import ContratoIntervalosNilmDTO
 
 DISPOSITIVO = "a01b1642-ed29-4c3e-a793-f57de09504f8"
+LOAD = "5f0c2a7e-1b9d-4c3a-9e2f-7a6b5c4d3e2f"
 
 
-def _intervalo(inicio: str, fin: str, duracion: float, **extra) -> dict:
+def _intervalo(inicio: str, fin: str, horas: float, **extra) -> dict:
     base = {
-        "nombre": "Bomba 2",
-        "inicio": inicio,
-        "fin": fin,
-        "duracion_segundos": duracion,
-        "potencia_media_kw": 1.5,
-        "reactiva_media_kvar": 0.3,
-        "energia_kwh": 0.5,
-        "confianza": 0.9,
+        "inicio_utc": inicio,
+        "fin_utc": fin,
+        "horas": horas,
+        "energia_kwh_medida": 0.6,
+        "potencia_media_kw": 1.2,
+        "delta_reactiva_kvar": 0.4,
+        "confianza": 0.85,
         "origen": "INFERIDA",
     }
     base.update(extra)
@@ -30,36 +29,64 @@ def _intervalo(inicio: str, fin: str, duracion: float, **extra) -> dict:
 def _contrato(**cambios) -> dict:
     base = {
         "contrato": "nilm.intervalos.v1",
-        "dispositivo_id": DISPOSITIVO,
-        "fecha": "2026-11-21",
+        "generado_en_utc": "2026-11-22T03:30:12Z",
+        "fecha_local": "2026-11-21",
         "zona_horaria": "America/Argentina/Buenos_Aires",
-        "ventana": {"desde": "2026-11-21T03:00:00Z", "hasta": "2026-11-22T03:00:00Z"},
-        "intervalos": [_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0)],
+        "ventana_utc": {"desde": "2026-11-21T03:00:00Z", "hasta": "2026-11-22T03:00:00Z"},
+        "medidor": {
+            "device_id": DISPOSITIVO,
+            "etiqueta_ml": "Trafo arriba",
+            "ultima_lectura_utc": "2026-11-21T23:55:00Z",
+        },
+        "cargas": [
+            {
+                "load_id": LOAD,
+                "nombre": "Bomba 2",
+                "intervalos": [_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)],
+            }
+        ],
     }
     base.update(cambios)
     return base
 
 
-def test_contrato_valido_se_acepta_y_conserva_los_campos() -> None:
+def test_contrato_valido_conserva_la_forma_y_los_valores() -> None:
     dto = ContratoIntervalosNilmDTO.model_validate(_contrato())
 
-    assert dto.fecha == date(2026, 11, 21)
-    assert dto.intervalos[0].origen == "INFERIDA"
-    assert dto.intervalos[0].potencia_media_kw == 1.5
+    assert dto.medidor.device_id == DISPOSITIVO
+    assert dto.cargas[0].load_id == LOAD
+    intervalo = dto.cargas[0].intervalos[0]
+    assert intervalo.potencia_media_kw == 1.2
+    assert intervalo.delta_reactiva_kvar == 0.4
+    assert intervalo.origen == "INFERIDA"
 
 
-def test_intervalos_puede_venir_vacio() -> None:
-    dto = ContratoIntervalosNilmDTO.model_validate(_contrato(intervalos=[]))
-
-    assert dto.intervalos == []
-
-
-def test_carga_id_es_opcional() -> None:
+def test_load_id_nulo_es_valido_y_se_mantiene() -> None:
     dto = ContratoIntervalosNilmDTO.model_validate(
-        _contrato(intervalos=[_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0, carga_id="carga-x")])
+        _contrato(cargas=[{"load_id": None, "nombre": "Sin firma", "intervalos": []}])
     )
 
-    assert dto.intervalos[0].carga_id == "carga-x"
+    assert dto.cargas[0].load_id is None
+
+
+def test_cargas_y_ultima_lectura_pueden_venir_vacias() -> None:
+    dto = ContratoIntervalosNilmDTO.model_validate(
+        _contrato(
+            cargas=[], medidor={"device_id": DISPOSITIVO, "etiqueta_ml": "Trafo arriba", "ultima_lectura_utc": None}
+        )
+    )
+
+    assert dto.cargas == []
+    assert dto.medidor.ultima_lectura_utc is None
+
+
+def test_reactiva_puede_ser_nula() -> None:
+    intervalo = _intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5, delta_reactiva_kvar=None)
+    dto = ContratoIntervalosNilmDTO.model_validate(
+        _contrato(cargas=[{"load_id": LOAD, "nombre": "B", "intervalos": [intervalo]}])
+    )
+
+    assert dto.cargas[0].intervalos[0].delta_reactiva_kvar is None
 
 
 @pytest.mark.parametrize(
@@ -67,8 +94,8 @@ def test_carga_id_es_opcional() -> None:
     [
         {"contrato": "nilm.intervalos.v2"},
         {"zona_horaria": "UTC"},
-        {"ventana": {"desde": "2026-11-21T00:00:00Z", "hasta": "2026-11-22T00:00:00Z"}},
-        {"fecha": "2026-11-22"},
+        {"ventana_utc": {"desde": "2026-11-21T00:00:00Z", "hasta": "2026-11-22T00:00:00Z"}},
+        {"fecha_local": "2026-11-22"},
     ],
     ids=["version", "zona", "ventana_00z", "fecha_no_coincide"],
 )
@@ -77,68 +104,106 @@ def test_rechaza_version_zona_o_ventana_que_no_es_el_dia_argentino(cambio: dict)
         ContratoIntervalosNilmDTO.model_validate(_contrato(**cambio))
 
 
+def test_rechaza_ultima_lectura_fuera_del_dia() -> None:
+    medidor = {"device_id": DISPOSITIVO, "etiqueta_ml": "Trafo arriba", "ultima_lectura_utc": "2026-11-22T03:00:00Z"}
+
+    with pytest.raises(ValidationError, match="ultima_lectura_utc"):
+        ContratoIntervalosNilmDTO.model_validate(_contrato(medidor=medidor))
+
+
 def test_rechaza_intervalo_fuera_de_la_ventana() -> None:
-    fuera = [_intervalo("2026-11-22T02:50:00Z", "2026-11-22T03:10:00Z", 1200.0)]
+    fuera = [_intervalo("2026-11-22T02:50:00Z", "2026-11-22T03:10:00Z", 0.3333)]
 
     with pytest.raises(ValidationError, match="fuera de la ventana"):
-        ContratoIntervalosNilmDTO.model_validate(_contrato(intervalos=fuera))
+        ContratoIntervalosNilmDTO.model_validate(
+            _contrato(cargas=[{"load_id": LOAD, "nombre": "B", "intervalos": fuera}])
+        )
 
 
 def test_rechaza_fin_no_posterior_a_inicio() -> None:
+    malo = [_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:00:00Z", 0.0)]
+
     with pytest.raises(ValidationError, match="posterior"):
         ContratoIntervalosNilmDTO.model_validate(
-            _contrato(intervalos=[_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:00:00Z", 0.0)])
+            _contrato(cargas=[{"load_id": LOAD, "nombre": "B", "intervalos": malo}])
         )
 
 
-def test_rechaza_duracion_que_no_coincide_con_los_extremos() -> None:
-    with pytest.raises(ValidationError, match="duracion_segundos"):
+def test_rechaza_horas_que_no_coinciden_con_los_extremos() -> None:
+    malo = [_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.4)]
+
+    with pytest.raises(ValidationError, match="horas"):
         ContratoIntervalosNilmDTO.model_validate(
-            _contrato(intervalos=[_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 900.0)])
+            _contrato(cargas=[{"load_id": LOAD, "nombre": "B", "intervalos": malo}])
         )
 
 
-def test_tolera_redondeo_de_un_segundo_en_la_duracion() -> None:
+def test_tolera_el_redondeo_a_cuatro_decimales_de_horas() -> None:
+    # 1830 s = 0.508333… h; datamaq-ml lo redondea a 4 decimales.
+    redondeado = [_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:30Z", 0.5083)]
+
     ContratoIntervalosNilmDTO.model_validate(
-        _contrato(intervalos=[_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.6)])
+        _contrato(cargas=[{"load_id": LOAD, "nombre": "B", "intervalos": redondeado}])
     )
 
 
-def test_rechaza_ventana_repetida_en_el_archivo() -> None:
-    repetido = [
-        _intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0),
-        _intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0, nombre="Otra"),
+def test_rechaza_ventana_repetida_entre_cargas_del_mismo_medidor() -> None:
+    una = _intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)
+    otra = _intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)
+    cargas = [
+        {"load_id": LOAD, "nombre": "A", "intervalos": [una]},
+        {"load_id": None, "nombre": "B", "intervalos": [otra]},
     ]
 
     with pytest.raises(ValidationError, match="repetida"):
-        ContratoIntervalosNilmDTO.model_validate(_contrato(intervalos=repetido))
+        ContratoIntervalosNilmDTO.model_validate(_contrato(cargas=cargas))
 
 
 def test_rechaza_origen_distinto_de_inferida() -> None:
-    malo = [_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0, origen="REGLA")]
+    malo = [_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5, origen="REGLA")]
 
     with pytest.raises(ValidationError):
-        ContratoIntervalosNilmDTO.model_validate(_contrato(intervalos=malo))
+        ContratoIntervalosNilmDTO.model_validate(
+            _contrato(cargas=[{"load_id": LOAD, "nombre": "B", "intervalos": malo}])
+        )
 
 
-def test_rechaza_campos_desconocidos_de_ml() -> None:
-    con_machine_id = deepcopy(_contrato())
-    con_machine_id["intervalos"][0]["machine_id"] = "m-75"
+def test_rechaza_campos_de_mas_en_intervalo_y_en_raiz() -> None:
+    con_extra = deepcopy(_contrato())
+    con_extra["cargas"][0]["intervalos"][0]["machine_id"] = "m-75"
+    con_extra["cargas"][0]["intervalos"][0]["cos_phi_medio"] = 0.9
 
     with pytest.raises(ValidationError):
-        ContratoIntervalosNilmDTO.model_validate(con_machine_id)
+        ContratoIntervalosNilmDTO.model_validate(con_extra)
+
+    raiz_extra = _contrato(fecha="2026-11-21")
+    with pytest.raises(ValidationError):
+        ContratoIntervalosNilmDTO.model_validate(raiz_extra)
 
 
 def test_rechaza_hora_sin_zona() -> None:
-    sin_zona = _contrato(intervalos=[_intervalo("2026-11-21T10:00:00", "2026-11-21T10:30:00", 1800.0)])
+    sin_zona = _contrato(
+        cargas=[
+            {
+                "load_id": LOAD,
+                "nombre": "B",
+                "intervalos": [_intervalo("2026-11-21T10:00:00", "2026-11-21T10:30:00", 0.5)],
+            }
+        ]
+    )
 
     with pytest.raises(ValidationError):
         ContratoIntervalosNilmDTO.model_validate(sin_zona)
 
 
-@pytest.mark.parametrize("campo,valor", [("confianza", 1.5), ("energia_kwh", -1.0), ("potencia_media_kw", -0.1)])
+@pytest.mark.parametrize(
+    "campo,valor",
+    [("confianza", 1.5), ("energia_kwh_medida", -1.0), ("potencia_media_kw", -0.1)],
+)
 def test_rechaza_valores_fuera_de_rango(campo: str, valor: float) -> None:
-    intervalo = _intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0, **{campo: valor})
+    malo = [_intervalo("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5, **{campo: valor})]
 
     with pytest.raises(ValidationError):
-        ContratoIntervalosNilmDTO.model_validate(_contrato(intervalos=[intervalo]))
+        ContratoIntervalosNilmDTO.model_validate(
+            _contrato(cargas=[{"load_id": LOAD, "nombre": "B", "intervalos": malo}])
+        )

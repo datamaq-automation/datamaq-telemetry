@@ -44,12 +44,9 @@ class CargasEnMemoria:
     def obtener_por_id(self, carga_id):
         return next((c for c in self.cargas if c.id == carga_id), None)
 
-    def obtener_por_nombre(self, dispositivo_id, nombre):
-        return next((c for c in self.cargas if c.dispositivo_id == dispositivo_id and c.nombre == nombre), None)
-
 
 class IntervalosEnMemoria:
-    def __init__(self, ya_escritos: int = 0) -> None:
+    def __init__(self, ya_escritos: int | None = None) -> None:
         self.llamadas: list[dict] = []
         self.ya_escritos = ya_escritos
 
@@ -63,69 +60,64 @@ class IntervalosEnMemoria:
                 "hasta_exclusivo": hasta_exclusivo,
             }
         )
-        return len(intervalos) - self.ya_escritos
+        return len(intervalos) if self.ya_escritos is None else self.ya_escritos
 
 
-def _contrato(intervalos: list[dict]) -> ContratoIntervalosNilmDTO:
-    return ContratoIntervalosNilmDTO.model_validate(
-        {
-            "contrato": "nilm.intervalos.v1",
-            "dispositivo_id": MEDIDOR,
-            "fecha": "2026-11-21",
-            "zona_horaria": "America/Argentina/Buenos_Aires",
-            "ventana": {"desde": "2026-11-21T03:00:00Z", "hasta": "2026-11-22T03:00:00Z"},
-            "intervalos": intervalos,
-        }
-    )
-
-
-def _item(carga: str | None, nombre: str, inicio: str, fin: str, duracion: float, **extra) -> dict:
+def _item(inicio: str, fin: str, horas: float, **extra) -> dict:
     base = {
-        "nombre": nombre,
-        "inicio": inicio,
-        "fin": fin,
-        "duracion_segundos": duracion,
+        "inicio_utc": inicio,
+        "fin_utc": fin,
+        "horas": horas,
+        "energia_kwh_medida": 0.6,
         "potencia_media_kw": 1.2,
-        "reactiva_media_kvar": 0.4,
-        "energia_kwh": 0.6,
+        "delta_reactiva_kvar": 0.4,
         "confianza": 0.85,
         "origen": "INFERIDA",
     }
-    if carga is not None:
-        base["carga_id"] = carga
     base.update(extra)
     return base
 
 
-CARGAS = [_carga("carga-bomba", "Bomba 2"), _carga("carga-otra", "Horno", dispositivo=OTRO_MEDIDOR)]
+def _contrato(cargas: list[dict], medidor: str = MEDIDOR) -> ContratoIntervalosNilmDTO:
+    return ContratoIntervalosNilmDTO.model_validate(
+        {
+            "contrato": "nilm.intervalos.v1",
+            "generado_en_utc": "2026-11-22T03:30:12Z",
+            "fecha_local": "2026-11-21",
+            "zona_horaria": "America/Argentina/Buenos_Aires",
+            "ventana_utc": {"desde": "2026-11-21T03:00:00Z", "hasta": "2026-11-22T03:00:00Z"},
+            "medidor": {"device_id": medidor, "etiqueta_ml": "Trafo arriba", "ultima_lectura_utc": None},
+            "cargas": cargas,
+        }
+    )
 
 
-def test_resuelve_la_carga_por_id_y_convierte_unidades() -> None:
+CARGAS = [_carga("carga-bomba", "Bomba 2"), _carga("carga-horno", "Horno", dispositivo=OTRO_MEDIDOR)]
+BOMBA = {
+    "load_id": "carga-bomba",
+    "nombre": "Bomba 2",
+    "intervalos": [_item("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)],
+}
+
+
+def test_resuelve_la_carga_convierte_unidades_y_marca_inferida() -> None:
     intervalos = IntervalosEnMemoria()
     uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
-    contrato = _contrato([_item("carga-bomba", "Bomba 2", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0)])
 
-    uc.ejecutar(contrato)
+    uc.ejecutar(_contrato([BOMBA]))
 
     (escrito,) = intervalos.llamadas[0]["intervalos"]
     assert escrito.carga_id == "carga-bomba"
     assert escrito.potencia_media_w == pytest.approx(1200.0)
     assert escrito.delta_reactiva_var == pytest.approx(400.0)
     assert escrito.energia_kwh == 0.6
+    assert escrito.confianza == 0.85
     assert escrito.origen == OrigenClasificacionCarga.INFERIDA
+    assert escrito.id is None
+    assert escrito.inicio_at == datetime(2026, 11, 21, 10, 0, tzinfo=timezone.utc)
 
 
-def test_resuelve_la_carga_por_nombre_dentro_del_medidor() -> None:
-    intervalos = IntervalosEnMemoria()
-    uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
-    contrato = _contrato([_item(None, "Bomba 2", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0)])
-
-    uc.ejecutar(contrato)
-
-    assert intervalos.llamadas[0]["intervalos"][0].carga_id == "carga-bomba"
-
-
-def test_reemplaza_la_ventana_del_dia_como_semiabierta() -> None:
+def test_reemplaza_la_ventana_del_dia_como_semiabierta_y_usa_el_medidor() -> None:
     intervalos = IntervalosEnMemoria()
     uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
 
@@ -138,66 +130,88 @@ def test_reemplaza_la_ventana_del_dia_como_semiabierta() -> None:
     assert llamada["intervalos"] == []
 
 
+def test_reactiva_nula_queda_nula() -> None:
+    intervalos = IntervalosEnMemoria()
+    uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
+    carga = {
+        "load_id": "carga-bomba",
+        "nombre": "Bomba 2",
+        "intervalos": [_item("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5, delta_reactiva_kvar=None)],
+    }
+
+    uc.ejecutar(_contrato([carga]))
+
+    assert intervalos.llamadas[0]["intervalos"][0].delta_reactiva_var is None
+
+
 def test_carga_de_otro_medidor_rechaza_todo_el_archivo() -> None:
     intervalos = IntervalosEnMemoria()
     uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
-    contrato = _contrato(
-        [
-            _item("carga-bomba", "Bomba 2", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0),
-            _item("carga-otra", "Horno", "2026-11-21T11:00:00Z", "2026-11-21T11:30:00Z", 1800.0),
-        ]
-    )
+    horno = {
+        "load_id": "carga-horno",
+        "nombre": "Horno",
+        "intervalos": [_item("2026-11-21T11:00:00Z", "2026-11-21T11:30:00Z", 0.5)],
+    }
 
     with pytest.raises(CargaNoEncontradaError):
-        uc.ejecutar(contrato)
+        uc.ejecutar(_contrato([BOMBA, horno]))
     assert intervalos.llamadas == []
 
 
-def test_nombre_inexistente_rechaza_sin_escribir() -> None:
+def test_load_id_inexistente_rechaza_sin_escribir() -> None:
     intervalos = IntervalosEnMemoria()
     uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
-    contrato = _contrato([_item(None, "Fantasma", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0)])
+    fantasma = {
+        "load_id": "no-existe",
+        "nombre": "Fantasma",
+        "intervalos": [_item("2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 0.5)],
+    }
 
-    with pytest.raises(CargaNoEncontradaError, match="Fantasma"):
-        uc.ejecutar(contrato)
+    with pytest.raises(CargaNoEncontradaError, match="no-existe"):
+        uc.ejecutar(_contrato([fantasma]))
     assert intervalos.llamadas == []
 
 
-def test_informa_cuantos_respeto_las_correcciones_humanas() -> None:
+def test_load_id_nulo_no_se_inserta_y_se_cuenta() -> None:
+    intervalos = IntervalosEnMemoria()
+    uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
+    sin_firma = {
+        "load_id": None,
+        "nombre": "Sin firma",
+        "intervalos": [
+            _item("2026-11-21T12:00:00Z", "2026-11-21T12:20:00Z", 0.3333),
+            _item("2026-11-21T13:00:00Z", "2026-11-21T13:10:00Z", 0.1667),
+        ],
+    }
+
+    resultado = uc.ejecutar(_contrato([BOMBA, sin_firma]))
+
+    assert len(intervalos.llamadas[0]["intervalos"]) == 1
+    assert resultado.omitidos_sin_carga == 2
+
+
+def test_informa_las_filas_que_respeto_por_correccion_humana() -> None:
     intervalos = IntervalosEnMemoria(ya_escritos=1)
     uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
-    contrato = _contrato(
-        [
-            _item("carga-bomba", "Bomba 2", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0),
-            _item("carga-bomba", "Bomba 2", "2026-11-21T12:00:00Z", "2026-11-21T12:30:00Z", 1800.0),
-        ]
-    )
+    segunda = {
+        "load_id": "carga-bomba",
+        "nombre": "Bomba 2",
+        "intervalos": [_item("2026-11-21T12:00:00Z", "2026-11-21T12:30:00Z", 0.5)],
+    }
 
-    resultado = uc.ejecutar(contrato)
+    resultado = uc.ejecutar(_contrato([BOMBA, segunda]))
 
     assert resultado.escritos == 1
     assert resultado.omitidos_por_correccion_humana == 1
+    assert resultado.omitidos_sin_carga == 0
 
 
-def test_no_pisa_ni_cuenta_intervalos_que_quedan_fuera_del_dia() -> None:
-    # El contrato ya rechaza intervalos fuera del día; esto cubre que el caso de uso no
-    # cambie la ventana que pasa al repositorio.
+def test_intervalos_de_dominio_no_traen_correccion_humana() -> None:
     intervalos = IntervalosEnMemoria()
     uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
 
-    uc.ejecutar(_contrato([]))
-
-    assert intervalos.llamadas[0]["desde"] == DESDE
-
-
-def test_intervalo_de_dominio_no_trae_id_ni_correccion() -> None:
-    intervalos = IntervalosEnMemoria()
-    uc = ImportarIntervalosNilmUseCase(CargasEnMemoria(CARGAS), intervalos)
-    contrato = _contrato([_item("carga-bomba", "Bomba 2", "2026-11-21T10:00:00Z", "2026-11-21T10:30:00Z", 1800.0)])
-
-    uc.ejecutar(contrato)
+    uc.ejecutar(_contrato([BOMBA]))
 
     intervalo: IntervaloActividadCarga = intervalos.llamadas[0]["intervalos"][0]
-    assert intervalo.id is None
     assert intervalo.corregido_por_usuario_id is None
-    assert intervalo.inicio_at == datetime(2026, 11, 21, 10, 0, tzinfo=timezone.utc)
+    assert intervalo.corregido_at is None
