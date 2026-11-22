@@ -45,6 +45,8 @@ from src.domain.telemetria.exceptions import (
     FactorPotenciaInvalidoError,
     MacAddressInvalidaError,
     NodoUnifilarNoEncontradoError,
+    OcrNoDisponibleError,
+    OcrTiempoExcedidoError,
     PlantaNoEncontradaError,
     TensionInvalidaError,
 )
@@ -53,6 +55,14 @@ _ERRORES_CAMBIO_CONTRASENA: dict[type[Exception], tuple[int, dict[str, str]]] = 
     CodigoCambioInvalidoError: (400, {"error": "ValidationError", "mensaje": "codigo_invalido_o_expirado"}),
     NoSePudoEnviarCodigoError: (503, {"error": "ServiceUnavailable", "mensaje": "envio_codigo_no_disponible"}),
 }
+
+# El OCR es un problema del entorno, no del documento: mensajes estables que no exponen detalles internos.
+_ERRORES_OCR: dict[type[Exception], tuple[int, dict[str, str]]] = {
+    OcrNoDisponibleError: (503, {"error": "ServiceUnavailable", "mensaje": "ocr_no_disponible"}),
+    OcrTiempoExcedidoError: (504, {"error": "GatewayTimeout", "mensaje": "ocr_tiempo_excedido"}),
+}
+
+_ERRORES_POR_TIPO = {**_ERRORES_CAMBIO_CONTRASENA, **_ERRORES_OCR}
 
 
 class ErrorPresenter:
@@ -101,6 +111,8 @@ class ErrorPresenter:
             return 409, {"error": "Conflict", "mensaje": exc.mensaje}
         elif isinstance(exc, CapacitacionYaRegistradaError):
             return 409, {"error": "Conflict", "mensaje": exc.mensaje}
+        elif type(exc) in _ERRORES_POR_TIPO:  # antes de la rama genérica de dominio, que respondería 422
+            return _ERRORES_POR_TIPO[type(exc)]
         elif isinstance(
             exc,
             (
@@ -125,8 +137,6 @@ class ErrorPresenter:
             return 400, {"error": "ValidationError", "mensaje": "token_recuperacion_invalido"}
         elif isinstance(exc, ContrasenaDebilError):
             return 400, {"error": "ValidationError", "mensaje": "contrasena_debil"}
-        elif type(exc) in _ERRORES_CAMBIO_CONTRASENA:
-            return _ERRORES_CAMBIO_CONTRASENA[type(exc)]
         elif isinstance(exc, UsuarioInactivoError):
             return 403, {"error": "Forbidden", "mensaje": "usuario_inactivo"}
         elif isinstance(exc, DemasiadosIntentosError):
