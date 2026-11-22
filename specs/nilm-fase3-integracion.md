@@ -17,6 +17,7 @@
 ## Dudas / decisiones pendientes del dueño
 
 - **Resuelto:** el contrato sigue el JSON fijado por datamaq-ml (su test de contrato). La versión inicial de este bloque usaba otros nombres y se reemplazó en `2b3ff2ca`.
+- **Sin firmas CONFIRMADA todavía:** el valor `CONFIRMADA` se agregó al dominio, pero el camino que promueve una firma `INFERIDA` a `CONFIRMADA` (decisión 2026-10-04: lo hace un operador) no está implementado en telemetry. Hasta que alguien confirme firmas, el exportador devuelve código 2 y el pipeline se detiene en el paso 1. Decidir quién y cómo promueve las firmas.
 - **Carga con `load_id` nulo:** no se inserta; se cuenta en `omitidos_sin_carga` y se reporta en el log. Decisión tomada en la implementación, a confirmar por el padre: la alternativa es crear un `NO_ATRIBUIDO`.
 - **Mismas ventanas en dos cargas (límite conocido):** la unicidad `(device_id, start_at, end_at)` no permite dos cargas con el mismo inicio y fin en un medidor. La importación conserva la primera, omite la colisión y la reporta con un WARNING (`device_id`, inicio, fin y ambas cargas). El resto del día se importa igual. El proceso termina con código 4 («importado con omisiones») para que DevOps lo vea. **No hay migración de la clave**: corregirlo exige incluir `load_id` en la UNIQUE, y queda para otro issue.
 
@@ -68,6 +69,8 @@
   - Devuelve `escritos`, `omitidos_por_correccion_humana` y `omitidos_sin_carga`.
 - **Repositorio** (`src/infrastructure/sqlalchemy/repositories/intervalos_repository.py`, `reemplazar_ventana`): una transacción. Borra la ventana salvo `CORRECCION_HUMANA`, inserta, y ante cualquier error hace rollback. Antes de este cambio, un error dejaba los borrados sin confirmar.
 - **Infraestructura de energía** (`MySQLEnergiaAcumuladaRepository`, `src/infrastructure/sqlalchemy/repositories/cargas_repository.py`).
+- **Exportador de firmas** (`ExportarFirmasConfirmadasUseCase`, solo lectura): cargas activas del medidor con firma `CONFIRMADA`, en el catálogo `--firmas` de datamaq-ml. Claves exactas: `machine_id`, `nombre`, `potencia_nominal_kw`, `reactiva_tipica_kvar`, `tolerancia_kw`, `load_id`. `machine_id` y `load_id` valen el `loads.id`. La potencia es la de la firma (no la de placa). La tolerancia es la dispersión medida, con el default de datamaq-ml (5.0 kW) si no hay dispersión, y la carga se reporta. Sin firmas confirmadas falla con código 2 y no escribe archivo. `umbral_marcha_kw` no se exporta (default de datamaq-ml).
+- **Pipeline diario** (`scripts/nilm_diario.sh`): encadena firmas → extracción → `./run.sh disaggregate --firmas --salida-json` de datamaq-ml → importación. Propaga el código del paso que falla. Configuración por variables de entorno obligatorias (`NILM_DEVICE_ID`, `NILM_WORK_DIR`, `NILM_ML_DIR`); `NILM_DRY_RUN=1` imprime sin ejecutar. Es el punto de entrada del timer de DevOps.
 - **Scripts (capa delgada, sin lógica):**
   - `scripts/extraer_lecturas_nilm.py`: `--salida-dir` (nombre automático) o `--salida` (ruta exacta). Escribe de forma atómica. Código 2 si el día excede el máximo.
   - `scripts/importar_intervalos_nilm.py`: `--archivo`, con `--validar-solo`. Códigos 0 / 1 / 2.
@@ -83,6 +86,8 @@ Todas con repositorios en memoria o SQLite en memoria (la base de test del repo)
 | `tests/unit/test_extraccion_nilm_repositorio.py` | 3 | Serie con Q; filtro `es_dato_confiable` y de ventana; límite; energía por instante y solo del dispositivo. |
 | `tests/unit/test_intervalos_nilm_dto.py` | 20 | Contrato válido y forma; `load_id` nulo; cargas y última lectura vacías; reactiva nula; versión, zona, ventana y fecha incorrectas; última lectura fuera del día; intervalo fuera del día; fin no posterior; `horas` inconsistente; tolerancia al redondeo; ventana repetida entre cargas aceptada; origen distinto; campos de más en intervalo y raíz (`machine_id`, `cos_phi_medio`); hora sin zona; valores fuera de rango. |
 | `tests/unit/test_importar_intervalos_nilm.py` | 11 | Resolución por `load_id`; conversión de unidades y origen `INFERIDA`; ventana semiabierta y medidor; reactiva nula; carga de otro medidor rechaza el archivo; `load_id` inexistente sin escribir; `load_id` nulo omitido y contado; correcciones humanas contadas; colisión de ventana (se conserva la primera, se omite la segunda y se reporta; el resto se importa); sin colisiones la lista queda vacía. |
+| `tests/unit/test_exportar_firmas_confirmadas.py` | 10 | Solo `CONFIRMADA` de cargas activas (y no las de otro medidor); potencia y reactiva a kW y kvar; reactiva no medida = 0.0; `machine_id` = `load_id` = `loads.id`; tolerancia desde la dispersión; sin dispersión, default y reporte; sin firmas confirmadas falla; DTO rechaza potencia no positiva; claves exactas del catálogo. |
+| `tests/unit/test_firma_confirmada_repositorio.py` | 2 | Una fila con `signature_source = 'CONFIRMADA'` se lee sin error; un origen fuera del enum sigue siendo error. |
 | `tests/unit/test_importar_intervalos_repositorio.py` | 6 | Round-trip de `INFERIDA`; idempotencia; no pisa `CORRECCION_HUMANA`; borde semiabierto; modo cerrado por defecto; rollback ante ventana repetida en el lote. |
 | Regresión: `test_cargas_repositorio`, `test_cargas_atribucion`, `test_cargas_batch_atribucion`, `test_cargas_atribucion_reglas` | existentes | Sin cambios de comportamiento de `reemplazar_ventana` por defecto. |
 
@@ -99,3 +104,7 @@ Todas con repositorios en memoria o SQLite en memoria (la base de test del repo)
 - [x] **Commit 5 (Nombre de archivo):** `c58123e9` `feat(nilm): nombrar el CSV de mediciones como lo espera datamaq-ml`. `--salida-dir`.
 - [x] **Commit 6 (Contrato final):** `2b3ff2ca` `feat(nilm): alinear el contrato nilm.intervalos.v1 con el JSON final de datamaq-ml`. DTO, caso de uso, CLI y tests reescritos a la forma fijada por datamaq-ml.
 - [x] **Commit 7 (Spec):** `docs(spec): actualizar el bloque NILM a la forma final de datamaq-ml`. Este archivo con el contrato final.
+- [x] **Commit 8 (Colisiones, PR #279, `4c09c3e8`):** la colisión de ventana se omite y se reporta; código de salida 4; sin migración de la clave.
+- [x] **Commit 9 (Enum CONFIRMADA):** `6cfd1e7f` `feat(cargas): reconocer la firma CONFIRMADA en el dominio`.
+- [x] **Commit 10 (Exportador):** `c9a10282` `feat(nilm): exportador de firmas confirmadas al catálogo --firmas de datamaq-ml`.
+- [x] **Commit 11 (CLI y pipeline):** `d7f1dcf0` `feat(nilm): CLI del exportador y pipeline diario nilm_diario.sh`.

@@ -76,6 +76,9 @@ class OrigenFirma(str, Enum):
     CHAPA = "CHAPA"
     CAMPANA = "CAMPANA"
     INFERIDA = "INFERIDA"
+    # Una persona validó una firma inferida y la promovió. Es la única que el catálogo de
+    # datamaq-ml acepta como firma de referencia (ver `ExportarFirmasConfirmadasUseCase`).
+    CONFIRMADA = "CONFIRMADA"
 
 
 @dataclass(frozen=True)
