@@ -1,0 +1,35 @@
+[Unit]
+Description=DataMaq NILM: desagregación diaria de cargas (D-1) e importación a telemetry
+Documentation=file:///var/www/datamaq-telemetry/docs/runbook-nilm-vps.md
+After=network-online.target mariadb.service mysql.service
+Wants=network-online.target
+
+[Service]
+# Ejecuta scripts/nilm_diario.sh, que itera los medidores con firma CONFIRMADA.
+# Rutas de la VPS: ver docs/runbook-nilm-vps.md. Ninguna credencial vive en esta unidad.
+Type=oneshot
+User=datamaq
+Group=datamaq
+WorkingDirectory=/var/www/datamaq-telemetry
+EnvironmentFile=/etc/datamaq-nilm/nilm.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/var/www/datamaq-telemetry/scripts/nilm_diario.sh
+# 4 = importado con colisiones de ventana omitidas. Para systemd es un éxito (no una falla);
+# el aviso se registra abajo como advertencia en el journal.
+SuccessExitStatus=4
+ExecStopPost=/bin/sh -c 'if [ "$EXIT_STATUS" = "4" ]; then logger -p user.warning -t datamaq-nilm "importado con colisiones de ventana omitidas (codigo 4): revisar journalctl -u datamaq-nilm"; fi'
+TimeoutStartSec=3600
+
+# Hardening: el proceso no gana privilegios, ve el sistema de solo lectura y no toca el $HOME.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/datamaq-nilm
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=datamaq-nilm
