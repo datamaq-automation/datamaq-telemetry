@@ -344,6 +344,10 @@ def fijar_firma_manual(
 @router.post(
     "/{carga_id}/firma/confirmar",
     response_model=CargaResponseDTO,
+    responses={
+        404: {"description": "La carga no existe o es de otra organización."},
+        409: {"description": "La carga no tiene firma, o su firma es CHAPA o CAMPANA (solo se confirma INFERIDA)."},
+    },
     dependencies=[Depends(requiere_rol_escritura), Depends(verificar_acceso_a_carga)],
 )
 def confirmar_firma(
