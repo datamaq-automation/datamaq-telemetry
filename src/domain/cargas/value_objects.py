@@ -79,6 +79,10 @@ class OrigenFirma(str, Enum):
     # Una persona validó una firma inferida y la promovió. Es la única que el catálogo de
     # datamaq-ml acepta como firma de referencia (ver `ExportarFirmasConfirmadasUseCase`).
     CONFIRMADA = "CONFIRMADA"
+    # Medida por el contacto NA del autómata (issue #289). Es verdad de terreno, no validación humana:
+    # CONFIRMADA sigue significando que una persona la validó. La transición automática a
+    # CONFIRMADA NO está habilitada; el exportador la aceptará cuando el dueño lo decida.
+    MEDIDA_CONTACTOR = "MEDIDA_CONTACTOR"
 
 
 @dataclass(frozen=True)
