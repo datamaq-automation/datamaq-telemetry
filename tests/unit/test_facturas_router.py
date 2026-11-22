@@ -1,4 +1,5 @@
 # tests/unit/test_facturas_router.py
+import threading
 from unittest.mock import MagicMock
 
 import pytest
@@ -6,7 +7,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
-from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.domain.telemetria.exceptions import (
+    FacturaDistribuidoraIlegibleError,
+    OcrNoDisponibleError,
+    OcrTiempoExcedidoError,
+)
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.routes.facturas_router import (
     MAX_TAMANO_PDF_BYTES,
@@ -87,6 +92,72 @@ def test_parsear_pdf_error_de_extraccion(client):
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"] == "No se pudo leer la factura."
+
+
+def _post_con_error(client, error: Exception):
+    mock_use_case = MagicMock()
+    mock_use_case.ejecutar.side_effect = error
+
+    client.app.dependency_overrides[get_parsear_factura_pdf_use_case] = lambda: mock_use_case
+
+    return client.post(
+        "/api/v1/facturas/parsear-pdf",
+        files={"file": ("factura.pdf", b"contenido PDF", "application/pdf")},
+    )
+
+
+def test_parsear_pdf_ocr_no_disponible_responde_503(client):
+    response = _post_con_error(client, OcrNoDisponibleError("detalle interno de Tesseract"))
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "ocr_no_disponible"
+
+
+def test_parsear_pdf_ocr_tiempo_excedido_responde_504(client):
+    response = _post_con_error(client, OcrTiempoExcedidoError("detalle interno del tiempo"))
+
+    assert response.status_code == 504
+    assert response.json()["detail"] == "ocr_tiempo_excedido"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        OcrNoDisponibleError("secreto-interno: /usr/bin/tesseract no encontrado"),
+        OcrTiempoExcedidoError("secreto-interno: página 3, límite 30 s"),
+    ],
+)
+def test_parsear_pdf_los_errores_ocr_no_filtran_mensajes_internos(client, error):
+    response = _post_con_error(client, error)
+
+    assert "secreto-interno" not in response.text
+
+
+def test_parsear_pdf_ejecuta_el_caso_de_uso_fuera_del_hilo_del_event_loop(client):
+    hilos: dict[str, int] = {}
+    mock_use_case = MagicMock()
+
+    def ejecutar(contenido: bytes) -> FacturaParseadaDTO:
+        hilos["caso_de_uso"] = threading.get_ident()
+        return FacturaParseadaDTO(distribuidora="EDELAP", total_a_pagar_ars=1.0)
+
+    mock_use_case.ejecutar.side_effect = ejecutar
+
+    async def obtener_caso_de_uso() -> MagicMock:
+        # Las dependencias `async` se resuelven en el event loop: este es el hilo del loop.
+        hilos["event_loop"] = threading.get_ident()
+        return mock_use_case
+
+    client.app.dependency_overrides[get_parsear_factura_pdf_use_case] = obtener_caso_de_uso
+
+    response = client.post(
+        "/api/v1/facturas/parsear-pdf",
+        files={"file": ("factura.pdf", b"contenido PDF", "application/pdf")},
+    )
+
+    assert response.status_code == 200
+    assert hilos["caso_de_uso"] != hilos["event_loop"]
 
 
 def test_generar_informe_exitoso(client):
