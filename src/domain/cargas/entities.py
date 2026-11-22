@@ -3,16 +3,20 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from src.domain.cargas.exceptions import CampanaYaCerradaError
+from src.domain.cargas.exceptions import CampanaYaCerradaError, CanalAutomateInvalidoError
 from src.domain.cargas.value_objects import (
+    CANAL_AUTOMATE_MAX,
+    CANAL_AUTOMATE_MIN,
     CategoriaCarga,
     EstadoCampana,
     FirmaCarga,
+    FormaArranque,
     MotivoDescarte,
     NaturalezaElectrica,
     OrigenClasificacionCarga,
     PatronOperacion,
     TipoCampana,
+    TipoProcesoCarga,
 )
 
 
@@ -44,8 +48,28 @@ class Carga:
     firma: FirmaCarga | None = None
     activa: bool = True
     maquina_id: str | None = None
+    # Ubicación y conexión con el autómata (issue #289). Opcionales: una carga sin autómata sigue siendo válida.
+    nodo_alimentacion_id: str | None = None
+    automate_device_id: str | None = None
+    canal_entrada: int | None = None
+    tipo_proceso: TipoProcesoCarga | None = None
+    forma_arranque: FormaArranque | None = None
     creado_en: datetime = field(default_factory=ahora_utc)
     actualizado_en: datetime = field(default_factory=ahora_utc)
+
+    def __post_init__(self) -> None:
+        self.validar_conexion_automate()
+
+    def validar_conexion_automate(self) -> None:
+        """Un canal exige autómata y un número entre 1 y 12. Se llama al construir y después de cada cambio."""
+        if self.canal_entrada is None:
+            return
+        if self.automate_device_id is None:
+            raise CanalAutomateInvalidoError("Un canal de entrada requiere el autómata al que está conectado.")
+        if not CANAL_AUTOMATE_MIN <= self.canal_entrada <= CANAL_AUTOMATE_MAX:
+            raise CanalAutomateInvalidoError(
+                f"El canal de entrada debe estar entre {CANAL_AUTOMATE_MIN} y {CANAL_AUTOMATE_MAX}."
+            )
 
     @property
     def esta_caracterizada(self) -> bool:

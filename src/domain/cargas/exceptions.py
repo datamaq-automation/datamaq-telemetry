@@ -71,3 +71,11 @@ class SinFirmasConfirmadasError(DominioCargasException):
     Se falla en vez de escribir un catálogo vacío: datamaq-ml rechaza `[]` (código 2), y un
     archivo vacío esconde que nadie confirmó firmas todavía.
     """
+
+
+class CanalAutomateInvalidoError(DominioCargasException):
+    """Lanzada cuando un canal de autómata está fuera de 1 a 12, falta el equipo, o el nivel activo no es 0 ni 1."""
+
+
+class CanalAutomateYaAsignadoError(DominioCargasException):
+    """Lanzada al asignar a una carga un canal que otra carga del mismo autómata ya usa."""

@@ -7,12 +7,14 @@ from src.application.dtos.tipos import FechaHoraUTC
 from src.domain.cargas.value_objects import (
     CategoriaCarga,
     EstadoCampana,
+    FormaArranque,
     MotivoDescarte,
     NaturalezaElectrica,
     OrigenClasificacionCarga,
     OrigenFirma,
     PatronOperacion,
     TipoCampana,
+    TipoProcesoCarga,
 )
 
 
@@ -52,6 +54,12 @@ class CargaUpdateDTO(BaseModel):
     patron_operacion: PatronOperacion | None = None
     potencia_nominal_w: float | None = Field(None, gt=0.0)
     activa: bool | None = None
+    # Ubicación y conexión con el autómata (issue #289). None no cambia el campo; no hay forma de borrarlo por aquí.
+    nodo_alimentacion_id: str | None = Field(None, min_length=1, max_length=36)
+    automate_device_id: str | None = Field(None, min_length=1, max_length=36)
+    canal_entrada: int | None = Field(None, ge=1, le=12)
+    tipo_proceso: TipoProcesoCarga | None = None
+    forma_arranque: FormaArranque | None = None
 
 
 class FirmaManualRequestDTO(BaseModel):
@@ -89,6 +97,11 @@ class CargaResponseDTO(CargaBaseDTO):
     firma: FirmaCargaDTO | None = None
     esta_caracterizada: bool
     activa: bool
+    nodo_alimentacion_id: str | None = None
+    automate_device_id: str | None = None
+    canal_entrada: int | None = None
+    tipo_proceso: TipoProcesoCarga | None = None
+    forma_arranque: FormaArranque | None = None
     creado_en: FechaHoraUTC
     actualizado_en: FechaHoraUTC
     model_config = ConfigDict(from_attributes=True)

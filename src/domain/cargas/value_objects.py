@@ -396,3 +396,24 @@ class CargaCandidata:
     apagados: int
     ciclos_por_dia: float | None
     on_off: bool
+
+
+class TipoProcesoCarga(str, Enum):
+    """Qué mueve el motor en la planta. Lo usa el análisis por proceso (bombeo de agua o de pasta)."""
+
+    BOMBA_AGUA = "BOMBA_AGUA"
+    BOMBA_PASTA = "BOMBA_PASTA"
+    OTRO = "OTRO"
+
+
+class FormaArranque(str, Enum):
+    """Cómo arranca el motor. Cambia la firma de potencia que se ve en el medidor (issue #289)."""
+
+    DIRECTO = "DIRECTO"
+    ESTRELLA_TRIANGULO = "ESTRELLA_TRIANGULO"
+    VARIADOR = "VARIADOR"
+    ARRANQUE_SUAVE = "ARRANQUE_SUAVE"
+
+
+CANAL_AUTOMATE_MIN = 1
+CANAL_AUTOMATE_MAX = 12
