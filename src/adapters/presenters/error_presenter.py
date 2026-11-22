@@ -21,6 +21,7 @@ from src.domain.cargas.exceptions import (
     CargaNoEncontradaError,
     DominioCargasException,
     FirmaCargaInvalidaError,
+    FirmaNoConfirmableError,
     IntervaloActividadNoEncontradoError,
 )
 from src.domain.disponibilidad.exceptions import (
@@ -95,6 +96,8 @@ class ErrorPresenter:
             ),
         ):
             return 403, {"error": "Forbidden", "mensaje": exc.mensaje}
+        elif isinstance(exc, FirmaNoConfirmableError):
+            return 409, {"error": "Conflict", "mensaje": exc.mensaje}
         elif isinstance(exc, CapacitacionYaRegistradaError):
             return 409, {"error": "Conflict", "mensaje": exc.mensaje}
         elif isinstance(
