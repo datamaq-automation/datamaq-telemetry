@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.routes.facturas_router import (
     MAX_TAMANO_PDF_BYTES,
     get_parsear_factura_pdf_use_case,
@@ -18,6 +19,8 @@ from src.infrastructure.fastapi.routes.facturas_router import (
 def client():
     app = FastAPI()
     app.include_router(router)
+    # Autenticación simulada: estos tests cubren la lógica del endpoint, no el login.
+    app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "test", "rol": "operador"}
     yield TestClient(app)
     app.dependency_overrides.clear()
 
