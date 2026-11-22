@@ -55,3 +55,11 @@ class LecturasExcedenLimiteError(DominioCargasException):
     Se falla en vez de devolver un corte: un día truncado en silencio entregaría una
     atribución con huecos que nadie vería.
     """
+
+
+class SinFirmasConfirmadasError(DominioCargasException):
+    """Lanzada al exportar firmas de un medidor que no tiene ninguna `CONFIRMADA`.
+
+    Se falla en vez de escribir un catálogo vacío: datamaq-ml rechaza `[]` (código 2), y un
+    archivo vacío esconde que nadie confirmó firmas todavía.
+    """
