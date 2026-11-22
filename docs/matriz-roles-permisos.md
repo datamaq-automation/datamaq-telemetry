@@ -1,7 +1,7 @@
 <!-- Generado por scripts/generate_matriz_roles.py. No editar a mano: regenerar. -->
 # Matriz de roles y permisos (generada desde el código)
 
-Endpoints analizados: **126**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
+Endpoints analizados: **127**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
 
 Cómo se lee: "Roles que pasan" es lo que deja el guard de rol que la ruta declara (evaluado con la condición real del guard). Si la columna "Chequeo manual" dice `sí`, el cuerpo de la ruta o de una dependencia propia compara el rol o usa `ROLES_ACCESO_GLOBAL`: ese recorte no está en la columna y hay que leer la ruta para saberlo.
 
@@ -70,6 +70,7 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | PATCH | `/api/v1/cargas/{carga_id}` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/cargas_router.py:actualizar_carga` |
 | GET | `/api/v1/cargas/{carga_id}/campanas` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/cargas_router.py:listar_campanas_de_carga` |
 | PUT | `/api/v1/cargas/{carga_id}/firma` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/cargas_router.py:fijar_firma_manual` |
+| POST | `/api/v1/cargas/{carga_id}/firma/confirmar` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/cargas_router.py:confirmar_firma` |
 | GET | `/api/v1/cargas/{carga_id}/intervalos` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/cargas_router.py:listar_intervalos_de_carga` |
 | PATCH | `/api/v1/disponibilidad/eventos/{evento_id}/corregir` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/disponibilidad_router.py:corregir_clasificacion` |
 | POST | `/api/v1/disponibilidad/eventos/{evento_id}/corregir` | `requiere_rol_escritura` | `operador`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/disponibilidad_router.py:corregir_clasificacion` |
