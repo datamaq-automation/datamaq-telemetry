@@ -343,3 +343,19 @@ def test_datetime_sin_zona_se_toma_como_utc() -> None:
     assert parsear_marca_de_tiempo("2026-11-22T10:00:00") == datetime(2026, 11, 22, 10, 0, tzinfo=timezone.utc)
     assert parsear_marca_de_tiempo(1786000000000) == datetime.fromtimestamp(1786000000, tz=timezone.utc)
     assert parsear_marca_de_tiempo(True) is None
+
+
+def test_datalogger_con_marcas_viejas_no_marca_desvio_ni_avisa(repo_disp: MagicMock) -> None:
+    estados = EstadosEnMemoria()
+    logger = MagicMock()
+    caso = _caso(
+        repo_disp, repo_cargas=CargasEnMemoria(_contactor(3)), repo_estados=estados, logger=logger, desvio_maximo_s=5.0
+    )
+    # Un corte de horas: el buffer del datalogger trae marcas viejas a propósito.
+    hace_dos_horas = datetime.now(timezone.utc) - timedelta(hours=2)
+
+    caso.ejecutar(TOPICO_DATALOGGER, [{"id": 3, "t": _t(base=hace_dos_horas), "v": 1}])
+
+    assert estados.filas[0].desvio_reloj is False
+    warnings = [c.args[0] for c in logger.warning.call_args_list if c.args]
+    assert "automate_desvio_reloj" not in warnings

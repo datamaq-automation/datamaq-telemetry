@@ -256,7 +256,7 @@ class IngestarAutomateUseCase:
         self, dispositivo: Dispositivo, registro: _Registro, fuente: FuenteEstadoAutomate, ahora: datetime
     ) -> None:
         self._registrar_secuencia(dispositivo.id, registro.seq)
-        self._advertir_desvio(dispositivo.id, registro, ahora)
+        self._advertir_desvio(dispositivo.id, registro, ahora, fuente)
 
         previo = self._conocido(dispositivo.id, registro.canal)
         if previo is not None and registro.t_utc <= previo.t_utc:
@@ -280,7 +280,7 @@ class IngestarAutomateUseCase:
                         fuente=fuente,
                         recibido_en=ahora,
                         seq=registro.seq,
-                        desvio_reloj=self._desvio(registro, ahora) > self.desvio_maximo_s,
+                        desvio_reloj=self._hay_desvio(registro, ahora, fuente),
                     )
                 )
             return
@@ -294,10 +294,21 @@ class IngestarAutomateUseCase:
         if faltantes and self.logger:
             self.logger.warning("automate_seq_perdidos", dispositivo_id=dispositivo_id, faltantes=faltantes)
 
-    def _advertir_desvio(self, dispositivo_id: str, registro: _Registro, ahora: datetime) -> None:
-        desvio = self._desvio(registro, ahora)
-        if desvio > self.desvio_maximo_s and self.logger:
-            self.logger.warning("automate_desvio_reloj", dispositivo_id=dispositivo_id, desvio_s=round(desvio, 3))
+    def _advertir_desvio(
+        self, dispositivo_id: str, registro: _Registro, ahora: datetime, fuente: FuenteEstadoAutomate
+    ) -> None:
+        if not self._hay_desvio(registro, ahora, fuente):
+            return
+        if self.logger:
+            self.logger.warning(
+                "automate_desvio_reloj", dispositivo_id=dispositivo_id, desvio_s=round(self._desvio(registro, ahora), 3)
+            )
+
+    def _hay_desvio(self, registro: _Registro, ahora: datetime, fuente: FuenteEstadoAutomate) -> bool:
+        """El buffer del datalogger trae lecturas viejas a propósito: su marca no mide el desvío del reloj."""
+        if fuente is FuenteEstadoAutomate.DATALOGGER:
+            return False
+        return self._desvio(registro, ahora) > self.desvio_maximo_s
 
     @staticmethod
     def _desvio(registro: _Registro, ahora: datetime) -> float:
