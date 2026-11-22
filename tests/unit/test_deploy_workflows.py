@@ -1,7 +1,13 @@
-"""tests/unit/test_deploy_workflows.py — Validación de puertos y fuentes de verdad en workflows de deploy."""
+"""tests/unit/test_deploy_workflows.py — Validación de puertos y fuentes de verdad en workflows de deploy.
+
+Los disparadores se comparan parseando el YAML, no buscando texto: un `push:` comentado dentro de
+`on:` (que deja `deploy.yml` para reactivarlo) no es un disparador y no tiene que contar.
+"""
 
 import re
 from pathlib import Path
+
+import yaml
 
 RAIZ = Path(__file__).resolve().parents[2]
 DEPLOY_YML = RAIZ / ".github" / "workflows" / "deploy.yml"
@@ -10,10 +16,21 @@ CI_YML = RAIZ / ".github" / "workflows" / "ci.yml"
 CI_NIGHTLY_YML = RAIZ / ".github" / "workflows" / "ci-nightly.yml"
 
 
-def _bloque_on(ruta: Path) -> str:
-    """Devuelve el bloque `on:` del workflow (hasta `jobs:`), que define sus disparadores."""
-    contenido = ruta.read_text(encoding="utf-8")
-    return contenido.split("jobs:", 1)[0]
+def _disparadores(ruta: Path) -> dict:
+    """Disparadores reales del workflow, parseando el YAML.
+
+    PyYAML interpreta la clave `on` como booleano True (YAML 1.1); se acepta cualquiera de las dos.
+    Devuelve `{nombre_del_evento: configuración}`.
+    """
+    datos = yaml.safe_load(ruta.read_text(encoding="utf-8"))
+    on = datos.get("on", datos.get(True))
+    if on is None:
+        return {}
+    if isinstance(on, str):
+        return {on: None}
+    if isinstance(on, list):
+        return {evento: None for evento in on}
+    return dict(on)
 
 
 def _extraer_health_url_deploy_yml() -> str | None:
@@ -45,14 +62,13 @@ def test_deploy_yml_solo_produccion_puerto_8885():
     assert "workflow_run" not in contenido, "deploy.yml ya no debe depender de workflow_run"
 
 
-def test_deploy_yml_se_dispara_solo_con_push_a_main_o_manual():
-    """Decisión 2026-10-27: producción se despliega con push a main o workflow_dispatch."""
-    bloque_on = _bloque_on(DEPLOY_YML)
+def test_deploy_yml_se_dispara_solo_a_mano():
+    """Decisión 2026-11-21 (decisions/2026-11-21_deploys-manuales-por-devops.md): deploy manual.
 
-    assert "push:" in bloque_on
-    assert "branches: [main]" in bloque_on
-    assert "workflow_dispatch:" in bloque_on
-    assert "workflow_run" not in bloque_on
+    Solo `workflow_dispatch`. Sin `push` ni `workflow_run`, aunque el bloque `push` esté comentado
+    en el archivo para reactivarlo.
+    """
+    assert set(_disparadores(DEPLOY_YML)) == {"workflow_dispatch"}
 
 
 def test_deploy_staging_yml_puerto_8886():
@@ -79,17 +95,13 @@ def test_smoke_post_deploy_urls_publicas_en_workflows():
 
 def test_ci_yml_solo_corre_en_pr_a_main():
     """Decisión 2026-10-27: el CI en la nube corre solo en el PR hacia main."""
-    bloque_on = _bloque_on(CI_YML)
+    disparadores = _disparadores(CI_YML)
 
-    assert "pull_request:" in bloque_on
-    assert "branches: [main]" in bloque_on
-    assert "push:" not in bloque_on
+    assert set(disparadores) == {"pull_request"}
+    assert disparadores["pull_request"]["branches"] == ["main"]
 
 
-def test_workflows_manuales_sin_schedule_ni_push_a_develop():
-    """Staging y nightly se disparan a mano: sin schedule y sin push a develop."""
+def test_workflows_manuales_solo_workflow_dispatch():
+    """Staging y nightly se disparan a mano: solo `workflow_dispatch`, sin schedule ni push."""
     for ruta in (DEPLOY_STAGING_YML, CI_NIGHTLY_YML):
-        bloque_on = _bloque_on(ruta)
-        assert "workflow_dispatch:" in bloque_on, f"{ruta.name} debe ser manual"
-        assert "schedule:" not in bloque_on, f"{ruta.name} no debe tener schedule"
-        assert "push:" not in bloque_on, f"{ruta.name} no debe dispararse con push"
+        assert set(_disparadores(ruta)) == {"workflow_dispatch"}, f"{ruta.name} debe ser solo manual"
