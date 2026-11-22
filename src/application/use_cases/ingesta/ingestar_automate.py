@@ -21,7 +21,7 @@ from typing import Any, ClassVar, NamedTuple
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
 from src.domain.automate.entities import EstadoEntradaAutomate
 from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort
-from src.domain.automate.servicios import a_nivel, parsear_marca_de_tiempo
+from src.domain.automate.servicios import a_nivel, interpretar_marca_de_tiempo
 from src.domain.automate.value_objects import FuenteEstadoAutomate
 from src.domain.cargas.ports import RepositorioCargasPort
 from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_MIN
@@ -99,6 +99,7 @@ class _Registro(NamedTuple):
     nivel: bool
     t_utc: datetime
     seq: int | None
+    confiable: bool = True
 
 
 class _Conocido(NamedTuple):
@@ -123,6 +124,7 @@ class IngestarAutomateUseCase:
         repo_cargas: RepositorioCargasPort | None = None,
         repo_estados: RepositorioEstadosEntradaAutomatePort | None = None,
         desvio_maximo_s: float = DESVIO_MAXIMO_S_POR_DEFECTO,
+        zona_automate: str = "UTC",
     ) -> None:
         self.repo_dispositivos = repo_dispositivos
         self.disponibilidad_use_case = disponibilidad_use_case
@@ -132,6 +134,7 @@ class IngestarAutomateUseCase:
         self.repo_cargas = repo_cargas
         self.repo_estados = repo_estados
         self.desvio_maximo_s = desvio_maximo_s
+        self.zona_automate = zona_automate
 
     @classmethod
     def _calculador_de_proceso(cls) -> CalculadorCadenciaProduccionService:
@@ -241,15 +244,14 @@ class IngestarAutomateUseCase:
             if not isinstance(canal, int) or not CANAL_AUTOMATE_MIN <= canal <= CANAL_AUTOMATE_MAX:
                 continue  # analógicos (13 y 14) y otros puertos: no entran al flanco digital
             nivel = a_nivel(item.get("v"))
-            t_utc = parsear_marca_de_tiempo(item.get("t"))
-            if nivel is None or t_utc is None:
+            marca = interpretar_marca_de_tiempo(item.get("t"), self.zona_automate)
+            if nivel is None or marca is None:
                 if self.logger:
                     self.logger.warning("automate_lectura_invalida", canal=canal, motivo="nivel_o_tiempo")
                 continue
             seq = item.get("seq", seq_mensaje)
-            registros.append(
-                _Registro(canal, nivel, t_utc, seq if isinstance(seq, int) and not isinstance(seq, bool) else None)
-            )
+            seq_valido = seq if isinstance(seq, int) and not isinstance(seq, bool) else None
+            registros.append(_Registro(canal, nivel, marca.instante, seq_valido, marca.confiable))
         return sorted(registros, key=lambda r: r.t_utc)
 
     def _procesar_registro(
@@ -281,6 +283,7 @@ class IngestarAutomateUseCase:
                         recibido_en=ahora,
                         seq=registro.seq,
                         desvio_reloj=self._hay_desvio(registro, ahora, fuente),
+                        hora_confiable=registro.confiable,
                     )
                 )
             return

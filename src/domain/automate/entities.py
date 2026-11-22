@@ -21,6 +21,8 @@ class EstadoEntradaAutomate:
     recibido_en: datetime
     seq: int | None = None
     desvio_reloj: bool = False
+    # False si el equipo mandó la hora sin zona y se interpretó en AUTOMATE_TZ (issue #291).
+    hora_confiable: bool = True
 
     def __post_init__(self) -> None:
         if not CANAL_AUTOMATE_MIN <= self.canal <= CANAL_AUTOMATE_MAX:

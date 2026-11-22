@@ -6,7 +6,7 @@ medidos por contactor se derivan de estas filas.
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, SmallInteger, String, UniqueConstraint, false
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, SmallInteger, String, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.sqlalchemy.models import Base
@@ -29,3 +29,4 @@ class EstadoEntradaAutomateModel(Base):
     seq: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     recibido_en: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     desvio_reloj: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    hora_confiable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
