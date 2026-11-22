@@ -14,6 +14,7 @@ from src.infrastructure.ocr.localizador_regiones import (
     EstadoLocalizacion,
     Ocurrencia,
     localizar_region,
+    localizar_regiones,
 )
 from src.infrastructure.ocr.palabras_ocr import PalabraOcr
 
@@ -164,6 +165,182 @@ def test_ignora_las_palabras_con_confianza_menor_que_la_minima():
     )
 
 
+CAMPO_TOTAL_A_PAGAR = {"etiquetas": ("total a pagar",)}
+
+
+def _etiqueta_con_intermedia(**intermedia):
+    """ "Total [neto] a pagar" en una misma línea; `intermedia` modifica la palabra del medio."""
+    datos = {"texto": "neto", "izquierda": 170, "arriba": 200, "ancho": 40, "alto": 20, "linea": 1, "confianza": 95.0}
+    datos.update(intermedia)
+    return [
+        _palabra("Total", 100, 200),
+        _palabra(
+            datos["texto"],
+            datos["izquierda"],
+            datos["arriba"],
+            datos["ancho"],
+            datos["alto"],
+            datos["linea"],
+            datos["confianza"],
+        ),
+        _palabra("a", 230, 200, ancho=10),
+        _palabra("pagar", 250, 200),
+    ]
+
+
+@pytest.mark.parametrize(
+    "intermedia",
+    [
+        {"ancho": 0},
+        {"alto": 0},
+        {"ancho": -5},
+        {"izquierda": -3},
+        {"arriba": -3},
+        {"izquierda": 1500},  # totalmente fuera de la imagen
+    ],
+    ids=["ancho_cero", "alto_cero", "ancho_negativo", "x_negativa", "y_negativa", "fuera_de_la_imagen"],
+)
+def test_una_palabra_intermedia_con_caja_invalida_no_permite_el_falso_match(intermedia):
+    campo = _campo(**CAMPO_TOTAL_A_PAGAR)
+
+    resultado = localizar_region(_etiqueta_con_intermedia(**intermedia), campo, IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.NO_ENCONTRADA
+
+
+def test_una_palabra_intermedia_con_confianza_menor_que_la_minima_no_permite_el_falso_match():
+    campo = _campo(**CAMPO_TOTAL_A_PAGAR, confianza_minima_etiqueta=60)
+
+    resultado = localizar_region(_etiqueta_con_intermedia(confianza=20.0), campo, IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.NO_ENCONTRADA
+
+
+def test_una_palabra_de_la_etiqueta_con_confianza_insuficiente_tampoco_coincide():
+    campo = _campo(**CAMPO_TOTAL_A_PAGAR, confianza_minima_etiqueta=60)
+    palabras = [
+        _palabra("Total", 100, 200),
+        _palabra("a", 170, 200, ancho=10, confianza=20.0),
+        _palabra("pagar", 190, 200),
+    ]
+
+    assert localizar_region(palabras, campo, IMAGEN).estado is EstadoLocalizacion.NO_ENCONTRADA
+
+
+def test_una_palabra_intermedia_distinta_y_valida_tampoco_coincide_control():
+    campo = _campo(**CAMPO_TOTAL_A_PAGAR, confianza_minima_etiqueta=60)
+
+    assert localizar_region(_etiqueta_con_intermedia(), campo, IMAGEN).estado is EstadoLocalizacion.NO_ENCONTRADA
+
+
+def test_sin_la_palabra_intermedia_la_etiqueta_contigua_si_se_encuentra_control():
+    campo = _campo(**CAMPO_TOTAL_A_PAGAR, confianza_minima_etiqueta=60)
+    palabras = [_palabra("Total", 100, 200), _palabra("a", 170, 200, ancho=10), _palabra("pagar", 190, 200)]
+
+    assert localizar_region(palabras, campo, IMAGEN).estado is EstadoLocalizacion.ENCONTRADA
+
+
+def test_las_palabras_descartadas_fuera_de_la_etiqueta_no_impiden_encontrarla_control():
+    campo = _campo(**CAMPO_TOTAL_A_PAGAR, confianza_minima_etiqueta=60)
+    palabras = [
+        _palabra("Cliente", 20, 200, ancho=0),  # caja inválida antes de la etiqueta
+        _palabra("Total", 100, 200),
+        _palabra("a", 170, 200, ancho=10),
+        _palabra("pagar", 190, 200),
+        _palabra("1500", 260, 200, confianza=10.0),  # confianza insuficiente después de la etiqueta
+    ]
+
+    resultado = localizar_region(palabras, campo, IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+    assert resultado.region is not None
+    assert resultado.region.etiqueta == Caja(100, 200, 250, 220)  # solo las tres palabras de la etiqueta
+
+
+def test_un_signo_suelto_con_caja_invalida_entre_las_palabras_de_la_etiqueta_se_sigue_ignorando():
+    # Un guion no es una palabra de la etiqueta: se ignora aunque su caja sea inválida.
+    campo = _campo(**CAMPO_TOTAL_A_PAGAR)
+    palabras = [
+        _palabra("Total", 100, 200),
+        _palabra("-", 170, 200, ancho=0),
+        _palabra("a", 190, 200, ancho=10),
+        _palabra("pagar", 210, 200),
+    ]
+
+    assert localizar_region(palabras, campo, IMAGEN).estado is EstadoLocalizacion.ENCONTRADA
+
+
+def test_una_palabra_con_caja_invalida_en_otra_linea_no_afecta_a_la_etiqueta_control():
+    campo = _campo(**CAMPO_TOTAL_A_PAGAR)
+    palabras = [
+        _palabra("Total", 100, 200),
+        _palabra("a", 170, 200, ancho=10),
+        _palabra("pagar", 190, 200),
+        _palabra("neto", 100, 300, linea=2, ancho=0),
+    ]
+
+    assert localizar_region(palabras, campo, IMAGEN).estado is EstadoLocalizacion.ENCONTRADA
+
+
+def test_sin_palabras_el_resultado_es_no_encontrada_y_vacio():
+    resultado = localizar_region([], _campo(), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.NO_ENCONTRADA
+    assert resultado.regiones == ()
+    assert resultado.region is None
+
+
+def test_si_la_etiqueta_no_esta_el_resultado_es_no_encontrada():
+    palabras = [_palabra("Fecha", 100, 100), _palabra("Cliente", 100, 140)]
+
+    resultado = localizar_region(palabras, _campo(), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.NO_ENCONTRADA
+    assert resultado.region is None
+
+
+def _total_dos_veces():
+    return [_palabra("Total", 100, 200), _palabra("Total", 100, 500, linea=2)]
+
+
+def test_una_etiqueta_repetida_con_ocurrencia_unica_es_ambigua_y_no_elige():
+    resultado = localizar_region(_total_dos_veces(), _campo(ocurrencia=Ocurrencia.UNICA), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.AMBIGUA
+    assert resultado.region is None
+    assert [r.etiqueta.arriba for r in resultado.regiones] == [200, 500]  # todas las candidatas, en orden de lectura
+
+
+def test_la_ocurrencia_unica_es_el_comportamiento_por_defecto():
+    assert localizar_region(_total_dos_veces(), _campo(), IMAGEN).estado is EstadoLocalizacion.AMBIGUA
+
+
+def test_con_ocurrencia_primera_elige_la_primera_en_orden_de_lectura():
+    resultado = localizar_region(_total_dos_veces(), _campo(ocurrencia=Ocurrencia.PRIMERA), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+    assert resultado.region is not None
+    assert resultado.region.etiqueta.arriba == 200
+    assert len(resultado.regiones) == 1
+
+
+def test_con_ocurrencia_ultima_elige_la_ultima_en_orden_de_lectura():
+    resultado = localizar_region(_total_dos_veces(), _campo(ocurrencia=Ocurrencia.ULTIMA), IMAGEN)
+
+    assert resultado.estado is EstadoLocalizacion.ENCONTRADA
+    assert resultado.region is not None
+    assert resultado.region.etiqueta.arriba == 500
+
+
+def test_el_orden_de_lectura_es_el_de_las_palabras_recibidas_no_el_de_las_coordenadas():
+    palabras = [_palabra("Total", 100, 500, linea=2), _palabra("Total", 100, 200, linea=1)]
+
+    resultado = localizar_region(palabras, _campo(ocurrencia=Ocurrencia.PRIMERA), IMAGEN)
+
+    assert resultado.region is not None
+    assert resultado.region.etiqueta.arriba == 500
+
+
 @pytest.mark.parametrize(
     ("izquierda", "arriba"),
     [(0, 0), (100, 200), (400, 50), (700, 700)],
@@ -302,6 +479,35 @@ def test_una_caja_invalida_no_impide_encontrar_otra_etiqueta_valida():
     assert resultado.region.etiqueta.arriba == 500
 
 
+def test_localiza_varios_campos_y_los_devuelve_por_nombre():
+    palabras = [_palabra("Factura", 100, 100), _palabra("Total", 100, 300, linea=2)]
+    campos = [
+        ConfiguracionCampo("numero", ("factura",), Direccion.DERECHA, largo_en_alturas=5),
+        ConfiguracionCampo("total", ("total",), Direccion.DEBAJO, largo_en_alturas=2),
+        ConfiguracionCampo("fecha", ("fecha",), Direccion.DERECHA, largo_en_alturas=5),
+    ]
+
+    resultados = localizar_regiones(palabras, campos, IMAGEN)
+
+    assert list(resultados) == ["numero", "total", "fecha"]
+    assert resultados["numero"].estado is EstadoLocalizacion.ENCONTRADA
+    assert resultados["total"].estado is EstadoLocalizacion.ENCONTRADA
+    assert resultados["fecha"].estado is EstadoLocalizacion.NO_ENCONTRADA
+
+
+def test_no_se_aceptan_dos_campos_con_el_mismo_nombre():
+    campo = ConfiguracionCampo("total", ("total",), Direccion.DERECHA, largo_en_alturas=5)
+
+    with pytest.raises(ValueError, match="repetirse"):
+        localizar_regiones([], [campo, campo], IMAGEN)
+
+
+@pytest.mark.parametrize("tamano", [(0, 800), (1000, 0), (-1, 800), (1000, -5)])
+def test_un_tamano_de_imagen_no_positivo_se_rechaza(tamano):
+    with pytest.raises(ValueError, match="tamano_imagen"):
+        localizar_region([_palabra("Total", 100, 200)], _campo(), tamano)
+
+
 @pytest.mark.parametrize(
     "parametros",
     [
@@ -407,6 +613,49 @@ def test_se_aceptan_numeros_enteros_y_decimales_y_los_valores_por_defecto():
     assert (por_defecto.ocurrencia, por_defecto.separacion_en_alturas) == (Ocurrencia.UNICA, 0.5)
 
 
+@pytest.mark.parametrize(
+    ("direccion", "parametros", "estado", "region"),
+    [
+        (Direccion.DERECHA, {"largo_en_alturas": 1e308}, EstadoLocalizacion.ENCONTRADA, Caja(170, 194, 1000, 226)),
+        (Direccion.DEBAJO, {"largo_en_alturas": 1e308}, EstadoLocalizacion.ENCONTRADA, Caja(94, 230, 166, 800)),
+        (Direccion.DERECHA, {"separacion_en_alturas": 1e308}, EstadoLocalizacion.FUERA_DE_LA_IMAGEN, None),
+        (Direccion.DEBAJO, {"separacion_en_alturas": 1e308}, EstadoLocalizacion.FUERA_DE_LA_IMAGEN, None),
+        (Direccion.DERECHA, {"margen_en_alturas": 1e308}, EstadoLocalizacion.ENCONTRADA, Caja(170, 0, 370, 800)),
+        (Direccion.DEBAJO, {"margen_en_alturas": 1e308}, EstadoLocalizacion.ENCONTRADA, Caja(0, 230, 1000, 430)),
+        (
+            Direccion.DERECHA,
+            {"largo_en_alturas": 1e308, "separacion_en_alturas": 1e308, "margen_en_alturas": 1e308},
+            EstadoLocalizacion.FUERA_DE_LA_IMAGEN,
+            None,
+        ),
+        (Direccion.DERECHA, {"largo_en_alturas": 10**30}, EstadoLocalizacion.ENCONTRADA, Caja(170, 194, 1000, 226)),
+    ],
+    ids=[
+        "largo_derecha",
+        "largo_debajo",
+        "separacion_derecha",
+        "separacion_debajo",
+        "margen_derecha",
+        "margen_debajo",
+        "todo_enorme",
+        "largo_entero_enorme",
+    ],
+)
+def test_los_parametros_enormes_no_desbordan_y_la_region_respeta_la_imagen(direccion, parametros, estado, region):
+    campo = _campo(direccion=direccion, **parametros)
+
+    resultado = localizar_region([_palabra("Total", 100, 200)], campo, IMAGEN)  # no debe lanzar OverflowError
+
+    assert resultado.estado is estado
+    if region is None:
+        assert resultado.regiones == ()
+    else:
+        assert resultado.region is not None
+        assert resultado.region.region == region
+        assert 0 <= region.izquierda < region.derecha <= IMAGEN[0]
+        assert 0 <= region.arriba < region.abajo <= IMAGEN[1]
+
+
 @pytest.mark.parametrize("parametro", ["largo_en_alturas", "separacion_en_alturas", "margen_en_alturas"])
 def test_un_entero_demasiado_grande_para_un_float_se_rechaza_con_value_error(parametro):
     with pytest.raises(ValueError, match="finito"):
@@ -424,6 +673,18 @@ def test_las_etiquetas_pasadas_como_tupla_se_conservan():
     campo = ConfiguracionCampo(**(BASE_VALIDA | {"etiquetas": ("total a pagar", "importe total")}))
 
     assert campo.etiquetas == ("total a pagar", "importe total")
+
+
+def test_modificar_la_lista_original_no_afecta_a_la_configuracion():
+    originales = ["total"]
+    campo = ConfiguracionCampo(**(BASE_VALIDA | {"etiquetas": originales}))
+
+    originales.append("")  # una etiqueta vacía, que la validación habría rechazado
+    originales[0] = "otra cosa"
+
+    assert campo.etiquetas == ("total",)
+    assert campo.frases_normalizadas() == (("total",),)
+    assert localizar_region([_palabra("Total", 100, 200)], campo, IMAGEN).estado is EstadoLocalizacion.ENCONTRADA
 
 
 def test_no_se_puede_modificar_la_coleccion_de_etiquetas_de_una_configuracion():
@@ -455,3 +716,12 @@ def test_dos_configuraciones_con_distintas_etiquetas_no_son_iguales():
 
     assert uno != otro
     assert len({uno, otro}) == 2
+
+
+def test_las_palabras_recibidas_no_se_modifican():
+    palabras = [_palabra("Total", 100, 200), _palabra("neto", 170, 200)]
+    copia = list(palabras)
+
+    localizar_region(palabras, _campo(), IMAGEN)
+
+    assert palabras == copia
