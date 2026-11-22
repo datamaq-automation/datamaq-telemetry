@@ -12,12 +12,20 @@ from src.application.use_cases.generar_diagnostico_factura import (
 )
 from src.application.use_cases.parsear_factura_pdf import ParsearFacturaPdfUseCase
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.pdfplumber.extractor_factura_en_memoria import (
     ExtractorFacturaEnMemoria,
 )
 
-router = APIRouter(prefix="/api/v1/facturas", tags=["Facturas"])
+# Autenticación a nivel del router: ambos endpoints exigen usuario autenticado. No se pide rol de
+# escritura porque son stateless (no persisten nada). El parseo con OCR consume CPU: sin login sería
+# una superficie de abuso.
+router = APIRouter(
+    prefix="/api/v1/facturas",
+    tags=["Facturas"],
+    dependencies=[Depends(get_usuario_actual)],
+)
 
 MAX_TAMANO_PDF_BYTES = 10 * 1024 * 1024
 
