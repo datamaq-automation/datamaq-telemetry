@@ -57,6 +57,14 @@ class LecturasExcedenLimiteError(DominioCargasException):
     """
 
 
+class FirmaNoConfirmableError(DominioCargasException):
+    """Lanzada al confirmar una firma que no es INFERIDA o que no existe.
+
+    Solo una firma inferida por el motor pasa a CONFIRMADA: una CHAPA o una CAMPANA ya tiene
+    otro origen, y una carga sin firma no tiene nada que confirmar. Se traduce a 409.
+    """
+
+
 class SinFirmasConfirmadasError(DominioCargasException):
     """Lanzada al exportar firmas de un medidor que no tiene ninguna `CONFIRMADA`.
 

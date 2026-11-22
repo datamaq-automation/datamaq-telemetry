@@ -17,7 +17,7 @@
 ## Dudas / decisiones pendientes del dueño
 
 - **Resuelto:** el contrato sigue el JSON fijado por datamaq-ml (su test de contrato). La versión inicial de este bloque usaba otros nombres y se reemplazó en `2b3ff2ca`.
-- **Sin firmas CONFIRMADA todavía:** el valor `CONFIRMADA` se agregó al dominio, pero el camino que promueve una firma `INFERIDA` a `CONFIRMADA` (decisión 2026-10-04: lo hace un operador) no está implementado en telemetry. Hasta que alguien confirme firmas, el exportador devuelve código 2 y el pipeline se detiene en el paso 1. Decidir quién y cómo promueve las firmas.
+- **Confirmación de firmas (resuelto):** el camino que promueve `INFERIDA` a `CONFIRMADA` lo hace un operador, por el endpoint `POST /api/v1/cargas/{carga_id}/firma/confirmar` (ver sección «Contrato de confirmación de firma»). Hasta que haya firmas confirmadas, el exportador devuelve código 2 y el pipeline se detiene en el paso 1.
 - **Carga con `load_id` nulo:** no se inserta; se cuenta en `omitidos_sin_carga` y se reporta en el log. Decisión tomada en la implementación, a confirmar por el padre: la alternativa es crear un `NO_ATRIBUIDO`.
 - **Mismas ventanas en dos cargas (límite conocido):** la unicidad `(device_id, start_at, end_at)` no permite dos cargas con el mismo inicio y fin en un medidor. La importación conserva la primera, omite la colisión y la reporta con un WARNING (`device_id`, inicio, fin y ambas cargas). El resto del día se importa igual. El proceso termina con código 4 («importado con omisiones») para que DevOps lo vea. **No hay migración de la clave**: corregirlo exige incluir `load_id` en la UNIQUE, y queda para otro issue.
 
@@ -108,3 +108,55 @@ Todas con repositorios en memoria o SQLite en memoria (la base de test del repo)
 - [x] **Commit 9 (Enum CONFIRMADA):** `6cfd1e7f` `feat(cargas): reconocer la firma CONFIRMADA en el dominio`.
 - [x] **Commit 10 (Exportador):** `c9a10282` `feat(nilm): exportador de firmas confirmadas al catálogo --firmas de datamaq-ml`.
 - [x] **Commit 11 (CLI y pipeline):** `d7f1dcf0` `feat(nilm): CLI del exportador y pipeline diario nilm_diario.sh`.
+- [x] **Commit 12 (Caso de uso de confirmación):** `7771d1d7` `feat(cargas): caso de uso para confirmar una firma INFERIDA`.
+- [x] **Commit 13 (Ruta de confirmación):** `f2d8526e` `feat(cargas): ruta POST /firma/confirmar para que un operador confirme la firma`, más la documentación de 404 y 409 en OpenAPI.
+
+## Contrato de confirmación de firma (para app-datamaq)
+
+Un operador confirma la firma que infirió el motor: pasa de `INFERIDA` a `CONFIRMADA`. Es la única forma en que una firma entra al catálogo de datamaq-ml.
+
+**Endpoint:** `POST /api/v1/cargas/{carga_id}/firma/confirmar`
+
+**Autorización:**
+- Token válido (cookie `datamaq_token` o `Authorization: Bearer`).
+- Rol `superadmin` u `operador`. Cualquier otro rol recibe 403.
+- La carga tiene que ser de la organización del token. Si no, 404 (no se revela que exista).
+
+**Body (opcional, JSON, sin campos extra):**
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `potencia_nominal_kw` | número o null | > 0. Reemplaza la potencia de la firma (kW). |
+| `tolerancia_kw` | número o null | > 0. Reemplaza la dispersión de la firma (kW). |
+
+Sin body, o con `null` en ambos campos, la firma se confirma tal como la infirió el motor. La dispersión no puede superar a la potencia: si el ajuste lo rompe, responde 422 y no guarda.
+
+**Respuestas:**
+
+| Código | Cuándo | Efecto |
+|---|---|---|
+| `200` | La firma era `INFERIDA` y pasó a `CONFIRMADA`. | Guarda y audita. |
+| `200` | La firma ya era `CONFIRMADA` (idempotente). | No guarda, no audita, ignora el body. |
+| `404` | La carga no existe o es de otra organización. | Nada. |
+| `409` | La carga no tiene firma, o su firma es `CHAPA` o `CAMPANA`. | Nada. |
+| `403` | El rol no es `superadmin` ni `operador`. | Nada. |
+| `422` | Body inválido (campo desconocido, valor fuera de rango). | Nada. |
+
+**Respuesta 200:** el `CargaResponseDTO` completo de la carga (mismo esquema que `GET /api/v1/cargas/{carga_id}`). Con la firma ya en origen `CONFIRMADA`.
+
+**Auditoría:** solo las transiciones reales. Categoría `METROLOGIA`, acción `FIRMA_CONFIRMADA`, recurso `carga` con su id, y actor del token. Un fallo al escribir la auditoría se loguea y no cambia la respuesta.
+
+**Ejemplo:**
+
+```
+POST /api/v1/cargas/5f0c2a7e-1b9d-4c3a-9e2f-7a6b5c4d3e2f/firma/confirmar
+Content-Type: application/json
+
+{ "potencia_nominal_kw": 37.0, "tolerancia_kw": 2.5 }
+```
+
+**Esquemas (OpenAPI de FastAPI, `components.schemas`):**
+- `ConfirmarFirmaRequestDTO`: `potencia_nominal_kw` (number | null, exclusiveMinimum 0), `tolerancia_kw` (number | null, exclusiveMinimum 0), `additionalProperties: false`.
+- `CargaResponseDTO`: el mismo que ya consume la app.
+
+**Límite conocido:** el origen `CAMPANA` (medida sobre el equipo) tampoco se confirma por este endpoint: ya es más confiable que una inferida. Si el dueño quiere promover una `CAMPANA` a `CONFIRMADA`, es un cambio de regla aparte.
