@@ -2,10 +2,9 @@
 
 from pathlib import Path
 
-import pydantic
 import pytest
 
-from src.infrastructure.settings.config import Settings
+from src.infrastructure.settings.config import ConfiguracionInvalidaError, Settings
 
 _CLAVES_ENV = [
     "DB_HOST",
@@ -91,16 +90,16 @@ def test_auth_required_default_true(monkeypatch):
 def test_produccion_rechaza_secreto_debil(monkeypatch):
     try:
         _settings(monkeypatch, DEBUG=False, API_SECRET_KEY="dev-secret-key-datamaq", DB_PASSWORD="x")
-        raise AssertionError("Se esperaba ValidationError")
-    except pydantic.ValidationError:
+        raise AssertionError("Se esperaba ConfiguracionInvalidaError")
+    except ConfiguracionInvalidaError:
         pass
 
 
 def test_produccion_rechaza_db_password_vacia(monkeypatch):
     try:
         _settings(monkeypatch, DEBUG=False, API_SECRET_KEY="secreto-fuerte-123456", DB_PASSWORD="")
-        raise AssertionError("Se esperaba ValidationError")
-    except pydantic.ValidationError:
+        raise AssertionError("Se esperaba ConfiguracionInvalidaError")
+    except ConfiguracionInvalidaError:
         pass
 
 
@@ -176,12 +175,12 @@ def test_env_example_es_seguro():
 
 def test_default_user_password_es_obligatoria(monkeypatch):
     monkeypatch.delenv("DEFAULT_USER_PASSWORD", raising=False)
-    with pytest.raises(pydantic.ValidationError):
+    with pytest.raises(ConfiguracionInvalidaError):
         Settings(_env_file=None)
 
 
 def test_default_user_password_no_puede_ser_vacia():
-    with pytest.raises(pydantic.ValidationError):
+    with pytest.raises(ConfiguracionInvalidaError):
         Settings(_env_file=None, DEFAULT_USER_PASSWORD="")
 
 
