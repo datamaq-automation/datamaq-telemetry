@@ -3,10 +3,9 @@
 import ast
 from pathlib import Path
 
-import pydantic
 import pytest
 
-from src.infrastructure.settings.config import Settings
+from src.infrastructure.settings.config import ConfiguracionInvalidaError, Settings
 
 _CLAVES_ENV = [
     "APP_ENV",
@@ -58,7 +57,7 @@ def test_development_deriva_defaults_dev(monkeypatch):
 
 # P3 — producción exige secreto fuerte
 def test_produccion_rechaza_secreto_debil(monkeypatch):
-    with pytest.raises(pydantic.ValidationError):
+    with pytest.raises(ConfiguracionInvalidaError):
         _build(monkeypatch, APP_ENV="production", API_SECRET_KEY="corta")
 
 

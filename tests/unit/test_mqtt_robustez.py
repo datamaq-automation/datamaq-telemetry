@@ -4,14 +4,13 @@ import threading
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
-import pydantic
 import pytest
 
 from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
 from src.domain.telemetria.services import FiltroDeduplicacionService
 from src.infrastructure.paho_mqtt import mqtt_listener
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
-from src.infrastructure.settings.config import Settings
+from src.infrastructure.settings.config import ConfiguracionInvalidaError, Settings
 
 
 class _Msg:
@@ -379,7 +378,7 @@ def test_esta_conectado_false_tras_on_disconnect(monkeypatch):
     ["m/wifi", "m/#/x", "m wifi/#", "", "#x", "m/wifi/#/extra"],
 )
 def test_topic_prefix_invalido_rechazado(topico_invalido):
-    with pytest.raises(pydantic.ValidationError):
+    with pytest.raises(ConfiguracionInvalidaError):
         Settings(_env_file=None, DEBUG=True, MQTT_TOPIC_PREFIX=topico_invalido)
 
 
