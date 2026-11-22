@@ -3,14 +3,21 @@
 Columnas fijas: `instante,potencia_kw,reactiva_kvar,energia_kwh`. El instante va en UTC
 con sufijo `Z`. Un valor ausente se escribe vacío, nunca como 0: un 0 de reactiva
 significaría "medí cero", y no es lo mismo que "no hubo dato".
+
+El nombre del archivo lo fija `datamaq-ml`: `<device-id>_<AAAA-MM-DD>.csv`.
 """
 
 from collections.abc import Iterable, Iterator
-from datetime import timezone
+from datetime import date, timezone
 
 from src.application.use_cases.extraer_lecturas_nilm import FilaLecturaNilm
 
 CABECERA_CSV_NILM = "instante,potencia_kw,reactiva_kvar,energia_kwh"
+
+
+def nombre_archivo_mediciones(dispositivo_id: str, fecha: date) -> str:
+    """Nombre que espera `datamaq-ml` para un medidor y un día local: `<device-id>_<AAAA-MM-DD>.csv`."""
+    return f"{dispositivo_id}_{fecha.isoformat()}.csv"
 
 
 def _numero(valor: float | None, decimales: int) -> str:
