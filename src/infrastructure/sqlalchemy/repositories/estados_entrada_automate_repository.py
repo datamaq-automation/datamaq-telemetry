@@ -35,6 +35,7 @@ class MySQLEstadosEntradaAutomateRepository(RepositorioEstadosEntradaAutomatePor
                 seq=estado.seq,
                 recibido_en=estado.recibido_en,
                 desvio_reloj=estado.desvio_reloj,
+                hora_confiable=estado.hora_confiable,
             )
         )
         try:
@@ -63,4 +64,5 @@ class MySQLEstadosEntradaAutomateRepository(RepositorioEstadosEntradaAutomatePor
             recibido_en=model.recibido_en,
             seq=model.seq,
             desvio_reloj=model.desvio_reloj,
+            hora_confiable=model.hora_confiable,
         )

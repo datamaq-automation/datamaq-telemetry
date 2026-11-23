@@ -21,9 +21,30 @@ class EstadoEntradaAutomate:
     recibido_en: datetime
     seq: int | None = None
     desvio_reloj: bool = False
+    # False si el equipo mandó la hora sin zona y se interpretó en AUTOMATE_TZ (issue #291).
+    hora_confiable: bool = True
 
     def __post_init__(self) -> None:
         if not CANAL_AUTOMATE_MIN <= self.canal <= CANAL_AUTOMATE_MAX:
             raise ValueError(f"El canal debe estar entre {CANAL_AUTOMATE_MIN} y {CANAL_AUTOMATE_MAX}.")
         if self.t_utc.tzinfo is None or self.recibido_en.tzinfo is None:
             raise ValueError("Las marcas de tiempo del estado deben ser UTC con zona horaria.")
+
+
+@dataclass(frozen=True)
+class LecturaProduccionAutomate:
+    """Un conteo de producción: un flanco de un canal de producción, con el total acumulado hasta ese instante."""
+
+    dispositivo_id: str
+    canal: int
+    t_utc: datetime
+    acumulado: int
+    fuente: FuenteEstadoAutomate
+    recibido_en: datetime
+    hora_confiable: bool = True
+
+    def __post_init__(self) -> None:
+        if self.acumulado < 0:
+            raise ValueError("El acumulado de producción no puede ser negativo.")
+        if self.t_utc.tzinfo is None:
+            raise ValueError("La marca de tiempo de producción debe ser UTC con zona horaria.")

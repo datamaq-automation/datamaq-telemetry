@@ -13,16 +13,19 @@ mensaje, y un estado por instancia se perdería en cada uno.
 """
 
 import threading
+import time
 import uuid
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar, NamedTuple
 
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
+from src.application.use_cases.ingesta.contador_produccion_automate import ContadorProduccionAutomate
 from src.domain.automate.entities import EstadoEntradaAutomate
-from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort
-from src.domain.automate.servicios import a_nivel, parsear_marca_de_tiempo
+from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort, RepositorioProduccionAutomatePort
+from src.domain.automate.servicios import a_nivel, interpretar_marca_de_tiempo
 from src.domain.automate.value_objects import FuenteEstadoAutomate
+from src.domain.cargas.entities import Carga
 from src.domain.cargas.ports import RepositorioCargasPort
 from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_MIN
 from src.domain.disponibilidad.value_objects import EstadoMaquina
@@ -33,6 +36,8 @@ from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
 # Canal de producción de bolsas que la guía de planta cuenta por pulsos, cuando no hay contactor conectado.
 PUERTO_PRODUCCION_LEGADO = 1
 DESVIO_MAXIMO_S_POR_DEFECTO = 5.0
+# La búsqueda de la carga por canal se repite en cada lectura (ráfaga: cada 1 a 5 s). Se cachea este tiempo.
+TTL_CACHE_CANAL_S = 60.0
 _FUENTE_POR_SUBTOPICO: dict[tuple[str, str], FuenteEstadoAutomate] = {
     ("inst", "io"): FuenteEstadoAutomate.INST,
     ("rt", "io"): FuenteEstadoAutomate.RT,
@@ -99,6 +104,7 @@ class _Registro(NamedTuple):
     nivel: bool
     t_utc: datetime
     seq: int | None
+    confiable: bool = True
 
 
 class _Conocido(NamedTuple):
@@ -112,6 +118,8 @@ class IngestarAutomateUseCase:
     _conocidos: ClassVar[dict[tuple[str, int], _Conocido]] = {}
     _secuencia: ClassVar[ControlSecuencia] = ControlSecuencia()
     _calculador_compartido: ClassVar[CalculadorCadenciaProduccionService | None] = None
+    # Carga conectada a cada canal (None si no hay) y hasta cuándo sirve el dato (reloj monótono).
+    _cargas_por_canal: ClassVar[dict[tuple[str, int], tuple[Carga | None, float]]] = {}
 
     def __init__(
         self,
@@ -123,6 +131,8 @@ class IngestarAutomateUseCase:
         repo_cargas: RepositorioCargasPort | None = None,
         repo_estados: RepositorioEstadosEntradaAutomatePort | None = None,
         desvio_maximo_s: float = DESVIO_MAXIMO_S_POR_DEFECTO,
+        zona_automate: str = "UTC",
+        repo_produccion: RepositorioProduccionAutomatePort | None = None,
     ) -> None:
         self.repo_dispositivos = repo_dispositivos
         self.disponibilidad_use_case = disponibilidad_use_case
@@ -132,6 +142,8 @@ class IngestarAutomateUseCase:
         self.repo_cargas = repo_cargas
         self.repo_estados = repo_estados
         self.desvio_maximo_s = desvio_maximo_s
+        self.zona_automate = zona_automate
+        self.contador_produccion = ContadorProduccionAutomate(repo_produccion) if repo_produccion else None
 
     @classmethod
     def _calculador_de_proceso(cls) -> CalculadorCadenciaProduccionService:
@@ -148,6 +160,8 @@ class IngestarAutomateUseCase:
             cls._conocidos.clear()
             cls._secuencia = ControlSecuencia()
             cls._calculador_compartido = None
+            cls._cargas_por_canal.clear()
+            ContadorProduccionAutomate.limpiar()
 
     def _obtener_o_crear_dispositivo(self, device_uid_raw: str, ahora: datetime) -> Dispositivo | None:
         uid_limpio = device_uid_raw.replace(":", "").replace("-", "").upper()
@@ -241,15 +255,14 @@ class IngestarAutomateUseCase:
             if not isinstance(canal, int) or not CANAL_AUTOMATE_MIN <= canal <= CANAL_AUTOMATE_MAX:
                 continue  # analógicos (13 y 14) y otros puertos: no entran al flanco digital
             nivel = a_nivel(item.get("v"))
-            t_utc = parsear_marca_de_tiempo(item.get("t"))
-            if nivel is None or t_utc is None:
+            marca = interpretar_marca_de_tiempo(item.get("t"), self.zona_automate)
+            if nivel is None or marca is None:
                 if self.logger:
                     self.logger.warning("automate_lectura_invalida", canal=canal, motivo="nivel_o_tiempo")
                 continue
             seq = item.get("seq", seq_mensaje)
-            registros.append(
-                _Registro(canal, nivel, t_utc, seq if isinstance(seq, int) and not isinstance(seq, bool) else None)
-            )
+            seq_valido = seq if isinstance(seq, int) and not isinstance(seq, bool) else None
+            registros.append(_Registro(canal, nivel, marca.instante, seq_valido, marca.confiable))
         return sorted(registros, key=lambda r: r.t_utc)
 
     def _procesar_registro(
@@ -261,9 +274,7 @@ class IngestarAutomateUseCase:
         previo = self._conocido(dispositivo.id, registro.canal)
         if previo is not None and registro.t_utc <= previo.t_utc:
             return  # repetido o atrasado: no cambia lo que ya se sabe del canal
-        carga = (
-            self.repo_cargas.obtener_por_canal_automate(dispositivo.id, registro.canal) if self.repo_cargas else None
-        )
+        carga = self._carga_de_canal(dispositivo.id, registro.canal)
         # El nivel crudo se interpreta según el cableado del canal: 1 o 0 es «contacto cerrado» (issue #289).
         activo = registro.nivel == (bool(carga.nivel_activo) if carga is not None else True)
         cambio = previo is None or previo.activo != activo
@@ -281,11 +292,12 @@ class IngestarAutomateUseCase:
                         recibido_en=ahora,
                         seq=registro.seq,
                         desvio_reloj=self._hay_desvio(registro, ahora, fuente),
+                        hora_confiable=registro.confiable,
                     )
                 )
             return
         if registro.canal == PUERTO_PRODUCCION_LEGADO and previo is not None and activo and not previo.activo:
-            self._contar_impulso_legado(dispositivo, registro.t_utc)
+            self._contar_impulso_legado(dispositivo, registro, fuente, ahora)
 
     def _registrar_secuencia(self, dispositivo_id: str, seq: int | None) -> None:
         if seq is None:
@@ -314,11 +326,36 @@ class IngestarAutomateUseCase:
     def _desvio(registro: _Registro, ahora: datetime) -> float:
         return abs((ahora - registro.t_utc).total_seconds())
 
-    def _contar_impulso_legado(self, dispositivo: Dispositivo, t_utc: datetime) -> None:
-        ppm = self.calculador_cadencia.registrar_impulso(dispositivo.id, t_utc)
+    def _contar_impulso_legado(
+        self, dispositivo: Dispositivo, registro: _Registro, fuente: FuenteEstadoAutomate, ahora: datetime
+    ) -> None:
+        ppm = self.calculador_cadencia.registrar_impulso(dispositivo.id, registro.t_utc)
         nuevo_estado = self.calculador_cadencia.determinar_estado(ppm)
         if self.disponibilidad_use_case:
-            self._actualizar_disponibilidad_por_ppm(dispositivo.id, nuevo_estado, ppm, t_utc)
+            self._actualizar_disponibilidad_por_ppm(dispositivo.id, nuevo_estado, ppm, registro.t_utc)
+        if self.contador_produccion is not None:
+            self.contador_produccion.registrar(
+                dispositivo.id, registro.canal, registro.t_utc, registro.confiable, fuente, ahora
+            )
+
+    def _carga_de_canal(self, dispositivo_id: str, canal: int) -> Carga | None:
+        """Carga conectada al canal, con caché de TTL_CACHE_CANAL_S (también cachea «sin carga»).
+
+        Un cambio en la asignación del canal tarda hasta TTL_CACHE_CANAL_S en verse en la ingesta.
+        """
+        if self.repo_cargas is None:
+            return None
+        clave = (dispositivo_id, canal)
+        ahora_mono = time.monotonic()
+        with self._lock:
+            if clave in self._cargas_por_canal:
+                carga, vence = self._cargas_por_canal[clave]
+                if ahora_mono < vence:
+                    return carga
+        carga = self.repo_cargas.obtener_por_canal_automate(dispositivo_id, canal)
+        with self._lock:
+            self._cargas_por_canal[clave] = (carga, ahora_mono + TTL_CACHE_CANAL_S)
+        return carga
 
     def _conocido(self, dispositivo_id: str, canal: int) -> _Conocido | None:
         """Último estado del canal: de la memoria del proceso, o de la base la primera vez."""
