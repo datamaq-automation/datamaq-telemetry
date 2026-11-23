@@ -1,4 +1,6 @@
 # src/application/dtos/factura_dtos.py
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -132,6 +134,31 @@ class FacturaParseadaDTO(BaseModel):
     total_a_pagar_ars: float = Field(
         validation_alias="totalAPagarArs",
         serialization_alias="totalAPagarArs",
+    )
+
+    # Cómo se obtuvo el texto del que salen los valores. Solo lo informa la extracción (`/parsear-pdf`); no lo usa
+    # `/generar-informe`, que recibe este mismo DTO y lo ignora.
+    metodo_extraccion: Literal["texto_nativo", "ocr"] | None = Field(
+        default=None,
+        validation_alias="metodoExtraccion",
+        serialization_alias="metodoExtraccion",
+        description=(
+            "Camino por el que se obtuvo el texto de la factura: `texto_nativo` (capa de texto del PDF) u `ocr` "
+            "(el texto nativo no alcanzó y se reconoció la imagen). Describe el origen del texto; no mide la "
+            "exactitud de los datos extraídos."
+        ),
+    )
+    confianza_media_ocr: float | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        validation_alias="confianzaMediaOcr",
+        serialization_alias="confianzaMediaOcr",
+        description=(
+            "Solo con `metodoExtraccion = ocr`: promedio (de 0 a 100) de la confianza que Tesseract informa para cada "
+            "palabra reconocida. Es una estimación del propio motor OCR; NO es la probabilidad de que la factura ni "
+            "ninguno de sus campos hayan sido interpretados correctamente. `null` con texto nativo."
+        ),
     )
 
     model_config = ConfigDict(

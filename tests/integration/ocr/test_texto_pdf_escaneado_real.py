@@ -18,7 +18,8 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
-from src.infrastructure.ocr.texto_pdf_escaneado import extraer_texto_pdf_escaneado
+from src.infrastructure.ocr.extractor_texto_ocr import CONFIANZA_MINIMA_OCR, ResultadoOcr
+from src.infrastructure.ocr.texto_pdf_escaneado import extraer_texto_pdf_escaneado, reconocer_pdf_escaneado
 from src.infrastructure.pdfplumber.extractor_factura_en_memoria import ExtractorFacturaEnMemoria
 
 pytestmark = pytest.mark.skipif(
@@ -71,3 +72,29 @@ def test_el_extractor_recurre_al_ocr_real_y_pasa_su_texto_al_parser():
     # ese (y no "El PDF no contiene texto extraíble") demuestra que el texto del OCR llegó al parser.
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="Distribuidora no soportada"):
         ExtractorFacturaEnMemoria().extraer(_pdf_escaneado())
+
+
+# --- Origen y confianza (Step 6.3), con el motor real ---------------------------------------------------------------
+
+
+def test_la_funcion_detallada_devuelve_el_texto_y_una_confianza_media_real():
+    resultado = reconocer_pdf_escaneado(_pdf_escaneado())
+
+    assert isinstance(resultado, ResultadoOcr)
+    assert "12345678" in resultado.texto
+    assert CONFIANZA_MINIMA_OCR <= resultado.confianza_media <= 100  # ya pasó la validación de calidad del OCR
+
+
+def test_el_texto_de_la_funcion_detallada_es_el_mismo_que_el_de_la_que_devuelve_str():
+    pdf = _pdf_escaneado()
+
+    assert reconocer_pdf_escaneado(pdf).texto == extraer_texto_pdf_escaneado(pdf)
+
+
+def test_el_extractor_informa_ocr_y_la_confianza_del_motor_real_para_un_escaneo():
+    obtenido = ExtractorFacturaEnMemoria()._obtener_texto(_pdf_escaneado())
+
+    assert obtenido.metodo == "ocr"
+    assert obtenido.confianza_media_ocr is not None
+    assert CONFIANZA_MINIMA_OCR <= obtenido.confianza_media_ocr <= 100
+    assert "12345678" in obtenido.texto

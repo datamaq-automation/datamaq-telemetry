@@ -1,13 +1,16 @@
 # tests/unit/test_extractor_factura_en_memoria.py
+import io
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 
 from src.domain.telemetria.exceptions import (
     FacturaDistribuidoraIlegibleError,
     OcrNoDisponibleError,
     OcrTiempoExcedidoError,
 )
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.pdfplumber import extractor_factura_en_memoria as modulo
 
 # Textos de al menos 50 caracteres: con menos, el extractor los trataría como texto nativo insuficiente y
@@ -210,10 +213,144 @@ def test_el_texto_del_ocr_sin_campos_de_factura_se_rechaza_como_ilegible(monkeyp
     assert len(ocr.llamadas) == 1
 
 
-def test_por_defecto_el_extractor_usa_el_ocr_real_de_pdf_escaneado():
-    from src.infrastructure.ocr.texto_pdf_escaneado import extraer_texto_pdf_escaneado
+def test_por_defecto_el_extractor_usa_el_ocr_real_de_pdf_escaneado_con_confianza():
+    from src.infrastructure.ocr.texto_pdf_escaneado import reconocer_pdf_escaneado
 
-    assert modulo.ExtractorFacturaEnMemoria()._extraer_texto_ocr is extraer_texto_pdf_escaneado
+    assert modulo.ExtractorFacturaEnMemoria()._extraer_texto_ocr is reconocer_pdf_escaneado
+
+
+# --- Origen y confianza de la extracción (Step 6.3) -------------------------------------------------------------------
+
+VALORES_DE_ORIGEN = {"metodo_extraccion", "confianza_media_ocr"}
+
+
+def test_con_texto_nativo_el_metodo_es_texto_nativo_y_no_hay_confianza(monkeypatch):
+    _simular_texto_nativo(monkeypatch, TEXTO_FACTURA_EDELAP)
+    _simular_edelap(monkeypatch)
+    ocr = OcrSimulado(texto=ResultadoOcr("NO DEBE USARSE", 99.0))
+
+    resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF con texto")
+
+    assert resultado.metodo_extraccion == "texto_nativo"
+    assert resultado.confianza_media_ocr is None
+    assert ocr.llamadas == []  # con texto nativo suficiente no se ejecuta el OCR
+
+
+def _pdf_con_texto_nativo() -> bytes:
+    from reportlab.pdfgen import canvas
+
+    contenido = io.BytesIO()
+    pdf = canvas.Canvas(contenido, pagesize=(1200, 200))
+    pdf.setFont("Helvetica", 12)
+    pdf.drawString(20, 100, "Factura de servicio electrico con texto nativo suficiente para no usar el OCR")
+    pdf.save()
+    return contenido.getvalue()
+
+
+def _pdf_solo_imagen() -> bytes:
+    """Un PDF de una página que contiene solo una imagen, como un escaneo: no tiene capa de texto."""
+    contenido = io.BytesIO()
+    Image.new("RGB", (200, 100), "white").save(contenido, format="PDF")
+    return contenido.getvalue()
+
+
+def test_con_un_pdf_con_texto_nativo_real_el_metodo_es_texto_nativo_sin_simular_pdfplumber():
+    ocr = OcrSimulado(texto=ResultadoOcr("NO DEBE USARSE", 99.0))
+
+    obtenido = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr)._obtener_texto(_pdf_con_texto_nativo())
+
+    assert obtenido.metodo == "texto_nativo"
+    assert obtenido.confianza_media_ocr is None
+    assert "texto nativo suficiente" in obtenido.texto
+    assert ocr.llamadas == []
+
+
+def test_con_un_pdf_de_solo_imagen_real_el_metodo_es_ocr_sin_simular_pdfplumber():
+    pdf = _pdf_solo_imagen()
+    ocr = OcrSimulado(texto=ResultadoOcr("texto reconocido del escaneo", 83.0))
+
+    obtenido = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr)._obtener_texto(pdf)
+
+    assert (obtenido.metodo, obtenido.texto, obtenido.confianza_media_ocr) == (
+        "ocr",
+        "texto reconocido del escaneo",
+        83.0,
+    )
+    assert ocr.llamadas == [pdf]
+
+
+@pytest.mark.parametrize(("caracteres", "metodo"), [(49, "ocr"), (50, "texto_nativo"), (51, "texto_nativo")])
+def test_el_limite_de_50_caracteres_de_texto_nativo_decide_el_metodo(monkeypatch, caracteres, metodo):
+    _simular_texto_nativo(monkeypatch, "x" * caracteres)
+    ocr = OcrSimulado(texto=ResultadoOcr("texto del ocr", 88.0))
+
+    obtenido = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr)._obtener_texto(b"PDF")
+
+    assert obtenido.metodo == metodo
+    assert obtenido.texto == ("texto del ocr" if metodo == "ocr" else "x" * caracteres)
+    assert obtenido.confianza_media_ocr == (88.0 if metodo == "ocr" else None)
+
+
+@pytest.mark.parametrize("texto_nativo", ["", "  \n ", "x" * 49], ids=["vacio", "solo_blancos", "49_caracteres"])
+def test_con_ocr_que_devuelve_str_el_metodo_es_ocr_y_la_confianza_es_null(monkeypatch, texto_nativo):
+    """Compatibilidad: una función de OCR inyectada que devuelve solo el texto sigue funcionando."""
+    _simular_texto_nativo(monkeypatch, texto_nativo)
+    _simular_edelap(monkeypatch)
+    ocr = OcrSimulado(texto=TEXTO_FACTURA_EDELAP)
+
+    resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF escaneado")
+
+    assert resultado.metodo_extraccion == "ocr"
+    assert resultado.confianza_media_ocr is None  # no se inventa una confianza que la función no informó
+    _verificar_factura_edelap(resultado)
+
+
+@pytest.mark.parametrize("confianza", [60.0, 87.5, 100.0])
+def test_con_ocr_que_devuelve_resultado_detallado_se_propaga_la_confianza(monkeypatch, confianza):
+    _simular_texto_nativo(monkeypatch, "")
+    _simular_edelap(monkeypatch)
+    ocr = OcrSimulado(texto=ResultadoOcr(TEXTO_FACTURA_EDELAP, confianza))
+
+    resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF escaneado")
+
+    assert resultado.metodo_extraccion == "ocr"
+    assert resultado.confianza_media_ocr == confianza
+    _verificar_factura_edelap(resultado)  # el texto que se procesó es el del resultado
+    assert len(ocr.llamadas) == 1
+
+
+def test_el_origen_y_la_confianza_no_alteran_los_valores_extraidos(monkeypatch):
+    _simular_edelap(monkeypatch)
+    _simular_texto_nativo(monkeypatch, TEXTO_FACTURA_EDELAP)
+    nativo = modulo.ExtractorFacturaEnMemoria().extraer(b"PDF").model_dump(exclude=VALORES_DE_ORIGEN)
+
+    _simular_texto_nativo(monkeypatch, "")
+    ocr = OcrSimulado(texto=ResultadoOcr(TEXTO_FACTURA_EDELAP, 72.5))
+    por_ocr = (
+        modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF").model_dump(exclude=VALORES_DE_ORIGEN)
+    )
+
+    assert nativo == por_ocr
+
+
+def test_el_metodo_y_la_confianza_se_serializan_en_camel_case(monkeypatch):
+    _simular_texto_nativo(monkeypatch, "")
+    _simular_edelap(monkeypatch)
+    ocr = OcrSimulado(texto=ResultadoOcr(TEXTO_FACTURA_EDELAP, 91.0))
+
+    resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF escaneado")
+
+    serializado = resultado.model_dump(by_alias=True)
+    assert serializado["metodoExtraccion"] == "ocr" and serializado["confianzaMediaOcr"] == 91.0
+
+
+def test_un_texto_ocr_ilegible_se_rechaza_igual_que_antes_sin_informar_origen(monkeypatch):
+    _simular_texto_nativo(monkeypatch, "")
+    monkeypatch.setattr(modulo, "_normalizar_distribuidora", lambda texto: "EDELAP")
+    ocr = OcrSimulado(texto=ResultadoOcr(TEXTO_EDELAP_SIN_CAMPOS, 90.0))
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="período"):
+        modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF escaneado")
 
 
 # --- Validación de formatos y conversión segura (Step 6.1) -----------------------------------------------------------

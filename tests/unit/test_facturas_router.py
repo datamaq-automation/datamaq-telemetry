@@ -20,6 +20,7 @@ from src.infrastructure.fastapi.routes.facturas_router import (
     get_parsear_factura_pdf_use_case,
     router,
 )
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.pdfplumber import extractor_factura_en_memoria as extractor_en_memoria
 
 
@@ -253,3 +254,141 @@ def test_parsear_pdf_con_una_incoherencia_responde_200_con_el_valor_leido_y_solo
     mensajes = [r.getMessage() for r in caplog.records]
     assert "Incoherencia en la factura: regla=R4 campo=potencia_registrada_punta filas=1" in mensajes
     assert all("1059" not in m for m in mensajes)
+
+
+# --- Origen y confianza de la extracción (Step 6.3) -------------------------------------------------------------------
+
+CAMPOS_DE_ORIGEN = {"metodoExtraccion", "confianzaMediaOcr"}
+
+
+def _texto_edelap() -> str:
+    return TEXTO_EDELAP_CON_TRANSPORTE.format(punta="500.000")
+
+
+def _post_con_origen(client, monkeypatch, *, texto_nativo: str, ocr=None):
+    """Extractor real; con `ocr` se inyecta la función de OCR (que se usa si el texto nativo no alcanza)."""
+    monkeypatch.setattr(extractor_en_memoria, "_extraer_texto_desde_bytes", lambda contenido: texto_nativo)
+    extractor = (
+        extractor_en_memoria.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr)
+        if ocr is not None
+        else extractor_en_memoria.ExtractorFacturaEnMemoria()
+    )
+    use_case = ParsearFacturaPdfUseCase(extractor)
+    client.app.dependency_overrides[get_parsear_factura_pdf_use_case] = lambda: use_case
+    return client.post(
+        "/api/v1/facturas/parsear-pdf",
+        files={"file": ("factura.pdf", b"contenido PDF", "application/pdf")},
+    )
+
+
+def test_parsear_pdf_con_texto_nativo_informa_el_metodo_y_la_confianza_null(client, monkeypatch):
+    respuesta = _post_con_origen(client, monkeypatch, texto_nativo=_texto_edelap())
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["metodoExtraccion"] == "texto_nativo"
+    assert "confianzaMediaOcr" in cuerpo and cuerpo["confianzaMediaOcr"] is None  # la clave está y vale null
+
+
+def test_parsear_pdf_con_ocr_detallado_informa_el_metodo_y_la_confianza(client, monkeypatch):
+    ocr = lambda contenido: ResultadoOcr(_texto_edelap(), 87.5)  # noqa: E731
+
+    respuesta = _post_con_origen(client, monkeypatch, texto_nativo="", ocr=ocr)
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["metodoExtraccion"] == "ocr"
+    assert cuerpo["confianzaMediaOcr"] == 87.5
+
+
+def test_parsear_pdf_con_un_ocr_que_solo_devuelve_texto_informa_ocr_y_confianza_null(client, monkeypatch):
+    ocr = lambda contenido: _texto_edelap()  # noqa: E731
+
+    respuesta = _post_con_origen(client, monkeypatch, texto_nativo="", ocr=ocr)
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["metodoExtraccion"] == "ocr"
+    assert respuesta.json()["confianzaMediaOcr"] is None
+
+
+def test_parsear_pdf_devuelve_los_mismos_valores_sea_cual_sea_el_origen(client, monkeypatch):
+    nativo = _post_con_origen(client, monkeypatch, texto_nativo=_texto_edelap()).json()
+    por_ocr = _post_con_origen(
+        client, monkeypatch, texto_nativo="", ocr=lambda contenido: ResultadoOcr(_texto_edelap(), 70.0)
+    ).json()
+
+    sin_origen = lambda cuerpo: {k: v for k, v in cuerpo.items() if k not in CAMPOS_DE_ORIGEN}  # noqa: E731
+    assert sin_origen(nativo) == sin_origen(por_ocr)
+    assert nativo["totalAPagarArs"] == 21031736.78 and nativo["periodo"] == "2024-11"
+
+
+def test_parsear_pdf_un_error_del_ocr_sigue_respondiendo_como_antes(client, monkeypatch):
+    def ocr_ilegible(contenido):
+        raise FacturaDistribuidoraIlegibleError("El OCR tiene una confianza media de 59,0 (mínima 60).")
+
+    respuesta = _post_con_origen(client, monkeypatch, texto_nativo="", ocr=ocr_ilegible)
+
+    assert respuesta.status_code == 422
+    assert "metodoExtraccion" not in respuesta.json()
+
+
+def test_el_esquema_openapi_declara_los_campos_nuevos_como_opcionales(client):
+    esquema = client.app.openapi()["components"]["schemas"]["FacturaParseadaDTO"]
+
+    assert CAMPOS_DE_ORIGEN <= set(esquema["properties"])
+    assert CAMPOS_DE_ORIGEN.isdisjoint(esquema["required"])
+    assert "NO es la probabilidad" in esquema["properties"]["confianzaMediaOcr"]["description"]
+
+
+PAYLOAD_INFORME = {
+    "distribuidora": "EDELAP",
+    "cosPhi": 0.90,
+    "potenciaMaximaRegistradaKw": 500,
+    "totalAPagarArs": 100000,
+}
+
+
+def test_generar_informe_con_un_payload_anterior_sin_los_campos_nuevos_sigue_funcionando(client):
+    respuesta = client.post("/api/v1/facturas/generar-informe", json=PAYLOAD_INFORME)
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["cosPhiActual"] == 0.90
+
+
+@pytest.mark.parametrize(
+    "origen",
+    [
+        {"metodoExtraccion": "ocr", "confianzaMediaOcr": 87.5},
+        {"metodoExtraccion": "texto_nativo", "confianzaMediaOcr": None},
+        {"metodoExtraccion": None, "confianzaMediaOcr": None},
+    ],
+)
+def test_generar_informe_ignora_funcionalmente_los_campos_nuevos(client, origen):
+    sin_campos = client.post("/api/v1/facturas/generar-informe", json=PAYLOAD_INFORME)
+    con_campos = client.post("/api/v1/facturas/generar-informe", json={**PAYLOAD_INFORME, **origen})
+
+    assert con_campos.status_code == 200
+    assert con_campos.json() == sin_campos.json()
+
+
+def test_la_respuesta_de_parsear_pdf_se_puede_reenviar_tal_cual_a_generar_informe(client, monkeypatch):
+    """El caso real: el frontend toma el resultado de `/parsear-pdf` y lo manda a `/generar-informe`."""
+    extraido = _post_con_origen(
+        client, monkeypatch, texto_nativo="", ocr=lambda contenido: ResultadoOcr(_texto_edelap(), 82.0)
+    ).json()
+    assert extraido["metodoExtraccion"] == "ocr"
+
+    informe = client.post("/api/v1/facturas/generar-informe", json=extraido)
+
+    assert informe.status_code == 200
+    assert "resumenEjecutivo" in informe.json()
+
+
+@pytest.mark.parametrize(
+    "origen",
+    [{"metodoExtraccion": "pdf_nativo"}, {"metodoExtraccion": "ocr_asistido"}, {"confianzaMediaOcr": 101}],
+)
+def test_generar_informe_valida_los_campos_nuevos_cuando_se_envian(client, origen):
+    respuesta = client.post("/api/v1/facturas/generar-informe", json={**PAYLOAD_INFORME, **origen})
+
+    assert respuesta.status_code == 422

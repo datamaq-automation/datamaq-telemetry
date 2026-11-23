@@ -2,11 +2,13 @@
 import logging
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
-from src.infrastructure.ocr.extractor_texto_ocr import texto_nativo_es_insuficiente
-from src.infrastructure.ocr.texto_pdf_escaneado import extraer_texto_pdf_escaneado
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr, texto_nativo_es_insuficiente
+from src.infrastructure.ocr.texto_pdf_escaneado import reconocer_pdf_escaneado
 from src.infrastructure.pdfplumber.coherencia_factura import advertir_incoherencias
 from src.infrastructure.pdfplumber.formatos_factura import (
     _dias_facturados,
@@ -25,27 +27,48 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
 logger = logging.getLogger(__name__)
 
 
+METODO_TEXTO_NATIVO: Literal["texto_nativo"] = "texto_nativo"
+METODO_OCR: Literal["ocr"] = "ocr"
+
+
+@dataclass(frozen=True)
+class _TextoObtenido:
+    """El texto que se procesa, el camino por el que se obtuvo y, si fue OCR, la confianza media del motor."""
+
+    texto: str
+    metodo: Literal["texto_nativo", "ocr"]
+    confianza_media_ocr: float | None = None
+
+
 class ExtractorFacturaEnMemoria:
     """Extrae datos de facturas EDELAP desde bytes, sin persistencia.
 
     Usa el texto nativo del PDF (`pdfplumber`). Si es vacío o insuficiente (`texto_nativo_es_insuficiente`), por
     ejemplo en un escaneo, recurre al OCR: la función se inyecta para poder simularla en los tests. El texto,
     venga de donde venga, pasa por los mismos regexes.
+
+    La función de OCR puede devolver el texto (`str`) o un `ResultadoOcr` con el texto y la confianza media. El
+    resultado informa el camino que se usó (`metodo_extraccion`) y, solo si fue OCR y la función informó la
+    confianza, la confianza media del motor (`confianza_media_ocr`).
     """
 
-    def __init__(self, extraer_texto_ocr: Callable[[bytes], str] = extraer_texto_pdf_escaneado) -> None:
+    def __init__(self, extraer_texto_ocr: Callable[[bytes], str | ResultadoOcr] = reconocer_pdf_escaneado) -> None:
         self._extraer_texto_ocr = extraer_texto_ocr
 
-    def _obtener_texto(self, contenido_pdf: bytes) -> str:
+    def _obtener_texto(self, contenido_pdf: bytes) -> _TextoObtenido:
         texto_nativo = _extraer_texto_desde_bytes(contenido_pdf)
         if not texto_nativo_es_insuficiente(texto_nativo):
-            return texto_nativo
+            return _TextoObtenido(texto_nativo, METODO_TEXTO_NATIVO)
         # Solo se registra la cantidad de caracteres: el texto puede tener datos privados.
         logger.info("Texto nativo insuficiente (%d caracteres): se recurre al OCR.", len(texto_nativo.strip()))
-        return self._extraer_texto_ocr(contenido_pdf)
+        reconocido = self._extraer_texto_ocr(contenido_pdf)
+        if isinstance(reconocido, ResultadoOcr):
+            return _TextoObtenido(reconocido.texto, METODO_OCR, reconocido.confianza_media)
+        return _TextoObtenido(reconocido, METODO_OCR)
 
     def extraer(self, contenido_pdf: bytes) -> FacturaParseadaDTO:
-        texto = self._obtener_texto(contenido_pdf)
+        obtenido = self._obtener_texto(contenido_pdf)
+        texto = obtenido.texto
         distribuidora = self._validar_distribuidora(texto)
 
         periodo, contratada_punta, contratada_fp = self._extraer_periodo_y_potencias(texto)
@@ -69,6 +92,8 @@ class ExtractorFacturaEnMemoria:
             energia_registrada_reactiva_resto_kvarh=energia.reactiva_resto_kvarh,
             energia_registrada_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
             total_a_pagar_ars=importe_total,
+            metodo_extraccion=obtenido.metodo,
+            confianza_media_ocr=obtenido.confianza_media_ocr,
         )
 
         # Step 6.2: solo registra advertencias internas, y solo de una extracción que ya se completó; no rechaza ni
