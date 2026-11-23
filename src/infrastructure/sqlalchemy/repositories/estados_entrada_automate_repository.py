@@ -1,5 +1,8 @@
 """src/infrastructure/sqlalchemy/repositories/estados_entrada_automate_repository.py — Persistencia de estados del Automate (issue #289)."""
 
+from collections.abc import Sequence
+from datetime import datetime
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -46,15 +49,7 @@ class MySQLEstadosEntradaAutomateRepository(RepositorioEstadosEntradaAutomatePor
             return False
         return True
 
-    def ultimo_estado(self, dispositivo_id: str, canal: int) -> EstadoEntradaAutomate | None:
-        model = (
-            self.db.query(EstadoEntradaAutomateModel)
-            .filter(EstadoEntradaAutomateModel.device_id == dispositivo_id, EstadoEntradaAutomateModel.canal == canal)
-            .order_by(EstadoEntradaAutomateModel.t_utc.desc())
-            .first()
-        )
-        if model is None:
-            return None
+    def _a_entidad(self, model: EstadoEntradaAutomateModel) -> EstadoEntradaAutomate:
         return EstadoEntradaAutomate(
             dispositivo_id=model.device_id,
             canal=model.canal,
@@ -66,3 +61,45 @@ class MySQLEstadosEntradaAutomateRepository(RepositorioEstadosEntradaAutomatePor
             desvio_reloj=model.desvio_reloj,
             hora_confiable=model.hora_confiable,
         )
+
+    def ultimo_estado(self, dispositivo_id: str, canal: int) -> EstadoEntradaAutomate | None:
+        model = (
+            self.db.query(EstadoEntradaAutomateModel)
+            .filter(EstadoEntradaAutomateModel.device_id == dispositivo_id, EstadoEntradaAutomateModel.canal == canal)
+            .order_by(EstadoEntradaAutomateModel.t_utc.desc())
+            .first()
+        )
+        if model is None:
+            return None
+        return self._a_entidad(model)
+
+    def estado_previo(self, dispositivo_id: str, canal: int, antes_de: datetime) -> EstadoEntradaAutomate | None:
+        model = (
+            self.db.query(EstadoEntradaAutomateModel)
+            .filter(
+                EstadoEntradaAutomateModel.device_id == dispositivo_id,
+                EstadoEntradaAutomateModel.canal == canal,
+                EstadoEntradaAutomateModel.t_utc < antes_de,
+            )
+            .order_by(EstadoEntradaAutomateModel.t_utc.desc())
+            .first()
+        )
+        if model is None:
+            return None
+        return self._a_entidad(model)
+
+    def listar_por_ventana(
+        self, dispositivo_id: str, canal: int, desde: datetime, hasta: datetime
+    ) -> Sequence[EstadoEntradaAutomate]:
+        models = (
+            self.db.query(EstadoEntradaAutomateModel)
+            .filter(
+                EstadoEntradaAutomateModel.device_id == dispositivo_id,
+                EstadoEntradaAutomateModel.canal == canal,
+                EstadoEntradaAutomateModel.t_utc >= desde,
+                EstadoEntradaAutomateModel.t_utc <= hasta,
+            )
+            .order_by(EstadoEntradaAutomateModel.t_utc.asc())
+            .all()
+        )
+        return [self._a_entidad(m) for m in models]
