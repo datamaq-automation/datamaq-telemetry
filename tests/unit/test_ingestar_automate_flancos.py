@@ -62,6 +62,22 @@ class EstadosEnMemoria(RepositorioEstadosEntradaAutomatePort):
         candidatos = [f for f in self.filas if f.dispositivo_id == dispositivo_id and f.canal == canal]
         return max(candidatos, key=lambda f: f.t_utc) if candidatos else None
 
+    def estado_previo(self, dispositivo_id: str, canal: int, antes_de: datetime) -> EstadoEntradaAutomate | None:
+        candidatos = [
+            f for f in self.filas if f.dispositivo_id == dispositivo_id and f.canal == canal and f.t_utc < antes_de
+        ]
+        return max(candidatos, key=lambda f: f.t_utc) if candidatos else None
+
+    def listar_por_ventana(
+        self, dispositivo_id: str, canal: int, desde: datetime, hasta: datetime
+    ) -> list[EstadoEntradaAutomate]:
+        candidatos = [
+            f
+            for f in self.filas
+            if f.dispositivo_id == dispositivo_id and f.canal == canal and desde <= f.t_utc <= hasta
+        ]
+        return sorted(candidatos, key=lambda f: f.t_utc)
+
 
 @pytest.fixture(autouse=True)
 def _estado_limpio() -> None:
