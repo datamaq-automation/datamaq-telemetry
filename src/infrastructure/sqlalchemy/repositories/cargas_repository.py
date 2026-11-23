@@ -15,9 +15,11 @@ from src.domain.cargas.ports import (
 from src.domain.cargas.value_objects import (
     CategoriaCarga,
     FirmaCarga,
+    FormaArranque,
     NaturalezaElectrica,
     OrigenFirma,
     PatronOperacion,
+    TipoProcesoCarga,
 )
 from src.domain.telemetria.value_objects import LecturaPotenciaTemporal
 from src.infrastructure.sqlalchemy.models import (
@@ -74,6 +76,12 @@ class MySQLCargasRepository(RepositorioCargasPort):
             potencia_nominal_w=_a_float(model.nameplate_power_w),
             firma=self._firma_de_modelo(model),
             activa=model.is_active,
+            nodo_alimentacion_id=model.nodo_alimentacion_id,
+            automate_device_id=model.automate_device_id,
+            canal_entrada=model.canal_entrada,
+            nivel_activo=model.nivel_activo,
+            tipo_proceso=TipoProcesoCarga(model.tipo_proceso) if model.tipo_proceso else None,
+            forma_arranque=FormaArranque(model.forma_arranque) if model.forma_arranque else None,
             creado_en=model.created_at,
             actualizado_en=model.updated_at,
         )
@@ -85,6 +93,12 @@ class MySQLCargasRepository(RepositorioCargasPort):
         model.operation_pattern = carga.patron_operacion.value
         model.nameplate_power_w = _a_decimal(carga.potencia_nominal_w)
         model.is_active = carga.activa
+        model.nodo_alimentacion_id = carga.nodo_alimentacion_id
+        model.automate_device_id = carga.automate_device_id
+        model.canal_entrada = carga.canal_entrada
+        model.nivel_activo = carga.nivel_activo
+        model.tipo_proceso = carga.tipo_proceso.value if carga.tipo_proceso else None
+        model.forma_arranque = carga.forma_arranque.value if carga.forma_arranque else None
 
         firma = carga.firma
         model.signature_power_w = _a_decimal(firma.potencia_w) if firma else None
@@ -115,6 +129,14 @@ class MySQLCargasRepository(RepositorioCargasPort):
 
     def listar(self) -> list[Carga]:
         return [self._to_entity(m) for m in self.db.query(LoadModel).order_by(LoadModel.name).all()]
+
+    def obtener_por_canal_automate(self, automate_device_id: str, canal: int) -> Carga | None:
+        model = (
+            self.db.query(LoadModel)
+            .filter(LoadModel.automate_device_id == automate_device_id, LoadModel.canal_entrada == canal)
+            .first()
+        )
+        return self._to_entity(model) if model else None
 
     def guardar(self, carga: Carga) -> Carga:
         model = self.db.query(LoadModel).filter(LoadModel.id == carga.id).first()

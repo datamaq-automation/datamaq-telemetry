@@ -33,6 +33,17 @@ class RepositorioCargasPort(ABC):
     def guardar(self, carga: Carga) -> Carga:
         pass
 
+    def obtener_por_canal_automate(self, automate_device_id: str, canal: int) -> Carga | None:
+        """Carga conectada al canal `canal` del autómata (issue #289).
+
+        La implementación por defecto recorre `listar()`; el repositorio SQL la sobrescribe con una consulta.
+        Así los fakes de los tests no tienen que implementarla.
+        """
+        return next(
+            (c for c in self.listar() if c.automate_device_id == automate_device_id and c.canal_entrada == canal),
+            None,
+        )
+
 
 class RepositorioSeriePotenciaPort(ABC):
     """Lectura proyectada de la serie de potencia para análisis de cargas.

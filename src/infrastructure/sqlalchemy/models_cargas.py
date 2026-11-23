@@ -8,7 +8,7 @@ tiene que importar este módulo para que la metadata los vea.
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, ForeignKey, Index, Numeric, SmallInteger, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.sqlalchemy.models import Base, ahora_utc, generate_uuid
@@ -26,6 +26,8 @@ class LoadModel(Base):
     __tablename__ = "loads"
     __table_args__ = (
         UniqueConstraint("device_id", "name", name="uq_loads_device_name"),
+        # Un canal del autómata alimenta, como mucho, una carga. NULL no cuenta: las cargas sin autómata quedan fuera.
+        UniqueConstraint("automate_device_id", "canal_entrada", name="uq_loads_automate_canal"),
         Index("idx_loads_device", "device_id"),
     )
 
@@ -49,6 +51,16 @@ class LoadModel(Base):
     signature_measured_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Ubicación de la carga en la planta y conexión con el autómata (issue #289). Nulas: las cargas existentes no cambian.
+    # Sin ForeignKey en el ORM: `unifilar_nodes` no tiene modelo ORM. La FK (SET NULL) la crea la migración b2c3d4e5f6a7.
+    nodo_alimentacion_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    automate_device_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
+    )
+    canal_entrada: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    nivel_activo: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1", nullable=False)
+    tipo_proceso: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    forma_arranque: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, onupdate=ahora_utc, nullable=False)
 
