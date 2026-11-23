@@ -20,10 +20,12 @@ from src.infrastructure.ocr.extractor_texto_ocr import (
     MIN_PROPORCION_ALFANUMERICA,
     TIMEOUT_PAGINA_S,
     TIMEOUT_TOTAL_S,
+    ResultadoOcr,
     _confianzas_de_palabras,
     _reconstruir_lineas,
     _validar_resultado,
     extraer_texto_ocr,
+    reconocer_texto_ocr,
     texto_nativo_es_insuficiente,
 )
 
@@ -730,3 +732,112 @@ def test_los_mensajes_de_error_no_incluyen_el_texto_reconocido(monkeypatch, veri
         extraer_texto_ocr([imagen])
 
     assert "12345678" not in capturado.value.mensaje
+
+
+# --- reconocer_texto_ocr: el texto y la confianza media (Step 6.3) --------------------------------------------
+
+
+def test_el_umbral_de_confianza_sigue_siendo_60():
+    assert CONFIANZA_MINIMA_OCR == 60
+
+
+def test_reconocer_texto_ocr_devuelve_el_texto_y_la_confianza_media(monkeypatch, verificaciones, imagen):
+    _tesseract(monkeypatch, _pagina(LINEA_LARGA, "Total a pagar 1500", conf=90))
+
+    resultado = reconocer_texto_ocr([imagen])
+
+    assert resultado == ResultadoOcr(texto=f"{LINEA_LARGA}\nTotal a pagar 1500", confianza_media=90.0)
+
+
+def test_el_texto_de_reconocer_texto_ocr_es_exactamente_el_que_devuelve_extraer_texto_ocr(
+    monkeypatch, verificaciones, imagen
+):
+    datos = _pagina(LINEA_LARGA, "Total a pagar 1500", conf=77)
+    _tesseract(monkeypatch, datos, datos)
+
+    detallado = reconocer_texto_ocr([imagen])
+    simple = extraer_texto_ocr([imagen])
+
+    assert isinstance(simple, str)
+    assert simple == detallado.texto
+
+
+def test_la_confianza_media_es_el_promedio_por_palabra_de_todas_las_paginas(monkeypatch, verificaciones, imagen):
+    # Página 1: todas las palabras al 100. Página 2: 1 palabra al 0. El promedio es por palabra, no por página.
+    _tesseract(monkeypatch, _pagina(LINEA_LARGA, conf=100), _pagina("x", conf=0))
+
+    resultado = reconocer_texto_ocr([imagen, imagen])
+
+    assert resultado.confianza_media == pytest.approx(PALABRAS * 100 / (PALABRAS + 1))
+
+
+def test_la_confianza_media_con_palabras_de_distinta_confianza_es_su_promedio(monkeypatch, verificaciones, imagen):
+    palabras = LINEA_LARGA.split()
+    confianzas = [100 if i % 2 == 0 else 70 for i in range(len(palabras))]
+    datos = _datos(("", 1, 0, 0, -1), *[(p, 1, 1, 1, c) for p, c in zip(palabras, confianzas, strict=True)])
+    _tesseract(monkeypatch, datos)
+
+    resultado = reconocer_texto_ocr([imagen])
+
+    assert resultado.confianza_media == pytest.approx(sum(confianzas) / len(confianzas))
+    assert resultado.texto == LINEA_LARGA
+
+
+def test_las_filas_estructurales_no_cuentan_en_la_confianza_media_devuelta(monkeypatch, verificaciones, imagen):
+    _tesseract(monkeypatch, _pagina(LINEA_LARGA, conf=61))
+
+    assert reconocer_texto_ocr([imagen]).confianza_media == 61.0
+
+
+@pytest.mark.parametrize("confianza", [60, 75, 100])
+def test_una_confianza_dentro_del_rango_aceptado_se_devuelve_tal_cual(monkeypatch, verificaciones, imagen, confianza):
+    _tesseract(monkeypatch, _pagina(LINEA_LARGA, conf=confianza))
+
+    resultado = reconocer_texto_ocr([imagen])
+
+    assert resultado.confianza_media == float(confianza)
+    assert CONFIANZA_MINIMA_OCR <= resultado.confianza_media <= 100
+
+
+def test_una_confianza_menor_a_60_se_sigue_rechazando_con_la_funcion_detallada(monkeypatch, verificaciones, imagen):
+    _tesseract(monkeypatch, _pagina(LINEA_LARGA, conf=59))
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="confianza media de 59,0"):
+        reconocer_texto_ocr([imagen])
+
+
+def test_una_confianza_menor_a_60_se_sigue_rechazando_con_la_funcion_que_devuelve_str(
+    monkeypatch, verificaciones, imagen
+):
+    _tesseract(monkeypatch, _pagina(LINEA_LARGA, conf=59))
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="confianza media de 59,0"):
+        extraer_texto_ocr([imagen])
+
+
+def test_reconocer_texto_ocr_conserva_los_errores_de_uso_y_de_tesseract(monkeypatch, verificaciones, imagen):
+    with pytest.raises(ValueError, match="paginas no puede estar vacío"):
+        reconocer_texto_ocr([])
+    with pytest.raises(ValueError, match="timeout_pagina_s"):
+        reconocer_texto_ocr([imagen], timeout_pagina_s=0)
+    _tesseract(monkeypatch, RuntimeError("Tesseract process timeout"))
+    with pytest.raises(OcrTiempoExcedidoError):
+        reconocer_texto_ocr([imagen])
+
+
+def test_el_resultado_es_inmutable():
+    resultado = ResultadoOcr(texto="x", confianza_media=70.0)
+
+    with pytest.raises(AttributeError):
+        setattr(resultado, "confianza_media", 99.0)  # noqa: B010 - se prueba justamente que no se puede asignar
+
+
+def test_reconocer_texto_ocr_registra_la_confianza_pero_no_el_texto(monkeypatch, verificaciones, imagen, caplog):
+    _tesseract(monkeypatch, _pagina(LINEA_LARGA, "Cliente 12345678 deuda", conf=88))
+
+    with caplog.at_level(logging.INFO, logger=extractor.__name__):
+        reconocer_texto_ocr([imagen])
+
+    mensaje = caplog.records[-1].getMessage()
+    assert "confianza_media=88.0" in mensaje
+    assert "12345678" not in mensaje and "Factura" not in mensaje
