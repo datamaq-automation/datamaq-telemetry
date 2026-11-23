@@ -154,6 +154,12 @@ def _energia_registrada(texto: str, ruta_pdf: str) -> _EnergiaRegistrada:
     )
 
 
+# Los tres subtotales impresos de una factura EdeLAP. Se comparten con `coherencia_factura` para no repetir los regex.
+_RE_SUBTOTAL_NETO = re.compile(r"SUBTOTAL POR SERVICIO ELECTRICO\s*([\d.]+,\d{2})")
+_RE_SUBTOTAL_IMPUESTOS = re.compile(r"SUBTOTAL IMPUESTOS\s*([\d.]+,\d{2})")
+_RE_SUBTOTAL_EXENTOS = re.compile(r"SUBTOTAL CARGOS VARIOS EXENTOS\s*([\d.]+,\d{2})")
+
+
 def _extraer_importes_edelap(texto: str) -> tuple[float, float | None, float | None]:
     """Extrae importe de potencia, subtotal neto e importe total de impuestos/tasas."""
     importes_potencia = re.findall(
@@ -163,11 +169,11 @@ def _extraer_importes_edelap(texto: str) -> tuple[float, float | None, float | N
     )
     importe_potencia = sum(_numero_ar(m) for m in importes_potencia)
 
-    subtotal_neto_m = re.search(r"SUBTOTAL POR SERVICIO ELECTRICO\s*([\d.]+,\d{2})", texto)
+    subtotal_neto_m = _RE_SUBTOTAL_NETO.search(texto)
     importe_neto = _numero_ar(subtotal_neto_m.group(1)) if subtotal_neto_m else None
 
-    subtotal_impuestos_m = re.search(r"SUBTOTAL IMPUESTOS\s*([\d.]+,\d{2})", texto)
-    cargos_exentos_m = re.search(r"SUBTOTAL CARGOS VARIOS EXENTOS\s*([\d.]+,\d{2})", texto)
+    subtotal_impuestos_m = _RE_SUBTOTAL_IMPUESTOS.search(texto)
+    cargos_exentos_m = _RE_SUBTOTAL_EXENTOS.search(texto)
     importe_impuestos: float | None = None
     if subtotal_impuestos_m:
         imp = _numero_ar(subtotal_impuestos_m.group(1))
