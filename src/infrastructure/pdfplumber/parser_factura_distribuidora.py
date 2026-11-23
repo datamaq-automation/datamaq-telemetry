@@ -27,31 +27,21 @@ import pdfplumber
 from src.domain.sge.entities import FacturaDistribuidora
 from src.domain.sge.ports import ParserFacturaDistribuidoraPort
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.pdfplumber.formatos_factura import (
+    _dias_facturados,
+    _numero_ar,
+    _numero_coma,
+    _numero_entero,
+    _numero_factura,
+    _numero_kw,
+    _periodo,
+)
 
 _DISTRIBUIDORAS_CONOCIDAS = {
     "EMPRESA DISTRIBUIDORA LA PLATA": "EDELAP",
     "EMPRESA DISTRIBUIDORA Y COMERCIALIZADORA NORTE": "EDENOR",
     "EMPRESA DISTRIBUIDORA SUR": "EDESUR",
 }
-
-
-def _numero_ar(texto: str) -> float:
-    """Convierte un importe en $ con formato AR ('21.031.736,78', '.' miles ',' decimal) a float.
-
-    También sirve para números sin decimales pero con separador de miles ('1.332.048')."""
-    limpio = texto.strip().replace(".", "").replace(",", ".")
-    return float(limpio)
-
-
-def _numero_coma(texto: str) -> float:
-    """Convierte un número con coma decimal simple, sin separador de miles ('353,610' -> 353.61)."""
-    return float(texto.strip().replace(",", "."))
-
-
-def _numero_kw(texto: str) -> float:
-    """Convierte una magnitud de kWh/kW: la factura de EdeLAP las trae con '.' decimal simple
-    ('800.000' = 800.0 kW), no con el formato AR de miles que sí usan los importes en $."""
-    return float(texto.strip())
 
 
 def _extraer_texto(ruta_pdf: str) -> str:
@@ -131,9 +121,9 @@ def _energia_registrada(texto: str, ruta_pdf: str) -> _EnergiaRegistrada:
             raise FacturaDistribuidoraIlegibleError(
                 f"Marca de lectura '{marca}' (se esperaba 'R', lectura real) en '{ruta_pdf}': '{linea}'"
             )
-        suma[(tipo, franja)] = suma.get((tipo, franja), 0.0) + float(consumo)
+        suma[(tipo, franja)] = suma.get((tipo, franja), 0.0) + _numero_entero(consumo, "Consumo de energía")
 
-    totales = {float(t) for t in _RE_TOTAL_ENERGIA.findall(texto)}
+    totales = {_numero_entero(t, "Total de energía activa") for t in _RE_TOTAL_ENERGIA.findall(texto)}
     if not suma and not totales:
         return _EnergiaRegistrada()
     if len(totales) != 1:
@@ -208,9 +198,9 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
                 f"de '{ruta_pdf}' con el parser de EdeLAP."
             )
 
-        periodo = f"{periodo_m.group(1)}-{periodo_m.group(2)}"
-        contratada_punta = _numero_kw(contratadas_m.group(1))
-        contratada_fp = _numero_kw(contratadas_m.group(2))
+        periodo = _periodo(periodo_m.group(1), periodo_m.group(2))
+        contratada_punta = _numero_kw(contratadas_m.group(1), "Potencia contratada punta")
+        contratada_fp = _numero_kw(contratadas_m.group(2), "Potencia contratada fuera de punta")
 
         # Demanda registrada por el medidor ("241609298 Potencia punta 605 583 1.800 1049 R"): es la
         # medición, no un derivado de contratada + exceso (que pondría la contratada en un mes sin
@@ -218,7 +208,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
         # máximo. Fuera de punta = máx(resto, valle), verificado contra las 11 facturas con exceso.
         registrada: dict[str, float] = {}
         for franja, valor in re.findall(r"Potencia (punta|resto|valle) \d+ \d+ [\d.]+ (\d+) R", texto):
-            registrada[franja] = max(registrada.get(franja, 0.0), float(valor))
+            registrada[franja] = max(registrada.get(franja, 0.0), _numero_entero(valor, "Potencia registrada"))
         if "punta" not in registrada or not {"resto", "valle"} & registrada.keys():
             raise FacturaDistribuidoraIlegibleError(
                 f"No se pudo extraer la demanda de potencia registrada (punta, resto, valle) de '{ruta_pdf}'."
@@ -242,7 +232,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
             raise FacturaDistribuidoraIlegibleError(
                 f"No se pudo extraer el total a pagar (Vencimientos Recargo) de '{ruta_pdf}' con el parser de EdeLAP."
             )
-        importe_total = _numero_ar(vencimiento_m.group(1))
+        importe_total = _numero_ar(vencimiento_m.group(1), "Total a pagar")
         energia = _energia_registrada(texto, ruta_pdf)
 
         return FacturaDistribuidora(
@@ -251,10 +241,10 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
             periodo=periodo,
             proveedor=_normalizar_distribuidora(texto),
             tipo_dato="potencia",
-            numero_factura=numero_factura.group(1) if numero_factura else "",
+            numero_factura=_numero_factura(numero_factura.group(1)) if numero_factura else "",
             importe_total_ars=importe_total,
             tarifa=tarifa.group(1) if tarifa else None,
-            dias_facturados=int(dias.group(1)) if dias else None,
+            dias_facturados=_dias_facturados(dias.group(1)) if dias else None,
             potencia_contratada_punta_kw=contratada_punta,
             potencia_contratada_fuera_punta_kw=contratada_fp,
             potencia_adquirida_punta_kw=adquirida_punta,
