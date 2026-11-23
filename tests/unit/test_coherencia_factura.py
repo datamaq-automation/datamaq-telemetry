@@ -1,13 +1,22 @@
-"""tests/unit/test_coherencia_factura.py — detección de incoherencias internas de una factura EDELAP (Step 6.2).
+"""tests/unit/test_coherencia_factura.py — advertencias internas de coherencia de una factura EDELAP (Step 6.2).
 
 Reglas R1 (total contra subtotales), R4 (demanda contra lectura x constante) y R5 (consumo contra lecturas). Los casos
 parten de los tres fixtures `LINEAS_EDELAP_*` (texto literal de facturas reales de los períodos 2023-12, 2024-02 y
-2024-11) y cambian un solo token. La detección solo describe qué regla y qué campo no cierran.
+2024-11) y cambian un solo token. Las incoherencias solo se registran: no rechazan la extracción ni la alteran.
 """
+
+import logging
+import re
 
 import pytest
 
-from src.infrastructure.pdfplumber.coherencia_factura import Incoherencia, detectar_incoherencias
+from src.infrastructure.pdfplumber import coherencia_factura as modulo
+from src.infrastructure.pdfplumber import extractor_factura_en_memoria as extractor
+from src.infrastructure.pdfplumber.coherencia_factura import (
+    Incoherencia,
+    advertir_incoherencias,
+    detectar_incoherencias,
+)
 from tests.unit.test_parser_factura_distribuidora import (
     LINEAS_EDELAP_202312,
     LINEAS_EDELAP_202402,
@@ -231,3 +240,219 @@ def test_r5_una_diferencia_de_0_6_supera_la_tolerancia_de_0_5(tipo, actual, cons
     fila = f"241609298 Energia {tipo} resto 0 {actual} 1.100 {consumo} R"
 
     assert detectar_incoherencias(fila, 0.0) == ([Incoherencia("R5", f"energia_{tipo}_resto")] if advierte else [])
+
+
+# --- Registro: advertencias sin datos de la factura -------------------------------------------------------------
+
+
+def _mensajes(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == modulo.__name__]
+
+
+def _texto_con_las_tres_incoherencias() -> str:
+    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
+    lineas = _variante(lineas, "132120 18.000 68310 R", "132120 18.000 68311 R")
+    return _texto(lineas)
+
+
+def test_advertir_registra_una_advertencia_por_incoherencia_con_regla_y_campo(caplog):
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__):
+        advertir_incoherencias(_texto_con_las_tres_incoherencias(), TOTAL_202411 + 50.0)
+
+    assert _mensajes(caplog) == [
+        "Incoherencia en la factura: regla=R1 campo=total_a_pagar filas=1",
+        "Incoherencia en la factura: regla=R4 campo=potencia_registrada_punta filas=1",
+        "Incoherencia en la factura: regla=R5 campo=energia_activa_punta filas=1",
+    ]
+    assert all(r.levelno == logging.WARNING for r in caplog.records)
+
+
+def test_los_mensajes_no_contienen_valores_de_la_factura(caplog):
+    """Solo regla, campo y cantidad de filas: ni importes, ni lecturas, ni demandas, ni números de factura."""
+    with caplog.at_level(logging.DEBUG):
+        advertir_incoherencias(_texto_con_las_tres_incoherencias(), TOTAL_202411 + 50.0)
+
+    mensajes = _mensajes(caplog)
+    assert mensajes
+    for mensaje in mensajes:
+        sin_conteos = re.sub(r"regla=R\d|filas=\d+", "", mensaje)
+        assert not re.search(r"\d", sin_conteos), mensaje
+    for valor in ("21031786", "21.031.736", "1059", "1049", "68311", "68310", "0020-01988580", "800.000", "315810"):
+        assert all(valor not in m for m in mensajes)
+
+
+def test_una_factura_coherente_no_registra_nada(caplog):
+    with caplog.at_level(logging.DEBUG):
+        advertir_incoherencias(_texto(LINEAS_EDELAP_202411), TOTAL_202411)
+
+    assert _mensajes(caplog) == []
+
+
+def test_un_fallo_interno_no_se_propaga_ni_filtra_texto_de_la_factura(monkeypatch, caplog):
+    def falla(texto, total):
+        raise ValueError("texto secreto 0020-01988580")
+
+    monkeypatch.setattr(modulo, "detectar_incoherencias", falla)
+
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__):
+        advertir_incoherencias(_texto(LINEAS_EDELAP_202411), TOTAL_202411)
+
+    (mensaje,) = _mensajes(caplog)
+    assert re.fullmatch(
+        r"No se pudo verificar la coherencia de la factura: error=ValueError "
+        r"ubicacion=test_coherencia_factura\.py:falla:\d+",
+        mensaje,
+    )
+    # Ni el mensaje de la excepción, ni la línea de código que la lanzó, ni datos de la factura.
+    assert "secreto" not in mensaje and "0020" not in mensaje and "raise" not in mensaje
+
+
+def test_un_fallo_dentro_del_verificador_registra_tipo_y_ubicacion_sin_el_mensaje(caplog):
+    """Una entrada que rompe al propio verificador (aquí, un texto que no es `str`) no se propaga y se ubica."""
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__):
+        advertir_incoherencias(None, 1.0)  # type: ignore[arg-type]
+
+    (mensaje,) = _mensajes(caplog)
+    assert re.fullmatch(
+        r"No se pudo verificar la coherencia de la factura: error=TypeError "
+        r"ubicacion=coherencia_factura\.py:_incoherencia_total:\d+",
+        mensaje,
+    )
+    assert "NoneType" not in mensaje and "expected" not in mensaje  # el mensaje del TypeError no se registra
+
+
+def test_la_ubicacion_del_fallo_es_solo_el_nombre_del_archivo_la_funcion_y_la_linea():
+    try:
+        raise KeyError("clave secreta 0020-01988580")
+    except KeyError as e:
+        ubicacion = modulo._ubicacion_del_fallo(e)
+
+    archivo, funcion, linea = ubicacion.split(":")
+    assert (archivo, funcion) == (
+        "test_coherencia_factura.py",
+        "test_la_ubicacion_del_fallo_es_solo_el_nombre_del_archivo_la_funcion_y_la_linea",
+    )
+    assert linea.isdigit()
+    assert "/" not in ubicacion and "\\" not in ubicacion  # sin rutas del servidor
+    assert "secreta" not in ubicacion
+
+
+def test_una_excepcion_que_nunca_se_lanzo_no_tiene_ubicacion_y_no_rompe_el_registro():
+    assert modulo._ubicacion_del_fallo(ValueError("sin traceback")) == "desconocida"
+
+
+# --- Integración con el extractor: nunca bloquean ni alteran lo extraído ----------------------------------------
+
+
+def _extraer(monkeypatch, texto: str):
+    monkeypatch.setattr(extractor, "_extraer_texto_desde_bytes", lambda contenido: texto)
+    return extractor.ExtractorFacturaEnMemoria().extraer(b"PDF simulado")
+
+
+def _reemplazar_todo(lineas: list[str], viejo: str, nuevo: str) -> list[str]:
+    assert any(viejo in linea for linea in lineas)
+    return [linea.replace(viejo, nuevo) for linea in lineas]
+
+
+def test_una_factura_coherente_se_extrae_sin_advertencias(monkeypatch, caplog):
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__):
+        resultado = _extraer(monkeypatch, _texto(LINEAS_EDELAP_202411))
+
+    assert resultado.total_a_pagar_ars == TOTAL_202411
+    assert resultado.potencia_registrada_punta_kw == 1049.0
+    assert _mensajes(caplog) == []
+
+
+def test_un_total_incoherente_se_extrae_tal_cual_y_se_registra_r1(monkeypatch, caplog):
+    lineas = _reemplazar_todo(LINEAS_EDELAP_202411, "21.031.736,78", "21.031.836,78")  # 100 pesos de más
+
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__):
+        resultado = _extraer(monkeypatch, _texto(lineas))
+
+    assert resultado.total_a_pagar_ars == 21031836.78  # no se corrige
+    assert _mensajes(caplog) == ["Incoherencia en la factura: regla=R1 campo=total_a_pagar filas=1"]
+
+
+def test_una_demanda_incoherente_se_extrae_tal_cual_y_se_registra_r4(monkeypatch, caplog):
+    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
+
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__):
+        resultado = _extraer(monkeypatch, _texto(lineas))
+
+    assert resultado.potencia_registrada_punta_kw == 1059.0
+    assert _mensajes(caplog) == ["Incoherencia en la factura: regla=R4 campo=potencia_registrada_punta filas=1"]
+
+
+def test_un_consumo_reactivo_incoherente_se_extrae_tal_cual_y_se_registra_r5(monkeypatch, caplog):
+    lineas = _variante(LINEAS_EDELAP_202411, "138486 18.000 83304 R", "138486 18.000 83305 R")
+
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__):
+        resultado = _extraer(monkeypatch, _texto(lineas))
+
+    assert resultado.energia_registrada_reactiva_resto_kvarh == 83305.0
+    assert _mensajes(caplog) == ["Incoherencia en la factura: regla=R5 campo=energia_reactiva_resto filas=1"]
+
+
+def test_las_advertencias_no_cambian_el_resultado_de_la_extraccion(monkeypatch):
+    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
+    texto = _texto(_reemplazar_todo(lineas, "21.031.736,78", "21.031.836,78"))
+
+    con_advertencias = _extraer(monkeypatch, texto)
+    monkeypatch.setattr(extractor, "advertir_incoherencias", lambda texto, total: None)
+    sin_advertencias = _extraer(monkeypatch, texto)
+
+    assert con_advertencias == sin_advertencias
+
+
+def test_un_fallo_del_verificador_de_coherencia_no_rompe_la_extraccion(monkeypatch):
+    def falla(texto, total):
+        raise RuntimeError("fallo inesperado")
+
+    monkeypatch.setattr(modulo, "detectar_incoherencias", falla)
+
+    resultado = _extraer(monkeypatch, _texto(LINEAS_EDELAP_202411))
+
+    assert resultado.total_a_pagar_ars == TOTAL_202411
+
+
+def test_las_advertencias_se_registran_despues_de_construir_el_dto(monkeypatch):
+    orden: list[str] = []
+    dto_original = extractor.FacturaParseadaDTO
+
+    def dto_espiado(**campos):
+        orden.append("dto")
+        return dto_original(**campos)
+
+    monkeypatch.setattr(extractor, "FacturaParseadaDTO", dto_espiado)
+    monkeypatch.setattr(extractor, "advertir_incoherencias", lambda texto, total: orden.append("advertencias"))
+
+    _extraer(monkeypatch, _texto(LINEAS_EDELAP_202411))
+
+    assert orden == ["dto", "advertencias"]
+
+
+def test_si_falla_la_construccion_del_dto_no_se_registra_ninguna_advertencia(monkeypatch, caplog):
+    """La extracción que no se completa no deja advertencias: se registran solo para una extracción ya construida."""
+    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")  # R4 advertiría
+
+    def dto_roto(**campos):
+        raise RuntimeError("DTO roto")
+
+    monkeypatch.setattr(extractor, "FacturaParseadaDTO", dto_roto)
+
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__), pytest.raises(RuntimeError, match="DTO roto"):
+        _extraer(monkeypatch, _texto(lineas))
+
+    assert _mensajes(caplog) == []
+
+
+def test_las_facturas_incoherentes_no_se_rechazan_aunque_las_tres_reglas_fallen(monkeypatch, caplog):
+    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
+    lineas = _variante(lineas, "138486 18.000 83304 R", "138486 18.000 83305 R")
+    lineas = _reemplazar_todo(lineas, "21.031.736,78", "21.031.836,78")
+
+    with caplog.at_level(logging.WARNING, logger=modulo.__name__):
+        resultado = _extraer(monkeypatch, _texto(lineas))
+
+    assert resultado.distribuidora == "EDELAP"
+    assert {m.split("regla=")[1].split()[0] for m in _mensajes(caplog)} == {"R1", "R4", "R5"}

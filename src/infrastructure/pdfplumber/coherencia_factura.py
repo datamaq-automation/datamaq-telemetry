@@ -1,8 +1,8 @@
-"""src/infrastructure/pdfplumber/coherencia_factura.py — detección de incoherencias internas de una factura EDELAP.
+"""src/infrastructure/pdfplumber/coherencia_factura.py — advertencias internas de coherencia de una factura EDELAP.
 
 Una factura EDELAP imprime varias veces la misma información (el total y los subtotales que lo componen, la lectura
 del medidor y la demanda o el consumo que resulta de ella). Si el texto, sobre todo el que sale de un OCR, no cierra con
-esas redundancias, algún dígito pudo leerse mal. Este módulo comprueba tres de ellas y DEVUELVE las que no cierran: no
+esas redundancias, algún dígito pudo leerse mal. Este módulo comprueba tres de ellas y REGISTRA una advertencia: no
 rechaza la factura, no corrige ni infiere ningún valor y no cambia lo que se extrajo. Es independiente de las
 validaciones técnicas del Step 6.1 (`formatos_factura`), que sí rechazan lo mal formado.
 
@@ -22,11 +22,16 @@ consumo 0) cumplen la regla por sí solas. Solo se verifican las filas completas
 formados; una fila con la lectura actual menor que la anterior (puede ser que el contador diera la vuelta) tampoco se
 verifica: no hay evidencia para decidir si es un error. Lo que no se puede verificar queda sin verificar.
 
-Solo describe qué regla y qué campo no cierran, nunca los valores leídos: el texto puede venir del OCR y tener datos privados.
+Los logs identifican solo la regla, el campo y cuántas filas no cierran: nunca valores leídos, importes, lecturas ni
+datos de la factura (el texto puede venir del OCR y tener datos privados). Si el propio verificador fallara, se registra
+únicamente el tipo de la excepción y su ubicación (archivo, función y línea), nunca su mensaje ni el traceback.
 """
 
+import logging
 import re
+import traceback
 from dataclasses import dataclass
+from pathlib import Path
 
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.pdfplumber.formatos_factura import _numero_ar, _numero_entero, _numero_kw
@@ -35,6 +40,8 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     _RE_SUBTOTAL_IMPUESTOS,
     _RE_SUBTOTAL_NETO,
 )
+
+logger = logging.getLogger(__name__)
 
 TOLERANCIA_TOTAL_ARS = 1.0  # el mismo $1 de `FacturaDesbalanceadaError` y de los tests con facturas reales
 TOLERANCIA_REDONDEO = 0.5  # redondeo al entero más cercano; es la de `verificador_facturas` (kWh enteros)
@@ -118,3 +125,38 @@ def detectar_incoherencias(texto: str, total_a_pagar: float) -> list[Incoherenci
     verificar (líneas ausentes o mal formadas) no genera resultados.
     """
     return [*_incoherencia_total(texto, total_a_pagar), *_incoherencias_potencia(texto), *_incoherencias_energia(texto)]
+
+
+def _ubicacion_del_fallo(error: BaseException) -> str:
+    """Archivo (solo el nombre), función y línea del frame más interno donde falló `error`.
+
+    Es información técnica de ubicación y nada más: no incluye el mensaje de la excepción (podría traer texto de la
+    factura), ni el código fuente de la línea, ni el traceback completo. Nunca lanza.
+    """
+    try:
+        marco = traceback.extract_tb(error.__traceback__)[-1]
+        return f"{Path(marco.filename).name}:{marco.name}:{marco.lineno}"
+    except Exception:
+        return "desconocida"
+
+
+def advertir_incoherencias(texto: str, total_a_pagar: float) -> None:
+    """Registra una advertencia por cada redundancia que no cierra. NUNCA lanza ni cambia lo extraído.
+
+    Un fallo interno se registra solo con el tipo de la excepción y su ubicación (archivo, función y línea): el mensaje
+    podría traer texto de la factura. Ayuda a ubicar un error de programación sin exponer datos.
+    """
+    try:
+        for incoherencia in detectar_incoherencias(texto, total_a_pagar):
+            logger.warning(
+                "Incoherencia en la factura: regla=%s campo=%s filas=%d",
+                incoherencia.regla,
+                incoherencia.campo,
+                incoherencia.filas,
+            )
+    except Exception as e:  # una advertencia jamás debe romper la extracción
+        logger.warning(
+            "No se pudo verificar la coherencia de la factura: error=%s ubicacion=%s",
+            type(e).__name__,
+            _ubicacion_del_fallo(e),
+        )
