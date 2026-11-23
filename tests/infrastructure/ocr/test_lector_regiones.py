@@ -3,6 +3,8 @@
 import pytest
 from PIL import Image
 
+from src.domain.telemetria.exceptions import OcrNoDisponibleError, OcrTiempoExcedidoError
+from src.infrastructure.ocr import extractor_texto_ocr as extractor
 from src.infrastructure.ocr import lector_regiones as lector
 from src.infrastructure.ocr.extractor_texto_ocr import TIMEOUT_PAGINA_S
 from src.infrastructure.ocr.lector_regiones import (
@@ -344,3 +346,115 @@ def test_no_modifica_la_imagen_original(reconocedor):
 
     assert imagen.tobytes() == antes
     assert imagen.size == (40, 30)
+
+
+@pytest.fixture
+def sin_preprocesar(monkeypatch):
+    """Hace fallar cualquier intento de preprocesar: prueba que una validación ocurre ANTES de procesar nada."""
+
+    def no_deberia_llamarse(*args, **kwargs):
+        raise AssertionError("se preprocesó una imagen que debía rechazarse antes")
+
+    monkeypatch.setattr(lector, "preprocesar_pagina", no_deberia_llamarse)
+
+
+def test_un_recorte_de_lado_excesivo_se_rechaza_antes_de_procesar(reconocedor, sin_preprocesar):
+    imagen = Image.new("L", (3000, 100), 255)
+
+    with pytest.raises(ValueError, match="lado máximo"):
+        leer_region(imagen, Caja(0, 0, 3000, 100), configuracion=ConfiguracionLectura(escala=8))  # 24 040 px de ancho
+
+    assert reconocedor.llamadas == []
+
+
+def test_un_recorte_de_area_excesiva_se_rechaza_aunque_ningun_lado_lo_sea(reconocedor, sin_preprocesar):
+    imagen = Image.new("L", (2000, 1000), 255)
+
+    with pytest.raises(ValueError, match="área máxima"):
+        leer_region(
+            imagen, Caja(0, 0, 2000, 1000)
+        )  # escala 3 y borde 20: 6040x3040 = 18,4 MP, con lados menores a 10 000
+
+    assert reconocedor.llamadas == []
+
+
+def test_una_region_razonable_no_se_ve_afectada_por_los_limites(reconocedor):
+    leer_region(Image.new("L", (1240, 1754), 255), Caja(100, 1500, 400, 1560))  # 300x60: unos 0,2 MP ya ampliado
+
+    assert reconocedor.llamadas[0][0].size == (300 * 3 + 40, 60 * 3 + 40)
+
+
+def test_el_area_maxima_se_mide_sobre_la_imagen_final_con_escala_y_borde(monkeypatch, reconocedor):
+    monkeypatch.setattr(lector, "AREA_MAXIMA_PX", 1_000)
+    imagen = Image.new("L", (100, 100), 255)
+    sin_ampliar = ConfiguracionLectura(escala=1, borde_px=0)
+
+    leer_region(imagen, Caja(0, 0, 40, 25), configuracion=sin_ampliar)  # 40x25 = 1000: justo en el límite
+    with pytest.raises(ValueError, match="área máxima"):
+        leer_region(imagen, Caja(0, 0, 40, 26), configuracion=sin_ampliar)  # 1040
+    with pytest.raises(ValueError, match="área máxima"):
+        leer_region(imagen, Caja(0, 0, 20, 13), configuracion=ConfiguracionLectura(escala=2, borde_px=0))  # 40x26
+    with pytest.raises(ValueError, match="área máxima"):
+        leer_region(
+            imagen, Caja(0, 0, 20, 20), configuracion=ConfiguracionLectura(escala=1, borde_px=10)
+        )  # 40x40 = 1600
+
+
+def test_el_lado_maximo_se_mide_sobre_la_imagen_final_y_admite_el_limite_exacto(monkeypatch, reconocedor):
+    monkeypatch.setattr(lector, "LADO_MAXIMO_PX", 100)
+    imagen = Image.new("L", (200, 200), 255)
+
+    leer_region(imagen, Caja(0, 0, 60, 10), configuracion=ConfiguracionLectura(escala=1, borde_px=20))  # 100x50
+    with pytest.raises(ValueError, match="lado máximo"):
+        leer_region(imagen, Caja(0, 0, 61, 10), configuracion=ConfiguracionLectura(escala=1, borde_px=20))  # 101x50
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+def test_un_tiempo_maximo_invalido_se_rechaza_antes_de_recortar_o_procesar(reconocedor, sin_preprocesar, timeout):
+    fuera_de_la_imagen = Caja(500, 500, 600, 600)  # si se validara después, el error sería otro
+
+    with pytest.raises(ValueError, match="timeout_s"):
+        leer_region(_imagen_con_pixeles_distintos(), fuera_de_la_imagen, timeout_s=timeout)
+
+    assert reconocedor.llamadas == []
+
+
+def test_una_caja_invalida_se_rechaza_antes_de_ejecutar_tesseract(reconocedor):
+    with pytest.raises(ValueError):
+        leer_region(_imagen_con_pixeles_distintos(), Caja(50, 50, 60, 60))
+
+    assert reconocedor.llamadas == []
+
+
+@pytest.mark.parametrize("error", [OcrNoDisponibleError("sin tesseract"), OcrTiempoExcedidoError("tiempo agotado")])
+def test_los_errores_de_tesseract_se_propagan(reconocedor, error):
+    reconocedor.resultado = error
+
+    with pytest.raises(type(error)):
+        leer_region(_imagen_con_pixeles_distintos(), Caja(0, 0, 20, 10))
+
+
+def test_no_registra_el_texto_leido_en_ninguna_capa(monkeypatch, caplog):
+    """Se simula solo `pytesseract`: el lector y `reconocer_palabras` reales corren, así que un log del texto en
+    cualquiera de los dos (a cualquier nivel) haría fallar el test. Se comprueba que la captura sí funciona."""
+    datos = {
+        "text": ["", "SECRETO"],
+        "left": [0, 60],
+        "top": [0, 60],
+        "width": [160, 80],
+        "height": [100, 30],
+        "conf": [-1, 91],
+        "block_num": [1, 1],
+        "par_num": [0, 1],
+        "line_num": [0, 1],
+    }
+    monkeypatch.setattr(extractor, "verificar_tesseract", lambda idioma: None)
+    monkeypatch.setattr(extractor.pytesseract, "image_to_data", lambda imagen, **kwargs: datos)
+
+    with caplog.at_level("DEBUG"):
+        extractor.logger.info("control de la captura de logs")
+        lectura = leer_region(_imagen_con_pixeles_distintos(), Caja(0, 0, 20, 10))
+
+    assert lectura.texto == "SECRETO"  # el texto sí se leyó...
+    assert "control de la captura de logs" in caplog.text  # ...y la captura de logs está activa...
+    assert "SECRETO" not in caplog.text  # ...pero ningún log lo contiene.
