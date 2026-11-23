@@ -1,0 +1,29 @@
+"""src/domain/automate/entities.py — Cambio de estado de una entrada digital del autómata (issue #289).
+
+Se guarda solo el primer estado observado y cada flanco, no cada mensaje periódico con el mismo nivel:
+la tabla es la verdad de terreno de los arranques y las paradas de un contactor.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from src.domain.automate.value_objects import FuenteEstadoAutomate
+from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_MIN
+
+
+@dataclass(frozen=True)
+class EstadoEntradaAutomate:
+    dispositivo_id: str
+    canal: int
+    valor: bool
+    t_utc: datetime
+    fuente: FuenteEstadoAutomate
+    recibido_en: datetime
+    seq: int | None = None
+    desvio_reloj: bool = False
+
+    def __post_init__(self) -> None:
+        if not CANAL_AUTOMATE_MIN <= self.canal <= CANAL_AUTOMATE_MAX:
+            raise ValueError(f"El canal debe estar entre {CANAL_AUTOMATE_MIN} y {CANAL_AUTOMATE_MAX}.")
+        if self.t_utc.tzinfo is None or self.recibido_en.tzinfo is None:
+            raise ValueError("Las marcas de tiempo del estado deben ser UTC con zona horaria.")

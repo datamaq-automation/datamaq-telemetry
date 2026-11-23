@@ -14,6 +14,7 @@ from src.application.dtos.carga_dto import (
 from src.application.mappers.carga_mapper import CargaMapper
 from src.domain.cargas.entities import Carga
 from src.domain.cargas.exceptions import (
+    CanalAutomateYaAsignadoError,
     CargaDuplicadaError,
     CargaNoEncontradaError,
     FirmaCargaInvalidaError,
@@ -90,8 +91,32 @@ class GestionarCargasUseCase:
             carga.potencia_nominal_w = dto.potencia_nominal_w
         if dto.activa is not None:
             carga.activa = dto.activa
+        self._aplicar_conexion_automate(carga, dto)
 
         return CargaMapper.to_dto(self.repo_cargas.guardar(carga))
+
+    def _aplicar_conexion_automate(self, carga: Carga, dto: CargaUpdateDTO) -> None:
+        """Aplica la ubicación y el canal del autómata (issue #289) y rechaza un canal que ya usa otra carga."""
+        if dto.nodo_alimentacion_id is not None:
+            carga.nodo_alimentacion_id = dto.nodo_alimentacion_id
+        if dto.automate_device_id is not None:
+            carga.automate_device_id = dto.automate_device_id
+        if dto.canal_entrada is not None:
+            carga.canal_entrada = dto.canal_entrada
+        if dto.nivel_activo is not None:
+            carga.nivel_activo = dto.nivel_activo
+        if dto.tipo_proceso is not None:
+            carga.tipo_proceso = dto.tipo_proceso
+        if dto.forma_arranque is not None:
+            carga.forma_arranque = dto.forma_arranque
+        carga.validar_conexion_automate()
+        if carga.canal_entrada is None or carga.automate_device_id is None:
+            return
+        ocupante = self.repo_cargas.obtener_por_canal_automate(carga.automate_device_id, carga.canal_entrada)
+        if ocupante is not None and ocupante.id != carga.id:
+            raise CanalAutomateYaAsignadoError(
+                f"El canal {carga.canal_entrada} del autómata ya lo usa la carga '{ocupante.nombre}'."
+            )
 
     def fijar_firma_manual(self, carga_id: str, dto: FirmaManualRequestDTO) -> CargaResponseDTO:
         """Calibración manual, el escape para cuando no hay campaña posible.

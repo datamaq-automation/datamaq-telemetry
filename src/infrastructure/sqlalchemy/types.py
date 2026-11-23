@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import DateTime
+from sqlalchemy.dialects import mysql
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.schema import CreateColumn
 from sqlalchemy.types import TypeDecorator
@@ -59,3 +60,16 @@ class UtcDateTime(TypeDecorator[datetime]):
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value.astimezone(timezone.utc)
+
+
+class UtcDateTimeMs(UtcDateTime):
+    """`UtcDateTime` con milisegundos en MySQL (`DATETIME(3)`).
+
+    Para marcas de tiempo del equipo que se emparejan con otras en segundos (issue #289). Un
+    `DATETIME` sin fracción trunca los milisegundos y dos flancos del mismo segundo chocan en el UNIQUE.
+    """
+
+    def load_dialect_impl(self, dialect: Any) -> Any:
+        if dialect.name == "mysql":
+            return dialect.type_descriptor(mysql.DATETIME(fsp=3))
+        return dialect.type_descriptor(DateTime())
