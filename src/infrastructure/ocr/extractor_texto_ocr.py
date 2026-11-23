@@ -167,13 +167,22 @@ def _confianzas_de_palabras(datos: Mapping[str, Sequence[Any]]) -> list[float]:
 
 
 def _reconocer_pagina(
-    imagen: Image.Image, idioma: str, timeout_s: float, numero: int, mensaje_timeout: str
+    imagen: Image.Image,
+    idioma: str,
+    timeout_s: float,
+    numero: int,
+    mensaje_timeout: str,
+    configuracion: str = "",
 ) -> Mapping[str, Sequence[Any]]:
     """Ejecuta Tesseract sobre una página y traduce sus fallos a excepciones de dominio con mensajes operativos.
 
     `mensaje_timeout` es el texto de `OcrTiempoExcedidoError` si se agota `timeout_s`: lo arma quien llama porque
     solo él sabe si el límite que rigió fue el de la página o el del total.
+
+    `configuracion` son opciones extra de la línea de comandos de Tesseract (por ejemplo `--psm 7`). Si está vacía
+    (el valor por defecto) no se pasa nada y el comportamiento es el de siempre.
     """
+    opciones: dict[str, Any] = {"config": configuracion} if configuracion else {}
     try:
         # `pytesseract` anota `timeout` como int, pero lo pasa tal cual a `subprocess`, que admite fracciones de segundo.
         return pytesseract.image_to_data(
@@ -181,6 +190,7 @@ def _reconocer_pagina(
             lang=idioma,
             output_type=pytesseract.Output.DICT,
             timeout=timeout_s,  # type: ignore[arg-type]
+            **opciones,
         )
     except pytesseract.TesseractError as e:
         raise OcrNoDisponibleError(
@@ -259,8 +269,19 @@ def extraer_texto_ocr(
     return texto
 
 
+def validar_timeout(timeout_s: float) -> None:
+    """Lanza `ValueError` si `timeout_s` no es un número finito mayor que 0 (error de uso)."""
+    if not (math.isfinite(timeout_s) and timeout_s > 0):
+        raise ValueError(f"timeout_s debe ser un número finito mayor que 0, se recibió {timeout_s}.")
+
+
 def reconocer_palabras(
-    imagen: Image.Image, *, idioma: str = IDIOMA_POR_DEFECTO, timeout_s: float = TIMEOUT_PAGINA_S
+    imagen: Image.Image,
+    *,
+    idioma: str = IDIOMA_POR_DEFECTO,
+    timeout_s: float = TIMEOUT_PAGINA_S,
+    configuracion: str = "",
+    verificar: bool = True,
 ) -> list[PalabraOcr]:
     """Reconoce con Tesseract UNA página y devuelve sus palabras con la caja de cada una, en orden de lectura.
 
@@ -269,10 +290,18 @@ def reconocer_palabras(
     `OcrTiempoExcedidoError`), pero no valida la calidad del texto ni lo une en líneas. Las cajas están en
     píxeles de la `imagen` recibida. No registra el texto reconocido, que puede tener datos privados.
 
+    `configuracion` son opciones extra de Tesseract (por ejemplo `--psm 7`); vacía por defecto, y entonces no se
+    pasa nada. Es una cadena de la línea de comandos: solo debe armarla código propio, nunca venir de una entrada
+    externa.
+
+    Por defecto verifica Tesseract y el idioma antes de ejecutar (una consulta de unos 10 ms). Quien lee muchos
+    recortes seguidos puede verificar una vez con `verificar_tesseract` y pasar `verificar=False`; si Tesseract
+    faltara, el fallo igual se traduce a `OcrNoDisponibleError` al ejecutarlo.
+
     Lanza `ValueError` si `timeout_s` no es un número finito mayor que 0 (error de uso).
     """
-    if not (math.isfinite(timeout_s) and timeout_s > 0):
-        raise ValueError(f"timeout_s debe ser un número finito mayor que 0, se recibió {timeout_s}.")
-    verificar_tesseract(idioma)
+    validar_timeout(timeout_s)
+    if verificar:
+        verificar_tesseract(idioma)
     mensaje_timeout = f"El OCR de la página superó el tiempo máximo de {timeout_s:g} s."
-    return palabras_desde_datos(_reconocer_pagina(imagen, idioma, timeout_s, 1, mensaje_timeout))
+    return palabras_desde_datos(_reconocer_pagina(imagen, idioma, timeout_s, 1, mensaje_timeout, configuracion))
