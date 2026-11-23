@@ -22,8 +22,12 @@ from src.application.dtos.verdad_nilm_dto import (
 from src.domain.automate.derivacion_intervalos import (
     PoliticaDerivacion,
     derivar_intervalos,
+    reconstruir_periodos_offline,
 )
-from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort
+from src.domain.automate.ports import (
+    RepositorioEstadosEntradaAutomatePort,
+    RepositorioTransicionesConectividadPort,
+)
 from src.domain.cargas.entities import Carga
 from src.domain.cargas.ports import RepositorioCargasPort
 from src.domain.cargas.ventana_diaria import ZONA_HORARIA_NILM, ventana_dia_argentina
@@ -43,11 +47,13 @@ class ExportarVerdadNilmUseCase:
         repo_dispositivos: RepositorioDispositivosPort,
         repo_cargas: RepositorioCargasPort,
         repo_estados: RepositorioEstadosEntradaAutomatePort,
+        repo_conectividad: RepositorioTransicionesConectividadPort | None = None,
         politica: PoliticaDerivacion | None = None,
     ) -> None:
         self.repo_dispositivos = repo_dispositivos
         self.repo_cargas = repo_cargas
         self.repo_estados = repo_estados
+        self.repo_conectividad = repo_conectividad
         self.politica = politica or PoliticaDerivacion()
 
     def _procesar_carga(
@@ -128,6 +134,14 @@ class ExportarVerdadNilmUseCase:
             raise ValueError(f"No existe el dispositivo {automate_device_id}")
 
         desde, hasta = ventana_dia_argentina(fecha)
+
+        if not periodos_offline and self.repo_conectividad is not None:
+            tr_previa = self.repo_conectividad.transicion_previa(automate_device_id, antes_de=desde)
+            trs_ventana = self.repo_conectividad.listar_por_ventana(automate_device_id, desde=desde, hasta=hasta)
+            periodos_offline, cob_calc = reconstruir_periodos_offline(trs_ventana, desde, hasta, tr_previa)
+            if cobertura_pct is None:
+                cobertura_pct = cob_calc
+
         cargas_totales = self.repo_cargas.listar_por_dispositivo(automate_device_id, solo_activas=False)
         cargas_con_canal = [c for c in cargas_totales if c.canal_entrada is not None]
 

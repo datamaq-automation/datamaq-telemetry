@@ -4,6 +4,9 @@ from typing import ClassVar
 
 from src.application.dtos.alerta_dto import AlertaResponseDTO
 from src.application.mappers.alerta_mapper import AlertaMapper
+from src.domain.automate.entities import TransicionConectividadAutomate
+from src.domain.automate.ports import RepositorioTransicionesConectividadPort
+from src.domain.automate.value_objects import OrigenTransicionConectividad
 from src.domain.telemetria.entities import AlertaDispositivo, Dispositivo
 from src.domain.telemetria.ports import (
     LoggerPort,
@@ -70,6 +73,7 @@ class MonitorearSaludDispositivosUseCase:
         logger: LoggerPort | None = None,
         regla: ReglaAlertaConectividad | None = None,
         generar_alerta: bool = True,
+        repo_transiciones_automate: RepositorioTransicionesConectividadPort | None = None,
     ) -> None:
         """`generar_alerta=False` solo marca OFFLINE, sin abrir la alerta PÉRDIDA_COMUNICACIÓN (#19: su texto y su
         activación los decide el dueño; en producción la controla DISPOSITIVO_OFFLINE_ALERTA_HABILITADA)."""
@@ -79,6 +83,7 @@ class MonitorearSaludDispositivosUseCase:
         self._logger = logger
         self._regla = regla or ReglaAlertaConectividad()
         self._generar_alerta = generar_alerta
+        self._repo_transiciones_automate = repo_transiciones_automate
 
     @classmethod
     def configurar_notificador(
@@ -124,6 +129,15 @@ class MonitorearSaludDispositivosUseCase:
         if dev.estado == EstadoDispositivo.ONLINE:
             dev.marcar_offline()
             self._repo_dispositivos.actualizar_heartbeat(dev.id, dev.estado, dev.visto_por_ultima_vez)
+            if self._repo_transiciones_automate is not None and (dev.modelo or "").startswith("Automate"):
+                self._repo_transiciones_automate.guardar(
+                    TransicionConectividadAutomate(
+                        dispositivo_id=dev.id,
+                        estado=EstadoDispositivo.OFFLINE,
+                        t_utc=dev.visto_por_ultima_vez,
+                        origen=OrigenTransicionConectividad.TIMEOUT,
+                    )
+                )
             if self._logger:
                 self._logger.info(
                     "dispositivo_marcado_offline",
