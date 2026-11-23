@@ -4,7 +4,11 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from datetime import datetime
 
-from src.domain.automate.entities import EstadoEntradaAutomate, LecturaProduccionAutomate
+from src.domain.automate.entities import (
+    EstadoEntradaAutomate,
+    LecturaProduccionAutomate,
+    TransicionConectividadAutomate,
+)
 
 
 class RepositorioEstadosEntradaAutomatePort(ABC):
@@ -35,3 +39,23 @@ class RepositorioProduccionAutomatePort(ABC):
     @abstractmethod
     def ultimo_acumulado(self, dispositivo_id: str, canal: int) -> int | None:
         """Acumulado más reciente del canal (por `t_utc`), o None si no hay conteos."""
+
+
+class RepositorioTransicionesConectividadPort(ABC):
+    @abstractmethod
+    def guardar(self, transicion: TransicionConectividadAutomate) -> bool:
+        """Guarda la transición. Devuelve False si ya había un registro en ese instante."""
+
+    @abstractmethod
+    def ultima_transicion(self, dispositivo_id: str) -> TransicionConectividadAutomate | None:
+        """Última transición registrada para el dispositivo, o None."""
+
+    @abstractmethod
+    def transicion_previa(self, dispositivo_id: str, antes_de: datetime) -> TransicionConectividadAutomate | None:
+        """Transición más reciente anterior a `antes_de`, o None."""
+
+    @abstractmethod
+    def listar_por_ventana(
+        self, dispositivo_id: str, desde: datetime, hasta: datetime
+    ) -> Sequence[TransicionConectividadAutomate]:
+        """Lista las transiciones en el rango `[desde, hasta]`, ordenadas cronológicamente."""

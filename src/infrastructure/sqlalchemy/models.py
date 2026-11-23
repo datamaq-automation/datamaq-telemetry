@@ -535,6 +535,7 @@ from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402
 from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401
     EstadoEntradaAutomateModel,
     ProduccionAutomateModel,
+    TransicionConectividadAutomateModel,
 )
 
 # Reexportación de modelos OAuth 2.0 PKCE para compatibilidad y registro en Base.metadata

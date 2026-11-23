@@ -9,3 +9,12 @@ class FuenteEstadoAutomate(str, Enum):
     INST = "inst"
     RT = "rt"
     DATALOGGER = "datalogger"
+
+
+class OrigenTransicionConectividad(str, Enum):
+    """Causa que originó el registro de la transición de conectividad."""
+
+    LWT = "lwt"
+    STATUS = "status"
+    TIMEOUT = "timeout"
+    HEARTBEAT = "heartbeat"

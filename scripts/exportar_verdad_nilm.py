@@ -25,6 +25,9 @@ from src.infrastructure.sqlalchemy.repositories.dispositivos_repository import M
 from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_repository import (  # noqa: E402
     MySQLEstadosEntradaAutomateRepository,
 )
+from src.infrastructure.sqlalchemy.repositories.transiciones_conectividad_repository import (  # noqa: E402
+    MySQLTransicionesConectividadRepository,
+)
 
 logger = get_logger("exportar_verdad_nilm")
 
@@ -66,6 +69,7 @@ def main() -> int:
             repo_dispositivos=MySQLDispositivosRepository(db),
             repo_cargas=MySQLCargasRepository(db),
             repo_estados=MySQLEstadosEntradaAutomateRepository(db),
+            repo_conectividad=MySQLTransicionesConectividadRepository(db),
         )
         dto, metricas = use_case.ejecutar(args.dispositivo, args.fecha)
     except Exception as e:

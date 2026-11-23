@@ -255,3 +255,63 @@ def derivar_intervalos(
         duplicados_descartados=duplicados,
         rebotes_descartados=rebotes,
     )
+
+
+def reconstruir_periodos_offline(
+    transiciones: Sequence[Any],
+    desde: datetime,
+    hasta: datetime,
+    transicion_previa: Any | None = None,
+) -> tuple[list[tuple[datetime, datetime]], float]:
+    """Reconstruye los intervalos [inicio_off, fin_off] acotados a [desde, hasta) y calcula la cobertura (0.0 a 100.0).
+
+    Cada objeto en `transiciones` y `transicion_previa` debe exponer `estado` y `t_utc`.
+    """
+    if desde.tzinfo is None or hasta.tzinfo is None:
+        raise ValueError("desde y hasta deben tener zona UTC.")
+    if hasta <= desde:
+        raise ValueError("hasta debe ser posterior a desde.")
+
+    duracion_total_s = (hasta - desde).total_seconds()
+    if duracion_total_s <= 0:
+        return [], 0.0
+
+    # Estado al inicio de la ventana
+    en_linea = True
+    if transicion_previa is not None:
+        est = getattr(transicion_previa, "estado", None)
+        val = getattr(est, "value", est)
+        en_linea = str(val).upper() == "ONLINE"
+
+    trans_ordenadas = sorted(transiciones, key=lambda t: t.t_utc)
+    periodos_offline: list[tuple[datetime, datetime]] = []
+    inicio_off: datetime | None = desde if not en_linea else None
+
+    for tr in trans_ordenadas:
+        t = tr.t_utc
+        est_val = tr.estado
+        val = getattr(est_val, "value", est_val)
+        es_online = str(val).upper() == "ONLINE"
+
+        # Acotar al rango de la ventana
+        t_acotado = max(desde, min(hasta, t))
+
+        if not es_online and en_linea:
+            # Flanco a OFFLINE
+            en_linea = False
+            inicio_off = t_acotado
+        elif es_online and not en_linea:
+            # Flanco a ONLINE
+            en_linea = True
+            if inicio_off is not None and t_acotado > inicio_off:
+                periodos_offline.append((inicio_off, t_acotado))
+            inicio_off = None
+
+    if not en_linea and inicio_off is not None and hasta > inicio_off:
+        periodos_offline.append((inicio_off, hasta))
+
+    segundos_offline = sum((fin - ini).total_seconds() for ini, fin in periodos_offline)
+    segundos_online = max(0.0, duracion_total_s - segundos_offline)
+    cobertura_pct = round((segundos_online / duracion_total_s) * 100.0, 2)
+
+    return periodos_offline, cobertura_pct
