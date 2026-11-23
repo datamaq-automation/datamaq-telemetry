@@ -7,8 +7,9 @@ la tabla es la verdad de terreno de los arranques y las paradas de un contactor.
 from dataclasses import dataclass
 from datetime import datetime
 
-from src.domain.automate.value_objects import FuenteEstadoAutomate
+from src.domain.automate.value_objects import FuenteEstadoAutomate, OrigenTransicionConectividad
 from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_MIN
+from src.domain.telemetria.value_objects import EstadoDispositivo
 
 
 @dataclass(frozen=True)
@@ -48,3 +49,19 @@ class LecturaProduccionAutomate:
             raise ValueError("El acumulado de producción no puede ser negativo.")
         if self.t_utc.tzinfo is None:
             raise ValueError("La marca de tiempo de producción debe ser UTC con zona horaria.")
+
+
+@dataclass(frozen=True)
+class TransicionConectividadAutomate:
+    """Registro inmutable de cambio de estado de enlace de un autómata."""
+
+    dispositivo_id: str
+    estado: EstadoDispositivo
+    t_utc: datetime
+    origen: OrigenTransicionConectividad
+
+    def __post_init__(self) -> None:
+        if self.t_utc.tzinfo is None:
+            raise ValueError("La marca de tiempo de la transición debe ser UTC con zona horaria.")
+        if self.estado not in (EstadoDispositivo.ONLINE, EstadoDispositivo.OFFLINE):
+            raise ValueError(f"Estado de conectividad inválido: {self.estado}")

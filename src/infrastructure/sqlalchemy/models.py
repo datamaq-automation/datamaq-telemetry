@@ -533,6 +533,7 @@ from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402
 from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401
     EstadoEntradaAutomateModel,
     ProduccionAutomateModel,
+    TransicionConectividadAutomateModel,
 )
 from src.infrastructure.sqlalchemy.models_tokens_mcp import TokenAccesoPersonalModel  # noqa: E402, F401
 from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401

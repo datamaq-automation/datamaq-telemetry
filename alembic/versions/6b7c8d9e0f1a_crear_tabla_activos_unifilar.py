@@ -1,7 +1,7 @@
 """crear_tabla_activos_unifilar (issue #296)
 
 Revision ID: 6b7c8d9e0f1a
-Revises: 4b5c6d7e8f9a
+Revises: 5c6d7e8f9a0b
 Create Date: 2026-11-23 13:35:00.000000
 
 Tabla activos_unifilar para la jerarquía de activos y diagrama unifilar en MySQL.
@@ -16,7 +16,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "6b7c8d9e0f1a"
-down_revision: str | Sequence[str] | None = "4b5c6d7e8f9a"
+down_revision: str | Sequence[str] | None = "5c6d7e8f9a0b"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

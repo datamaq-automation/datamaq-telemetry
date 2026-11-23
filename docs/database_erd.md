@@ -24,6 +24,7 @@ erDiagram
     DEVICES ||--o{ PRODUCCION_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
     DEVICES ||--o{ TELEMETRY_ENERGY : "FK_device_id"
+    DEVICES ||--o{ TRANSICIONES_CONECTIVIDAD_AUTOMATE : "FK_device_id"
     FACILITIES ||--o{ ACTIVOS_UNIFILAR : "FK_planta_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
     LOADS ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_load_id"
@@ -520,6 +521,14 @@ erDiagram
         datetime expira_en
         datetime revocado_en
         datetime creado_en
+    }
+
+    TRANSICIONES_CONECTIVIDAD_AUTOMATE {
+        bigint id PK
+        string device_id FK
+        string estado
+        datetime t_utc
+        string origen
     }
 
     USER_FACILITY_ACCESS {
@@ -1193,6 +1202,16 @@ erDiagram
 **Índices:**
 - `idx_tokens_pat_prefijo_estado`: (`prefijo`, `revocado_en`, `expira_en`)
 - `idx_tokens_pat_usuario`: (`usuario_id`)
+
+### Tabla `transiciones_conectividad_automate`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `estado` | `VARCHAR(10)` | - | No |
+| `t_utc` | `DATETIME` | - | No |
+| `origen` | `VARCHAR(20)` | - | No |
 
 ### Tabla `user_facility_access`
 
