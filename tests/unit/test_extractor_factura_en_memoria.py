@@ -15,13 +15,16 @@ from src.infrastructure.pdfplumber import extractor_factura_en_memoria as modulo
 TEXTO_EDENOR = "FACTURA EDENOR " * 4
 TEXTO_EDELAP_SIN_CAMPOS = "FACTURA EDELAP " * 4
 
+# DATOS SINTÉTICOS: no es una factura real. Las filas de potencia son coherentes entre sí (demanda = lectura x constante):
+# la fila punta conserva la fila real de 2024-11 (583 x 1,800 = 1049,4, que se imprime 1049) y las de resto y valle usan
+# la constante 1,000 para que sus demandas de prueba (800 y 750) sigan cerrando con la lectura.
 TEXTO_FACTURA_EDELAP = """
     Período:
     202411 Nº de factura
     Transporte Punta: 500.000 Transporte Fuera Punta: 450.000
     Potencia punta 605 583 1.800 1049 R
-    Potencia resto 605 583 1.800 800 R
-    Potencia valle 605 583 1.800 750 R
+    Potencia resto 605 800 1.000 800 R
+    Potencia valle 605 750 1.000 750 R
     Nº de factura: 123456-1
     Tipo de tarifa: T3
     Días: 30
@@ -265,7 +268,7 @@ def test_una_potencia_registrada_que_no_cabe_en_un_float_lanza_el_error_de_domin
 
 def test_una_potencia_registrada_en_cero_es_valida(monkeypatch):
     """Un cero es una lectura real (en las facturas de ejemplo hay filas con demanda 0 por cambio de medidor)."""
-    resultado = _extraer_variante(monkeypatch, "1.800 800 R", "1.800 0 R")
+    resultado = _extraer_variante(monkeypatch, "605 800 1.000 800 R", "605 0 1.000 0 R")
 
     assert resultado.potencia_registrada_fuera_punta_kw == 750.0  # el máximo entre resto (0) y valle (750)
 

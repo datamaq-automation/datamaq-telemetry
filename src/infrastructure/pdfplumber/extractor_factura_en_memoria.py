@@ -7,6 +7,7 @@ from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.ocr.extractor_texto_ocr import texto_nativo_es_insuficiente
 from src.infrastructure.ocr.texto_pdf_escaneado import extraer_texto_pdf_escaneado
+from src.infrastructure.pdfplumber.coherencia_factura import advertir_incoherencias
 from src.infrastructure.pdfplumber.formatos_factura import (
     _dias_facturados,
     _numero_ar,
@@ -53,7 +54,7 @@ class ExtractorFacturaEnMemoria:
         importe_total = self._extraer_total_a_pagar(texto)
         energia = _energia_registrada(texto, "PDF recibido en memoria")
 
-        return FacturaParseadaDTO(
+        factura = FacturaParseadaDTO(
             distribuidora=distribuidora,
             periodo=periodo,
             numero_factura=numero_factura,
@@ -69,6 +70,11 @@ class ExtractorFacturaEnMemoria:
             energia_registrada_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
             total_a_pagar_ars=importe_total,
         )
+
+        # Step 6.2: solo registra advertencias internas, y solo de una extracción que ya se completó; no rechaza ni
+        # cambia nada de lo extraído.
+        advertir_incoherencias(texto, importe_total)
+        return factura
 
     @staticmethod
     def _validar_distribuidora(texto: str) -> str:
