@@ -31,12 +31,16 @@ ANCHO, ALTO = 1240, 1754  # A4 a 150 DPI
 FUENTE = ImageFont.load_default(size=28)
 VALOR_TOTAL = "1.500.000,50"
 VALOR_FECHA = "15/11/2026"
+VALOR_CLIENTE = "12345678"
+VALOR_FACTURA = "0001-00012345"
 CONFIANZA_MINIMA = 50.0  # umbral amplio: en condiciones limpias Tesseract da valores muy superiores
 
 CAMPO_TOTAL = ConfiguracionCampo("total", ("total a pagar",), Direccion.DERECHA, largo_en_alturas=12)
 CAMPO_FECHA = ConfiguracionCampo(
     "fecha", ("fecha de emision",), Direccion.DEBAJO, largo_en_alturas=3, margen_en_alturas=1
 )
+CAMPO_CLIENTE = ConfiguracionCampo("cliente", ("numero de cliente",), Direccion.DERECHA, largo_en_alturas=8)
+CAMPO_FACTURA = ConfiguracionCampo("factura", ("numero de factura",), Direccion.DERECHA, largo_en_alturas=10)
 
 
 def _pagina() -> Image.Image:
@@ -48,6 +52,8 @@ def _pagina() -> Image.Image:
             (100, 500 + 90 * numero), "Cargo variable por energia consumida en el periodo 123 456", fill=0, font=FUENTE
         )
     lapiz.text((100, 1500), f"TOTAL A PAGAR  {VALOR_TOTAL}", fill=0, font=FUENTE)
+    lapiz.text((100, 220), f"Numero de cliente  {VALOR_CLIENTE}", fill=0, font=FUENTE)
+    lapiz.text((100, 300), f"Numero de factura  {VALOR_FACTURA}", fill=0, font=FUENTE)
     lapiz.text((700, 300), "Fecha de emision", fill=0, font=FUENTE)
     lapiz.text((700, 360), VALOR_FECHA, fill=0, font=FUENTE)
     return pagina
@@ -82,6 +88,22 @@ def test_lee_el_valor_de_la_fecha_en_su_region(pagina, palabras):
 
     assert lectura.texto == VALOR_FECHA
     assert lectura.confianza is not None and lectura.confianza >= CONFIANZA_MINIMA
+
+
+def test_lee_el_numero_de_cliente_en_su_region(pagina, palabras):
+    lectura = leer_region(pagina, _region(palabras, CAMPO_CLIENTE))
+
+    assert lectura.campo == "cliente"
+    assert lectura.texto == VALOR_CLIENTE
+    assert lectura.confianza is not None and lectura.confianza >= CONFIANZA_MINIMA
+
+
+def test_lee_el_numero_de_factura_con_su_guion_pero_con_una_confianza_baja(pagina, palabras):
+    """Limitación conocida: el texto es correcto, pero Tesseract informa una confianza baja (34 medido) para un número con guion."""
+    lectura = leer_region(pagina, _region(palabras, CAMPO_FACTURA))
+
+    assert lectura.texto == VALOR_FACTURA
+    assert lectura.confianza is not None and lectura.confianza < CONFIANZA_MINIMA  # no sirve como señal de acierto
 
 
 def test_las_palabras_leidas_quedan_dentro_del_recorte(pagina, palabras):
