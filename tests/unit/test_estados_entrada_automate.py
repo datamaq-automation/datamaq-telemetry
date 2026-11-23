@@ -105,3 +105,36 @@ def test_desvio_de_reloj_queda_marcado(db: Session) -> None:
     repo.guardar(_estado(t=T0, desvio_reloj=True))
 
     assert repo.ultimo_estado(DISPOSITIVO, 3).desvio_reloj is True  # type: ignore[union-attr]
+
+
+def test_estado_previo_y_listar_por_ventana(db: Session) -> None:
+    repo = MySQLEstadosEntradaAutomateRepository(db)
+    t_previo = T0 - timedelta(hours=2)
+    t_v1 = T0
+    t_v2 = T0 + timedelta(minutes=10)
+    t_posterior = T0 + timedelta(days=2)
+
+    repo.guardar(_estado(canal=3, valor=True, t=t_previo))
+    repo.guardar(_estado(canal=3, valor=False, t=t_v1))
+    repo.guardar(_estado(canal=3, valor=True, t=t_v2))
+    repo.guardar(_estado(canal=3, valor=False, t=t_posterior))
+
+    # Canal 4 para verificar aislamiento
+    repo.guardar(_estado(canal=4, valor=True, t=t_v1))
+
+    # 1. Estado previo anterior a t_v1
+    previo = repo.estado_previo(DISPOSITIVO, 3, antes_de=t_v1)
+    assert previo is not None
+    assert previo.t_utc == t_previo
+    assert previo.valor is True
+
+    assert repo.estado_previo(DISPOSITIVO, 3, antes_de=t_previo) is None
+    assert repo.estado_previo("otro-disp", 3, antes_de=t_v1) is None
+
+    # 2. Listar por ventana [t_v1, t_v2]
+    en_ventana = repo.listar_por_ventana(DISPOSITIVO, 3, desde=t_v1, hasta=t_v2)
+    assert len(en_ventana) == 2
+    assert en_ventana[0].t_utc == t_v1
+    assert en_ventana[0].valor is False
+    assert en_ventana[1].t_utc == t_v2
+    assert en_ventana[1].valor is True
