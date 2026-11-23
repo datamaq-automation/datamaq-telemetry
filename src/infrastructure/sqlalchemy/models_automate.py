@@ -52,9 +52,7 @@ class TransicionConectividadAutomateModel(Base):
     """Transición de estado de conectividad del Automate (issue #292, Punto G)."""
 
     __tablename__ = "transiciones_conectividad_automate"
-    __table_args__ = (
-        UniqueConstraint("device_id", "t_utc", name="uq_transiciones_conectividad_dev_t"),
-    )
+    __table_args__ = (UniqueConstraint("device_id", "t_utc", name="uq_transiciones_conectividad_dev_t"),)
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
