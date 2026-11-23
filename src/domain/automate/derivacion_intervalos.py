@@ -77,43 +77,10 @@ def _extraer_t_y_valor(obj: Any) -> tuple[datetime, bool]:
     return t, bool(v)
 
 
-def derivar_intervalos(
-    estados: Sequence[Any],
-    desde: datetime,
-    hasta: datetime,
-    politica: PoliticaDerivacion | None = None,
-    estado_previo: Any | None = None,
-    periodos_offline: Sequence[tuple[datetime, datetime]] = (),
-) -> ResultadoDerivacion:
-    """Deriva los intervalos de marcha en `[desde, hasta)` a partir de los cambios de nivel.
-
-    Aplica en orden determinista:
-    1. Anclaje de estado inicial según `estado_previo` o flancos previos a `desde`.
-    2. Descarte de duplicados consecutivos de nivel.
-    3. Construcción de pulsos de marcha.
-    4. Fusión de micro-huecos inactivos menores a `rebote_min_s` (rebote en apertura).
-    5. Descarte de pulsos activos menores a `rebote_min_s` (rebote o ruido en cierre).
-    6. Truncamiento fail-closed ante períodos fuera de línea o cierre en `hasta`.
-    """
-    if desde.tzinfo is None or hasta.tzinfo is None:
-        raise ValueError("desde y hasta deben tener zona UTC.")
-    if hasta <= desde:
-        raise ValueError("hasta debe ser posterior a desde.")
-
-    if politica is None:
-        politica = PoliticaDerivacion()
-    rebote_td = timedelta(seconds=politica.rebote_min_s)
-
-    # Separar estados antes de 'desde' y dentro de '[desde, hasta]'
-    previos = [e for e in estados if _extraer_t_y_valor(e)[0] < desde]
-    en_ventana = [e for e in estados if desde <= _extraer_t_y_valor(e)[0] <= hasta]
-    en_ventana.sort(key=lambda e: _extraer_t_y_valor(e)[0])
-
-    if estado_previo is None and previos:
-        previos.sort(key=lambda e: _extraer_t_y_valor(e)[0])
-        estado_previo = previos[-1]
-
-    # Descarte de duplicados consecutivos
+def _filtrar_duplicados(
+    estados_en_ventana: list[Any],
+    estado_previo: Any | None,
+) -> tuple[list[tuple[datetime, bool]], int, bool]:
     duplicados_descartados = 0
     transiciones_filtradas: list[tuple[datetime, bool]] = []
     ultimo_valor: bool | None = None
@@ -123,7 +90,7 @@ def derivar_intervalos(
     primer_evento_visto = False
     primer_evento_fue_bajada = False
 
-    for e in en_ventana:
+    for e in estados_en_ventana:
         t, val = _extraer_t_y_valor(e)
         if not primer_evento_visto:
             primer_evento_visto = True
@@ -136,14 +103,21 @@ def derivar_intervalos(
         transiciones_filtradas.append((t, val))
         ultimo_valor = val
 
-    huecos = 0
-    rebotes_descartados = 0
+    return transiciones_filtradas, duplicados_descartados, primer_evento_fue_bajada
 
-    # Construcción de pulsos iniciales
+
+def _construir_pulsos_iniciales(
+    transiciones: list[tuple[datetime, bool]],
+    desde: datetime,
+    hasta: datetime,
+    estado_previo: Any | None,
+    primer_evento_fue_bajada: bool,
+) -> tuple[list[_PulsoMut], int]:
     pulsos: list[_PulsoMut] = []
     en_marcha = False
     inicio_actual: datetime = desde
     con_hueco_actual = False
+    huecos = 0
 
     if estado_previo is not None:
         if bool(_extraer_t_y_valor(estado_previo)[1]):
@@ -153,13 +127,12 @@ def derivar_intervalos(
         else:
             en_marcha = False
     elif primer_evento_fue_bajada:
-        # El primer evento observado en la ventana fue nivel bajo (0) sin ancla previa de subida
         en_marcha = True
         inicio_actual = desde
         con_hueco_actual = True
         huecos += 1
 
-    for t, val in transiciones_filtradas:
+    for t, val in transiciones:
         if val is True:
             en_marcha = True
             inicio_actual = t
@@ -188,14 +161,17 @@ def derivar_intervalos(
             )
         )
 
-    # 4. Fusión de micro-huecos inactivos < rebote_min_s entre pulsos activos
+    return pulsos, huecos
+
+
+def _aplicar_filtros_rebote(pulsos: list[_PulsoMut], rebote_td: timedelta) -> tuple[list[_PulsoMut], int]:
+    rebotes_descartados = 0
     if rebote_td > timedelta(0) and len(pulsos) > 1:
         pulsos_fusionados: list[_PulsoMut] = [pulsos[0]]
         for p_sig in pulsos[1:]:
             p_ant = pulsos_fusionados[-1]
             hueco_inactivo = p_sig.inicio - p_ant.fin
             if timedelta(0) <= hueco_inactivo < rebote_td:
-                # Fusión: une ambos pulsos absorbiendo el micro-rebote
                 p_ant.fin = p_sig.fin
                 p_ant.abierto_al_cierre = p_sig.abierto_al_cierre
                 p_ant.con_hueco = p_ant.con_hueco or p_sig.con_hueco
@@ -204,30 +180,64 @@ def derivar_intervalos(
                 pulsos_fusionados.append(p_sig)
         pulsos = pulsos_fusionados
 
-    # 5. Descarte de pulsos activos menores a rebote_min_s (ruido)
     pulsos_validos: list[_PulsoMut] = []
     for p in pulsos:
         duracion = p.fin - p.inicio
-        # Un pulso abierto al cierre representa marcha continua hacia el día siguiente;
-        # no se descarta salvo que su duración sea 0.
         if not p.abierto_al_cierre and rebote_td > timedelta(0) and duracion < rebote_td:
             rebotes_descartados += 1
             continue
         pulsos_validos.append(p)
-    pulsos = pulsos_validos
 
-    # 6. Truncamiento fail-closed ante períodos offline
-    if periodos_offline:
-        pulsos_offline: list[_PulsoMut] = []
-        for p in pulsos:
-            p_actual = p
-            for off_inicio, _off_fin in periodos_offline:
-                if p_actual.inicio < off_inicio < p_actual.fin:
-                    p_actual.fin = off_inicio
-                    p_actual.con_hueco = True
-            if p_actual.fin > p_actual.inicio:
-                pulsos_offline.append(p_actual)
-        pulsos = pulsos_offline
+    return pulsos_validos, rebotes_descartados
+
+
+def _aplicar_truncamiento_offline(
+    pulsos: list[_PulsoMut], periodos_offline: Sequence[tuple[datetime, datetime]]
+) -> list[_PulsoMut]:
+    if not periodos_offline:
+        return pulsos
+    pulsos_offline: list[_PulsoMut] = []
+    for p in pulsos:
+        p_actual = p
+        for off_inicio, _off_fin in periodos_offline:
+            if p_actual.inicio < off_inicio < p_actual.fin:
+                p_actual.fin = off_inicio
+                p_actual.con_hueco = True
+        if p_actual.fin > p_actual.inicio:
+            pulsos_offline.append(p_actual)
+    return pulsos_offline
+
+
+def derivar_intervalos(
+    estados: Sequence[Any],
+    desde: datetime,
+    hasta: datetime,
+    politica: PoliticaDerivacion | None = None,
+    estado_previo: Any | None = None,
+    periodos_offline: Sequence[tuple[datetime, datetime]] = (),
+) -> ResultadoDerivacion:
+    """Deriva los intervalos de marcha en `[desde, hasta)` a partir de los cambios de nivel."""
+    if desde.tzinfo is None or hasta.tzinfo is None:
+        raise ValueError("desde y hasta deben tener zona UTC.")
+    if hasta <= desde:
+        raise ValueError("hasta debe ser posterior a desde.")
+
+    if politica is None:
+        politica = PoliticaDerivacion()
+    rebote_td = timedelta(seconds=politica.rebote_min_s)
+
+    previos = [e for e in estados if _extraer_t_y_valor(e)[0] < desde]
+    en_ventana = [e for e in estados if desde <= _extraer_t_y_valor(e)[0] <= hasta]
+    en_ventana.sort(key=lambda e: _extraer_t_y_valor(e)[0])
+
+    if estado_previo is None and previos:
+        previos.sort(key=lambda e: _extraer_t_y_valor(e)[0])
+        estado_previo = previos[-1]
+
+    transiciones, duplicados, primer_bajada = _filtrar_duplicados(en_ventana, estado_previo)
+    pulsos, huecos = _construir_pulsos_iniciales(transiciones, desde, hasta, estado_previo, primer_bajada)
+    pulsos, rebotes = _aplicar_filtros_rebote(pulsos, rebote_td)
+    pulsos = _aplicar_truncamiento_offline(pulsos, periodos_offline)
 
     intervalos_finales = tuple(
         IntervaloMarcha(
@@ -242,6 +252,6 @@ def derivar_intervalos(
     return ResultadoDerivacion(
         intervalos=intervalos_finales,
         huecos=huecos,
-        duplicados_descartados=duplicados_descartados,
-        rebotes_descartados=rebotes_descartados,
+        duplicados_descartados=duplicados,
+        rebotes_descartados=rebotes,
     )
