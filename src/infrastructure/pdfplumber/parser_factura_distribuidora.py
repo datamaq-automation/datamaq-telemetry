@@ -64,7 +64,12 @@ def _extraer_texto(ruta_pdf: str) -> str:
 
 
 def _extraer_texto_desde_bytes(contenido_pdf: bytes) -> str:
-    """Extrae el texto de un PDF recibido en memoria, sin escribirlo en disco."""
+    """Extrae el texto nativo de un PDF recibido en memoria, sin escribirlo en disco.
+
+    Devuelve un texto vacío si el PDF no tiene capa de texto (por ejemplo, un escaneo): decidir qué hacer en ese
+    caso, como recurrir al OCR, le corresponde a quien llama. Lanza `FacturaDistribuidoraIlegibleError` si los
+    bytes están vacíos o el PDF no se puede abrir.
+    """
     if not contenido_pdf:
         raise FacturaDistribuidoraIlegibleError("El archivo PDF está vacío.")
 
@@ -74,12 +79,7 @@ def _extraer_texto_desde_bytes(contenido_pdf: bytes) -> str:
     except Exception as e:
         raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF recibido: {e}") from e
 
-    texto = "\n".join(paginas)
-
-    if not texto.strip():
-        raise FacturaDistribuidoraIlegibleError("El PDF no contiene texto extraíble.")
-
-    return texto
+    return "\n".join(paginas)
 
 
 def _normalizar_distribuidora(texto: str) -> str:

@@ -1,8 +1,11 @@
 # src/infrastructure/pdfplumber/extractor_factura_en_memoria.py
+import logging
 import re
+from collections.abc import Callable
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.ocr.extractor_texto_ocr import texto_nativo_es_insuficiente
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     _energia_registrada,
     _extraer_texto_desde_bytes,
@@ -11,12 +14,40 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     _numero_kw,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class ExtractorFacturaEnMemoria:
-    """Extrae datos de facturas EDELAP desde bytes, sin persistencia."""
+    """Extrae datos de facturas EDELAP desde bytes, sin persistencia.
+
+    Usa el texto nativo del PDF (`pdfplumber`). Si es vacío o insuficiente (`texto_nativo_es_insuficiente`), por
+    ejemplo en un escaneo, recurre al OCR: la función se inyecta para poder simularla en los tests. El texto,
+    venga de donde venga, pasa por los mismos regexes.
+
+    El OCR es opcional y por defecto no hay ninguno (`extraer_texto_ocr=None`): el fallback queda apagado y el
+    extractor se comporta como antes de incorporarlo. Quien lo construye decide si lo activa (ver
+    `OCR_FALLBACK_HABILITADO` en `Settings`).
+    """
+
+    def __init__(self, extraer_texto_ocr: Callable[[bytes], str] | None = None) -> None:
+        self._extraer_texto_ocr = extraer_texto_ocr
+
+    def _obtener_texto(self, contenido_pdf: bytes) -> str:
+        texto_nativo = _extraer_texto_desde_bytes(contenido_pdf)
+        if not texto_nativo_es_insuficiente(texto_nativo):
+            return texto_nativo
+        if self._extraer_texto_ocr is None:
+            # Fallback apagado: se conserva el comportamiento anterior. Un PDF sin ningún texto se rechaza con este
+            # mismo mensaje (que antes lanzaba `_extraer_texto_desde_bytes`); uno con poco texto se sigue parseando.
+            if not texto_nativo.strip():
+                raise FacturaDistribuidoraIlegibleError("El PDF no contiene texto extraíble.")
+            return texto_nativo
+        # Solo se registra la cantidad de caracteres: el texto puede tener datos privados.
+        logger.info("Texto nativo insuficiente (%d caracteres): se recurre al OCR.", len(texto_nativo.strip()))
+        return self._extraer_texto_ocr(contenido_pdf)
 
     def extraer(self, contenido_pdf: bytes) -> FacturaParseadaDTO:
-        texto = _extraer_texto_desde_bytes(contenido_pdf)
+        texto = self._obtener_texto(contenido_pdf)
         distribuidora = self._validar_distribuidora(texto)
 
         periodo, contratada_punta, contratada_fp = self._extraer_periodo_y_potencias(texto)
