@@ -117,4 +117,3 @@ class FacturaDesbalanceadaError(DominioTelemetriaException):
 
 class ActivoUnifilarNoEncontradoError(DominioTelemetriaException):
     """Lanzada cuando se intenta operar con un activo unifilar mutable que no existe."""
-
