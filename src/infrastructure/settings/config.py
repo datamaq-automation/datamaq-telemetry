@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     MQTT_BUFFER_MAX_SIZE: int = 1000
     # Desvío máximo entre el reloj del Automate y el del servidor antes de marcar un estado (issue #289).
     AUTOMATE_DESVIO_MAX_S: float = 5.0
+    # Zona horaria del equipo para las marcas `t` sin zona (issue #291). Clave IANA, p. ej. America/Argentina/Buenos_Aires.
+    AUTOMATE_TZ: str = "UTC"
     MQTT_RETRY_BACKOFF_BASE_S: float = 2.0
     MQTT_RETRY_BACKOFF_MAX_S: float = 60.0
 
@@ -181,6 +183,17 @@ class Settings(BaseSettings):
         # Se levanta fuera del `except`: así la excepción de Pydantic, con los valores de entrada,
         # no queda encadenada a la que sale de acá.
         raise ConfiguracionInvalidaError(problemas) from None
+
+    @field_validator("AUTOMATE_TZ")
+    @classmethod
+    def validar_automate_tz(cls, v: str) -> str:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"AUTOMATE_TZ no es una zona IANA válida: {v!r}") from exc
+        return v
 
     @field_validator("MQTT_TOPIC_PREFIX")
     @classmethod

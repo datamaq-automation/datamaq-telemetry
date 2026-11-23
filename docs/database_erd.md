@@ -20,6 +20,7 @@ erDiagram
     DEVICES ||--o{ LOADS : "FK_device_id"
     DEVICES ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_device_id"
     DEVICES ||--o{ MACHINES : "FK_device_id"
+    DEVICES ||--o{ PRODUCCION_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
     DEVICES ||--o{ TELEMETRY_ENERGY : "FK_device_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
@@ -222,6 +223,7 @@ erDiagram
         bigint seq
         datetime recibido_en
         boolean desvio_reloj
+        boolean hora_confiable
     }
 
     FACILITIES {
@@ -393,6 +395,17 @@ erDiagram
         json notification_channels
         datetime created_at
         datetime updated_at
+    }
+
+    PRODUCCION_AUTOMATE {
+        bigint id PK
+        string device_id FK
+        int canal
+        datetime t_utc
+        bigint acumulado
+        string fuente
+        boolean hora_confiable
+        datetime recibido_en
     }
 
     SCHEDULED_STOPS {
@@ -775,6 +788,7 @@ erDiagram
 | `seq` | `BIGINT` | - | Sí |
 | `recibido_en` | `DATETIME` | - | No |
 | `desvio_reloj` | `BOOLEAN` | - | No |
+| `hora_confiable` | `BOOLEAN` | - | No |
 
 ### Tabla `facilities`
 
@@ -994,6 +1008,19 @@ erDiagram
 | `notification_channels` | `JSON` | - | No |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
+
+### Tabla `produccion_automate`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `canal` | `SMALLINT` | - | No |
+| `t_utc` | `DATETIME` | - | No |
+| `acumulado` | `BIGINT` | - | No |
+| `fuente` | `VARCHAR(10)` | - | No |
+| `hora_confiable` | `BOOLEAN` | - | No |
+| `recibido_en` | `DATETIME` | - | No |
 
 ### Tabla `scheduled_stops`
 

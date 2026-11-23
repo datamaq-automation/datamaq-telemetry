@@ -30,3 +30,16 @@ def test_upgrade_crea_la_tabla_y_downgrade_la_quita(tmp_path, monkeypatch) -> No
 
     command.downgrade(_config(), REVISION_ANTERIOR)
     assert TABLA not in inspect(engine).get_table_names()
+
+
+def test_migracion_produccion_automate_crea_y_quita_la_tabla(tmp_path, monkeypatch) -> None:
+    db = tmp_path / "produccion.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db}")
+    engine = create_engine(f"sqlite:///{db}")
+    cfg = _config()
+
+    command.upgrade(cfg, "4b5c6d7e8f9a")
+    assert "produccion_automate" in inspect(engine).get_table_names()
+
+    command.downgrade(cfg, "3a4b5c6d7e8f")
+    assert "produccion_automate" not in inspect(engine).get_table_names()

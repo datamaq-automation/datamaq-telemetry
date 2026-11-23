@@ -14,14 +14,18 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
+
+from sqlalchemy.orm import Session
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.application.dtos.dispositivo_dto import DispositivoCreateDTO  # noqa: E402
-from src.application.dtos.maquina_dto import MaquinaCreateDTO  # noqa: E402
+from src.application.dtos.maquina_dto import MaquinaCreateDTO, MaquinaUpdateDTO  # noqa: E402
 from src.application.use_cases.gestionar_dispositivos import GestionarDispositivosUseCase  # noqa: E402
 from src.application.use_cases.gestionar_maquinas import GestionarMaquinasUseCase  # noqa: E402
 from src.domain.telemetria.value_objects import MacAddress  # noqa: E402
@@ -30,6 +34,7 @@ from src.infrastructure.sqlalchemy.models import FacilityModel, OrganizationMode
 from src.infrastructure.sqlalchemy.mysql_repositories import (  # noqa: E402
     MySQLDispositivosRepository,
     MySQLMaquinasRepository,
+    MySQLTelemetriaRepository,
 )
 from src.infrastructure.yaml.repositories.organizaciones_repository import (  # noqa: E402
     YamlOrganizacionesRepository,
@@ -52,11 +57,18 @@ def provisionar_planta_y_maquina(
     planta_nombre: str = "Planta Principal",
     maquina_nombre: str = "Confeccionadora de Bolsas",
     dry_run: bool = False,
+    session_factory: Callable[[], Session] | None = None,
+    repo_orgs: Any = None,
 ) -> None:
-    session_factory = get_session_factory()
+    """Alta de planta, Smart Plus, Automate y máquina. Idempotente.
+
+    `session_factory` y `repo_orgs` se inyectan en las pruebas. Por defecto, la base de la configuración y el
+    YAML de organizaciones: en producción no se pasan.
+    """
+    session_factory = session_factory or get_session_factory()
     db = session_factory()
     try:
-        repo_orgs = YamlOrganizacionesRepository()
+        repo_orgs = repo_orgs if repo_orgs is not None else YamlOrganizacionesRepository()
         repo_devs = MySQLDispositivosRepository(db)
         repo_maquinas = MySQLMaquinasRepository(db)
 
@@ -66,6 +78,7 @@ def provisionar_planta_y_maquina(
         )
         use_case_maquinas = GestionarMaquinasUseCase(
             repo_maquinas=repo_maquinas,
+            repo_telemetria=MySQLTelemetriaRepository(db),
             repo_dispositivos=repo_devs,
         )
 
@@ -84,7 +97,7 @@ def provisionar_planta_y_maquina(
         if not dry_run:
             # Filas espejo: anclas de FK para devices.facility_id / users.organization_id
             if db.query(OrganizationModel).filter(OrganizationModel.id == org_id).first() is None:
-                db.add(OrganizationModel(id=org_id, name=org.nombre))
+                db.add(OrganizationModel(id=org_id))  # la identidad (nombre, CUIT) vive en el YAML
             if db.query(FacilityModel).filter(FacilityModel.id == planta_id).first() is None:
                 db.add(FacilityModel(id=planta_id, organization_id=org_id, name=planta.nombre))
             db.commit()
@@ -134,7 +147,7 @@ def provisionar_planta_y_maquina(
                 print(f"[+] Automate registrado: ID {aut_mac_norm} ({aut_dev_id})")
 
         # 5. Máquina Confeccionadora de Bolsas (asociada al Smart Plus)
-        maquinas = repo_maquinas.listar_maquinas()
+        maquinas = repo_maquinas.listar()
         maq = next((m for m in maquinas if m.nombre == maquina_nombre), None)
         if maq:
             print(f"[=] Máquina existente: '{maquina_nombre}' ({maq.id})")
@@ -145,9 +158,12 @@ def provisionar_planta_y_maquina(
                 maq_dto = MaquinaCreateDTO(
                     nombre=maquina_nombre,
                     dispositivo_id=sp_dev_id,
-                    umbral_marcha_w=100.0,
                 )
                 nueva_maq = use_case_maquinas.registrar_maquina(maq_dto, organizacion_id=org_id)
+                # El umbral no va en el DTO de alta: se aplica con la actualización.
+                nueva_maq = use_case_maquinas.actualizar_maquina(
+                    nueva_maq.id, MaquinaUpdateDTO.model_validate({"umbral_marcha_w": 100.0})
+                )
                 print(f"[+] Máquina creada: '{maquina_nombre}' ({nueva_maq.id}) vinculada a Smart Plus {sp_mac_norm}")
 
         print("[OK] Alta y aprovisionamiento de Planta y Confeccionadora completados con éxito.")
