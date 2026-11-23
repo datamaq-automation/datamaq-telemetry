@@ -21,10 +21,14 @@ from typing import Any, ClassVar, NamedTuple
 
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
 from src.application.use_cases.ingesta.contador_produccion_automate import ContadorProduccionAutomate
-from src.domain.automate.entities import EstadoEntradaAutomate
-from src.domain.automate.ports import RepositorioEstadosEntradaAutomatePort, RepositorioProduccionAutomatePort
+from src.domain.automate.entities import EstadoEntradaAutomate, TransicionConectividadAutomate
+from src.domain.automate.ports import (
+    RepositorioEstadosEntradaAutomatePort,
+    RepositorioProduccionAutomatePort,
+    RepositorioTransicionesConectividadPort,
+)
 from src.domain.automate.servicios import a_nivel, interpretar_marca_de_tiempo
-from src.domain.automate.value_objects import FuenteEstadoAutomate
+from src.domain.automate.value_objects import FuenteEstadoAutomate, OrigenTransicionConectividad
 from src.domain.cargas.entities import Carga
 from src.domain.cargas.ports import RepositorioCargasPort
 from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_MIN
@@ -133,6 +137,7 @@ class IngestarAutomateUseCase:
         desvio_maximo_s: float = DESVIO_MAXIMO_S_POR_DEFECTO,
         zona_automate: str = "UTC",
         repo_produccion: RepositorioProduccionAutomatePort | None = None,
+        repo_transiciones: RepositorioTransicionesConectividadPort | None = None,
     ) -> None:
         self.repo_dispositivos = repo_dispositivos
         self.disponibilidad_use_case = disponibilidad_use_case
@@ -144,6 +149,7 @@ class IngestarAutomateUseCase:
         self.desvio_maximo_s = desvio_maximo_s
         self.zona_automate = zona_automate
         self.contador_produccion = ContadorProduccionAutomate(repo_produccion) if repo_produccion else None
+        self.repo_transiciones = repo_transiciones
 
     @classmethod
     def _calculador_de_proceso(cls) -> CalculadorCadenciaProduccionService:
@@ -220,6 +226,18 @@ class IngestarAutomateUseCase:
         if not dispositivo:
             return
 
+        if dispositivo.estado != EstadoDispositivo.ONLINE:
+            dispositivo.marcar_online()
+            if self.repo_transiciones is not None:
+                self.repo_transiciones.guardar(
+                    TransicionConectividadAutomate(
+                        dispositivo_id=dispositivo.id,
+                        estado=EstadoDispositivo.ONLINE,
+                        t_utc=ahora,
+                        origen=OrigenTransicionConectividad.HEARTBEAT,
+                    )
+                )
+
         self.repo_dispositivos.actualizar_heartbeat(
             dispositivo.id,
             dispositivo.estado,
@@ -239,7 +257,17 @@ class IngestarAutomateUseCase:
             self._procesar_registro(dispositivo, registro, fuente, ahora)
 
     def _registrar_conectividad(self, dispositivo_id: str, payload: Any) -> None:
-        """`onoff` (LWT) solo se registra: no hay campos de estado documentados para persistir."""
+        """`onoff` (LWT) marca desconexión abrupta en broker."""
+        ahora = datetime.now(timezone.utc)
+        if self.repo_transiciones is not None:
+            self.repo_transiciones.guardar(
+                TransicionConectividadAutomate(
+                    dispositivo_id=dispositivo_id,
+                    estado=EstadoDispositivo.OFFLINE,
+                    t_utc=ahora,
+                    origen=OrigenTransicionConectividad.LWT,
+                )
+            )
         if self.logger:
             self.logger.info("automate_onoff", dispositivo_id=dispositivo_id, campos=sorted(_claves(payload)))
 
@@ -380,36 +408,39 @@ class IngestarAutomateUseCase:
     def _actualizar_disponibilidad_por_ppm(
         self, dispositivo_id: str, nuevo_estado: str, ppm: float, ahora: datetime
     ) -> None:
-        """Actualiza la disponibilidad infiriendo nivel de actividad según impulsos recibidos.
+        _actualizar_disponibilidad_por_ppm_helper(
+            self.disponibilidad_use_case, self.logger, dispositivo_id, nuevo_estado, ppm, ahora
+        )
 
-        Nota metrológica:
-        La conversión `potencia_simulada = ppm * 10.0` es una aproximación empírica:
-        corresponde a 'potencia estimada por pulsos (ppm*10)' utilizada exclusivamente para
-        alimentar el clasificador de disponibilidad en equipos de pulso digital Automate.
-        NO constituye una medición eléctrica directa de potencia activa ni telemetría de
-        medidor fiscal o analizador de redes. Nunca se aplica a un canal conectado a un contactor.
-        """
-        if not self.disponibilidad_use_case:
-            return
-        try:
-            # Potencia estimada por pulsos (ppm*10), no medición eléctrica directa
-            potencia_simulada = ppm * 10.0 if nuevo_estado == "MARCHA" else 0.0
-            if self.logger:
-                self.logger.debug(
-                    "potencia_estimada_por_pulsos",
-                    dispositivo_id=dispositivo_id,
-                    potencia_w=potencia_simulada,
-                    ppm=ppm,
-                    metodo="potencia estimada por pulsos (ppm*10)",
-                )
-            self.disponibilidad_use_case.clasificar_lectura(
+
+def _actualizar_disponibilidad_por_ppm_helper(
+    disponibilidad_use_case: GestionarDisponibilidadUseCase | None,
+    logger: LoggerPort | None,
+    dispositivo_id: str,
+    nuevo_estado: str,
+    ppm: float,
+    ahora: datetime,
+) -> None:
+    if not disponibilidad_use_case:
+        return
+    try:
+        potencia_simulada = ppm * 10.0 if nuevo_estado == "MARCHA" else 0.0
+        if logger:
+            logger.debug(
+                "potencia_estimada_por_pulsos",
                 dispositivo_id=dispositivo_id,
                 potencia_w=potencia_simulada,
-                recorded_at=ahora,
+                ppm=ppm,
+                metodo="potencia estimada por pulsos (ppm*10)",
             )
-        except Exception as e:
-            if self.logger:
-                self.logger.error("error_actualizar_disponibilidad_ppm", error=str(e))
+        disponibilidad_use_case.clasificar_lectura(
+            dispositivo_id=dispositivo_id,
+            potencia_w=potencia_simulada,
+            recorded_at=ahora,
+        )
+    except Exception as e:
+        if logger:
+            logger.error("error_actualizar_disponibilidad_ppm", error=str(e))
 
 
 def _claves(payload: Any) -> set[str]:
