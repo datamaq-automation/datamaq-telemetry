@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
+from src.application.use_cases.parsear_factura_pdf import ParsearFacturaPdfUseCase
 from src.domain.telemetria.exceptions import (
     FacturaDistribuidoraIlegibleError,
     OcrNoDisponibleError,
@@ -18,6 +19,7 @@ from src.infrastructure.fastapi.routes.facturas_router import (
     get_parsear_factura_pdf_use_case,
     router,
 )
+from src.infrastructure.pdfplumber import extractor_factura_en_memoria as extractor_en_memoria
 
 
 @pytest.fixture
@@ -179,3 +181,55 @@ def test_generar_informe_exitoso(client):
     assert datos["potenciaReactivaCompensacionKvar"] > 0
     assert len(datos["recomendaciones"]) > 0
     assert "resumenEjecutivo" in datos
+
+
+# --- Valores malformados del extractor real (Step 6.1) ---------------------------------------------------------------
+
+TEXTO_EDELAP_CON_TRANSPORTE = """EMPRESA DISTRIBUIDORA LA PLATA
+    Período:
+    202411 Nº de factura
+    Transporte Punta: {punta} Transporte Fuera Punta: 450.000
+    Potencia punta 605 583 1.800 1049 R
+    Potencia resto 605 583 1.800 800 R
+    Potencia valle 605 583 1.800 750 R
+    Nº de factura: 123456-1
+    Días: 30
+    Vencimientos Recargo
+    1º 10/12/2024 21.031.736,78
+    """
+
+
+def _post_con_extractor_real(client, monkeypatch, texto: str):
+    monkeypatch.setattr(extractor_en_memoria, "_extraer_texto_desde_bytes", lambda contenido: texto)
+    use_case = ParsearFacturaPdfUseCase(extractor_en_memoria.ExtractorFacturaEnMemoria())
+    client.app.dependency_overrides[get_parsear_factura_pdf_use_case] = lambda: use_case
+    return client.post(
+        "/api/v1/facturas/parsear-pdf",
+        files={"file": ("factura.pdf", b"contenido PDF", "application/pdf")},
+    )
+
+
+@pytest.mark.parametrize("punta", ["1.2.3", ".", "500."])
+def test_parsear_pdf_con_una_potencia_malformada_responde_422_y_no_un_error_del_servidor(client, monkeypatch, punta):
+    """Antes un `1.2.3` llegaba como `ValueError` sin traducir (error 500); ahora es el error de dominio de siempre."""
+    respuesta = _post_con_extractor_real(client, monkeypatch, TEXTO_EDELAP_CON_TRANSPORTE.format(punta=punta))
+
+    assert respuesta.status_code == 422
+    assert "Potencia contratada punta" in respuesta.json()["detail"]
+
+
+def test_parsear_pdf_con_un_valor_malformado_no_devuelve_el_valor_leido(client, monkeypatch):
+    respuesta = _post_con_extractor_real(client, monkeypatch, TEXTO_EDELAP_CON_TRANSPORTE.format(punta="7.7.7"))
+
+    assert respuesta.status_code == 422
+    assert "7.7.7" not in respuesta.json()["detail"]
+
+
+def test_parsear_pdf_con_un_formato_valido_sigue_respondiendo_200(client, monkeypatch):
+    respuesta = _post_con_extractor_real(client, monkeypatch, TEXTO_EDELAP_CON_TRANSPORTE.format(punta="500.000"))
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["periodo"] == "2024-11"
+    assert cuerpo["potenciaContratadaPuntaKw"] == 500.0
+    assert cuerpo["totalAPagarArs"] == 21031736.78
