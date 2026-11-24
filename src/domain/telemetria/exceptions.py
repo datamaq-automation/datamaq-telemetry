@@ -113,3 +113,7 @@ class FacturaDesbalanceadaError(DominioTelemetriaException):
     def __init__(self, mensaje: str, diferencia: Decimal | None = None) -> None:
         super().__init__(mensaje)
         self.diferencia = diferencia
+
+
+class ActivoUnifilarNoEncontradoError(DominioTelemetriaException):
+    """Lanzada cuando se intenta operar con un activo unifilar mutable que no existe."""
