@@ -99,7 +99,8 @@ jobs:
 
       - name: Instalar dependencias
         # Versiones exactas del lockfile (D1): lo mismo que instala el deploy en producción.
-        run: pip install -r requirements.lock
+        # --break-system-packages requerido por PEP 668 en el Python administrado por uv en el runner autoalojado.
+        run: pip install --break-system-packages -r requirements.lock
 
       # ---- MODO RÁPIDO: Solo cambios de configuración GitOps / docs ----
       - name: "GitOps: Validar sintaxis y esquemas YAML"
