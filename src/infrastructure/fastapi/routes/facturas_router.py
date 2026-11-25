@@ -2,6 +2,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from starlette.concurrency import run_in_threadpool
 
 from src.application.dtos.factura_dtos import (
     DiagnosticoFacturaDTO,
@@ -11,7 +12,11 @@ from src.application.use_cases.generar_diagnostico_factura import (
     GenerarDiagnosticoFacturaUseCase,
 )
 from src.application.use_cases.parsear_factura_pdf import ParsearFacturaPdfUseCase
-from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.domain.telemetria.exceptions import (
+    FacturaDistribuidoraIlegibleError,
+    OcrNoDisponibleError,
+    OcrTiempoExcedidoError,
+)
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.pdfplumber.extractor_factura_en_memoria import (
@@ -71,9 +76,10 @@ async def parsear_pdf(
             detail="El PDF supera el tamaño máximo permitido de 10 MiB.",
         )
 
+    # El parseo es síncrono y pesado (pdfplumber, y el OCR cuando se integre): fuera del event loop.
     try:
-        return use_case.ejecutar(contenido)
-    except FacturaDistribuidoraIlegibleError as exc:
+        return await run_in_threadpool(use_case.ejecutar, contenido)
+    except (FacturaDistribuidoraIlegibleError, OcrNoDisponibleError, OcrTiempoExcedidoError) as exc:
         manejar_error_http(exc)
 
 
