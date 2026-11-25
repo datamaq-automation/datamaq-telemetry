@@ -21,9 +21,9 @@ from src.application.dtos.verdad_nilm_dto import (
 
 
 def test_valida_ejemplo_sintetico_de_datamaq_ml():
-    ejemplo_path = Path("/home/agustin/proyectos_software/datamaq/datamaq-ml/docs/ejemplos/verdad_sintetica.json")
+    ejemplo_path = Path(__file__).resolve().parent.parent / "fixtures" / "nilm" / "verdad_sintetica.json"
     if not ejemplo_path.exists():
-        pytest.skip("No se encontró el archivo verdad_sintetica.json en datamaq-ml")
+        pytest.skip("No se encontró el archivo verdad_sintetica.json en fixtures")
 
     data = json.loads(ejemplo_path.read_text(encoding="utf-8"))
     dto = VerdadIntervalosDTO.model_validate(data)
