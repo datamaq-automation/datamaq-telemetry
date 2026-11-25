@@ -106,42 +106,53 @@ class MySQLIntervalosActividadRepository(RepositorioIntervalosActividadPort):
         desde: datetime,
         hasta: datetime,
         intervalos: list[IntervaloActividadCarga],
+        hasta_exclusivo: bool = False,
     ) -> int:
-        """Reescribe la ventana preservando lo que corrigió una persona.
+        """Reescribe la ventana preservando lo que corrigió una persona, en una sola transacción.
 
         Las filas con origen `CORRECCION_HUMANA` no se borran ni se pisan, y además se
         excluye del alta cualquier intervalo cuya ventana temporal ya esté ocupada por
         una de ellas: reprocesar no puede deshacer una corrección.
+
+        Si algo falla a mitad (por ejemplo una ventana repetida en el lote, que choca con
+        la unicidad de la tabla), se revierte todo: la ventana queda como estaba antes.
         """
-        existentes = (
-            self.db.query(LoadActivityIntervalModel)
-            .filter(
+        try:
+            consulta = self.db.query(LoadActivityIntervalModel).filter(
                 LoadActivityIntervalModel.device_id == dispositivo_id,
                 LoadActivityIntervalModel.start_at >= desde,
-                LoadActivityIntervalModel.start_at <= hasta,
             )
-            .all()
-        )
-        protegidas = {
-            (m.start_at, m.end_at) for m in existentes if m.origin == OrigenClasificacionCarga.CORRECCION_HUMANA.value
-        }
-        for model in existentes:
-            if (model.start_at, model.end_at) not in protegidas:
-                self.db.delete(model)
-        self.db.flush()
+            if hasta_exclusivo:
+                consulta = consulta.filter(LoadActivityIntervalModel.start_at < hasta)
+            else:
+                consulta = consulta.filter(LoadActivityIntervalModel.start_at <= hasta)
+            existentes = consulta.all()
 
-        escritos = 0
-        for intervalo in intervalos:
-            if (intervalo.inicio_at, intervalo.fin_at) in protegidas:
-                continue
-            model = LoadActivityIntervalModel(
-                device_id=intervalo.dispositivo_id,
-                start_at=intervalo.inicio_at,
-                end_at=intervalo.fin_at,
-            )
-            self._aplicar(model, intervalo)
-            self.db.add(model)
-            escritos += 1
+            protegidas = {
+                (m.start_at, m.end_at)
+                for m in existentes
+                if m.origin == OrigenClasificacionCarga.CORRECCION_HUMANA.value
+            }
+            for model in existentes:
+                if (model.start_at, model.end_at) not in protegidas:
+                    self.db.delete(model)
+            self.db.flush()
 
-        self.db.commit()
-        return escritos
+            escritos = 0
+            for intervalo in intervalos:
+                if (intervalo.inicio_at, intervalo.fin_at) in protegidas:
+                    continue
+                model = LoadActivityIntervalModel(
+                    device_id=intervalo.dispositivo_id,
+                    start_at=intervalo.inicio_at,
+                    end_at=intervalo.fin_at,
+                )
+                self._aplicar(model, intervalo)
+                self.db.add(model)
+                escritos += 1
+
+            self.db.commit()
+            return escritos
+        except Exception:
+            self.db.rollback()
+            raise

@@ -9,17 +9,23 @@
 ```mermaid
 erDiagram
     CHARACTERIZATION_CAMPAIGNS ||--o{ CAMPAIGN_SAMPLES : "FK_campaign_id"
+    DEVICES ||--o{ ACTIVOS_UNIFILAR : "FK_device_id"
     DEVICES ||--o{ AUDITORIA_CAMBIOS_TI : "FK_device_id"
     DEVICES ||--o{ AUDITORIA_CONFIGURACION_DISPOSITIVOS : "FK_dispositivo_id"
     DEVICES ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_device_id"
     DEVICES ||--o{ DEVICE_ALERTS : "FK_device_id"
     DEVICES ||--o{ DEVICE_STATUS_LOGS : "FK_device_id"
     DEVICES ||--o{ DISPOSITIVO_DIAGNOSTICOS : "FK_device_id"
+    DEVICES ||--o{ ESTADOS_ENTRADA_AUTOMATE : "FK_device_id"
+    DEVICES ||--o{ LOADS : "FK_automate_device_id"
     DEVICES ||--o{ LOADS : "FK_device_id"
     DEVICES ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_device_id"
     DEVICES ||--o{ MACHINES : "FK_device_id"
+    DEVICES ||--o{ PRODUCCION_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
     DEVICES ||--o{ TELEMETRY_ENERGY : "FK_device_id"
+    DEVICES ||--o{ TRANSICIONES_CONECTIVIDAD_AUTOMATE : "FK_device_id"
+    FACILITIES ||--o{ ACTIVOS_UNIFILAR : "FK_planta_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
     LOADS ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_load_id"
     LOADS ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_load_id"
@@ -35,6 +41,27 @@ erDiagram
     USERS ||--o{ OAUTH_REFRESH_TOKENS : "FK_user_id"
     USERS ||--o{ TOKENS_ACCESO_PERSONAL : "FK_usuario_id"
     USERS ||--o{ USER_FACILITY_ACCESS : "FK_user_id"
+
+    ACTIVOS_UNIFILAR {
+        string id PK
+        string planta_id FK
+        string nombre
+        string tipo
+        string parent_id
+        string device_id FK
+        float tension_nominal_v
+        float potencia_nominal_kw
+        float capacidad_nominal_kva
+        string categoria_uso
+        boolean uso_significativo
+        float posicion_x
+        float posicion_y
+        float ancho
+        float alto
+        int orden
+        datetime creado_en
+        datetime actualizado_en
+    }
 
     AUDIT_LOGS {
         string id PK
@@ -176,6 +203,7 @@ erDiagram
         boolean invertido
         json polaridad_ti
         json offsets_angulares
+        decimal ct_ratio
         string categoria_tarifaria
         boolean penalizacion_reactiva_aplica
         datetime created_at
@@ -208,6 +236,19 @@ erDiagram
         datetime ultimo_acceso_en
         datetime expira_en
         boolean revocado
+    }
+
+    ESTADOS_ENTRADA_AUTOMATE {
+        bigint id PK
+        string device_id FK
+        int canal
+        boolean valor
+        datetime t_utc
+        string fuente
+        bigint seq
+        datetime recibido_en
+        boolean desvio_reloj
+        boolean hora_confiable
     }
 
     FACILITIES {
@@ -286,6 +327,12 @@ erDiagram
         datetime signature_measured_at
         boolean is_active
         string notes
+        string nodo_alimentacion_id
+        string automate_device_id FK
+        int canal_entrada
+        int nivel_activo
+        string tipo_proceso
+        string forma_arranque
         datetime created_at
         datetime updated_at
     }
@@ -373,6 +420,17 @@ erDiagram
         json notification_channels
         datetime created_at
         datetime updated_at
+    }
+
+    PRODUCCION_AUTOMATE {
+        bigint id PK
+        string device_id FK
+        int canal
+        datetime t_utc
+        bigint acumulado
+        string fuente
+        boolean hora_confiable
+        datetime recibido_en
     }
 
     SCHEDULED_STOPS {
@@ -466,6 +524,14 @@ erDiagram
         datetime creado_en
     }
 
+    TRANSICIONES_CONECTIVIDAD_AUTOMATE {
+        bigint id PK
+        string device_id FK
+        string estado
+        datetime t_utc
+        string origen
+    }
+
     USER_FACILITY_ACCESS {
         string user_id PK
         string facility_id PK
@@ -499,6 +565,34 @@ erDiagram
 ```
 
 ## 2. Detalle de Tablas e Índices
+
+### Tabla `activos_unifilar`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(64)` | **PRIMARY KEY** | No |
+| `planta_id` | `VARCHAR(64)` | FK -> `facilities.id` | No |
+| `nombre` | `VARCHAR(128)` | - | No |
+| `tipo` | `VARCHAR(17)` | - | No |
+| `parent_id` | `VARCHAR(64)` | - | Sí |
+| `device_id` | `VARCHAR(64)` | FK -> `devices.id` | Sí |
+| `tension_nominal_v` | `FLOAT` | - | No |
+| `potencia_nominal_kw` | `FLOAT` | - | Sí |
+| `capacidad_nominal_kva` | `FLOAT` | - | Sí |
+| `categoria_uso` | `VARCHAR(64)` | - | Sí |
+| `uso_significativo` | `BOOLEAN` | - | No |
+| `posicion_x` | `FLOAT` | - | Sí |
+| `posicion_y` | `FLOAT` | - | Sí |
+| `ancho` | `FLOAT` | - | Sí |
+| `alto` | `FLOAT` | - | Sí |
+| `orden` | `INTEGER` | - | No |
+| `creado_en` | `DATETIME` | - | No |
+| `actualizado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_activos_unifilar_device`: (`device_id`)
+- `idx_activos_unifilar_parent`: (`parent_id`)
+- `idx_activos_unifilar_planta`: (`planta_id`)
 
 ### Tabla `audit_logs`
 
@@ -695,6 +789,7 @@ erDiagram
 | `invertido` | `BOOLEAN` | - | No |
 | `polaridad_ti` | `JSON` | - | Sí |
 | `offsets_angulares` | `JSON` | - | Sí |
+| `ct_ratio` | `NUMERIC(10, 4)` | - | Sí |
 | `categoria_tarifaria` | `VARCHAR(10)` | - | No |
 | `penalizacion_reactiva_aplica` | `BOOLEAN` | - | No |
 | `created_at` | `DATETIME` | - | No |
@@ -741,6 +836,21 @@ erDiagram
 **Índices:**
 - `idx_dispositivos_confiables_hash` (UNIQUE): (`token_hash`)
 - `idx_dispositivos_confiables_usuario`: (`usuario_id`)
+
+### Tabla `estados_entrada_automate`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `canal` | `SMALLINT` | - | No |
+| `valor` | `BOOLEAN` | - | No |
+| `t_utc` | `DATETIME` | - | No |
+| `fuente` | `VARCHAR(10)` | - | No |
+| `seq` | `BIGINT` | - | Sí |
+| `recibido_en` | `DATETIME` | - | No |
+| `desvio_reloj` | `BOOLEAN` | - | No |
+| `hora_confiable` | `BOOLEAN` | - | No |
 
 ### Tabla `facilities`
 
@@ -834,6 +944,12 @@ erDiagram
 | `signature_measured_at` | `DATETIME` | - | Sí |
 | `is_active` | `BOOLEAN` | - | No |
 | `notes` | `TEXT` | - | Sí |
+| `nodo_alimentacion_id` | `VARCHAR(36)` | - | Sí |
+| `automate_device_id` | `VARCHAR(36)` | FK -> `devices.id` | Sí |
+| `canal_entrada` | `SMALLINT` | - | Sí |
+| `nivel_activo` | `SMALLINT` | - | No |
+| `tipo_proceso` | `VARCHAR(20)` | - | Sí |
+| `forma_arranque` | `VARCHAR(30)` | - | Sí |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
 
@@ -955,6 +1071,19 @@ erDiagram
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
 
+### Tabla `produccion_automate`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `canal` | `SMALLINT` | - | No |
+| `t_utc` | `DATETIME` | - | No |
+| `acumulado` | `BIGINT` | - | No |
+| `fuente` | `VARCHAR(10)` | - | No |
+| `hora_confiable` | `BOOLEAN` | - | No |
+| `recibido_en` | `DATETIME` | - | No |
+
 ### Tabla `scheduled_stops`
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
@@ -1075,6 +1204,16 @@ erDiagram
 **Índices:**
 - `idx_tokens_pat_prefijo_estado`: (`prefijo`, `revocado_en`, `expira_en`)
 - `idx_tokens_pat_usuario`: (`usuario_id`)
+
+### Tabla `transiciones_conectividad_automate`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `estado` | `VARCHAR(10)` | - | No |
+| `t_utc` | `DATETIME` | - | No |
+| `origen` | `VARCHAR(20)` | - | No |
 
 ### Tabla `user_facility_access`
 

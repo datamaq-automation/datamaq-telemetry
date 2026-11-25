@@ -4,12 +4,29 @@ import logging
 import os
 import secrets
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.domain.oauth.services import URIS_REDIRECT_CLAUDE_POR_DEFECTO
+
+
+class ConfiguracionInvalidaError(ValueError):
+    """La configuración del entorno no es válida.
+
+    Nombra los campos con problema y el motivo, pero nunca sus valores: el valor de una variable
+    puede ser un secreto y no debe aparecer en la excepción ni en los logs.
+    """
+
+    def __init__(self, problemas: list[str]) -> None:
+        self.problemas = tuple(problemas)
+        super().__init__("configuración inválida: " + "; ".join(problemas))
+
+
+def _describir_error(error: Any) -> str:
+    campo = ".".join(str(parte) for parte in error["loc"]) or "(configuración)"
+    return f"{campo}: {error['msg']}"
 
 
 class Settings(BaseSettings):
@@ -65,6 +82,10 @@ class Settings(BaseSettings):
     MQTT_LOG_LEVEL: str = "WARNING"
     # Buffer de resiliencia MQTT ante caídas de BD (#60)
     MQTT_BUFFER_MAX_SIZE: int = 1000
+    # Desvío máximo entre el reloj del Automate y el del servidor antes de marcar un estado (issue #289).
+    AUTOMATE_DESVIO_MAX_S: float = 5.0
+    # Zona horaria del equipo para las marcas `t` sin zona (issue #291). Clave IANA, p. ej. America/Argentina/Buenos_Aires.
+    AUTOMATE_TZ: str = "UTC"
     MQTT_RETRY_BACKOFF_BASE_S: float = 2.0
     MQTT_RETRY_BACKOFF_MAX_S: float = 60.0
 
@@ -146,7 +167,33 @@ class Settings(BaseSettings):
         ),
         env_file_encoding="utf-8",
         extra="ignore",
+        # Sin esto, un error de validación incluye el diccionario de entrada: cualquier secreto del
+        # entorno (contraseñas, claves) aparecería en la excepción y en los logs. Con esto, el error
+        # nombra solo los campos con problema.
+        hide_input_in_errors=True,
     )
+
+    def __init__(self, **datos: Any) -> None:
+        try:
+            super().__init__(**datos)
+        except ValidationError as exc:
+            problemas = [_describir_error(error) for error in exc.errors(include_url=False)]
+        else:
+            return
+        # Se levanta fuera del `except`: así la excepción de Pydantic, con los valores de entrada,
+        # no queda encadenada a la que sale de acá.
+        raise ConfiguracionInvalidaError(problemas) from None
+
+    @field_validator("AUTOMATE_TZ")
+    @classmethod
+    def validar_automate_tz(cls, v: str) -> str:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"AUTOMATE_TZ no es una zona IANA válida: {v!r}") from exc
+        return v
 
     @field_validator("MQTT_TOPIC_PREFIX")
     @classmethod

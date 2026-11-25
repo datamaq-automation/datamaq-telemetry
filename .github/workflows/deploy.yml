@@ -1,13 +1,16 @@
 name: CD Deploy
 
 # CD de producción de datamaq-telemetry: despliega a producción (main, api, 8885).
-# Se dispara con el push a main o a mano (workflow_dispatch) sobre main. Staging se despliega aparte
+# Se dispara solo a mano (workflow_dispatch) sobre main. Staging se despliega aparte
 # (deploy-staging.yml, solo workflow_dispatch). No vuelve a correr el gauntlet: la condición es de proceso
 # (no se mergea a main un PR con CI rojo o sin terminar; el padre lo verifica con `gh pr checks`).
 # Requiere bootstrap previo en el VPS (clon, .venv, systemd, BD, mosquitto, .env).
 on:
-  push:
-    branches: [main]
+  # Sin `push` a main: los deploys a producción son manuales, por DevOps con confirmación del dueño
+  # (decisions/2026-11-21_deploys-manuales-por-devops.md, repo padre datamaq). Para reactivar el
+  # disparo automático, si el dueño automatiza de nuevo, restaurar aquí:
+  #   push:
+  #     branches: [main]
   workflow_dispatch:
 
 jobs:

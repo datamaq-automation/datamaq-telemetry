@@ -55,4 +55,76 @@ def test_analizador_fasorial_diagnostico_general():
     )
     diag = AnalizadorFasorialService.diagnosticar_lectura("dev-test", lectura)
     assert "desfasaje" in diag.diagnostico_general.lower() or "cruce" in diag.diagnostico_general.lower()
-    assert "V_S" in diag.recomendacion_hardware or "V_T" in diag.recomendacion_hardware
+    assert "bornes" in diag.recomendacion_hardware.lower() or "v_s" in diag.recomendacion_hardware.lower()
+
+
+def test_analizador_fasorial_detecta_desfasaje_fase_r():
+    """Incidente #87: Detectar anomalía de desfasaje cruzado o polaridad en Fase R."""
+    lectura = LecturaInstantanea(
+        id=2,
+        dispositivo_id="trafo-2",
+        registrado_en=datetime.now(timezone.utc),
+        fase_r=MedicionFase(
+            potencia_activa=PotenciaActiva(5000.0),
+            potencia_reactiva=PotenciaReactiva(-25000.0),
+        ),
+        fase_s=MedicionFase(
+            potencia_activa=PotenciaActiva(20000.0),
+            potencia_reactiva=PotenciaReactiva(5000.0),
+        ),
+        fase_t=MedicionFase(
+            potencia_activa=PotenciaActiva(20000.0),
+            potencia_reactiva=PotenciaReactiva(5000.0),
+        ),
+    )
+    diag = AnalizadorFasorialService.diagnosticar_lectura("trafo-2", lectura)
+    assert any("Fase R con desfasaje cruzado" in a for a in diag.alertas_fasoriales)
+    assert not diag.rotacion_correcta
+
+
+def test_analizador_fasorial_ignora_fases_sin_ti_en_bifasico():
+    """Trafo 1 y 2: Cuando fases_con_ti es ('R', 'S'), no emitir alertas de desfasaje sobre fase T sin TI."""
+    lectura = LecturaInstantanea(
+        id=3,
+        dispositivo_id="trafo-2-bifasico",
+        registrado_en=datetime.now(timezone.utc),
+        fase_r=MedicionFase(
+            potencia_activa=PotenciaActiva(20000.0),
+            potencia_reactiva=PotenciaReactiva(5000.0),
+        ),
+        fase_s=MedicionFase(
+            potencia_activa=PotenciaActiva(20000.0),
+            potencia_reactiva=PotenciaReactiva(5000.0),
+        ),
+        fase_t=MedicionFase(
+            potencia_activa=PotenciaActiva(2000.0),
+            potencia_reactiva=PotenciaReactiva(-20000.0),  # T desfasada pero sin TI
+        ),
+    )
+    # Sin monitoreo en T
+    diag = AnalizadorFasorialService.diagnosticar_lectura("trafo-2-bifasico", lectura, fases_con_ti=["R", "S"])
+    assert not any("Fase T" in a for a in diag.alertas_fasoriales)
+    assert diag.rotacion_correcta
+
+
+def test_analizador_fasorial_detecta_banco_capacitores_en_vacio():
+    """Incidente #87: Carga capacitiva pura fuera de turno (banco de capacitores sin carga activa)."""
+    lectura = LecturaInstantanea(
+        id=4,
+        dispositivo_id="trafo-banco",
+        registrado_en=datetime.now(timezone.utc),
+        fase_r=MedicionFase(
+            potencia_activa=PotenciaActiva(-150.0),  # P ≈ 0
+            potencia_reactiva=PotenciaReactiva(-40000.0),  # -40 kvar banco
+        ),
+        fase_s=MedicionFase(
+            potencia_activa=PotenciaActiva(0.0),
+            potencia_reactiva=PotenciaReactiva(-40000.0),
+        ),
+        fase_t=MedicionFase(
+            potencia_activa=PotenciaActiva(0.0),
+            potencia_reactiva=PotenciaReactiva(0.0),
+        ),
+    )
+    diag = AnalizadorFasorialService.diagnosticar_lectura("trafo-banco", lectura, fases_con_ti=["R", "S"])
+    assert any("Carga puramente capacitiva" in a for a in diag.alertas_fasoriales)

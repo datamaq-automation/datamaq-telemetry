@@ -33,7 +33,8 @@ class ProponerFirmasInferidasUseCase:
     def _procesar_candidata_emparejada(
         self, carga: Carga, candidata: CargaCandidata, hasta: datetime, actualizadas: list[str], protegidas: list[str]
     ) -> None:
-        if carga.firma and carga.firma.origen == OrigenFirma.CAMPANA:
+        # Una firma medida (campaña o contacto del autómata) no la reemplaza una inferencia del motor.
+        if carga.firma and carga.firma.origen in (OrigenFirma.CAMPANA, OrigenFirma.MEDIDA_CONTACTOR):
             protegidas.append(carga.nombre)
         else:
             carga.firma = self._construir_firma_inferida(candidata, hasta)
