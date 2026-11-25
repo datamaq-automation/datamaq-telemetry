@@ -106,6 +106,7 @@ class DeviceModel(Base):
     invertido: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     polaridad_ti: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     offsets_angulares: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    ct_ratio: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
     categoria_tarifaria: Mapped[str] = mapped_column(String(10), default="T2", nullable=False)
     penalizacion_reactiva_aplica: Mapped[bool] = mapped_column(default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
