@@ -1,6 +1,7 @@
 """src/application/dtos/dispositivo_dto.py."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -28,6 +29,7 @@ class DispositivoBaseDTO(BaseModel):
     penalizacion_reactiva_aplica: bool = True
     invertido: bool = False
     orden_fases: list[str] | None = None
+    ct_ratio: Decimal | float | None = None
 
 
 class DispositivoCreateDTO(DispositivoBaseDTO):
@@ -44,6 +46,7 @@ class DispositivoUpdateDTO(BaseModel):
     correccion_angular_fases: str | None = Field(None, description="Ej: R:-60,S:60")
     invertido: bool | None = None
     orden_fases: list[str] | None = None
+    ct_ratio: Decimal | float | None = None
     categoria_tarifaria: str | None = Field(
         None,
         description="Categoría tarifaria de la distribuidora (string libre), p. ej. T1-R, T2, T3-BT, T3-MT, T5M12",
@@ -74,6 +77,7 @@ class CalibracionDispositivoRequestDTO(BaseModel):
     invertido: bool | None = Field(None, description="Inversión global de polaridad TI")
     polaridad_ti: dict[str, Any] | None = Field(None, description="Polaridad individual de TI por fase")
     offsets_angulares: dict[str, Any] | None = Field(None, description="Compensación angular continua por fase")
+    ct_ratio: Decimal | float | None = Field(None, description="Relación de transformación de corriente (CT ratio)")
     motivo: str = Field(..., min_length=5, description="Justificación técnica obligatoria del cambio")
 
     @field_validator("orden_fases")
@@ -101,6 +105,7 @@ class CalibracionDispositivoResponseDTO(BaseModel):
     invertido: bool = False
     polaridad_ti: dict[str, Any] | None = None
     offsets_angulares: dict[str, Any] | None = None
+    ct_ratio: Decimal | float | None = None
     updated_at: datetime
     mensaje: str = "Calibración actualizada exitosamente"
 

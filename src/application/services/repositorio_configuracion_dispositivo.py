@@ -9,6 +9,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import ClassVar
 
 
@@ -20,6 +21,7 @@ class ConfiguracionCalibracionDispositivo:
     invertido: bool = False
     polaridad_ti: dict[str, bool] | None = None
     offsets_angulares: dict[str, float] | None = None
+    ct_ratio: Decimal | float | None = None
 
 
 Cargador = Callable[[str, int], ConfiguracionCalibracionDispositivo | None]

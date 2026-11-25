@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -21,6 +22,7 @@ CAMPOS_CALIBRACION: tuple[str, ...] = (
     "invertido",
     "polaridad_ti",
     "offsets_angulares",
+    "ct_ratio",
 )
 
 
@@ -39,6 +41,11 @@ def _normalizar_valor(campo: str, val: Any) -> Any:
         return None
     if campo == "invertido":
         return bool(val)
+    if campo == "ct_ratio":
+        try:
+            return Decimal(str(val))
+        except Exception:
+            return val
     return val
 
 

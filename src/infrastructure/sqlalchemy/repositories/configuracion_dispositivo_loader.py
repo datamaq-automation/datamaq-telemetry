@@ -22,6 +22,7 @@ def crear_cargador_sql(session_factory: Callable[[], Session]):
                         invertido=bool(dev.invertido),
                         polaridad_ti=dev.polaridad_ti,
                         offsets_angulares=dev.offsets_angulares,
+                        ct_ratio=dev.ct_ratio,
                     )
             return None
         finally:
