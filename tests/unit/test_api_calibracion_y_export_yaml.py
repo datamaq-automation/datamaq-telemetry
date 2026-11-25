@@ -1,5 +1,6 @@
 """tests/unit/test_api_calibracion_y_export_yaml.py — Pruebas de API de calibración y exportación de respaldo YAML."""
 
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -132,6 +133,7 @@ def test_calibracion_superadmin_exitosa_200(db_session: Session) -> None:
         "invertido": True,
         "polaridad_ti": {"R": False, "S": True, "T": False},
         "offsets_angulares": {"R": 180.0, "S": -60.0, "T": 0.0},
+        "ct_ratio": 20.0,
         "motivo": "Corrección técnica autorizada por ingeniero",
     }
     response = client.patch(f"/api/v1/dispositivos/{DEV_ID}/calibracion", json=payload)
@@ -144,11 +146,13 @@ def test_calibracion_superadmin_exitosa_200(db_session: Session) -> None:
     assert data["invertido"] is True
     assert data["polaridad_ti"] == {"R": False, "S": True, "T": False}
     assert data["offsets_angulares"] == {"R": 180.0, "S": -60.0, "T": 0.0}
+    assert float(data["ct_ratio"]) == 20.0
 
     # Verificar mutación en DB
     dev = db_session.query(DeviceModel).filter(DeviceModel.id == DEV_ID).one()
     assert dev.orden_fases == "S-R-T"
     assert dev.invertido is True
+    assert dev.ct_ratio == Decimal("20.0")
 
     # Verificar inserción de auditoría
     auditorias = (
@@ -157,7 +161,10 @@ def test_calibracion_superadmin_exitosa_200(db_session: Session) -> None:
         .all()
     )
     campos_auditados = {a.campo_modificado for a in auditorias}
-    assert {"orden_fases", "invertido", "polaridad_ti", "offsets_angulares"} <= campos_auditados
+    assert {"orden_fases", "invertido", "polaridad_ti", "offsets_angulares", "ct_ratio"} <= campos_auditados
+    aud_ct = next(a for a in auditorias if a.campo_modificado == "ct_ratio")
+    assert aud_ct.valor_anterior is None
+    assert Decimal(aud_ct.valor_nuevo) == Decimal("20.0")
 
     # Verificar invalidación de caché
     cached = repo_cache.obtener_configuracion("AABBCCDDEE01", 0)
@@ -184,6 +191,7 @@ def test_exportar_organizaciones_yaml_dry_run(db_session: Session, tmp_path: Pat
     medidor = planta["medidores"][0]
     assert medidor["dispositivo_id"] == DEV_ID
     assert medidor["orden_fases"] == "R-S-T"
+    assert "ct_ratio" not in medidor or medidor.get("ct_ratio") is None
 
 
 def test_exportar_organizaciones_yaml_escribe_archivo(db_session: Session, tmp_path: Path) -> None:
@@ -201,6 +209,7 @@ def test_exportar_organizaciones_yaml_actualiza_archivo_existente(db_session: Se
     dev.orden_fases = "T-S-R"
     dev.invertido = True
     dev.offsets_angulares = {"R": 60.0}
+    dev.ct_ratio = Decimal("50.0")
     db_session.commit()
 
     target_file = tmp_path / "organizaciones.yml"
@@ -238,6 +247,7 @@ def test_exportar_organizaciones_yaml_actualiza_archivo_existente(db_session: Se
     assert medidor["orden_fases"] == "T-S-R"
     assert medidor["invertido"] is True
     assert medidor["offsets_angulares"] == {"R": 60.0}
+    assert medidor["ct_ratio"] == 50.0
 
 
 def test_exportar_organizaciones_yaml_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, db_session: Session) -> None:
@@ -247,3 +257,33 @@ def test_exportar_organizaciones_yaml_cli(monkeypatch: pytest.MonkeyPatch, tmp_p
 
     exportar_main()
     assert Path(target_file).exists()
+
+
+def test_cargador_sql_y_dominio_mapea_ct_ratio(db_session: Session) -> None:
+    from src.infrastructure.sqlalchemy.repositories.configuracion_dispositivo_loader import crear_cargador_sql
+
+    dev = db_session.query(DeviceModel).filter(DeviceModel.id == DEV_ID).one()
+    dev.ct_ratio = Decimal("40.0")
+    db_session.commit()
+
+    cargador = crear_cargador_sql(lambda: db_session)
+    cfg = cargador(DEV_MAC.replace(":", ""), 0)
+    assert cfg is not None
+    assert cfg.ct_ratio == Decimal("40.0")
+
+
+def test_calibracion_sin_ct_ratio_reporta_none_sin_asumir_defecto(db_session: Session) -> None:
+    dev = db_session.query(DeviceModel).filter(DeviceModel.id == DEV_ID).one()
+    assert dev.ct_ratio is None
+
+    app = _crear_app(db_session, claims={"id": "admin-1", "sub": "admin-1", "rol": "superadmin"})
+    client = TestClient(app)
+
+    resp = client.patch(
+        f"/api/v1/dispositivos/{DEV_ID}/calibracion",
+        json={"orden_fases": "R-T-S", "motivo": "Cambio sin tocar ct_ratio"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["ct_ratio"] is None
+    db_session.refresh(dev)
+    assert dev.ct_ratio is None

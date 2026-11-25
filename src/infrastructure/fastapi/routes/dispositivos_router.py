@@ -119,6 +119,7 @@ def _auditar_cambios_dispositivo(
         "fases_con_ti",
         "ct_fases_invertidas",
         "correccion_angular_fases",
+        "ct_ratio",
     )
     cambios_calibracion = {
         c: {"anterior": getattr(dev_previo, c, None), "nuevo": getattr(dto, c, None)}
@@ -284,6 +285,7 @@ def actualizar_calibracion_endpoint(
             invertido=bool(dev.invertido),
             polaridad_ti=dev.polaridad_ti,
             offsets_angulares=dev.offsets_angulares,
+            ct_ratio=dev.ct_ratio,
             updated_at=dev.updated_at,
             mensaje="Calibración actualizada exitosamente",
         )

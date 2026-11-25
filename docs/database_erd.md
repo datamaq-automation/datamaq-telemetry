@@ -203,6 +203,7 @@ erDiagram
         boolean invertido
         json polaridad_ti
         json offsets_angulares
+        decimal ct_ratio
         string categoria_tarifaria
         boolean penalizacion_reactiva_aplica
         datetime created_at
@@ -788,6 +789,7 @@ erDiagram
 | `invertido` | `BOOLEAN` | - | No |
 | `polaridad_ti` | `JSON` | - | Sí |
 | `offsets_angulares` | `JSON` | - | Sí |
+| `ct_ratio` | `NUMERIC(10, 4)` | - | Sí |
 | `categoria_tarifaria` | `VARCHAR(10)` | - | No |
 | `penalizacion_reactiva_aplica` | `BOOLEAN` | - | No |
 | `created_at` | `DATETIME` | - | No |

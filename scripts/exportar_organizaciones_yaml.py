@@ -40,6 +40,8 @@ def _actualizar_medidor_existente(medidor: dict[str, Any], dev: DeviceModel) -> 
         medidor["polaridad_ti"] = dev.polaridad_ti
     if dev.offsets_angulares is not None:
         medidor["offsets_angulares"] = dev.offsets_angulares
+    if dev.ct_ratio is not None:
+        medidor["ct_ratio"] = float(dev.ct_ratio)
 
 
 def _actualizar_yaml_existente(
@@ -81,20 +83,21 @@ def _construir_yaml_desde_db(db: Session) -> dict[str, Any]:
         for p in plantas_por_org.get(org.id, []):
             medidores_list: list[dict[str, Any]] = []
             for d in devs_por_planta.get(p.id, []):
-                medidores_list.append(
-                    {
-                        "id": f"meter-{d.id[:8]}",
-                        "dispositivo_id": d.id,
-                        "device_uid": d.device_uid,
-                        "tag_ubicacion": d.tag_location or d.name,
-                        "tipo_instalacion": d.installation_type,
-                        "fases_con_ti": d.phases_with_ct,
-                        "orden_fases": d.orden_fases,
-                        "invertido": bool(d.invertido),
-                        "polaridad_ti": d.polaridad_ti,
-                        "offsets_angulares": d.offsets_angulares,
-                    }
-                )
+                medidor_data = {
+                    "id": f"meter-{d.id[:8]}",
+                    "dispositivo_id": d.id,
+                    "device_uid": d.device_uid,
+                    "tag_ubicacion": d.tag_location or d.name,
+                    "tipo_instalacion": d.installation_type,
+                    "fases_con_ti": d.phases_with_ct,
+                    "orden_fases": d.orden_fases,
+                    "invertido": bool(d.invertido),
+                    "polaridad_ti": d.polaridad_ti,
+                    "offsets_angulares": d.offsets_angulares,
+                }
+                if d.ct_ratio is not None:
+                    medidor_data["ct_ratio"] = float(d.ct_ratio)
+                medidores_list.append(medidor_data)
             plantas_list.append({"id": p.id, "nombre": p.name, "medidores": medidores_list})
         org_list.append({"id": org.id, "nombre": org.id, "plantas": plantas_list})
 
