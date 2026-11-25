@@ -8,7 +8,9 @@ on:
 jobs:
   gauntlet:
     name: Gauntlet (integridad, ruff, pyright, unit, cobertura, integración)
-    runs-on: ubuntu-latest
+    # Decisión 2026-11-21 (decisions/2026-11-21_ci-en-runner-autoalojado.md): CI en el runner propio
+    # `datamaq-ci` porque la facturación de GitHub Actions bloquea los runners de GitHub.
+    runs-on: [self-hosted, linux, datamaq-ci]
     env:
       APP_ENV: test
     steps:
@@ -97,7 +99,8 @@ jobs:
 
       - name: Instalar dependencias
         # Versiones exactas del lockfile (D1): lo mismo que instala el deploy en producción.
-        run: pip install -r requirements.lock
+        # --break-system-packages requerido por PEP 668 en el Python administrado por uv en el runner autoalojado.
+        run: pip install --break-system-packages -r requirements.lock
 
       # ---- MODO RÁPIDO: Solo cambios de configuración GitOps / docs ----
       - name: "GitOps: Validar sintaxis y esquemas YAML"

@@ -59,6 +59,9 @@ class OrigenClasificacionCarga(str, Enum):
 
     REGLA = "REGLA"
     CORRECCION_HUMANA = "CORRECCION_HUMANA"
+    # Salida del motor NILM de datamaq-ml: un modelo lo infirió del agregado, no una regla
+    # fija ni una persona. Cabe en `origin` VARCHAR(20) sin migración.
+    INFERIDA = "INFERIDA"
 
 
 class OrigenFirma(str, Enum):
@@ -73,6 +76,13 @@ class OrigenFirma(str, Enum):
     CHAPA = "CHAPA"
     CAMPANA = "CAMPANA"
     INFERIDA = "INFERIDA"
+    # Una persona validó una firma inferida y la promovió. Es la única que el catálogo de
+    # datamaq-ml acepta como firma de referencia (ver `ExportarFirmasConfirmadasUseCase`).
+    CONFIRMADA = "CONFIRMADA"
+    # Medida por el contacto NA del autómata (issue #289). Es verdad de terreno, no validación humana:
+    # CONFIRMADA sigue significando que una persona la validó. La transición automática a
+    # CONFIRMADA NO está habilitada; el exportador la aceptará cuando el dueño lo decida.
+    MEDIDA_CONTACTOR = "MEDIDA_CONTACTOR"
 
 
 @dataclass(frozen=True)
@@ -390,3 +400,24 @@ class CargaCandidata:
     apagados: int
     ciclos_por_dia: float | None
     on_off: bool
+
+
+class TipoProcesoCarga(str, Enum):
+    """Qué mueve el motor en la planta. Lo usa el análisis por proceso (bombeo de agua o de pasta)."""
+
+    BOMBA_AGUA = "BOMBA_AGUA"
+    BOMBA_PASTA = "BOMBA_PASTA"
+    OTRO = "OTRO"
+
+
+class FormaArranque(str, Enum):
+    """Cómo arranca el motor. Cambia la firma de potencia que se ve en el medidor (issue #289)."""
+
+    DIRECTO = "DIRECTO"
+    ESTRELLA_TRIANGULO = "ESTRELLA_TRIANGULO"
+    VARIADOR = "VARIADOR"
+    ARRANQUE_SUAVE = "ARRANQUE_SUAVE"
+
+
+CANAL_AUTOMATE_MIN = 1
+CANAL_AUTOMATE_MAX = 12

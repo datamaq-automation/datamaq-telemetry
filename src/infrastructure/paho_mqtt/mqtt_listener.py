@@ -31,6 +31,13 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLParadasProgramadasRepository,
     MySQLTelemetriaRepository,
 )
+from src.infrastructure.sqlalchemy.repositories.cargas_repository import MySQLCargasRepository
+from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_repository import (
+    MySQLEstadosEntradaAutomateRepository,
+)
+from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import (
+    MySQLProduccionAutomateRepository,
+)
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 logger = get_logger("mqtt_listener")
@@ -93,6 +100,11 @@ def _despachar_mensaje_mqtt(
     disponibilidad_use_case: Any,
     publicador: PublicadorEventosPort | None,
     permitir_auto_registro: bool,
+    repo_cargas: Any = None,
+    repo_estados_automate: Any = None,
+    desvio_maximo_s: float = 5.0,
+    zona_automate: str = "UTC",
+    repo_produccion_automate: Any = None,
 ) -> None:
     if topic.startswith("auto24v4m/"):
         from src.application.use_cases.ingesta.ingestar_automate import IngestarAutomateUseCase
@@ -102,6 +114,11 @@ def _despachar_mensaje_mqtt(
             disponibilidad_use_case=disponibilidad_use_case,
             logger=logger,
             permitir_auto_registro=permitir_auto_registro,
+            repo_cargas=repo_cargas,
+            repo_estados=repo_estados_automate,
+            desvio_maximo_s=desvio_maximo_s,
+            zona_automate=zona_automate,
+            repo_produccion=repo_produccion_automate,
         )
         automate_use_case.ejecutar(topic, payload)
     elif topic.startswith("pro15/"):
@@ -347,6 +364,11 @@ class MQTTListener:
                 disponibilidad_use_case=disponibilidad_use_case,
                 publicador=self.publicador,
                 permitir_auto_registro=self.settings.MQTT_AUTO_REGISTER_DEVICES,
+                repo_cargas=MySQLCargasRepository(db),
+                repo_estados_automate=sin_escritura_si(sin_escritura, MySQLEstadosEntradaAutomateRepository(db)),
+                desvio_maximo_s=self.settings.AUTOMATE_DESVIO_MAX_S,
+                zona_automate=self.settings.AUTOMATE_TZ,
+                repo_produccion_automate=sin_escritura_si(sin_escritura, MySQLProduccionAutomateRepository(db)),
             )
         finally:
             db.close()

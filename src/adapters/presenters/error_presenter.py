@@ -18,9 +18,11 @@ from src.domain.auth.exceptions import (
 )
 from src.domain.cargas.exceptions import (
     CampanaNoEncontradaError,
+    CanalAutomateYaAsignadoError,
     CargaNoEncontradaError,
     DominioCargasException,
     FirmaCargaInvalidaError,
+    FirmaNoConfirmableError,
     IntervaloActividadNoEncontradoError,
 )
 from src.domain.disponibilidad.exceptions import (
@@ -95,6 +97,8 @@ class ErrorPresenter:
             ),
         ):
             return 403, {"error": "Forbidden", "mensaje": exc.mensaje}
+        elif isinstance(exc, (FirmaNoConfirmableError, CanalAutomateYaAsignadoError)):
+            return 409, {"error": "Conflict", "mensaje": exc.mensaje}
         elif isinstance(exc, CapacitacionYaRegistradaError):
             return 409, {"error": "Conflict", "mensaje": exc.mensaje}
         elif isinstance(

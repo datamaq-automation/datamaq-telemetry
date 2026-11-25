@@ -77,9 +77,12 @@ class DiagnosticoTIService:
     @staticmethod
     def _calcular_errores_para_candidato(
         registros: list[dict], orden: tuple[str, ...], invertido: bool
-    ) -> tuple[float, float, list[int]]:
-        """Calcula errores promedio y signos de Q para un candidato."""
+    ) -> tuple[float, float, list[int], int, int]:
+        """Calcula errores promedio, signos de Q y conteo de muestras con P negativa."""
         errs_s, errs_fp, q_signs = [], [], []
+        p_neg_count = 0
+        total_p_evaluadas = 0
+
         for reg in registros:
             meds = (
                 MedicionFase(p=reg.get("p_r"), q=reg.get("q_r"), s=reg.get("s_r"), fp=reg.get("fp_r")),
@@ -88,6 +91,10 @@ class DiagnosticoTIService:
             )
             transformadas = DiagnosticoTIService.aplicar_transformacion_ti(meds[0], meds[1], meds[2], orden, invertido)
             for med in transformadas.values():
+                if med.p is not None:
+                    total_p_evaluadas += 1
+                    if med.p < -10.0:
+                        p_neg_count += 1
                 if med.p is not None and med.q is not None and med.s is not None:
                     err = DiagnosticoTIService.error_coherencia_s(med.p, med.q, med.s)
                     if not math.isnan(err):
@@ -98,16 +105,18 @@ class DiagnosticoTIService:
                         errs_fp.append(err)
                 if med.q is not None:
                     q_signs.append(1 if med.q > 0 else -1 if med.q < 0 else 0)
+
         err_s_prom = sum(errs_s) / len(errs_s) if errs_s else 0.0
         err_fp_prom = sum(errs_fp) / len(errs_fp) if errs_fp else 0.0
-        return err_s_prom, err_fp_prom, q_signs
+        return err_s_prom, err_fp_prom, q_signs, p_neg_count, total_p_evaluadas
 
     @staticmethod
     def rankear_candidatos(
         registros: list[dict],
         fases_con_ti: tuple[str, ...],
+        es_consumo: bool = True,
     ) -> list[CandidatoTI]:
-        """Rankea candidatos según coherencia fasorial promedio."""
+        """Rankea candidatos según coherencia fasorial promedio y viabilidad física de potencia activa."""
         ordenes = [("R", "S", "T"), ("S", "R", "T"), ("R", "T", "S")]
         if len(fases_con_ti) == 2:
             ordenes = [o for o in ordenes if o[0] in fases_con_ti and o[1] in fases_con_ti]
@@ -115,11 +124,19 @@ class DiagnosticoTIService:
         candidatos: list[CandidatoTI] = []
         for orden in ordenes:
             for invertido in [False, True]:
-                err_s_prom, err_fp_prom, q_signs = DiagnosticoTIService._calcular_errores_para_candidato(
-                    registros, orden, invertido
+                err_s_prom, err_fp_prom, q_signs, p_neg_count, total_p = (
+                    DiagnosticoTIService._calcular_errores_para_candidato(registros, orden, invertido)
                 )
-                if err_s_prom or err_fp_prom or q_signs:
-                    score = max(0.0, 100.0 - (0.7 * err_s_prom + 0.3 * err_fp_prom)) / 100.0
+                if err_s_prom or err_fp_prom or q_signs or total_p:
+                    base_score = max(0.0, 100.0 - (0.7 * err_s_prom + 0.3 * err_fp_prom)) / 100.0
+                    p_neg_ratio = (p_neg_count / total_p) if total_p > 0 else 0.0
+                    if es_consumo and p_neg_ratio > 0.0:
+                        # Penalización física: instalaciones de consumo no pueden tener P < 0
+                        factor_penalizacion = max(0.0, 1.0 - (p_neg_ratio * 0.95))
+                        score = round(base_score * factor_penalizacion, 4)
+                    else:
+                        score = round(base_score, 4)
+
                     q_sign_mode = max(q_signs, key=q_signs.count) if q_signs else 0
                     q_coherencia_str = (
                         "Q positiva (inductivo)"
@@ -129,5 +146,7 @@ class DiagnosticoTIService:
                         else "Q ≈ 0"
                     )
                     justificacion = f"Error S: {err_s_prom:.1f}%, Error FP: {err_fp_prom:.1f}%, {q_coherencia_str}"
+                    if es_consumo and p_neg_ratio > 0.05:
+                        justificacion += f", Inviable: P negativa ({p_neg_ratio:.0%})"
                     candidatos.append(CandidatoTI(orden, invertido, score, justificacion))
         return sorted(candidatos, key=lambda c: c.score, reverse=True)

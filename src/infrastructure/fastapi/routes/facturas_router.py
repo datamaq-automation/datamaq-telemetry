@@ -1,0 +1,92 @@
+# src/infrastructure/fastapi/routes/facturas_router.py
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+
+from src.application.dtos.factura_dtos import (
+    DiagnosticoFacturaDTO,
+    FacturaParseadaDTO,
+)
+from src.application.use_cases.generar_diagnostico_factura import (
+    GenerarDiagnosticoFacturaUseCase,
+)
+from src.application.use_cases.parsear_factura_pdf import ParsearFacturaPdfUseCase
+from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.fastapi.dependencies import get_usuario_actual
+from src.infrastructure.fastapi.error_handler import manejar_error_http
+from src.infrastructure.pdfplumber.extractor_factura_en_memoria import (
+    ExtractorFacturaEnMemoria,
+)
+
+# Autenticación a nivel del router: ambos endpoints exigen usuario autenticado. No se pide rol de
+# escritura porque son stateless (no persisten nada). El parseo con OCR consume CPU: sin login sería
+# una superficie de abuso.
+router = APIRouter(
+    prefix="/api/v1/facturas",
+    tags=["Facturas"],
+    dependencies=[Depends(get_usuario_actual)],
+)
+
+MAX_TAMANO_PDF_BYTES = 10 * 1024 * 1024
+
+
+def get_parsear_factura_pdf_use_case() -> ParsearFacturaPdfUseCase:
+    return ParsearFacturaPdfUseCase(ExtractorFacturaEnMemoria())
+
+
+def get_generar_diagnostico_factura_use_case() -> GenerarDiagnosticoFacturaUseCase:
+    return GenerarDiagnosticoFacturaUseCase()
+
+
+@router.post(
+    "/parsear-pdf",
+    response_model=FacturaParseadaDTO,
+    status_code=status.HTTP_200_OK,
+)
+async def parsear_pdf(
+    file: Annotated[UploadFile, File(...)],
+    use_case: Annotated[
+        ParsearFacturaPdfUseCase,
+        Depends(get_parsear_factura_pdf_use_case),
+    ],
+) -> FacturaParseadaDTO:
+    if file.content_type != "application/pdf":
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="El archivo debe ser un PDF.",
+        )
+
+    contenido = await file.read(MAX_TAMANO_PDF_BYTES + 1)
+    await file.close()
+
+    if not contenido:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El archivo PDF está vacío.",
+        )
+
+    if len(contenido) > MAX_TAMANO_PDF_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="El PDF supera el tamaño máximo permitido de 10 MiB.",
+        )
+
+    try:
+        return use_case.ejecutar(contenido)
+    except FacturaDistribuidoraIlegibleError as exc:
+        manejar_error_http(exc)
+
+
+@router.post(
+    "/generar-informe",
+    response_model=DiagnosticoFacturaDTO,
+    status_code=status.HTTP_200_OK,
+)
+def generar_informe(
+    factura: FacturaParseadaDTO,
+    use_case: Annotated[
+        GenerarDiagnosticoFacturaUseCase,
+        Depends(get_generar_diagnostico_factura_use_case),
+    ],
+) -> DiagnosticoFacturaDTO:
+    return use_case.ejecutar(factura)

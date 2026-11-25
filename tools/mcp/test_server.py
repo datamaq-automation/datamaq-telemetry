@@ -17,10 +17,13 @@ from tools.mcp.server import (
     _cobertura_fases,
     _limpiar_rate_limit_pat,
     datamaq_analizar_factor_potencia,
+    datamaq_auditar_balance_factura,
     datamaq_consultar_alertas,
     datamaq_consultar_calidad_enre628,
+    datamaq_consultar_facturas_distribuidora,
     datamaq_consultar_penalizaciones,
     datamaq_consultar_potencia_reciente,
+    datamaq_diagnosticar_anomalias_electricas,
     datamaq_listar_plantas,
     datamaq_optimizar_capacidad_convenida,
     datamaq_reportar_consumo_periodo,
@@ -50,6 +53,9 @@ def test_herramientas_registradas():
         "datamaq_consultar_alertas",
         "datamaq_consultar_penalizaciones",
         "datamaq_consultar_potencia_reciente",
+        "datamaq_diagnosticar_anomalias_electricas",
+        "datamaq_consultar_facturas_distribuidora",
+        "datamaq_auditar_balance_factura",
     }
     assert nombres_herramientas == esperadas, f"Diferencia en herramientas: {nombres_herramientas ^ esperadas}"
 
@@ -1290,3 +1296,287 @@ async def test_datamaq_consultar_potencia_reciente_error_404_planta_inexistente(
 
     with pytest.raises(RuntimeError, match=r"Error 404.*no existe"):
         await datamaq_consultar_potencia_reciente(planta_id="inexistente")
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas_degradada():
+    """Prueba el diagnóstico de desbalance de fases y anomalías de tensión/corriente degradadas."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "voltage_a": 220.0,
+                        "voltage_b": 221.0,
+                        "voltage_c": 219.0,
+                        "current_a": 100.0,
+                        "current_b": 98.0,
+                        "current_c": 102.0,
+                        "desbalance_tension": 2.5,
+                    },
+                    {
+                        "voltage_a": 250.0,
+                        "voltage_b": 210.0,
+                        "voltage_c": 180.0,
+                        "current_a": 120.0,
+                        "current_b": 50.0,
+                        "current_c": 40.0,
+                        "desbalance_tension": 18.0,
+                    },
+                ],
+            )
+        if "/api/v1/alertas" in request.url.path:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "tipo_alerta": "DESBALANCE_TENSION",
+                        "severidad": "CRITICAL",
+                        "mensaje": "Desbalance de tensión excede 15%",
+                        "fecha_inicio": "2026-11-09T10:00:00Z",
+                    }
+                ],
+            )
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-1", horas=24)
+
+    assert diag["dispositivo_id"] == "medidor-1"
+    assert diag["muestras_analizadas"] == 2
+    assert diag["supera_umbral_critico_15_pct"] is True
+    assert diag["anomalias_sobretension_count"] == 1
+    assert diag["anomalias_subtension_count"] == 1
+    assert diag["alertas_abiertas_count"] == 1
+    assert "degradada" in diag["diagnostico"].lower()
+    assert "descargo_tecnico" in diag
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas_normal():
+    """Prueba diagnóstico cuando todas las variables están dentro de los rangos nominales."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "voltage_a": 220.0,
+                        "voltage_b": 220.5,
+                        "voltage_c": 219.5,
+                        "current_a": 50.0,
+                        "current_b": 50.2,
+                        "current_c": 49.8,
+                    }
+                ],
+            )
+        if "/api/v1/alertas" in request.url.path:
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-ok", horas=12)
+
+    assert diag["dispositivo_id"] == "medidor-ok"
+    assert diag["muestras_analizadas"] == 1
+    assert diag["supera_umbral_critico_15_pct"] is False
+    assert diag["anomalias_sobretension_count"] == 0
+    assert diag["anomalias_subtension_count"] == 0
+    assert diag["alertas_abiertas_count"] == 0
+    assert "normal" in diag["diagnostico"].lower()
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas_sin_datos():
+    """Prueba manejo defensivo cuando no hay lecturas registradas."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(200, json=[])
+        if "/api/v1/alertas" in request.url.path:
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-vacio", horas=24)
+
+    assert diag["muestras_analizadas"] == 0
+    assert "sin lecturas" in diag["diagnostico"].lower()
+
+
+def test_datamaq_diagnosticar_anomalias_electricas_validacion_horas():
+    """Valida rechazo sincrónico si horas está fuera de [1, 720]."""
+    import asyncio
+
+    with pytest.raises(ValueError, match=r"horas debe estar comprendido entre 1 y 720"):
+        asyncio.run(datamaq_diagnosticar_anomalias_electricas("medidor-1", horas=0))
+
+    with pytest.raises(ValueError, match=r"horas debe estar comprendido entre 1 y 720"):
+        asyncio.run(datamaq_diagnosticar_anomalias_electricas("medidor-1", horas=721))
+
+
+@pytest.mark.asyncio
+async def test_datamaq_diagnosticar_anomalias_electricas_fallo_telemetria_defensivo():
+    """Prueba que un fallo en el endpoint de telemetría retorna advertencia sin excepción."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/telemetria/instantaneous/" in request.url.path:
+            return httpx.Response(500, json={"detail": "Error interno"})
+        if "/api/v1/alertas" in request.url.path:
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    diag = await datamaq_diagnosticar_anomalias_electricas("medidor-error", horas=24)
+
+    assert diag["muestras_analizadas"] == 0
+    assert "advertencia_telemetria" in diag
+
+
+# ==============================================================================
+# Herramientas de Facturación Oficial y Auditoría Contable (Tools #9 y #10)
+# ==============================================================================
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_facturas_distribuidora_sin_y_con_anio():
+    """Prueba la consulta del histórico de facturas y el filtrado opcional por año."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/sge/plantas/durax/facturas-distribuidora"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "f-1",
+                    "periodo": "2026-09",
+                    "proveedor": "edesur",
+                    "tarifa": "T3 BT",
+                    "importe_total_ars": 5000000.00,
+                    "importe_potencia_ars": 1200000.00,
+                    "importe_energia_ars": 3000000.00,
+                    "recargo_exceso_ars": 50000.00,
+                    "penalizacion_reactiva_ars": 0.00,
+                    "importe_impuestos_ars": 750000.00,
+                    "potencia_contratada_punta_kw": 848.40,
+                    "potencia_adquirida_punta_kw": 800.00,
+                },
+                {
+                    "id": "f-2",
+                    "periodo": "2025-12",
+                    "proveedor": "edesur",
+                    "tarifa": "T3 BT",
+                    "importe_total_ars": 4500000.00,
+                    "importe_potencia_ars": 1100000.00,
+                    "importe_energia_ars": 2800000.00,
+                    "recargo_exceso_ars": 0.00,
+                    "penalizacion_reactiva_ars": 10000.00,
+                    "importe_impuestos_ars": 590000.00,
+                    "potencia_contratada_punta_kw": 848.40,
+                    "potencia_adquirida_punta_kw": 790.00,
+                },
+            ],
+        )
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    todas = await datamaq_consultar_facturas_distribuidora("durax")
+    assert len(todas) == 2
+    assert todas[0]["periodo"] == "2026-09"
+    assert todas[0]["total_facturado_ars"] == 5000000.00
+
+    solo_2026 = await datamaq_consultar_facturas_distribuidora("durax", anio=2026)
+    assert len(solo_2026) == 1
+    assert solo_2026[0]["periodo"] == "2026-09"
+
+    solo_2024 = await datamaq_consultar_facturas_distribuidora("durax", anio=2024)
+    assert len(solo_2024) == 0
+
+
+def test_datamaq_consultar_facturas_distribuidora_validaciones():
+    """Valida rechazo sincrónico ante planta_id vacío o anio fuera de rango."""
+    import asyncio
+
+    with pytest.raises(ValueError, match=r"planta_id no puede ser vacío"):
+        asyncio.run(datamaq_consultar_facturas_distribuidora(""))
+
+    with pytest.raises(ValueError, match=r"planta_id no puede ser vacío"):
+        asyncio.run(datamaq_consultar_facturas_distribuidora("   "))
+
+    with pytest.raises(ValueError, match=r"anio debe ser un año calendario"):
+        asyncio.run(datamaq_consultar_facturas_distribuidora("durax", anio=1999))
+
+    with pytest.raises(ValueError, match=r"anio debe ser un año calendario"):
+        asyncio.run(datamaq_consultar_facturas_distribuidora("durax", anio=2101))
+
+
+@pytest.mark.asyncio
+async def test_datamaq_consultar_facturas_distribuidora_respuesta_vacia():
+    """Prueba manejo cuando no hay facturas registradas en la planta."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=[])
+
+    set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
+
+    facturas = await datamaq_consultar_facturas_distribuidora("planta-nueva")
+    assert facturas == []
+
+
+def test_datamaq_auditar_balance_factura_cuadratura():
+    """Prueba la validación determinista de balance contable con tolerancia de $1.00 ARS."""
+    res_exacto = datamaq_auditar_balance_factura(
+        total_facturado_ars=1000.00,
+        cargo_potencia_ars=300.00,
+        cargo_energia_ars=500.00,
+        recargo_exceso_ars=50.00,
+        penalizacion_reactiva_ars=50.00,
+        otros_impuestos_ars=100.00,
+    )
+    assert res_exacto["cuadra"] is True
+    assert res_exacto["discrepancia_ars"] == 0.0
+    assert "descargo_normativo" in res_exacto
+
+    res_tolerancia = datamaq_auditar_balance_factura(
+        total_facturado_ars=1000.50,
+        cargo_potencia_ars=300.00,
+        cargo_energia_ars=500.00,
+        recargo_exceso_ars=50.00,
+        penalizacion_reactiva_ars=50.00,
+        otros_impuestos_ars=100.00,
+    )
+    assert res_tolerancia["cuadra"] is True
+    assert abs(res_tolerancia["discrepancia_ars"] - 0.50) < 1e-4
+
+    res_desbalance = datamaq_auditar_balance_factura(
+        total_facturado_ars=1200.00,
+        cargo_potencia_ars=300.00,
+        cargo_energia_ars=500.00,
+        recargo_exceso_ars=50.00,
+        penalizacion_reactiva_ars=50.00,
+        otros_impuestos_ars=100.00,
+    )
+    assert res_desbalance["cuadra"] is False
+    assert abs(res_desbalance["discrepancia_ars"] - 200.00) < 1e-4
+    assert "excede la tolerancia" in res_desbalance["mensaje"]
+
+
+def test_datamaq_auditar_balance_factura_valores_por_defecto():
+    """Valida funcionamiento con recargos e impuestos omitidos (0.0 por defecto)."""
+    res = datamaq_auditar_balance_factura(
+        total_facturado_ars=800.00,
+        cargo_potencia_ars=300.00,
+        cargo_energia_ars=500.00,
+    )
+    assert res["cuadra"] is True
+    assert res["discrepancia_ars"] == 0.0
+    assert res["detalle"]["recargo_exceso_ars"] == 0.0
+    assert res["detalle"]["penalizacion_reactiva_ars"] == 0.0
+    assert res["detalle"]["otros_impuestos_ars"] == 0.0

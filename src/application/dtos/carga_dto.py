@@ -7,12 +7,14 @@ from src.application.dtos.tipos import FechaHoraUTC
 from src.domain.cargas.value_objects import (
     CategoriaCarga,
     EstadoCampana,
+    FormaArranque,
     MotivoDescarte,
     NaturalezaElectrica,
     OrigenClasificacionCarga,
     OrigenFirma,
     PatronOperacion,
     TipoCampana,
+    TipoProcesoCarga,
 )
 
 
@@ -52,6 +54,13 @@ class CargaUpdateDTO(BaseModel):
     patron_operacion: PatronOperacion | None = None
     potencia_nominal_w: float | None = Field(None, gt=0.0)
     activa: bool | None = None
+    # Ubicación y conexión con el autómata (issue #289). None no cambia el campo; no hay forma de borrarlo por aquí.
+    nodo_alimentacion_id: str | None = Field(None, min_length=1, max_length=36)
+    automate_device_id: str | None = Field(None, min_length=1, max_length=36)
+    canal_entrada: int | None = Field(None, ge=1, le=12)
+    nivel_activo: int | None = Field(None, ge=0, le=1)
+    tipo_proceso: TipoProcesoCarga | None = None
+    forma_arranque: FormaArranque | None = None
 
 
 class FirmaManualRequestDTO(BaseModel):
@@ -65,6 +74,20 @@ class FirmaManualRequestDTO(BaseModel):
     duracion_apagado_s: float | None = Field(None, gt=0.0)
 
 
+class ConfirmarFirmaRequestDTO(BaseModel):
+    """Ajustes opcionales al confirmar una firma inferida.
+
+    Sin body se confirma tal como la infirió el motor. `potencia_nominal_kw` reemplaza la
+    potencia de la firma, y `tolerancia_kw` la dispersión (la misma convención que usa el
+    catálogo de datamaq-ml). Si la carga ya está CONFIRMADA, los ajustes se ignoran.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    potencia_nominal_kw: float | None = Field(default=None, gt=0.0)
+    tolerancia_kw: float | None = Field(default=None, gt=0.0)
+
+
 class CargaResponseDTO(CargaBaseDTO):
     id: str
     categoria: CategoriaCarga
@@ -75,6 +98,12 @@ class CargaResponseDTO(CargaBaseDTO):
     firma: FirmaCargaDTO | None = None
     esta_caracterizada: bool
     activa: bool
+    nodo_alimentacion_id: str | None = None
+    automate_device_id: str | None = None
+    canal_entrada: int | None = None
+    nivel_activo: int = 1
+    tipo_proceso: TipoProcesoCarga | None = None
+    forma_arranque: FormaArranque | None = None
     creado_en: FechaHoraUTC
     actualizado_en: FechaHoraUTC
     model_config = ConfigDict(from_attributes=True)

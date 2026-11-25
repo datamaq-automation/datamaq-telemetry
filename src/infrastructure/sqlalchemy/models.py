@@ -106,6 +106,7 @@ class DeviceModel(Base):
     invertido: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     polaridad_ti: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     offsets_angulares: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    ct_ratio: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
     categoria_tarifaria: Mapped[str] = mapped_column(String(10), default="T2", nullable=False)
     penalizacion_reactiva_aplica: Mapped[bool] = mapped_column(default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
@@ -525,16 +526,17 @@ class AuditoriaChangeContraseniaModel(Base):
     usuario: Mapped["UserModel"] = relationship()
 
 
-# Reexportación de modelos de auditoría
+from src.infrastructure.sqlalchemy.activos_unifilar_models import ActivoUnifilarModel  # noqa: E402, F401
 from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402
     AuditoriaChangesTIModel,
     AuditoriaConfiguracionDispositivoModel,
 )
-
-# Reexportación de modelos OAuth 2.0 PKCE para compatibilidad y registro en Base.metadata
-from src.infrastructure.sqlalchemy.models_tokens_mcp import (  # noqa: E402, F401
-    TokenAccesoPersonalModel,
+from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401
+    EstadoEntradaAutomateModel,
+    ProduccionAutomateModel,
+    TransicionConectividadAutomateModel,
 )
+from src.infrastructure.sqlalchemy.models_tokens_mcp import TokenAccesoPersonalModel  # noqa: E402, F401
 from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401
     OAuthClientModel,
     OAuthCodeModel,
