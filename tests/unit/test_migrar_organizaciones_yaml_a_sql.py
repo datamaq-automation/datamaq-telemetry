@@ -24,6 +24,51 @@ def db_session():
         conn.exec_driver_sql("PRAGMA foreign_keys = ON")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
+        # Sembrar dispositivos para satisfacer la FK facility_device_layouts.device_id y activos_unifilar.device_id -> devices.id
+        from src.infrastructure.sqlalchemy.models import DeviceModel
+        from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
+        repo_yaml = YamlOrganizacionesRepository(data_dir="data")
+        dev_ids_seen = set()
+        for raw in repo_yaml._cargar_organizaciones_raw():
+            for p in raw.get("plantas", []):
+                for m in p.get("medidores", []) or []:
+                    dev_id = m.get("dispositivo_id")
+                    if dev_id and dev_id not in dev_ids_seen:
+                        dev_ids_seen.add(dev_id)
+                        session.add(
+                            DeviceModel(
+                                id=dev_id,
+                                facility_id=None,
+                                device_uid=dev_id,
+                                name=m.get("nombre", f"Medidor {dev_id}"),
+                            )
+                        )
+                for d in p.get("dispositivos_layout", []) or []:
+                    dev_id = d.get("dispositivo_id") or d.get("device_id")
+                    if dev_id and dev_id not in dev_ids_seen:
+                        dev_ids_seen.add(dev_id)
+                        session.add(
+                            DeviceModel(
+                                id=dev_id,
+                                facility_id=None,
+                                device_uid=dev_id,
+                                name=f"Layout {dev_id}",
+                            )
+                        )
+                for n in p.get("nodos_unifilar", []) or []:
+                    dev_id = n.get("device_id")
+                    if dev_id and dev_id not in dev_ids_seen:
+                        dev_ids_seen.add(dev_id)
+                        session.add(
+                            DeviceModel(
+                                id=dev_id,
+                                facility_id=None,
+                                device_uid=dev_id,
+                                name=f"Activo {dev_id}",
+                            )
+                        )
+        session.commit()
         yield session
 
 
@@ -49,6 +94,10 @@ def test_dry_run_no_modifica_bd(db_session: Session):
     res = ejecutar_migracion(data_dir="data", dry_run=True, forzar=False, session=db_session)
     assert res["guardados"] == 0
 
+    # Precedencia estricta: dry_run=True con forzar=True no debe persistir
+    res_conflicto = ejecutar_migracion(data_dir="data", dry_run=True, forzar=True, session=db_session)
+    assert res_conflicto["guardados"] == 0
+
     assert db_session.query(OrganizationModel).count() == 0
     assert db_session.query(FacilityModel).count() == 0
 
@@ -70,10 +119,21 @@ def test_migracion_idempotente_dos_corridas_sin_duplicados(db_session: Session):
     assert total_plantas_1 == total_plantas_2
     assert res1["organizaciones"] == res2["organizaciones"]
 
+    # Verificar que el flag de calibración en devices se sincronizó
+    from src.infrastructure.sqlalchemy.models import DeviceModel
+
+    trafo_2 = db_session.query(DeviceModel).filter(DeviceModel.id == "c91713f1-0621-4a33-9279-c5327a317d96").first()
+    if trafo_2 and hasattr(trafo_2, "energia_desde_potencia_corregida"):
+        assert trafo_2.energia_desde_potencia_corregida is True
+
 
 def test_verificador_paridad_detecta_paridad_total(db_session: Session):
-    """Verifica que tras la migración, la paridad matemática YAML ↔ MySQL sea 100% GREEN."""
+    """Verifica que tras la migración y el sembrado unifilar, la paridad matemática YAML ↔ MySQL sea 100% GREEN."""
+    from scripts.seed_activos_unifilar_desde_yaml import sembrar_activos_unifilar
+    from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
     ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
+    sembrar_activos_unifilar(db_session, YamlOrganizacionesRepository(data_dir="data"), dry_run=False)
 
     es_par, discrepancias = verificar_paridad(data_dir="data", session=db_session)
     assert es_par is True
@@ -82,7 +142,11 @@ def test_verificador_paridad_detecta_paridad_total(db_session: Session):
 
 def test_verificador_paridad_detecta_discrepancia_intencional(db_session: Session):
     """Verifica que si se altera un solo caracter en MySQL, el verificador detecte el fallo."""
+    from scripts.seed_activos_unifilar_desde_yaml import sembrar_activos_unifilar
+    from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
     ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
+    sembrar_activos_unifilar(db_session, YamlOrganizacionesRepository(data_dir="data"), dry_run=False)
 
     # Introducir discrepancia intencional
     primera_org = db_session.query(OrganizationModel).first()

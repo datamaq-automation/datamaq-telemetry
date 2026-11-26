@@ -162,34 +162,33 @@ def verificar_paridad(
                             f"Layout '{d_dev_id}' posición difiere: YAML=({x_y}, {y_y}) vs SQL=({d_s.posicion.x}, {d_s.posicion.y})"
                         )
 
-            # Comparar activos unifilares (#296 / #324) si hay activos en base
+            # Comparar activos unifilares (#296 / #324)
             from src.infrastructure.sqlalchemy.repositories.activos_unifilar_repository import (
                 MySQLActivosUnifilarRepository,
             )
 
             repo_activos = MySQLActivosUnifilarRepository(db_sess)
             activos_sql = {a.id: a for a in repo_activos.listar_por_planta(p_id)}
-            if activos_sql:
-                nodos_yaml = {n.id: n for n in repo_yaml.obtener_nodos_unifilar(p_id)}
-                if set(nodos_yaml.keys()) != set(activos_sql.keys()):
-                    discrepancias.append(
-                        f"Planta '{p_id}' unifilar difiere en IDs: YAML={set(nodos_yaml.keys())} vs SQL={set(activos_sql.keys())}"
-                    )
-                for n_id, n_y in nodos_yaml.items():
-                    if n_id in activos_sql:
-                        a_s = activos_sql[n_id]
-                        if n_y.nombre != a_s.nombre:
-                            discrepancias.append(
-                                f"Activo unifilar '{n_id}' nombre difiere: YAML='{n_y.nombre}' vs SQL='{a_s.nombre}'"
-                            )
-                        if (n_y.padre_id or None) != (a_s.parent_id or None):
-                            discrepancias.append(
-                                f"Activo unifilar '{n_id}' padre difiere: YAML='{n_y.padre_id}' vs SQL='{a_s.parent_id}'"
-                            )
-                        if (n_y.dispositivo_id or None) != (a_s.device_id or None):
-                            discrepancias.append(
-                                f"Activo unifilar '{n_id}' dispositivo difiere: YAML='{n_y.dispositivo_id}' vs SQL='{a_s.device_id}'"
-                            )
+            nodos_yaml = {n.id: n for n in repo_yaml.obtener_nodos_unifilar(p_id)}
+            if set(nodos_yaml.keys()) != set(activos_sql.keys()):
+                discrepancias.append(
+                    f"Planta '{p_id}' unifilar difiere en IDs: YAML={set(nodos_yaml.keys())} vs SQL={set(activos_sql.keys())}"
+                )
+            for n_id, n_y in nodos_yaml.items():
+                if n_id in activos_sql:
+                    a_s = activos_sql[n_id]
+                    if n_y.nombre != a_s.nombre:
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' nombre difiere: YAML='{n_y.nombre}' vs SQL='{a_s.nombre}'"
+                        )
+                    if (n_y.parent_id or None) != (a_s.parent_id or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' padre difiere: YAML='{n_y.parent_id}' vs SQL='{a_s.parent_id}'"
+                        )
+                    if (n_y.device_id or None) != (a_s.device_id or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' dispositivo difiere: YAML='{n_y.device_id}' vs SQL='{a_s.device_id}'"
+                        )
 
     if session is not None:
         _ejecutar_comparacion(session)
@@ -209,6 +208,12 @@ def main() -> None:
         type=str,
         default="data",
         help="Directorio donde reside organizaciones.yml (default: 'data').",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        default=False,
+        help="Modo estricto: falla con código 1 si se detecta cualquier discrepancia.",
     )
 
     args = parser.parse_args()
