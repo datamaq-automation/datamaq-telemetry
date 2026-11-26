@@ -116,6 +116,9 @@ class DeviceModel(Base):
     ct_ratio: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
     categoria_tarifaria: Mapped[str] = mapped_column(String(10), default="T2", nullable=False)
     penalizacion_reactiva_aplica: Mapped[bool] = mapped_column(default=True, nullable=False)
+    energia_desde_potencia_corregida: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, onupdate=ahora_utc, nullable=False)
 

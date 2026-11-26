@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from src.infrastructure.sqlalchemy.models import (
     Base,
+    DeviceModel,
     FacilityDeviceLayoutModel,
     FacilityModel,
     FacilityZoneModel,
@@ -59,6 +60,18 @@ def _crear_organizacion_y_planta(db_session: Session) -> tuple[OrganizationModel
     return org, planta
 
 
+def _crear_dispositivo(db_session: Session, device_id: str, facility_id: str) -> DeviceModel:
+    dev = DeviceModel(
+        id=device_id,
+        facility_id=facility_id,
+        device_uid=f"MAC_{device_id}",
+        name=f"Medidor {device_id}",
+    )
+    db_session.add(dev)
+    db_session.commit()
+    return dev
+
+
 def test_facility_zones_persistencia(db_session: Session):
     """Verifica que FacilityZoneModel persista y recupere coordenadas y dimensiones."""
     _, planta = _crear_organizacion_y_planta(db_session)
@@ -86,6 +99,7 @@ def test_facility_zones_persistencia(db_session: Session):
 def test_facility_device_layouts_persistencia_con_zona(db_session: Session):
     """Verifica la persistencia de layout de dispositivo vinculado a una zona."""
     _, planta = _crear_organizacion_y_planta(db_session)
+    _crear_dispositivo(db_session, "DEV_MTR_001", planta.id)
 
     zona = FacilityZoneModel(
         id="zone-a",
@@ -120,6 +134,7 @@ def test_facility_device_layouts_persistencia_con_zona(db_session: Session):
 def test_unicidad_facility_id_y_device_id(db_session: Session):
     """Verifica que no se pueda registrar dos veces el mismo device_id en la misma planta."""
     _, planta = _crear_organizacion_y_planta(db_session)
+    _crear_dispositivo(db_session, "DEV_DUP", planta.id)
 
     lay1 = FacilityDeviceLayoutModel(
         id="lay-1",
@@ -147,6 +162,7 @@ def test_unicidad_facility_id_y_device_id(db_session: Session):
 def test_eliminacion_cascada_desde_facility(db_session: Session):
     """Verifica que eliminar una planta elimine en cascada sus zonas y layouts."""
     _, planta = _crear_organizacion_y_planta(db_session)
+    _crear_dispositivo(db_session, "DEV_CASC", planta.id)
 
     zona = FacilityZoneModel(
         id="zone-casc",
