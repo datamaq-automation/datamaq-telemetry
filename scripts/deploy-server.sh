@@ -194,19 +194,15 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
     # Versiones exactas del lockfile (D1), las mismas que probó CI.
     ./.venv/bin/pip install -r requirements.lock
 
-    echo "==> Actualizando datos maestros (repo independiente datamaq-data)..."
+    echo "==> Verificando datos maestros (GitOps / MySQL)..."
     if [ -d "data/.git" ]; then
+        echo "--> Repositorio data/ detectado: sincronizando cambios legacy..."
         git -C data pull --ff-only
-        # El `git pull --ff-only` del código (arriba) puede haber borrado archivos de data/ del
-        # working tree si datamaq-telemetry todavía los trackeaba en el commit anterior (pasó una
-        # vez en la migración a repo independiente, 2026-09-25: el pull del padre eliminó los YAML
-        # físicamente y este `pull` del repo anidado, ya al día con el remoto, no los restauró).
-        # `checkout -- .` reconcilia el working tree con HEAD sin importar quién borró qué.
         git -C data checkout -- .
     elif [ -d "data" ] && [ -n "$(ls -A data 2>/dev/null)" ]; then
-        echo "ADVERTENCIA: data/ existe pero no es un repo git (¿migración no aplicada?). Se omite la actualización."
+        echo "ADVERTENCIA: data/ existe pero no es un repo git. Se omite la actualización."
     else
-        git clone git@github.com-datamaq-data:datamaq-automation/datamaq-data.git data
+        echo "INFO: data/ no clonado. La topología opera desacoplada sobre MySQL relacional (#324/#331)."
     fi
 
     echo "==> Detectando cambios TI en configuración (auditoría)..."

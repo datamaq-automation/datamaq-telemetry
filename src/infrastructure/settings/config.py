@@ -132,6 +132,8 @@ class Settings(BaseSettings):
     # Límite de tamaño de payload HTTP (Control A.8.26 Anti-DoS)
     MAX_PAYLOAD_BYTES_GENERAL: int = 2 * 1024 * 1024  # 2 MB general
     MAX_PAYLOAD_BYTES_FACTURAS: int = 10 * 1024 * 1024  # 10 MB facturas/archivos
+    # Almacenamiento de binarios y PDFs de facturas fuera de git (#331)
+    DIR_ALMACENAMIENTO_FACTURAS: str = "/var/data/facturas"
 
     # SMTP / Email de recuperación
     SMTP_HOST: str = "127.0.0.1"
@@ -313,6 +315,14 @@ class Settings(BaseSettings):
             return self.BUILD_INFO_PATH
         raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
         return os.path.join(raiz, self.BUILD_INFO_PATH)
+
+    @property
+    def ruta_almacenamiento_facturas(self) -> str:
+        """Ruta absoluta del directorio persistente para PDFs de facturas (#331)."""
+        if os.path.isabs(self.DIR_ALMACENAMIENTO_FACTURAS):
+            return self.DIR_ALMACENAMIENTO_FACTURAS
+        raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        return os.path.join(raiz, self.DIR_ALMACENAMIENTO_FACTURAS)
 
 
 @lru_cache(maxsize=1)
