@@ -38,7 +38,7 @@ def upgrade() -> None:
     if not inspector.has_table(TABLA_ZONAS):
         op.create_table(
             TABLA_ZONAS,
-            sa.Column("id", sa.String(36), primary_key=True),
+            sa.Column("id", sa.String(64), primary_key=True),
             sa.Column(
                 "facility_id",
                 sa.String(36),
@@ -64,7 +64,7 @@ def upgrade() -> None:
     if not inspector.has_table(TABLA_LAYOUTS):
         op.create_table(
             TABLA_LAYOUTS,
-            sa.Column("id", sa.String(36), primary_key=True),
+            sa.Column("id", sa.String(64), primary_key=True),
             sa.Column(
                 "facility_id",
                 sa.String(36),
@@ -79,7 +79,7 @@ def upgrade() -> None:
             ),
             sa.Column(
                 "zona_id",
-                sa.String(36),
+                sa.String(64),
                 sa.ForeignKey("facility_zones.id", ondelete="SET NULL"),
                 nullable=True,
             ),

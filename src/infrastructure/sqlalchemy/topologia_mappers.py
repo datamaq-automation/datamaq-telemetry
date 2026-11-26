@@ -39,7 +39,7 @@ class OrganizacionDataMapper:
         email_vo = EmailContacto(model.email_contacto) if model.email_contacto else None
         return Organizacion(
             id=model.id,
-            nombre=model.nombre or "",
+            nombre=model.nombre or f"Organizacion {model.id}",
             cuit=cuit_vo,
             email_contacto=email_vo,
             telefono_contacto=model.telefono_contacto,
@@ -104,7 +104,7 @@ class PlantaDataMapper:
         return Planta(
             id=model.id,
             organizacion_id=model.organization_id,
-            nombre=model.name,
+            nombre=model.name or f"Planta {model.id}",
             direccion=model.address,
             latitud=lat,
             longitud=lon,

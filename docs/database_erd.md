@@ -904,10 +904,10 @@ erDiagram
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
-| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `id` | `VARCHAR(64)` | **PRIMARY KEY** | No |
 | `facility_id` | `VARCHAR(36)` | FK -> `facilities.id` | No |
 | `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
-| `zona_id` | `VARCHAR(36)` | FK -> `facility_zones.id` | Sí |
+| `zona_id` | `VARCHAR(64)` | FK -> `facility_zones.id` | Sí |
 | `posicion_x` | `FLOAT` | - | No |
 | `posicion_y` | `FLOAT` | - | No |
 | `created_at` | `DATETIME` | - | No |
@@ -922,7 +922,7 @@ erDiagram
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
-| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `id` | `VARCHAR(64)` | **PRIMARY KEY** | No |
 | `facility_id` | `VARCHAR(36)` | FK -> `facilities.id` | No |
 | `nombre` | `VARCHAR(150)` | - | No |
 | `posicion_x` | `FLOAT` | - | No |
