@@ -131,6 +131,12 @@ def verificar_paridad(
                         discrepancias.append(
                             f"Zona '{z_id}' posición difiere: YAML=({x_y}, {y_y}) vs SQL=({z_s.posicion.x}, {z_s.posicion.y})"
                         )
+                    w_y = getattr(z_y.coordenadas, "ancho_porcentaje", getattr(z_y.coordenadas, "ancho", 0.0))
+                    h_y = getattr(z_y.coordenadas, "alto_porcentaje", getattr(z_y.coordenadas, "alto", 0.0))
+                    if abs(w_y - z_s.dimension.ancho) > 0.01 or abs(h_y - z_s.dimension.alto) > 0.01:
+                        discrepancias.append(
+                            f"Zona '{z_id}' dimensión difiere: YAML=({w_y}, {h_y}) vs SQL=({z_s.dimension.ancho}, {z_s.dimension.alto})"
+                        )
 
             # Comparar layouts
             layouts_yaml_map = {
@@ -145,12 +151,45 @@ def verificar_paridad(
             for d_dev_id, d_y in layouts_yaml_map.items():
                 if d_dev_id in layouts_sql_map:
                     d_s = layouts_sql_map[d_dev_id]
+                    if (d_y.zona_id or None) != (d_s.zona_id or None):
+                        discrepancias.append(
+                            f"Layout '{d_dev_id}' zona_id difiere: YAML='{d_y.zona_id}' vs SQL='{d_s.zona_id}'"
+                        )
                     x_y = getattr(d_y.posicion, "x_porcentaje", getattr(d_y.posicion, "x", 0.0))
                     y_y = getattr(d_y.posicion, "y_porcentaje", getattr(d_y.posicion, "y", 0.0))
                     if abs(x_y - d_s.posicion.x) > 0.01 or abs(y_y - d_s.posicion.y) > 0.01:
                         discrepancias.append(
                             f"Layout '{d_dev_id}' posición difiere: YAML=({x_y}, {y_y}) vs SQL=({d_s.posicion.x}, {d_s.posicion.y})"
                         )
+
+            # Comparar activos unifilares (#296 / #324) si hay activos en base
+            from src.infrastructure.sqlalchemy.repositories.activos_unifilar_repository import (
+                MySQLActivosUnifilarRepository,
+            )
+
+            repo_activos = MySQLActivosUnifilarRepository(db_sess)
+            activos_sql = {a.id: a for a in repo_activos.listar_por_planta(p_id)}
+            if activos_sql:
+                nodos_yaml = {n.id: n for n in repo_yaml.obtener_nodos_unifilar(p_id)}
+                if set(nodos_yaml.keys()) != set(activos_sql.keys()):
+                    discrepancias.append(
+                        f"Planta '{p_id}' unifilar difiere en IDs: YAML={set(nodos_yaml.keys())} vs SQL={set(activos_sql.keys())}"
+                    )
+                for n_id, n_y in nodos_yaml.items():
+                    if n_id in activos_sql:
+                        a_s = activos_sql[n_id]
+                        if n_y.nombre != a_s.nombre:
+                            discrepancias.append(
+                                f"Activo unifilar '{n_id}' nombre difiere: YAML='{n_y.nombre}' vs SQL='{a_s.nombre}'"
+                            )
+                        if (n_y.padre_id or None) != (a_s.parent_id or None):
+                            discrepancias.append(
+                                f"Activo unifilar '{n_id}' padre difiere: YAML='{n_y.padre_id}' vs SQL='{a_s.parent_id}'"
+                            )
+                        if (n_y.dispositivo_id or None) != (a_s.device_id or None):
+                            discrepancias.append(
+                                f"Activo unifilar '{n_id}' dispositivo difiere: YAML='{n_y.dispositivo_id}' vs SQL='{a_s.device_id}'"
+                            )
 
     if session is not None:
         _ejecutar_comparacion(session)

@@ -159,7 +159,7 @@ def ejecutar_migracion(
         total_layouts,
     )
 
-    if dry_run and not forzar:
+    if dry_run or not forzar:
         logger.info("[DRY-RUN] Simulación completa. No se aplicaron cambios en la base de datos.")
         return {
             "organizaciones": len(organizaciones),
@@ -178,6 +178,7 @@ def ejecutar_migracion(
             for planta in plantas:
                 uow.plantas.guardar(planta)
             uow.commit()
+
         return len(organizaciones) + len(plantas)
 
     if session is not None:
@@ -224,13 +225,18 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    # Si no especifica --forzar, opera por defecto en modo simulación segura (--dry-run)
-    es_dry_run = args.dry_run or not args.forzar
+    # Precedencia fail-safe: --dry-run manda siempre. Solo escribe si --forzar está presente y --dry-run es False.
+    if args.dry_run:
+        es_dry_run = True
+        es_forzar = False
+    else:
+        es_dry_run = not args.forzar
+        es_forzar = bool(args.forzar)
 
     res = ejecutar_migracion(
         data_dir=args.data_dir,
         dry_run=es_dry_run,
-        forzar=args.forzar,
+        forzar=es_forzar,
     )
     print(f"Resumen de migración: {res}")
 
