@@ -24,6 +24,25 @@ def db_session():
         conn.exec_driver_sql("PRAGMA foreign_keys = ON")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
+        # Sembrar dispositivos para satisfacer la FK facility_device_layouts.device_id -> devices.id
+        from src.infrastructure.sqlalchemy.models import DeviceModel
+        from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
+        repo_yaml = YamlOrganizacionesRepository(data_dir="data")
+        for raw in repo_yaml._cargar_organizaciones_raw():
+            for p in raw.get("plantas", []):
+                for m in p.get("medidores", []) or []:
+                    dev_id = m.get("dispositivo_id")
+                    if dev_id:
+                        session.add(
+                            DeviceModel(
+                                id=dev_id,
+                                facility_id=None,
+                                device_uid=dev_id,
+                                name=m.get("nombre", f"Medidor {dev_id}"),
+                            )
+                        )
+        session.commit()
         yield session
 
 
