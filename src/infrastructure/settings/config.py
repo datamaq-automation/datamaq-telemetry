@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = 8
 
     # Topología (#330)
-    TOPOLOGIA_BACKEND: str = "yaml"
+    TOPOLOGIA_BACKEND: Literal["yaml", "mysql"] = "yaml"
 
     # MQTT
     MQTT_BROKER_HOST: str = "127.0.0.1"

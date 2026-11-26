@@ -6,6 +6,7 @@ from typing import Annotated, Any
 from fastapi import Cookie, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
+from src.adapters.gateways.dispositivos_datos_maestros_gateway import DispositivosConDatosMaestrosGateway
 from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroadcaster
 from src.adapters.gateways.in_memory_telemetria_buffer import InMemoryTelemetriaBuffer
 from src.adapters.gateways.mqtt_comando_rafaga import MqttComandoRafagaGateway
@@ -84,19 +85,24 @@ from src.infrastructure.sqlalchemy.repositories.parametros_regulatorios_reposito
 from src.infrastructure.sqlalchemy.repository_factory import SQLAlchemyRepositorioFactory
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
-# Singleton in-memory broadcaster
 global_event_broadcaster = InMemoryEventBroadcaster()
-
-# Singleton en RAM de últimas lecturas en vivo por dispositivo (sobrevive a un F5 del navegador)
 global_telemetria_buffer = InMemoryTelemetriaBuffer()
-
-# Listener MQTT registrado en el lifespan del servidor (estado de conexión)
 _mqtt_listener_registrado: MQTTListener | None = None
 
 
-def repo_dispositivos_resuelto(db: Session) -> RepositorioDispositivosPort:
-    """Repositorio de dispositivos directo desde MySQL (#330)."""
-    return MySQLDispositivosRepository(db)
+def repo_dispositivos_resuelto(
+    db: Session,
+    settings: Settings | None = None,
+) -> RepositorioDispositivosPort:
+    """Repositorio de dispositivos con decorador YAML si TOPOLOGIA_BACKEND='yaml' (#330)."""
+    base = MySQLDispositivosRepository(db)
+    st = settings or get_settings()
+    if st.TOPOLOGIA_BACKEND == "yaml":
+        return DispositivosConDatosMaestrosGateway(
+            base=base,
+            organizaciones=repo_organizaciones_resuelto(db=db, settings=st),
+        )
+    return base
 
 
 def repo_organizaciones_resuelto(
@@ -140,11 +146,8 @@ def get_settings_dep() -> Settings:
 
 @lru_cache(maxsize=1)
 def get_rate_limiter() -> RateLimiterService:
-    settings = get_settings()
-    return RateLimiterService(
-        max_intentos=settings.LOGIN_MAX_INTENTOS,
-        ventana_segundos=settings.LOGIN_VENTANA_SEGUNDOS,
-    )
+    st = get_settings()
+    return RateLimiterService(max_intentos=st.LOGIN_MAX_INTENTOS, ventana_segundos=st.LOGIN_VENTANA_SEGUNDOS)
 
 
 def get_telemetria_use_case(
@@ -200,9 +203,7 @@ def get_dispositivos_use_case(
     )
 
 
-def get_repositorio_factory(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> RepositorioFactoryPort:
+def get_repositorio_factory(db: Annotated[Session, Depends(get_db_session)]) -> RepositorioFactoryPort:
     return SQLAlchemyRepositorioFactory(db)
 
 
@@ -220,9 +221,7 @@ def get_purga_use_case(
     return PurgarTelemetriaExpiradaUseCase(repo_telem, logger=logger)
 
 
-def get_alertas_use_case(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> GestionarAlertasUseCase:
+def get_alertas_use_case(db: Annotated[Session, Depends(get_db_session)]) -> GestionarAlertasUseCase:
     return GestionarAlertasUseCase(
         repo_telemetria=MySQLTelemetriaRepository(db),
         publicador=global_event_broadcaster,

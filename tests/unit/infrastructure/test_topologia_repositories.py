@@ -18,7 +18,7 @@ from src.domain.topologia.value_objects import (
     TensionNominal,
     TipoActivoElectrico,
 )
-from src.infrastructure.sqlalchemy.models import Base
+from src.infrastructure.sqlalchemy.models import Base, DeviceModel
 from src.infrastructure.sqlalchemy.repositories.topologia_repositories import (
     MySQLActivoUnifilarRepository,
     MySQLOrganizacionesRepository,
@@ -98,6 +98,7 @@ class TestPlantaRepository:
         # Crear organizacion previa
         repo_org = MySQLOrganizacionesRepository(db_session)
         repo_org.guardar(Organizacion(id="org_1", nombre="Org 1"))
+        db_session.add(DeviceModel(id="PM_HORNOS_1", facility_id=None, device_uid="PM_HORNOS_1", name="Medidor 1"))
         db_session.commit()
 
         repo_planta = MySQLPlantasRepository(db_session)
@@ -140,6 +141,7 @@ class TestPlantaRepository:
     def test_actualizar_planta_sincroniza_eliminacion_hijas(self, db_session: Session):
         repo_org = MySQLOrganizacionesRepository(db_session)
         repo_org.guardar(Organizacion(id="org_1", nombre="Org 1"))
+        db_session.add(DeviceModel(id="PM_HORNOS_1", facility_id=None, device_uid="PM_HORNOS_1", name="Medidor 1"))
         db_session.commit()
 
         repo_planta = MySQLPlantasRepository(db_session)
@@ -167,6 +169,7 @@ class TestPlantaRepository:
     def test_obtener_por_slug(self, db_session: Session):
         repo_org = MySQLOrganizacionesRepository(db_session)
         repo_org.guardar(Organizacion(id="org_1", nombre="Org 1"))
+        db_session.add(DeviceModel(id="PM_HORNOS_1", facility_id=None, device_uid="PM_HORNOS_1", name="Medidor 1"))
         db_session.commit()
 
         repo_planta = MySQLPlantasRepository(db_session)

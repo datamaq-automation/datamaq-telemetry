@@ -172,7 +172,9 @@ class MySQLOrganizacionesTelemetriaRepository(RepositorioOrganizacionesPort):
             return nodos
 
     def obtener_lineas_base_planta(self, planta_id: str) -> list[dict]:
-        return []
+        from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
+        return YamlOrganizacionesRepository().obtener_lineas_base_planta(planta_id)
 
     def obtener_zonas_planta(self, planta_id: str) -> list[ZonaPlanta]:
         with self._get_session() as session:
@@ -238,7 +240,14 @@ class MySQLOrganizacionesTelemetriaRepository(RepositorioOrganizacionesPort):
             )
 
     def dispositivos_con_energia_desde_potencia_corregida(self) -> frozenset[str]:
-        return frozenset()
+        ids: set[str] = set()
+        with self._get_session() as session:
+            stmt = select(DeviceModel.id).where(DeviceModel.energia_desde_potencia_corregida.is_(True))
+            ids.update(session.scalars(stmt).all())
+        from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+
+        ids.update(YamlOrganizacionesRepository().dispositivos_con_energia_desde_potencia_corregida())
+        return frozenset(ids)
 
     def obtener_facturas_planta(self, planta_id: str) -> list[FacturaDistribuidora]:
         with self._get_session() as session:
