@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     DISPOSITIVO_OFFLINE_TIMEOUT_S: int = 900
     # Abre además la alerta PÉRDIDA_COMUNICACIÓN. Apagada hasta que el dueño apruebe su texto y su activación.
     DISPOSITIVO_OFFLINE_ALERTA_HABILITADA: bool = False
+    # Fallback OCR de `/api/v1/facturas/parsear-pdf` para PDF escaneados (#197). Apagado por defecto: con False un PDF
+    # sin texto nativo responde como siempre (422). Para encenderlo hace falta Tesseract con el idioma `spa` instalado
+    # en el servidor; sin él cada PDF escaneado responde 503. No se activa en producción hasta validarlo con facturas reales.
+    OCR_FALLBACK_HABILITADO: bool = False
+    # Tope de OCR simultáneos en este proceso. Al alcanzarlo, el siguiente PDF escaneado se rechaza al instante con 503
+    # (sin cola): cada OCR rasteriza hasta 5 páginas y lanza Tesseract, así que acota CPU y memoria.
+    OCR_MAX_CONCURRENTES: int = 2
     # Alarma sonora Tuya (#108): planta cuya potencia controla el bucle de publicación on/off del lifespan.
     # None = bucle apagado (decisión 2026-10-31: la alarma queda apagada en el release).
     ALARMA_TUYA_PLANTA_ID: str | None = None
@@ -213,6 +220,13 @@ class Settings(BaseSettings):
                     raise ValueError("'+' debe ocupar un nivel completo del filtro MQTT")
             if "#" not in subt and "+" not in subt:
                 raise ValueError("MQTT_TOPIC_PREFIX debe contener al menos un comodín (+ o #)")
+        return v
+
+    @field_validator("OCR_MAX_CONCURRENTES")
+    @classmethod
+    def validar_ocr_max_concurrentes(cls, v: int) -> int:
+        if v < 1:
+            raise ValueError("OCR_MAX_CONCURRENTES debe ser al menos 1")
         return v
 
     @model_validator(mode="after")
