@@ -1,0 +1,95 @@
+"""tests/unit/test_migrar_organizaciones_yaml_a_sql.py — Pruebas unitarias para ETL de migración y paridad de topología."""
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from scripts.migrar_organizaciones_yaml_a_sql import (
+    ejecutar_migracion,
+    transformar_datos_yaml,
+)
+from scripts.verificar_paridad_organizaciones import verificar_paridad
+from src.infrastructure.sqlalchemy.models import (
+    Base,
+    FacilityModel,
+    OrganizationModel,
+)
+
+
+@pytest.fixture
+def db_session():
+    """Sesión SQLite en memoria con el esquema Base completo y soporte de FKs activado."""
+    engine = create_engine("sqlite:///:memory:")
+    with engine.connect() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys = ON")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+
+
+def test_transformar_datos_yaml_extrae_entidades_validas():
+    """Verifica que la transformación extraiga organizaciones y plantas desde data/."""
+    organizaciones, plantas = transformar_datos_yaml(data_dir="data")
+    assert len(organizaciones) >= 1
+    assert len(plantas) >= 1
+
+    # Verificar que el agregado Organizacion sea válido
+    org = organizaciones[0]
+    assert org.id is not None
+    assert org.nombre is not None
+
+    # Verificar que el agregado Planta contenga sus zonas hijas
+    planta = plantas[0]
+    assert planta.id is not None
+    assert planta.organizacion_id == org.id
+
+
+def test_dry_run_no_modifica_bd(db_session: Session):
+    """Verifica que el modo simulación (--dry-run) no escriba cambios en base de datos."""
+    res = ejecutar_migracion(data_dir="data", dry_run=True, forzar=False, session=db_session)
+    assert res["guardados"] == 0
+
+    assert db_session.query(OrganizationModel).count() == 0
+    assert db_session.query(FacilityModel).count() == 0
+
+
+def test_migracion_idempotente_dos_corridas_sin_duplicados(db_session: Session):
+    """Verifica que ejecutar el proceso ETL dos veces seguidas no duplique registros."""
+    # Corrida 1
+    res1 = ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
+    assert res1["guardados"] > 0
+    total_orgs_1 = db_session.query(OrganizationModel).count()
+    total_plantas_1 = db_session.query(FacilityModel).count()
+
+    # Corrida 2 (idempotencia)
+    res2 = ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
+    total_orgs_2 = db_session.query(OrganizationModel).count()
+    total_plantas_2 = db_session.query(FacilityModel).count()
+
+    assert total_orgs_1 == total_orgs_2
+    assert total_plantas_1 == total_plantas_2
+    assert res1["organizaciones"] == res2["organizaciones"]
+
+
+def test_verificador_paridad_detecta_paridad_total(db_session: Session):
+    """Verifica que tras la migración, la paridad matemática YAML ↔ MySQL sea 100% GREEN."""
+    ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
+
+    es_par, discrepancias = verificar_paridad(data_dir="data", session=db_session)
+    assert es_par is True
+    assert len(discrepancias) == 0
+
+
+def test_verificador_paridad_detecta_discrepancia_intencional(db_session: Session):
+    """Verifica que si se altera un solo caracter en MySQL, el verificador detecte el fallo."""
+    ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
+
+    # Introducir discrepancia intencional
+    primera_org = db_session.query(OrganizationModel).first()
+    assert primera_org is not None
+    primera_org.nombre = "Nombre Corrupto Test"
+    db_session.commit()
+
+    es_par, discrepancias = verificar_paridad(data_dir="data", session=db_session)
+    assert es_par is False
+    assert any("nombre difiere" in d for d in discrepancias)
