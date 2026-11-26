@@ -196,13 +196,14 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
 
     echo "==> Verificando datos maestros (GitOps / MySQL)..."
     if [ -d "data/.git" ]; then
-        echo "--> Repositorio data/ detectado: sincronizando cambios legacy..."
+        echo "--> Repositorio data/ detectado: sincronizando cambios..."
         git -C data pull --ff-only
         git -C data checkout -- .
     elif [ -d "data" ] && [ -n "$(ls -A data 2>/dev/null)" ]; then
         echo "ADVERTENCIA: data/ existe pero no es un repo git. Se omite la actualización."
     else
-        echo "INFO: data/ no clonado. La topología opera desacoplada sobre MySQL relacional (#324/#331)."
+        echo "--> data/ no detectado: clonando repositorio de datos GitOps (requerido para líneas de base EnB hasta el Épico #338)..."
+        git clone git@github.com-datamaq-data:datamaq-automation/datamaq-data.git data || echo "ADVERTENCIA: No se pudo clonar data/ (no bloqueante en entornos con backend mysql puro)."
     fi
 
     echo "==> Detectando cambios TI en configuración (auditoría)..."
