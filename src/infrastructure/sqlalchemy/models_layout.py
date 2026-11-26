@@ -44,7 +44,9 @@ class FacilityDeviceLayoutModel(Base):
     facility_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("facilities.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    device_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    device_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     zona_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("facility_zones.id", ondelete="SET NULL"), nullable=True, index=True
     )
