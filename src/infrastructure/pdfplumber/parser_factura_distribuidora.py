@@ -21,6 +21,7 @@ con el campo que faltó), no un fallo silencioso.
 import re
 from dataclasses import dataclass
 from io import BytesIO
+from pathlib import Path
 
 import pdfplumber
 
@@ -95,7 +96,7 @@ _RE_FILA_ENERGIA = re.compile(
     r"\d+\s+\d+\s*[|Í]?[|]?\s*\d+\.\d+1?\s*(\d+)\s*(R)",
     re.IGNORECASE,
 )
-_RE_TOTAL_ENERGIA = re.compile(r"Total de energ[ií]a activa:\s*(\d+)\s*KWh")
+_RE_TOTAL_ENERGIA = re.compile(r"Total de energ[i\u00ed]a activa:\s*(\d+)\s*KWh")
 _FRANJAS = ("punta", "resto", "valle")
 
 
@@ -214,7 +215,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
         planta_id: str,
     ) -> FacturaDistribuidora:
         """Procesa el texto de una factura EdeLAP, sea nativo u obtenido por OCR."""
-        periodo_m = re.search(r"Per[ií]odo:\s*\n?\s*(\d{4})(\d{2})\s+N[ºoO°]\s*de\s*factura", texto)
+        periodo_m = re.search(r"Per[i\u00ed]odo:\s*(\d{4})(\d{2})\s+N(?:\u00ba|[oO])\s*de\s*factura:\s*[\d-]+", texto)
         contratadas_m = re.search(r"Transporte Punta:\s*([\d.]+)\s*Transporte Fuera Punta:\s*([\d.]+)", texto)
         if periodo_m is None or contratadas_m is None:
             raise FacturaDistribuidoraIlegibleError(
@@ -272,7 +273,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
             energia_reactiva_punta_kvarh=energia.reactiva_punta_kvarh,
             energia_reactiva_resto_kvarh=energia.reactiva_resto_kvarh,
             energia_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
-            fuente_archivo=ruta_pdf.rsplit("/", 1)[-1],
+            fuente_archivo=Path(ruta_pdf).name,
         )
 
 
@@ -353,5 +354,5 @@ class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
             importe_otros_cargos_mem_ars=imp_otros,
             importe_neto_ars=imp_neto,
             importe_impuestos_ars=imp_impuestos,
-            fuente_archivo=ruta_pdf.rsplit("/", 1)[-1],
+            fuente_archivo=Path(ruta_pdf).name,
         )
