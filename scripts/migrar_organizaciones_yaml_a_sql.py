@@ -138,6 +138,19 @@ def transformar_datos_yaml(
     return organizaciones, plantas
 
 
+def extraer_calibraciones_dispositivos_yaml(data_dir: str = "data") -> dict[str, bool]:
+    """Extrae flags de calibración (energia_desde_potencia_corregida) para dispositivos desde YAML."""
+    raw_orgs = cargar_organizaciones_completas(data_dir)
+    calibraciones: dict[str, bool] = {}
+    for raw in raw_orgs:
+        for p_raw in raw.get("plantas", []):
+            for m_raw in p_raw.get("medidores", []) or []:
+                dev_id = str(m_raw.get("dispositivo_id") or m_raw.get("id") or "")
+                if dev_id and "energia_desde_potencia_corregida" in m_raw:
+                    calibraciones[dev_id] = bool(m_raw["energia_desde_potencia_corregida"])
+    return calibraciones
+
+
 def ejecutar_migracion(
     data_dir: str = "data",
     dry_run: bool = True,
@@ -147,19 +160,88 @@ def ejecutar_migracion(
     """Ejecuta el proceso ETL idempotente cargando los agregados en MySQL dentro de una transacción atómica."""
     logger.info("Iniciando extracción y transformación desde '%s'...", data_dir)
     organizaciones, plantas = transformar_datos_yaml(data_dir)
+    calibraciones = extraer_calibraciones_dispositivos_yaml(data_dir)
 
     total_zonas = sum(len(p.zonas) for p in plantas)
     total_layouts = sum(len(p.dispositivos_layout) for p in plantas)
 
     logger.info(
-        "Datos transformados: %d organizaciones, %d plantas, %d zonas, %d layouts.",
+        "Datos transformados: %d organizaciones, %d plantas, %d zonas, %d layouts, %d calibraciones.",
         len(organizaciones),
         len(plantas),
         total_zonas,
         total_layouts,
+        len(calibraciones),
     )
 
-    if dry_run and not forzar:
+    es_simulacion = dry_run or not forzar
+    if es_simulacion:
+
+        def _reportar_diff(db_sess: Any) -> None:
+            from src.infrastructure.sqlalchemy.models import (
+                DeviceModel,
+                FacilityModel,
+                OrganizationModel,
+            )
+            from src.infrastructure.sqlalchemy.models_layout import (
+                FacilityDeviceLayoutModel,
+                FacilityZoneModel,
+            )
+
+            org_ids_db = {o[0] for o in db_sess.query(OrganizationModel.id).all()}
+            plantas_ids_db = {p[0] for p in db_sess.query(FacilityModel.id).all()}
+            zonas_ids_db = {z[0] for z in db_sess.query(FacilityZoneModel.id).all()}
+            layouts_ids_db = {lay[0] for lay in db_sess.query(FacilityDeviceLayoutModel.id).all()}
+
+            orgs_nuevas = sum(1 for o in organizaciones if o.id not in org_ids_db)
+            orgs_existentes = len(organizaciones) - orgs_nuevas
+            plantas_nuevas = sum(1 for p in plantas if p.id not in plantas_ids_db)
+            plantas_existentes = len(plantas) - plantas_nuevas
+
+            all_zonas = [z for p in plantas for z in p.zonas]
+            zonas_nuevas = sum(1 for z in all_zonas if z.id not in zonas_ids_db)
+            zonas_existentes = len(all_zonas) - zonas_nuevas
+
+            all_layouts = [lay for p in plantas for lay in p.dispositivos_layout]
+            layouts_nuevos = sum(1 for lay in all_layouts if lay.id not in layouts_ids_db)
+            layouts_existentes = len(all_layouts) - layouts_nuevos
+
+            logger.info(
+                "[DRY-RUN] Diff contra DB: "
+                "Organizaciones (existentes=%d, nuevas=%d) | "
+                "Plantas (existentes=%d, nuevas=%d) | "
+                "Zonas (existentes=%d, nuevas=%d) | "
+                "Layouts (existentes=%d, nuevos=%d)",
+                orgs_existentes,
+                orgs_nuevas,
+                plantas_existentes,
+                plantas_nuevas,
+                zonas_existentes,
+                zonas_nuevas,
+                layouts_existentes,
+                layouts_nuevos,
+            )
+
+            for dev_id, flag in calibraciones.items():
+                dev = db_sess.query(DeviceModel).filter(DeviceModel.id == dev_id).first()
+                if dev:
+                    logger.info(
+                        "[DRY-RUN] Dispositivo '%s' (%s): energia_desde_potencia_corregida actual=%s -> objetivo=%s",
+                        dev.id,
+                        dev.name or dev.device_uid,
+                        getattr(dev, "energia_desde_potencia_corregida", False),
+                        flag,
+                    )
+                else:
+                    logger.warning("[DRY-RUN] Dispositivo '%s' no encontrado en tabla devices.", dev_id)
+
+        if session is not None:
+            _reportar_diff(session)
+        else:
+            session_factory = get_session_factory()
+            with session_factory() as db_sess:
+                _reportar_diff(db_sess)
+
         logger.info("[DRY-RUN] Simulación completa. No se aplicaron cambios en la base de datos.")
         return {
             "organizaciones": len(organizaciones),
@@ -171,6 +253,8 @@ def ejecutar_migracion(
 
     # Ejecución real en MySQL
     def _persistir(db_sess: Any) -> int:
+        from src.infrastructure.sqlalchemy.models import DeviceModel
+
         uow = MySQLUnitOfWork(db_sess)
         with uow:
             for org in organizaciones:
@@ -178,6 +262,19 @@ def ejecutar_migracion(
             for planta in plantas:
                 uow.plantas.guardar(planta)
             uow.commit()
+
+        # Actualizar calibraciones en devices
+        for dev_id, flag in calibraciones.items():
+            dev = db_sess.query(DeviceModel).filter(DeviceModel.id == dev_id).first()
+            if dev and hasattr(dev, "energia_desde_potencia_corregida"):
+                dev.energia_desde_potencia_corregida = flag
+                logger.info(
+                    "✓ Calibración sincronizada en device '%s': energia_desde_potencia_corregida=%s",
+                    dev_id,
+                    flag,
+                )
+        db_sess.commit()
+
         return len(organizaciones) + len(plantas)
 
     if session is not None:
@@ -224,13 +321,18 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    # Si no especifica --forzar, opera por defecto en modo simulación segura (--dry-run)
-    es_dry_run = args.dry_run or not args.forzar
+    # Precedencia fail-safe: --dry-run manda siempre. Solo escribe si --forzar está presente y --dry-run es False.
+    if args.dry_run:
+        es_dry_run = True
+        es_forzar = False
+    else:
+        es_dry_run = not args.forzar
+        es_forzar = bool(args.forzar)
 
     res = ejecutar_migracion(
         data_dir=args.data_dir,
         dry_run=es_dry_run,
-        forzar=args.forzar,
+        forzar=es_forzar,
     )
     print(f"Resumen de migración: {res}")
 

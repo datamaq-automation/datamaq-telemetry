@@ -9,16 +9,26 @@ Uso:
 """
 
 import argparse
+import sys
+from pathlib import Path
 
-from sqlalchemy.orm import Session
+# Permitir ejecución directa del script
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
-from src.domain.telemetria.entities import ActivoUnifilar, ahora_utc
-from src.domain.telemetria.value_objects import TipoActivoUnifilar, TipoNodoUnifilar
-from src.infrastructure.sqlalchemy.database import get_session_factory
-from src.infrastructure.sqlalchemy.repositories.activos_unifilar_repository import (
+from sqlalchemy.orm import Session  # noqa: E402
+
+from src.domain.telemetria.entities import ActivoUnifilar, ahora_utc  # noqa: E402
+from src.domain.telemetria.value_objects import (  # noqa: E402
+    TipoActivoUnifilar,
+    TipoNodoUnifilar,
+)
+from src.infrastructure.sqlalchemy.database import get_session_factory  # noqa: E402
+from src.infrastructure.sqlalchemy.repositories.activos_unifilar_repository import (  # noqa: E402
     MySQLActivosUnifilarRepository,
 )
-from src.infrastructure.yaml.repositories.organizaciones_repository import (
+from src.infrastructure.yaml.repositories.organizaciones_repository import (  # noqa: E402
     YamlOrganizacionesRepository,
 )
 
@@ -105,15 +115,19 @@ def sembrar_activos_unifilar(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Sembrar activos unifilares desde YAML a MySQL.")
     parser.add_argument("--dry-run", action="store_true", help="Simular sin escribir en la base de datos.")
+    parser.add_argument("--forzar", action="store_true", help="Forzar la escritura real en la base de datos.")
     parser.add_argument("--planta-id", type=str, default=None, help="Filtrar por ID de planta.")
     args = parser.parse_args()
+
+    # Precedencia fail-safe: dry-run simula siempre; requiere --forzar o ausencia de --dry-run
+    es_dry_run = args.dry_run or not args.forzar
 
     yaml_repo = YamlOrganizacionesRepository()
     SessionLocal = get_session_factory()
     db = SessionLocal()
     try:
-        total = sembrar_activos_unifilar(db, yaml_repo, dry_run=args.dry_run, filtro_planta_id=args.planta_id)
-        modo = "Simulación (DRY-RUN)" if args.dry_run else "Ejecución real"
+        total = sembrar_activos_unifilar(db, yaml_repo, dry_run=es_dry_run, filtro_planta_id=args.planta_id)
+        modo = "Simulación (DRY-RUN)" if es_dry_run else "Ejecución real"
         print(f"\n✅ Finalizado ({modo}): {total} activos procesados.")
     finally:
         db.close()
