@@ -97,9 +97,12 @@ def transformar_datos_yaml(
             # Cargar zonas
             for z_raw in p_raw.get("zonas", []):
                 coords = z_raw.get("coordenadas") or {}
+                z_id = str(z_raw["id"])
+                if len(z_id) > 64:
+                    raise ValueError(f"ID de zona '{z_id}' excede el límite de 64 caracteres permitidos.")
                 try:
                     zona = ZonaPlanta(
-                        id=str(z_raw["id"]),
+                        id=z_id,
                         nombre=str(z_raw.get("nombre") or z_raw["id"]),
                         posicion=CoordenadasPlano2D(
                             float(coords.get("x", 0.0)),
@@ -120,6 +123,12 @@ def transformar_datos_yaml(
                 dev_id = str(d_raw.get("dispositivo_id") or d_raw.get("device_id") or "")
                 if not dev_id:
                     continue
+                lay_id = str(d_raw["id"]) if d_raw.get("id") else None
+                z_id = str(d_raw["zona_id"]) if d_raw.get("zona_id") else None
+                if lay_id and len(lay_id) > 64:
+                    raise ValueError(f"ID de layout '{lay_id}' excede el límite de 64 caracteres permitidos.")
+                if z_id and len(z_id) > 64:
+                    raise ValueError(f"zona_id '{z_id}' en layout excede el límite de 64 caracteres permitidos.")
                 try:
                     planta.posicionar_dispositivo(
                         device_id=dev_id,
@@ -127,8 +136,8 @@ def transformar_datos_yaml(
                             float(pos.get("x", 0.0)),
                             float(pos.get("y", 0.0)),
                         ),
-                        zona_id=str(d_raw["zona_id"]) if d_raw.get("zona_id") else None,
-                        layout_id=str(d_raw["id"]) if d_raw.get("id") else None,
+                        zona_id=z_id,
+                        layout_id=lay_id,
                     )
                 except Exception as e:
                     logger.warning("Layout inválido en planta '%s' para '%s': %s", planta_id, dev_id, e)
@@ -253,7 +262,15 @@ def ejecutar_migracion(
 
     # Ejecución real en MySQL
     def _persistir(db_sess: Any) -> int:
+        from sqlalchemy import text
+
         from src.infrastructure.sqlalchemy.models import DeviceModel
+
+        # Forzar modo estricto en la sesión para prevenir truncamientos silenciosos en MySQL
+        try:
+            db_sess.execute(text("SET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'"))
+        except Exception:
+            pass
 
         uow = MySQLUnitOfWork(db_sess)
         with uow:
@@ -261,19 +278,18 @@ def ejecutar_migracion(
                 uow.organizaciones.guardar(org)
             for planta in plantas:
                 uow.plantas.guardar(planta)
-            uow.commit()
 
-        # Actualizar calibraciones en devices
-        for dev_id, flag in calibraciones.items():
-            dev = db_sess.query(DeviceModel).filter(DeviceModel.id == dev_id).first()
-            if dev and hasattr(dev, "energia_desde_potencia_corregida"):
-                dev.energia_desde_potencia_corregida = flag
-                logger.info(
-                    "✓ Calibración sincronizada en device '%s': energia_desde_potencia_corregida=%s",
-                    dev_id,
-                    flag,
-                )
-        db_sess.commit()
+            # Actualizar calibraciones en devices de forma atómica dentro de la misma transacción
+            for dev_id, flag in calibraciones.items():
+                dev = db_sess.query(DeviceModel).filter(DeviceModel.id == dev_id).first()
+                if dev and hasattr(dev, "energia_desde_potencia_corregida"):
+                    dev.energia_desde_potencia_corregida = flag
+                    logger.info(
+                        "✓ Calibración sincronizada en device '%s': energia_desde_potencia_corregida=%s",
+                        dev_id,
+                        flag,
+                    )
+            uow.commit()
 
         return len(organizaciones) + len(plantas)
 
