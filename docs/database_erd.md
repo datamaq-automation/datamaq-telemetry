@@ -17,6 +17,7 @@ erDiagram
     DEVICES ||--o{ DEVICE_STATUS_LOGS : "FK_device_id"
     DEVICES ||--o{ DISPOSITIVO_DIAGNOSTICOS : "FK_device_id"
     DEVICES ||--o{ ESTADOS_ENTRADA_AUTOMATE : "FK_device_id"
+    DEVICES ||--o{ FACILITY_DEVICE_LAYOUTS : "FK_device_id"
     DEVICES ||--o{ LOADS : "FK_automate_device_id"
     DEVICES ||--o{ LOADS : "FK_device_id"
     DEVICES ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_device_id"
@@ -209,6 +210,7 @@ erDiagram
         decimal ct_ratio
         string categoria_tarifaria
         boolean penalizacion_reactiva_aplica
+        boolean energia_desde_potencia_corregida
         datetime created_at
         datetime updated_at
     }
@@ -269,7 +271,7 @@ erDiagram
     FACILITY_DEVICE_LAYOUTS {
         string id PK
         string facility_id FK
-        string device_id
+        string device_id FK
         string zona_id FK
         float posicion_x
         float posicion_y
@@ -823,6 +825,7 @@ erDiagram
 | `ct_ratio` | `NUMERIC(10, 4)` | - | Sí |
 | `categoria_tarifaria` | `VARCHAR(10)` | - | No |
 | `penalizacion_reactiva_aplica` | `BOOLEAN` | - | No |
+| `energia_desde_potencia_corregida` | `BOOLEAN` | - | No |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
 
@@ -901,10 +904,10 @@ erDiagram
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
-| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `id` | `VARCHAR(64)` | **PRIMARY KEY** | No |
 | `facility_id` | `VARCHAR(36)` | FK -> `facilities.id` | No |
-| `device_id` | `VARCHAR(64)` | - | No |
-| `zona_id` | `VARCHAR(36)` | FK -> `facility_zones.id` | Sí |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `zona_id` | `VARCHAR(64)` | FK -> `facility_zones.id` | Sí |
 | `posicion_x` | `FLOAT` | - | No |
 | `posicion_y` | `FLOAT` | - | No |
 | `created_at` | `DATETIME` | - | No |
@@ -919,7 +922,7 @@ erDiagram
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
-| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `id` | `VARCHAR(64)` | **PRIMARY KEY** | No |
 | `facility_id` | `VARCHAR(36)` | FK -> `facilities.id` | No |
 | `nombre` | `VARCHAR(150)` | - | No |
 | `posicion_x` | `FLOAT` | - | No |

@@ -18,7 +18,7 @@ class FacilityZoneModel(Base):
 
     __tablename__ = "facility_zones"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=generate_uuid)
     facility_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("facilities.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -40,13 +40,15 @@ class FacilityDeviceLayoutModel(Base):
     __tablename__ = "facility_device_layouts"
     __table_args__ = (UniqueConstraint("facility_id", "device_id", name="uq_facility_device_layouts_facility_device"),)
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=generate_uuid)
     facility_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("facilities.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    device_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    device_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     zona_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("facility_zones.id", ondelete="SET NULL"), nullable=True, index=True
+        String(64), ForeignKey("facility_zones.id", ondelete="SET NULL"), nullable=True, index=True
     )
     posicion_x: Mapped[float] = mapped_column(Float, nullable=False)
     posicion_y: Mapped[float] = mapped_column(Float, nullable=False)

@@ -25,7 +25,9 @@ depends_on: str | Sequence[str] | None = None
 TABLA_ZONAS = "facility_zones"
 TABLA_LAYOUTS = "facility_device_layouts"
 TABLA_ACTIVOS = "activos_unifilar"
+TABLA_DEVICES = "devices"
 INDICE_ACTIVOS_PARENT = "idx_activos_unifilar_planta_parent"
+COLUMNA_ENERGIA_CORREGIDA = "energia_desde_potencia_corregida"
 
 
 def upgrade() -> None:
@@ -36,7 +38,7 @@ def upgrade() -> None:
     if not inspector.has_table(TABLA_ZONAS):
         op.create_table(
             TABLA_ZONAS,
-            sa.Column("id", sa.String(36), primary_key=True),
+            sa.Column("id", sa.String(64), primary_key=True),
             sa.Column(
                 "facility_id",
                 sa.String(36),
@@ -62,17 +64,22 @@ def upgrade() -> None:
     if not inspector.has_table(TABLA_LAYOUTS):
         op.create_table(
             TABLA_LAYOUTS,
-            sa.Column("id", sa.String(36), primary_key=True),
+            sa.Column("id", sa.String(64), primary_key=True),
             sa.Column(
                 "facility_id",
                 sa.String(36),
                 sa.ForeignKey("facilities.id", ondelete="CASCADE"),
                 nullable=False,
             ),
-            sa.Column("device_id", sa.String(64), nullable=False),
+            sa.Column(
+                "device_id",
+                sa.String(36),
+                sa.ForeignKey("devices.id", ondelete="CASCADE"),
+                nullable=False,
+            ),
             sa.Column(
                 "zona_id",
-                sa.String(36),
+                sa.String(64),
                 sa.ForeignKey("facility_zones.id", ondelete="SET NULL"),
                 nullable=True,
             ),
@@ -108,10 +115,24 @@ def upgrade() -> None:
                 ["planta_id", "parent_id"],
             )
 
+    # 4. Agregar energia_desde_potencia_corregida en devices (#93 / #324)
+    if inspector.has_table(TABLA_DEVICES):
+        cols_devices = [c["name"] for c in inspector.get_columns(TABLA_DEVICES)]
+        if COLUMNA_ENERGIA_CORREGIDA not in cols_devices:
+            op.add_column(
+                TABLA_DEVICES,
+                sa.Column(COLUMNA_ENERGIA_CORREGIDA, sa.Boolean(), server_default="0", nullable=False),
+            )
+
 
 def downgrade() -> None:
     """Downgrade schema."""
     inspector = sa.inspect(op.get_bind())
+
+    if inspector.has_table(TABLA_DEVICES):
+        cols_devices = [c["name"] for c in inspector.get_columns(TABLA_DEVICES)]
+        if COLUMNA_ENERGIA_CORREGIDA in cols_devices:
+            op.drop_column(TABLA_DEVICES, COLUMNA_ENERGIA_CORREGIDA)
 
     if inspector.has_table(TABLA_ACTIVOS):
         indices = [ix["name"] for ix in inspector.get_indexes(TABLA_ACTIVOS)]
