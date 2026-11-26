@@ -11,6 +11,7 @@ from typing import Any
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 
+from src.adapters.gateways.dispositivos_datos_maestros_gateway import DispositivosConDatosMaestrosGateway
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
 from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
 from src.domain.telemetria.ports import NotificadoresFactoryPort, PublicadorEventosPort
@@ -37,6 +38,7 @@ from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_reposit
 from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import (
     MySQLProduccionAutomateRepository,
 )
+from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 logger = get_logger("mqtt_listener")
 
@@ -343,10 +345,17 @@ class MQTTListener:
         try:
             # Réplica de solo lectura (decisión 2026-10-29): con la persistencia apagada, ningún repositorio escribe.
             sin_escritura = not self.settings.INGESTA_PERSISTENCIA_HABILITADA
-            repo_disp = sin_escritura_si(
+            repo_disp_base = sin_escritura_si(
                 sin_escritura,
                 MySQLDispositivosRepository(db),
             )
+            if self.settings.TOPOLOGIA_BACKEND == "yaml":
+                repo_disp = DispositivosConDatosMaestrosGateway(
+                    base=repo_disp_base,
+                    organizaciones=YamlOrganizacionesRepository(),
+                )
+            else:
+                repo_disp = repo_disp_base
             repo_telem = sin_escritura_si(sin_escritura, MySQLTelemetriaRepository(db))
             disponibilidad_use_case = GestionarDisponibilidadUseCase(
                 repo_maquinas=MySQLMaquinasRepository(db),
