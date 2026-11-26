@@ -35,18 +35,6 @@ def db_session():
         conn.exec_driver_sql("PRAGMA foreign_keys = ON")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
-        from src.infrastructure.sqlalchemy.models import DeviceModel
-
-        for dev_id in ["PM_HORNOS_1", "PM_CORTE_1", "DEV_MAQ_1", "DEV_TGBT_1"]:
-            session.add(
-                DeviceModel(
-                    id=dev_id,
-                    facility_id=None,
-                    device_uid=dev_id,
-                    name=f"Device {dev_id}",
-                )
-            )
-        session.commit()
         yield session
 
 
