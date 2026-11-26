@@ -11,7 +11,6 @@ from typing import Any
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 
-from src.adapters.gateways.dispositivos_datos_maestros_gateway import DispositivosConDatosMaestrosGateway
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
 from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
 from src.domain.telemetria.ports import NotificadoresFactoryPort, PublicadorEventosPort
@@ -38,7 +37,6 @@ from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_reposit
 from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import (
     MySQLProduccionAutomateRepository,
 )
-from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 logger = get_logger("mqtt_listener")
 
@@ -67,8 +65,8 @@ def _configurar_energia_desde_potencia(session_factory) -> None:
         configurar_integrador_compartido,
         ultima_energia_kwh,
     )
+    from src.infrastructure.fastapi.dependencies import repo_organizaciones_resuelto
     from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
-    from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
     def ancla(dispositivo_id: str) -> float | None:
         db = session_factory()
@@ -80,7 +78,7 @@ def _configurar_energia_desde_potencia(session_factory) -> None:
         finally:
             db.close()
 
-    opt_in = YamlOrganizacionesRepository().dispositivos_con_energia_desde_potencia_corregida()
+    opt_in = repo_organizaciones_resuelto().dispositivos_con_energia_desde_potencia_corregida()
     configurar_integrador_compartido(ancla, opt_in)
 
 
@@ -347,7 +345,7 @@ class MQTTListener:
             sin_escritura = not self.settings.INGESTA_PERSISTENCIA_HABILITADA
             repo_disp = sin_escritura_si(
                 sin_escritura,
-                DispositivosConDatosMaestrosGateway(MySQLDispositivosRepository(db), YamlOrganizacionesRepository()),
+                MySQLDispositivosRepository(db),
             )
             repo_telem = sin_escritura_si(sin_escritura, MySQLTelemetriaRepository(db))
             disponibilidad_use_case = GestionarDisponibilidadUseCase(
