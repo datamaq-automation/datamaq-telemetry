@@ -17,7 +17,9 @@ import pdfplumber
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.ocr.texto_pdf_escaneado import extraer_texto_pdf_escaneado
+from src.infrastructure.pdfplumber.extractor_factura_en_memoria import ExtractorFacturaEnMemoria
 
 pytestmark = pytest.mark.skipif(
     shutil.which("tesseract") is None,
@@ -62,3 +64,10 @@ def test_un_pdf_escaneado_se_reconoce_de_punta_a_punta():
     recall = sum(palabra in obtenidas for palabra in esperadas) / len(esperadas)
     assert recall >= RECALL_MINIMO, f"recall {recall:.2f} menor que {RECALL_MINIMO}"
     assert "12345678" in texto
+
+
+def test_el_extractor_recurre_al_ocr_real_y_pasa_su_texto_al_parser():
+    # El texto reconocido no es una factura de EDELAP: el parser lo rechaza por la distribuidora. Que el error sea
+    # ese (y no "El PDF no contiene texto extraíble") demuestra que el texto del OCR llegó al parser.
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="Distribuidora no soportada"):
+        ExtractorFacturaEnMemoria(extraer_texto_ocr=extraer_texto_pdf_escaneado).extraer(_pdf_escaneado())
