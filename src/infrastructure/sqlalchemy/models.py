@@ -36,16 +36,19 @@ def generate_uuid() -> str:
 
 
 class OrganizationModel(Base):
-    """Suscripción (estado comercial) de una organización.
+    """Organización cliente persistida en MySQL (SSOT de identidad y suscripción).
 
-    La identidad (nombre, CUIT, contacto) vive en `data/organizaciones.yml`; acá
-    queda el `id` como ancla de las FK de `users`/`facilities` y lo que tiene
-    fecha de vencimiento: plan, PRO y modo free.
+    Contiene tanto la identidad corporativa (nombre, CUIT, contactos) como su
+    estado de suscripción (plan, PRO, modo free).
     """
 
     __tablename__ = "organizations"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    nombre: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    cuit: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
+    email_contacto: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    telefono_contacto: Mapped[str | None] = mapped_column(String(50), nullable=True)
     plan_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("plans.id", ondelete="SET NULL"), nullable=True)
     pro_expires_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     free_tier_mode: Mapped[str] = mapped_column(String(30), default="PRIVADO_BASICO", nullable=False)
