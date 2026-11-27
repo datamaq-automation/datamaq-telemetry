@@ -128,3 +128,56 @@ def test_una_pagina_sin_palabras_devuelve_una_lista_vacia(monkeypatch, verificac
     _tesseract(monkeypatch, vacia)
 
     assert reconocer_palabras(imagen) == []
+
+
+def test_sin_configuracion_no_se_pasa_el_argumento_config_a_tesseract(monkeypatch, verificaciones, imagen):
+    falso = _tesseract(monkeypatch, DATOS)
+
+    reconocer_palabras(imagen)
+
+    assert "config" not in falso.llamadas[0][1]
+
+
+def test_la_configuracion_se_pasa_a_tesseract_tal_cual(monkeypatch, verificaciones, imagen):
+    falso = _tesseract(monkeypatch, DATOS)
+
+    reconocer_palabras(imagen, configuracion="--psm 7")
+
+    assert falso.llamadas[0][1]["config"] == "--psm 7"
+
+
+def test_con_verificar_false_no_se_consulta_tesseract_pero_se_ejecuta_igual(monkeypatch, verificaciones, imagen):
+    falso = _tesseract(monkeypatch, DATOS)
+
+    palabras = reconocer_palabras(imagen, verificar=False)
+
+    assert verificaciones == []
+    assert len(falso.llamadas) == 1
+    assert [p.texto for p in palabras] == ["Total", "1500"]
+
+
+def test_con_verificar_false_un_tesseract_ausente_sigue_traduciendose_a_ocr_no_disponible(
+    monkeypatch, verificaciones, imagen
+):
+    _tesseract(monkeypatch, OSError("no se puede ejecutar"))
+
+    with pytest.raises(OcrNoDisponibleError):
+        reconocer_palabras(imagen, verificar=False)
+
+
+def test_por_defecto_se_verifica_tesseract(monkeypatch, verificaciones, imagen):
+    _tesseract(monkeypatch, DATOS)
+
+    reconocer_palabras(imagen)
+
+    assert verificaciones == ["spa"]
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+def test_validar_timeout_rechaza_los_tiempos_invalidos(timeout):
+    with pytest.raises(ValueError, match="timeout_s"):
+        extractor.validar_timeout(timeout)
+
+
+def test_validar_timeout_acepta_un_tiempo_positivo_y_fraccionario():
+    extractor.validar_timeout(0.5)

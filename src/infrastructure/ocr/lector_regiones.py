@@ -18,11 +18,17 @@ Límites de tamaño (protegen la memoria): la imagen FINAL (recorte ya ampliado 
 No registra el texto leído, que puede tener datos privados.
 """
 
+import math
 from dataclasses import dataclass
+from statistics import fmean
 
-from PIL import Image
+from PIL import Image, ImageOps
 
-from src.infrastructure.ocr.localizador_regiones import Caja
+from src.infrastructure.ocr.extractor_texto_ocr import TIMEOUT_PAGINA_S, reconocer_palabras, validar_timeout
+from src.infrastructure.ocr.localizador_regiones import Caja, RegionCampo
+from src.infrastructure.ocr.palabras_ocr import PalabraOcr
+from src.infrastructure.ocr.preprocesador_imagen import preprocesar_pagina
+from src.infrastructure.ocr.verificador_tesseract import IDIOMA_POR_DEFECTO
 
 # Valores iniciales PROVISIONALES, pendientes de calibrar con facturas reales.
 ESCALA_POR_DEFECTO = 3
@@ -81,6 +87,23 @@ class ConfiguracionLectura:
         return opciones
 
 
+@dataclass(frozen=True)
+class LecturaRegion:
+    """Lo que leyó el OCR en un recorte.
+
+    `caja` es el recorte efectivo (ya acotado a la imagen). `texto` son las palabras en orden de lectura separadas
+    por un espacio (vacío si no se leyó nada). `confianza` es la media de las palabras (0 a 100) o `None` si no hubo
+    palabras. `palabras` conserva cada una con sus coordenadas RELATIVAS al recorte original (sin ampliar ni borde),
+    acotadas a ese recorte: una palabra que Tesseract ubicó sobre el borde agregado queda recortada contra su límite.
+    """
+
+    campo: str
+    caja: Caja
+    texto: str
+    confianza: float | None
+    palabras: tuple[PalabraOcr, ...] = ()
+
+
 def _exigir_entero(nombre: str, valor: int, minimo: int, maximo: int) -> None:
     if isinstance(valor, bool) or not isinstance(valor, int) or not minimo <= valor <= maximo:
         raise ValueError(f"{nombre} debe ser un entero entre {minimo} y {maximo}, se recibió {valor!r}.")
@@ -111,3 +134,98 @@ def recortar_region(imagen: Image.Image, caja: Caja) -> tuple[Image.Image, Caja]
     """
     efectiva = _acotar(imagen.size, caja)
     return _recortar(imagen, efectiva), efectiva
+
+
+def _exigir_tamano_razonable(efectiva: Caja, configuracion: ConfiguracionLectura) -> None:
+    """Rechaza, ANTES de recortar o procesar nada, un recorte cuya imagen final (ampliada y con borde) es excesiva."""
+    margen = 2 * configuracion.borde_px
+    ancho = efectiva.ancho * configuracion.escala + margen
+    alto = efectiva.alto * configuracion.escala + margen
+    if max(ancho, alto) > LADO_MAXIMO_PX:
+        raise ValueError(
+            f"La imagen final del recorte mediría {ancho}x{alto} px: el lado máximo es {LADO_MAXIMO_PX} px."
+        )
+    if ancho * alto > AREA_MAXIMA_PX:
+        raise ValueError(
+            f"La imagen final del recorte mediría {ancho}x{alto} px ({ancho * alto} px en total): "
+            f"el área máxima es {AREA_MAXIMA_PX} px."
+        )
+
+
+def _preparar(recorte: Image.Image, configuracion: ConfiguracionLectura) -> Image.Image:
+    """Preprocesa, amplía y agrega el borde blanco. Devuelve la imagen que se le entrega a Tesseract."""
+    imagen = preprocesar_pagina(recorte)
+    if configuracion.escala > 1:
+        tamano = (imagen.width * configuracion.escala, imagen.height * configuracion.escala)
+        imagen = imagen.resize(tamano, Image.Resampling.LANCZOS)
+    if configuracion.borde_px:
+        imagen = ImageOps.expand(imagen, border=configuracion.borde_px, fill=_BLANCO)
+    return imagen
+
+
+def _a_coordenadas_del_recorte(palabra: PalabraOcr, efectiva: Caja, configuracion: ConfiguracionLectura) -> PalabraOcr:
+    """Pasa la caja de una palabra de la imagen ampliada con borde a la del recorte original.
+
+    La caja se redondea hacia afuera (izquierda y arriba hacia abajo; derecha y abajo hacia arriba) para que una
+    palabra diminuta no se reduzca a una caja sin área, y se acota al recorte: una palabra sobre el borde agregado
+    no queda con coordenadas negativas ni fuera del recorte. Si queda entera sobre el borde, su caja es vacía.
+    """
+    escala, borde = configuracion.escala, configuracion.borde_px
+    izquierda = min(max(math.floor((palabra.izquierda - borde) / escala), 0), efectiva.ancho)
+    arriba = min(max(math.floor((palabra.arriba - borde) / escala), 0), efectiva.alto)
+    derecha = min(max(math.ceil((palabra.derecha - borde) / escala), 0), efectiva.ancho)
+    abajo = min(max(math.ceil((palabra.abajo - borde) / escala), 0), efectiva.alto)
+    return PalabraOcr(
+        texto=palabra.texto,
+        izquierda=izquierda,
+        arriba=arriba,
+        ancho=derecha - izquierda,
+        alto=abajo - arriba,
+        confianza=palabra.confianza,
+        bloque=palabra.bloque,
+        parrafo=palabra.parrafo,
+        linea=palabra.linea,
+    )
+
+
+def leer_region(
+    imagen: Image.Image,
+    region: RegionCampo | Caja,
+    *,
+    configuracion: ConfiguracionLectura | None = None,
+    idioma: str = IDIOMA_POR_DEFECTO,
+    timeout_s: float = TIMEOUT_PAGINA_S,
+    verificar: bool = True,
+) -> LecturaRegion:
+    """Lee con OCR el recorte de `region` (una `RegionCampo` del localizador o una `Caja` suelta) de la `imagen`.
+
+    La caja debe estar en píxeles de esta misma `imagen`. Sin `configuracion` se usan los valores por defecto de
+    `ConfiguracionLectura`. Un recorte sin texto no es un error: devuelve `texto=""` y `confianza=None`; pero
+    ojo, con el modo de una línea Tesseract puede inventar un carácter suelto de baja confianza sobre una zona
+    en blanco. `timeout_s` rige cada llamada a Tesseract. `verificar=False` omite la verificación previa de
+    Tesseract (ver `reconocer_palabras`): para quien lee varias regiones y ya verificó una vez.
+
+    Lanza `ValueError` si el tiempo máximo, la caja o la imagen son inválidos, o si la imagen final del recorte
+    superaría `LADO_MAXIMO_PX` o `AREA_MAXIMA_PX`; todo eso se comprueba antes de recortar o procesar. Propaga
+    `OcrNoDisponibleError` y `OcrTiempoExcedidoError` de Tesseract. No modifica la `imagen` ni registra el texto.
+    """
+    validar_timeout(timeout_s)
+    configuracion = configuracion or ConfiguracionLectura()
+    campo, caja = (region.campo, region.region) if isinstance(region, RegionCampo) else ("", region)
+    efectiva = _acotar(imagen.size, caja)
+    _exigir_tamano_razonable(efectiva, configuracion)
+    palabras = reconocer_palabras(
+        _preparar(_recortar(imagen, efectiva), configuracion),
+        idioma=idioma,
+        timeout_s=timeout_s,
+        configuracion=configuracion.opciones_tesseract,
+        verificar=verificar,
+    )
+    relativas = tuple(_a_coordenadas_del_recorte(p, efectiva, configuracion) for p in palabras)
+    return LecturaRegion(
+        campo=campo,
+        caja=efectiva,
+        texto=" ".join(p.texto for p in relativas),
+        confianza=fmean(p.confianza for p in relativas) if relativas else None,
+        palabras=relativas,
+    )

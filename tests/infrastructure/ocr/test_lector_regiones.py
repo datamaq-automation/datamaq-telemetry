@@ -3,11 +3,16 @@
 import pytest
 from PIL import Image
 
+from src.infrastructure.ocr import lector_regiones as lector
+from src.infrastructure.ocr.extractor_texto_ocr import TIMEOUT_PAGINA_S
 from src.infrastructure.ocr.lector_regiones import (
     ConfiguracionLectura,
+    LecturaRegion,
+    leer_region,
     recortar_region,
 )
-from src.infrastructure.ocr.localizador_regiones import Caja
+from src.infrastructure.ocr.localizador_regiones import Caja, RegionCampo
+from src.infrastructure.ocr.palabras_ocr import PalabraOcr
 
 
 def _imagen_con_pixeles_distintos(ancho: int = 40, alto: int = 30, modo: str = "L") -> Image.Image:
@@ -15,6 +20,31 @@ def _imagen_con_pixeles_distintos(ancho: int = 40, alto: int = 30, modo: str = "
     imagen = Image.new("L", (ancho, alto))
     imagen.putdata([(x * 7 + y * 13) % 256 for y in range(alto) for x in range(ancho)])
     return imagen.convert(modo)
+
+
+class ReconocedorFalso:
+    """Reemplaza a `reconocer_palabras`: anota lo que recibe y devuelve (o lanza) lo que se le indicó."""
+
+    def __init__(self, resultado):
+        self.resultado = resultado
+        self.llamadas = []
+
+    def __call__(self, imagen, **kwargs):
+        self.llamadas.append((imagen, kwargs))
+        if isinstance(self.resultado, BaseException):
+            raise self.resultado
+        return self.resultado
+
+
+@pytest.fixture
+def reconocedor(monkeypatch):
+    falso = ReconocedorFalso([])
+    monkeypatch.setattr(lector, "reconocer_palabras", falso)
+    return falso
+
+
+def _palabra(texto, izquierda, arriba, ancho, alto, confianza, linea=1):
+    return PalabraOcr(texto, izquierda, arriba, ancho, alto, confianza, 1, 1, linea)
 
 
 def test_el_recorte_tiene_exactamente_los_pixeles_de_la_caja():
@@ -136,3 +166,181 @@ def test_una_configuracion_invalida_se_rechaza(argumentos):
 )
 def test_los_limites_de_la_configuracion_son_validos(argumentos):
     ConfiguracionLectura(**argumentos)
+
+
+def test_a_tesseract_llega_la_imagen_ampliada_con_borde_y_las_opciones_esperadas(reconocedor):
+    imagen = _imagen_con_pixeles_distintos(100, 60)
+
+    leer_region(imagen, Caja(10, 10, 50, 30), configuracion=ConfiguracionLectura(escala=3, borde_px=20))
+
+    ((enviada, kwargs),) = reconocedor.llamadas
+    assert enviada.mode == "L"
+    assert enviada.size == (40 * 3 + 2 * 20, 20 * 3 + 2 * 20)
+    assert kwargs["configuracion"] == "--psm 7"
+    assert kwargs["idioma"] == "spa"
+    assert kwargs["timeout_s"] == TIMEOUT_PAGINA_S
+
+
+def test_el_borde_agregado_es_blanco(reconocedor):
+    imagen = Image.new("L", (100, 60), 0)  # recorte totalmente negro: cualquier blanco sale del borde
+
+    leer_region(imagen, Caja(10, 10, 50, 30), configuracion=ConfiguracionLectura(escala=2, borde_px=5))
+
+    enviada = reconocedor.llamadas[0][0]
+    ancho, alto = enviada.size
+    assert enviada.getpixel((0, 0)) == 255
+    assert enviada.getpixel((ancho - 1, alto - 1)) == 255
+    assert enviada.getpixel((ancho // 2, alto // 2)) == 0
+
+
+def test_sin_escala_ni_borde_se_envia_el_recorte_con_su_tamano(reconocedor):
+    leer_region(
+        _imagen_con_pixeles_distintos(), Caja(5, 3, 15, 10), configuracion=ConfiguracionLectura(escala=1, borde_px=0)
+    )
+
+    assert reconocedor.llamadas[0][0].size == (10, 7)
+
+
+@pytest.mark.parametrize("modo", ["L", "RGB", "RGBA", "P", "1"])
+def test_acepta_imagenes_de_distintos_modos_de_color(reconocedor, modo):
+    leer_region(_imagen_con_pixeles_distintos(modo=modo), Caja(0, 0, 20, 10))
+
+    assert reconocedor.llamadas[0][0].mode == "L"
+
+
+def test_pasa_el_idioma_el_tiempo_y_la_lista_blanca(reconocedor):
+    configuracion = ConfiguracionLectura(modo_segmentacion=8, caracteres_permitidos="0123456789")
+
+    leer_region(
+        _imagen_con_pixeles_distintos(), Caja(0, 0, 20, 10), configuracion=configuracion, idioma="eng", timeout_s=5
+    )
+
+    kwargs = reconocedor.llamadas[0][1]
+    assert kwargs == {
+        "idioma": "eng",
+        "timeout_s": 5,
+        "configuracion": "--psm 8 -c tessedit_char_whitelist=0123456789",
+        "verificar": True,
+    }
+
+
+def test_por_defecto_se_verifica_tesseract_y_se_puede_omitir(reconocedor):
+    imagen = _imagen_con_pixeles_distintos()
+
+    leer_region(imagen, Caja(0, 0, 20, 10))
+    leer_region(imagen, Caja(0, 0, 20, 10), verificar=False)
+
+    assert [llamada[1]["verificar"] for llamada in reconocedor.llamadas] == [True, False]
+
+
+def test_une_el_texto_en_orden_y_promedia_la_confianza(reconocedor):
+    reconocedor.resultado = [
+        _palabra("TOTAL", 60, 60, 120, 60, 90.0),
+        _palabra("1500", 210, 60, 90, 60, 80.0),
+    ]
+
+    lectura = leer_region(_imagen_con_pixeles_distintos(100, 60), Caja(10, 10, 50, 30))
+
+    assert lectura.texto == "TOTAL 1500"
+    assert lectura.confianza == pytest.approx(85.0)
+
+
+def test_las_palabras_vuelven_en_coordenadas_del_recorte_original(reconocedor):
+    # Con escala 3 y borde 20: una palabra en (80, 50) de 60x30 en la imagen enviada está en (20, 10) de 20x10.
+    reconocedor.resultado = [_palabra("abc", 80, 50, 60, 30, 70.0, linea=2)]
+
+    lectura = leer_region(_imagen_con_pixeles_distintos(100, 60), Caja(10, 10, 50, 30))
+
+    assert lectura.palabras == (PalabraOcr("abc", 20, 10, 20, 10, 70.0, 1, 1, 2),)
+
+
+# Recorte de 40x20 px (Caja(10, 10, 50, 30) sobre una imagen de 100x60), escala 3 y borde 20: Tesseract ve una imagen
+# de 160x100, y el recorte original ocupa x de 20 a 140 e y de 20 a 80 (el resto es borde blanco).
+def _leer_una_palabra(reconocedor, izquierda, arriba, ancho, alto):
+    reconocedor.resultado = [_palabra("x", izquierda, arriba, ancho, alto, 70.0)]
+    lectura = leer_region(_imagen_con_pixeles_distintos(100, 60), Caja(10, 10, 50, 30))
+    return lectura.palabras[0]
+
+
+def test_una_palabra_diminuta_conserva_una_caja_con_area(reconocedor):
+    palabra = _leer_una_palabra(reconocedor, 80, 50, 1, 1)  # 1x1 px en la imagen ampliada: menos de un píxel original
+
+    assert (palabra.izquierda, palabra.arriba, palabra.ancho, palabra.alto) == (20, 10, 1, 1)
+    assert palabra.tiene_caja_valida
+
+
+def test_una_palabra_que_invade_el_borde_izquierdo_queda_acotada_al_recorte(reconocedor):
+    palabra = _leer_una_palabra(reconocedor, 10, 50, 30, 30)  # arranca 10 px antes del recorte
+
+    assert (palabra.izquierda, palabra.ancho) == (0, 7)  # de 0 a ceil((40 - 20) / 3)
+
+
+def test_una_palabra_que_invade_el_borde_superior_queda_acotada_al_recorte(reconocedor):
+    palabra = _leer_una_palabra(reconocedor, 80, 5, 30, 30)
+
+    assert (palabra.arriba, palabra.alto) == (0, 5)  # de 0 a ceil((35 - 20) / 3)
+
+
+def test_una_palabra_que_invade_el_borde_derecho_e_inferior_queda_acotada_al_recorte(reconocedor):
+    palabra = _leer_una_palabra(reconocedor, 130, 70, 60, 60)  # llega a x=190 e y=130; el recorte acaba en 140 y 80
+
+    assert (palabra.izquierda, palabra.derecha) == (36, 40)  # el recorte mide 40 px de ancho
+    assert (palabra.arriba, palabra.abajo) == (16, 20)  # y 20 de alto
+
+
+@pytest.mark.parametrize(
+    ("izquierda", "arriba"),
+    [(2, 50), (150, 50), (80, 2), (80, 90)],  # entera sobre el borde izquierdo, derecho, superior e inferior
+)
+def test_una_palabra_entera_sobre_el_borde_agregado_queda_con_caja_vacia_dentro_del_recorte(
+    reconocedor, izquierda, arriba
+):
+    palabra = _leer_una_palabra(reconocedor, izquierda, arriba, 10, 10)
+
+    assert palabra.ancho == 0 or palabra.alto == 0
+    assert 0 <= palabra.izquierda <= 40 and 0 <= palabra.arriba <= 20
+    assert not palabra.tiene_caja_valida
+
+
+def test_con_escala_1_y_sin_borde_las_coordenadas_no_cambian(reconocedor):
+    reconocedor.resultado = [_palabra("x", 3, 4, 5, 6, 70.0)]
+    configuracion = ConfiguracionLectura(escala=1, borde_px=0)
+
+    lectura = leer_region(_imagen_con_pixeles_distintos(100, 60), Caja(10, 10, 50, 30), configuracion=configuracion)
+
+    assert (lectura.palabras[0].izquierda, lectura.palabras[0].arriba) == (3, 4)
+    assert (lectura.palabras[0].ancho, lectura.palabras[0].alto) == (5, 6)
+
+
+def test_un_recorte_sin_texto_no_es_un_error(reconocedor):
+    reconocedor.resultado = []
+
+    lectura = leer_region(_imagen_con_pixeles_distintos(), Caja(0, 0, 20, 10))
+
+    assert lectura == LecturaRegion("", Caja(0, 0, 20, 10), "", None, ())
+
+
+def test_una_region_del_localizador_conserva_el_nombre_del_campo_y_usa_la_caja_de_la_region(reconocedor):
+    region = RegionCampo("total", etiqueta=Caja(0, 0, 5, 5), region=Caja(5, 3, 15, 10))
+
+    lectura = leer_region(_imagen_con_pixeles_distintos(), region)
+
+    assert lectura.campo == "total"
+    assert lectura.caja == Caja(5, 3, 15, 10)
+    assert reconocedor.llamadas[0][0].size == (10 * 3 + 40, 7 * 3 + 40)
+
+
+def test_la_caja_informada_es_la_efectiva_cuando_se_acota(reconocedor):
+    lectura = leer_region(_imagen_con_pixeles_distintos(40, 30), Caja(30, 20, 60, 50))
+
+    assert lectura.caja == Caja(30, 20, 40, 30)
+
+
+def test_no_modifica_la_imagen_original(reconocedor):
+    imagen = _imagen_con_pixeles_distintos()
+    antes = imagen.tobytes()
+
+    leer_region(imagen, Caja(0, 0, 20, 10))
+
+    assert imagen.tobytes() == antes
+    assert imagen.size == (40, 30)
