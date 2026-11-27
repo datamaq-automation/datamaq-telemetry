@@ -1,9 +1,14 @@
 name: CI
 
 on:
-  # Decisión 2026-10-27: CI en la nube solo en el PR hacia main. develop se valida en local.
+  # Decisión 2026-11-27 (decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md, repo padre):
+  # CI obligatorio en cada PR a develop y a main, en el runner datamaq-ci. No se mergea sin check verde.
   pull_request:
-    branches: [main]
+    branches: [develop, main]
+concurrency:
+  # Un push nuevo a la rama del PR cancela el run anterior: el runner corre de a un job.
+  group: ci-${{ github.head_ref }}
+  cancel-in-progress: true
 
 jobs:
   gauntlet:
