@@ -1,6 +1,6 @@
 # AGENTS.md — Datamaq Telemetry
 
-API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medidores de energía Powermeter. Clean Architecture + DDD temático, tipado estricto, Python 3.10+ (venv local: `.venv/`, Python 3.12 = CI y producción).
+API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medidores de energía Powermeter. Clean Architecture + DDD temático, tipado estricto, Python 3.12 (venv local: `.venv/`, Python 3.12 = CI y producción).
 
 ## Comandos (siempre desde la raíz del repo)
 
