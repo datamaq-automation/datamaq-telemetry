@@ -106,38 +106,6 @@ jobs:
         # --break-system-packages requerido por PEP 668 en el Python administrado por uv en el runner autoalojado.
         run: pip install --break-system-packages -r requirements.lock
 
-      # ---- MODO RÁPIDO: Solo cambios de documentación / specs (#379) ----
-      - name: "Docs: Verificación de integridad y tests de modo rápido"
-        if: steps.changes.outputs.is_config_only == 'true'
-        run: pytest tests/test_empty_inits.py tests/unit/test_deteccion_modo_rapido.py -q
-
-      # ---- MODO COMPLETO: Cambios en código de producto o arquitectura ----
-      - name: Integridad (__init__.py de 0 bytes)
-        if: steps.changes.outputs.is_config_only != 'true'
-        run: pytest tests/test_empty_inits.py -q
-
-      - name: "Arquitectura (test_architecture: capas, routers delgados, tipado)"
-        if: steps.changes.outputs.is_config_only != 'true'
-        run: pytest tests/test_architecture.py -q
-
-      - name: Estilo (ruff check)
-        if: steps.changes.outputs.is_config_only != 'true'
-        run: ruff check .
-
-      - name: Formato (ruff format)
-        if: steps.changes.outputs.is_config_only != 'true'
-        run: ruff format --check .
-
-      - name: Tipado (pyright)
-        if: steps.changes.outputs.is_config_only != 'true'
-        run: pyright
-
-      - name: Tests unitarios (cobertura >= 88%)
-        if: steps.changes.outputs.is_config_only != 'true'
-        run: pytest tests/unit tests/domain tests/application tests/infrastructure --cov=src --cov-report=term-missing --cov-fail-under=88
-
-      - name: Tests de integración (smoke test implícito)
-        if: steps.changes.outputs.is_config_only != 'true'
-        run: pytest tests/integration -q
-        # Los tests de integración levantan create_app() y TestClient, validando
-        # que el app se inicia correctamente (P2: smoke test post-deploy).
+      # ---- GAUNTLET UNIFICADO (#378) ----
+      - name: Gauntlet unificado (scripts/gauntlet.sh)
+        run: bash scripts/gauntlet.sh

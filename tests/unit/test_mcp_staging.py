@@ -1,4 +1,4 @@
-"""tools/mcp/test_staging.py — Pruebas unitarias para las herramientas en staging de FastMCP."""
+"""tests/unit/test_mcp_staging.py — Pruebas unitarias para las herramientas en staging de FastMCP."""
 
 import httpx
 import pytest
