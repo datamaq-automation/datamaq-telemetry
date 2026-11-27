@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import Boolean, Enum, Float, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, Boolean, Enum, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.infrastructure.sqlalchemy.models import Base, ahora_utc
@@ -29,6 +29,7 @@ class ActivoUnifilarModel(Base):
     nombre: Mapped[str] = mapped_column(String(128), nullable=False)
     tipo: Mapped[str] = mapped_column(
         Enum(
+            "ACOMETIDA",
             "TRANSFORMADOR",
             "TGBT",
             "TABLERO_SECCIONAL",
@@ -46,6 +47,19 @@ class ActivoUnifilarModel(Base):
     tension_nominal_v: Mapped[float] = mapped_column(Float, nullable=False)
     potencia_nominal_kw: Mapped[float | None] = mapped_column(Float, nullable=True)
     capacidad_nominal_kva: Mapped[float | None] = mapped_column(Float, nullable=True)
+    potencia_contratada_punta_kw: Mapped[float | None] = mapped_column(Float, nullable=True)
+    potencia_contratada_fuera_punta_kw: Mapped[float | None] = mapped_column(Float, nullable=True)
+    capacidad_convenida_kw: Mapped[float | None] = mapped_column(Float, nullable=True)
+    esquema_potencia: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    categoria_tarifaria: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    distribuidora: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    penalizacion_reactiva_aplica: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    interruptor_cabecera: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    metadatos_placa: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    fuente_dato: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    notas_metrologicas: Mapped[str | None] = mapped_column(Text, nullable=True)
+    orientacion: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    es_pasante: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     categoria_uso: Mapped[str | None] = mapped_column(String(64), nullable=True)
     uso_significativo: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     posicion_x: Mapped[float | None] = mapped_column(Float, nullable=True)

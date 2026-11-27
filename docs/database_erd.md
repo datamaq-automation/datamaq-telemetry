@@ -56,6 +56,19 @@ erDiagram
         float tension_nominal_v
         float potencia_nominal_kw
         float capacidad_nominal_kva
+        float potencia_contratada_punta_kw
+        float potencia_contratada_fuera_punta_kw
+        float capacidad_convenida_kw
+        string esquema_potencia
+        string categoria_tarifaria
+        string distribuidora
+        boolean penalizacion_reactiva_aplica
+        json interruptor_cabecera
+        json metadatos_placa
+        string fuente_dato
+        string notas_metrologicas
+        string orientacion
+        boolean es_pasante
         string categoria_uso
         boolean uso_significativo
         float posicion_x
@@ -209,6 +222,7 @@ erDiagram
         json offsets_angulares
         decimal ct_ratio
         string categoria_tarifaria
+        float tension_nominal_v
         boolean penalizacion_reactiva_aplica
         boolean energia_desde_potencia_corregida
         datetime created_at
@@ -611,6 +625,19 @@ erDiagram
 | `tension_nominal_v` | `FLOAT` | - | No |
 | `potencia_nominal_kw` | `FLOAT` | - | Sí |
 | `capacidad_nominal_kva` | `FLOAT` | - | Sí |
+| `potencia_contratada_punta_kw` | `FLOAT` | - | Sí |
+| `potencia_contratada_fuera_punta_kw` | `FLOAT` | - | Sí |
+| `capacidad_convenida_kw` | `FLOAT` | - | Sí |
+| `esquema_potencia` | `VARCHAR(64)` | - | Sí |
+| `categoria_tarifaria` | `VARCHAR(32)` | - | Sí |
+| `distribuidora` | `VARCHAR(32)` | - | Sí |
+| `penalizacion_reactiva_aplica` | `BOOLEAN` | - | Sí |
+| `interruptor_cabecera` | `JSON` | - | Sí |
+| `metadatos_placa` | `JSON` | - | Sí |
+| `fuente_dato` | `VARCHAR(64)` | - | Sí |
+| `notas_metrologicas` | `TEXT` | - | Sí |
+| `orientacion` | `VARCHAR(32)` | - | Sí |
+| `es_pasante` | `BOOLEAN` | - | No |
 | `categoria_uso` | `VARCHAR(64)` | - | Sí |
 | `uso_significativo` | `BOOLEAN` | - | No |
 | `posicion_x` | `FLOAT` | - | Sí |
@@ -824,6 +851,7 @@ erDiagram
 | `offsets_angulares` | `JSON` | - | Sí |
 | `ct_ratio` | `NUMERIC(10, 4)` | - | Sí |
 | `categoria_tarifaria` | `VARCHAR(10)` | - | No |
+| `tension_nominal_v` | `FLOAT` | - | Sí |
 | `penalizacion_reactiva_aplica` | `BOOLEAN` | - | No |
 | `energia_desde_potencia_corregida` | `BOOLEAN` | - | No |
 | `created_at` | `DATETIME` | - | No |
