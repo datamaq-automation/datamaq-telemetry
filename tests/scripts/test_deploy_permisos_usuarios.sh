@@ -3,15 +3,27 @@
 # Valida la prevención de incidentes de permisos (umask 077 vs usuario de servicio, Issue #25).
 set -Eeuo pipefail
 
+# Aislamiento de git (#413): dentro de un hook (pre-push), git exporta GIT_DIR y compañía. En un worktree esa
+# ruta es absoluta y, sin esto, cada `git` de abajo operaría sobre el repo real: commits, reset --hard y config.
+for variable in $(compgen -e | grep '^GIT_' || true); do
+    unset "$variable"
+done
+
 TEMP_DIR=$(mktemp -d /tmp/datamaq-test-perms-XXXXXX)
 trap 'rm -rf "$TEMP_DIR"' EXIT
+# Que git no suba más allá del directorio temporal buscando un repo.
+GIT_CEILING_DIRECTORIES="$(dirname "$TEMP_DIR")"
+export GIT_CEILING_DIRECTORIES
+
+# Todo git va contra el repo temporal, con la identidad de prueba por comando: nunca se escribe en una config.
+git() {
+    command git -C "$TEMP_DIR" -c user.name="Test Deploy" -c user.email="deploy-test@datamaq.local" "$@"
+}
 
 echo "==> [Test Deploy Permisos] Preparando entorno de prueba en $TEMP_DIR..."
 cd "$TEMP_DIR"
 
 git init -b main >/dev/null 2>&1
-git config user.name "Test Deploy"
-git config user.email "deploy-test@datamaq.local"
 
 # Commit 1: Estado anterior (v1)
 mkdir -p src/test_pkg
