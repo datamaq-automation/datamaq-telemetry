@@ -264,7 +264,7 @@ run_unit_tests_with_coverage() {
     local status=0
 
     $PYTEST tests/unit tests/domain tests/application tests/infrastructure -n auto \
-        --cov=src --cov-report=term-missing:skip-covered --cov-fail-under=88 --tb=short \
+        --cov=src --cov-branch --cov-report=term-missing:skip-covered --cov-fail-under=90 --tb=short \
         --junitxml="$REPORTS_DIR/junit-unit.xml" > "$cov_file" 2>&1 || status=$?
 
     if [ $status -ne 0 ]; then
@@ -277,6 +277,11 @@ run_unit_tests_with_coverage() {
         return $status
     fi
 
+    # Verificación de umbrales específicos (#391 / TST-5: global >= 90% y src/domain >= 90%)
+    if ! python3 scripts/verificar_cobertura_umbrales.py --cov-file "$cov_file"; then
+        return 1
+    fi
+
     grep -E "(Required test coverage|TOTAL\s+[0-9]+|===+ [0-9]+ passed)" "$cov_file" | while read -r line; do
         echo -e "  ${CYAN}${line}${RESET}"
     done
@@ -284,7 +289,7 @@ run_unit_tests_with_coverage() {
     return 0
 }
 
-run_stage "4" "tests_unitarios" "Tests Unitarios & Cobertura (>=88%)" "run_unit_tests_with_coverage"
+run_stage "4" "tests_unitarios" "Tests Unitarios & Cobertura con Ramas (>=90%)" "run_unit_tests_with_coverage"
 
 # Stage 5: Tests de Integración -> exit 15 ante fallo
 run_stage "5" "tests_integracion" "Tests de Integración" "$PYTEST tests/integration -n auto -q --no-header --tb=short --junitxml=\"$REPORTS_DIR/junit-integration.xml\""
