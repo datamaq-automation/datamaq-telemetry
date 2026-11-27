@@ -91,7 +91,7 @@ def extraer_tests_desde_junit(ruta_xml: Path) -> tuple[dict[str, int], list[dict
 def extraer_cobertura_desde_txt(ruta_txt: Path) -> dict[str, Any]:
     cobertura = {
         "porcentaje": 0.0,
-        "minimo_requerido": 88.0,
+        "minimo_requerido": 90.0,
         "lineas_totales": 0,
         "lineas_faltantes": 0,
     }
@@ -102,18 +102,55 @@ def extraer_cobertura_desde_txt(ruta_txt: Path) -> dict[str, Any]:
     try:
         contenido = ruta_txt.read_text(encoding="utf-8", errors="replace")
 
-        # Buscar TOTAL 23075 1668 93%
-        m_total = re.search(r"TOTAL\s+(\d+)\s+(\d+)\s+(\d+)%", contenido)
-        if m_total:
-            cobertura["lineas_totales"] = int(m_total.group(1))
-            cobertura["lineas_faltantes"] = int(m_total.group(2))
+        # Buscar Required test coverage of X% reached
+        m_req = re.search(r"Required test coverage of\s*([\d.]+)%", contenido)
+        if m_req:
+            cobertura["minimo_requerido"] = float(m_req.group(1))
 
-        # Buscar Total coverage: 92.77% o Required test coverage of 88% reached. Total coverage: 92.79%
+        # Buscar TOTAL con ramas: TOTAL  23076   1668   5274    669    91%
+        m_total_branch = re.search(r"^TOTAL\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)%", contenido, re.MULTILINE)
+        if m_total_branch:
+            cobertura["lineas_totales"] = int(m_total_branch.group(1))
+            cobertura["lineas_faltantes"] = int(m_total_branch.group(2))
+            cobertura["ramas_totales"] = int(m_total_branch.group(3))
+            cobertura["ramas_faltantes"] = int(m_total_branch.group(4))
+            tot_elem = cobertura["lineas_totales"] + cobertura["ramas_totales"]
+            if tot_elem > 0:
+                cub = (cobertura["lineas_totales"] - cobertura["lineas_faltantes"]) + (
+                    cobertura["ramas_totales"] - cobertura["ramas_faltantes"]
+                )
+                cobertura["porcentaje"] = round((cub / tot_elem) * 100.0, 2)
+            else:
+                cobertura["porcentaje"] = float(m_total_branch.group(5))
+        else:
+            # Buscar TOTAL simple: TOTAL 23075 1668 93%
+            m_total = re.search(r"^TOTAL\s+(\d+)\s+(\d+)\s+(\d+)%", contenido, re.MULTILINE)
+            if m_total:
+                cobertura["lineas_totales"] = int(m_total.group(1))
+                cobertura["lineas_faltantes"] = int(m_total.group(2))
+                cobertura["porcentaje"] = float(m_total.group(3))
+
+        # Buscar Total coverage: 92.77% si está explícito
         m_pct = re.search(r"Total coverage:\s*([\d.]+)%", contenido)
         if m_pct:
             cobertura["porcentaje"] = float(m_pct.group(1))
-        elif m_total:
-            cobertura["porcentaje"] = float(m_total.group(3))
+
+        # Cobertura de src/domain
+        stmts_d, miss_d, b_d, bp_d = 0, 0, 0, 0
+        for linea in contenido.splitlines():
+            linea_str = linea.strip()
+            if linea_str.startswith("src/domain/"):
+                partes = re.split(r"\s+", linea_str)
+                if len(partes) >= 6:
+                    try:
+                        stmts_d += int(partes[1])
+                        miss_d += int(partes[2])
+                        b_d += int(partes[3])
+                        bp_d += int(partes[4])
+                    except ValueError:
+                        continue
+        if (stmts_d + b_d) > 0:
+            cobertura["dominio_porcentaje"] = round(((stmts_d - miss_d + b_d - bp_d) / (stmts_d + b_d)) * 100.0, 2)
     except Exception as exc:
         sys.stderr.write(f"Error parseando cobertura {ruta_txt}: {exc}\n")
 

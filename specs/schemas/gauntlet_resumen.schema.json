@@ -107,7 +107,10 @@
         "porcentaje": { "type": "number", "minimum": 0, "maximum": 100 },
         "minimo_requerido": { "type": "number", "minimum": 0, "maximum": 100 },
         "lineas_totales": { "type": "integer", "minimum": 0 },
-        "lineas_faltantes": { "type": "integer", "minimum": 0 }
+        "lineas_faltantes": { "type": "integer", "minimum": 0 },
+        "ramas_totales": { "type": "integer", "minimum": 0 },
+        "ramas_faltantes": { "type": "integer", "minimum": 0 },
+        "dominio_porcentaje": { "type": "number", "minimum": 0, "maximum": 100 }
       }
     },
     "fallidos": {
