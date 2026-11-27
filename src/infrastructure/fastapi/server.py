@@ -33,6 +33,7 @@ from src.infrastructure.fastapi.dependencies import (
     global_event_broadcaster,
     global_telemetria_buffer,
     registrar_mqtt_listener,
+    repo_organizaciones_resuelto,
 )
 from src.infrastructure.fastapi.duracion_requests import DuracionRequestMiddleware
 from src.infrastructure.fastapi.error_handler import manejar_404, manejar_estructura_unifilar_invalida
@@ -86,7 +87,6 @@ from src.infrastructure.sqlalchemy.database import (
     get_session_factory,
     verificar_estado_migraciones,
 )
-from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 from tools.mcp.server import mcp as datamaq_mcp
 
 mcp_app = datamaq_mcp.streamable_http_app()
@@ -182,7 +182,7 @@ def _resolver_contexto_evento(topico: str) -> tuple[str | None, str | None]:
         session_factory = get_session_factory()
         db = session_factory()
         try:
-            repo = YamlOrganizacionesRepository()
+            repo = repo_organizaciones_resuelto(db=db)
             org_id = ResolvedorDispositivoIngesta.resolver_organizacion_id(mac_raw, repo)
             return org_id, planta_id
         finally:

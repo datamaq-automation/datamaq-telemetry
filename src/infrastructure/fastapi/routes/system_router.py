@@ -36,21 +36,35 @@ logger = get_logger("system")
 
 
 def _validar_datamaq_data() -> dict:
-    """Valida que datamaq-data se cargó correctamente (≥1 org, ≥1 planta total)."""
+    """Valida que la topología esté disponible (≥1 org, ≥1 planta total) (#330)."""
     try:
-        data_dir = os.path.join(os.path.dirname(__file__), "../../../../data")
-        if not os.path.isdir(data_dir):
-            return {"valido": False, "razon": "directorio_data_no_existe"}
-        organizaciones = cargar_organizaciones_completas(data_dir)
-        if not organizaciones:
+        if get_settings().TOPOLOGIA_BACKEND == "yaml":
+            data_dir = os.path.join(os.path.dirname(__file__), "../../../../data")
+            if not os.path.isdir(data_dir):
+                return {"valido": False, "razon": "directorio_data_no_existe"}
+            organizaciones = cargar_organizaciones_completas(data_dir)
+            if not organizaciones:
+                return {"valido": False, "razon": "sin_organizaciones"}
+            total_plantas = sum(len(org.get("plantas", [])) for org in organizaciones)
+            if total_plantas == 0:
+                return {"valido": False, "razon": "sin_plantas"}
+            return {
+                "valido": True,
+                "organizaciones": len(organizaciones),
+                "plantas_totales": total_plantas,
+            }
+
+        from src.infrastructure.sqlalchemy.verificador_consistencia import contar_organizaciones_y_plantas_sql
+
+        count_orgs, count_plantas = contar_organizaciones_y_plantas_sql()
+        if count_orgs == 0:
             return {"valido": False, "razon": "sin_organizaciones"}
-        total_plantas = sum(len(org.get("plantas", [])) for org in organizaciones)
-        if total_plantas == 0:
+        if count_plantas == 0:
             return {"valido": False, "razon": "sin_plantas"}
         return {
             "valido": True,
-            "organizaciones": len(organizaciones),
-            "plantas_totales": total_plantas,
+            "organizaciones": count_orgs,
+            "plantas_totales": count_plantas,
         }
     except Exception:
         logger.error("error_validacion_datamaq_data", exc_info=True)

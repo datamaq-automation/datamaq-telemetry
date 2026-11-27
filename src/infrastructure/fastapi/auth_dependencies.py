@@ -27,7 +27,7 @@ from src.domain.auth.services import HashContrasenaService, roles_de_acceso_glob
 from src.infrastructure.auth.cifrador_2fa import CifradorSecreto2FA
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.auth.totp_service import PyOtpService
-from src.infrastructure.fastapi.dependencies import get_rate_limiter
+from src.infrastructure.fastapi.dependencies import get_rate_limiter, repo_organizaciones_resuelto
 from src.infrastructure.settings.config import get_settings
 from src.infrastructure.sqlalchemy.database import get_db_session
 from src.infrastructure.sqlalchemy.mysql_repositories import (
@@ -37,7 +37,6 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLSuscripcionesRepository,
     MySQLUsuariosRepository,
 )
-from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 
 def get_usuarios_repository(
@@ -63,7 +62,7 @@ def get_acceso_plantas_use_case(
     repo_usuarios: Annotated[RepositorioUsuariosPort, Depends(get_usuarios_repository)],
 ) -> GestionarAccesoPlantasUseCase:
     roles_globales = roles_de_acceso_global(get_settings().ROLES_ACCESO_GLOBAL_EXTRA)
-    return GestionarAccesoPlantasUseCase(repo_accesos, YamlOrganizacionesRepository(), repo_usuarios, roles_globales)
+    return GestionarAccesoPlantasUseCase(repo_accesos, repo_organizaciones_resuelto(), repo_usuarios, roles_globales)
 
 
 def get_auth_use_case(
@@ -86,7 +85,7 @@ def get_auth_use_case(
         acceso_plantas=acceso_plantas,
         repo_suscripciones=MySQLSuscripcionesRepository(db),
         repo_planes=MySQLPlanesRepository(db),
-        repo_organizaciones=YamlOrganizacionesRepository(),
+        repo_organizaciones=repo_organizaciones_resuelto(db),
     )
 
 

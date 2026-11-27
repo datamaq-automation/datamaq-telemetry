@@ -319,6 +319,10 @@ class RepositorioOrganizacionesPort(ABC):
         """Histórico de facturas de la distribuidora de la planta, orden descendente por período."""
         return []
 
+    def dispositivos_con_energia_desde_potencia_corregida(self) -> frozenset[str]:
+        """IDs de medidores que calculan energía a partir de potencia corregida (#93)."""
+        return frozenset()
+
 
 class RepositorioSuscripcionesPort(ABC):
     @abstractmethod

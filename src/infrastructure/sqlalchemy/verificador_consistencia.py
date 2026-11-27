@@ -2,21 +2,23 @@
 import structlog
 from sqlalchemy.orm import Session
 
+from src.domain.telemetria.ports import RepositorioOrganizacionesPort
 from src.infrastructure.sqlalchemy.models import UserModel
-from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 logger = structlog.get_logger("database.integrity")
 
 
 def verificar_consistencia_organizaciones(
-    db: Session, yaml_repo: YamlOrganizacionesRepository | None = None
+    db: Session, yaml_repo: RepositorioOrganizacionesPort | None = None
 ) -> dict[str, int]:
-    """Verifica que todas las organization_id referenciadas en usuarios existan en el YAML de organizaciones.
+    """Verifica que todas las organization_id referenciadas en usuarios existan en la topología.
 
     Devuelve un diccionario con métricas de la verificación.
     """
     if yaml_repo is None:
-        yaml_repo = YamlOrganizacionesRepository()
+        from src.infrastructure.fastapi.dependencies import repo_organizaciones_resuelto
+
+        yaml_repo = repo_organizaciones_resuelto(db=db)
 
     organizaciones_yaml = yaml_repo.listar_organizaciones()
     ids_yaml_validos = {org.id for org in organizaciones_yaml}
@@ -74,3 +76,17 @@ def verificar_consistencia_organizaciones(
         "usuarios_huerfanos": huerfanos_count,
         "orgs_validas_yaml": len(ids_yaml_validos),
     }
+
+
+def contar_organizaciones_y_plantas_sql() -> tuple[int, int]:
+    """Cuenta organizaciones y plantas en la base de datos relacional para chequeos de salud (#330)."""
+    from sqlalchemy import func, select
+
+    from src.infrastructure.sqlalchemy.database import get_session_factory
+    from src.infrastructure.sqlalchemy.models import FacilityModel, OrganizationModel
+
+    session_factory = get_session_factory()
+    with session_factory() as session:
+        count_orgs = int(session.scalar(select(func.count(OrganizationModel.id))) or 0)
+        count_plantas = int(session.scalar(select(func.count(FacilityModel.id))) or 0)
+        return count_orgs, count_plantas

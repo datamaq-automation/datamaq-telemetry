@@ -60,15 +60,12 @@ from src.infrastructure.fastapi.dependencies import (
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
-from src.infrastructure.yaml.repositories.organizaciones_repository import (
-    YamlOrganizacionesRepository,
-)
 
 _repositorio_sge_singleton: RepositorioDocumentacionSgePort = InMemoryDocumentacionSgeRepository()
 _repositorio_capacitaciones_singleton: RepositorioRegistroCapacitacionesSgePort = (
     InMemoryRegistroCapacitacionesSgeRepository()
 )
-_repositorio_organizaciones_singleton: RepositorioOrganizacionesPort = YamlOrganizacionesRepository()
+_repositorio_organizaciones_singleton: RepositorioOrganizacionesPort | None = None
 
 
 def get_documentacion_sge_repository() -> RepositorioDocumentacionSgePort:
@@ -80,7 +77,11 @@ def get_registro_capacitaciones_repository() -> RepositorioRegistroCapacitacione
 
 
 def get_organizaciones_repository() -> RepositorioOrganizacionesPort:
-    return _repositorio_organizaciones_singleton
+    if _repositorio_organizaciones_singleton is not None:
+        return _repositorio_organizaciones_singleton
+    from src.infrastructure.fastapi.dependencies import repo_organizaciones_resuelto
+
+    return repo_organizaciones_resuelto()
 
 
 def get_consultar_documentacion_sge_use_case(
