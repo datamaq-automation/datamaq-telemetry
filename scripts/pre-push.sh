@@ -88,27 +88,24 @@ fi
 
 ES_SOLO_CONFIG=false
 if [ -n "$CHANGED_FILES" ]; then
-    if ! echo "$CHANGED_FILES" | grep -qvE "^data/|^docs/|\.md$"; then
+    if echo "$CHANGED_FILES" | python3 scripts/es_solo_documentacion.py; then
         ES_SOLO_CONFIG=true
     fi
 fi
 
 if [ "$ES_SOLO_CONFIG" = true ]; then
-    echo -e "${BOLD}${YELLOW}ℹ Modo GitOps detectado (solo configuración YAML / docs). Ejecutando verificación rápida...${RESET}"
+    echo -e "${BOLD}${YELLOW}ℹ Modo documentación detectado (solo docs / specs / markdown, #379). Ejecutando verificación rápida...${RESET}"
     
     # 1. Guard de secretos
     bash scripts/guard_secrets.sh
     
-    # 2. Validación de sintaxis YAML
-    python3 -c "import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob('data/*.yml') + glob.glob('data/*.yaml')]"
-    
-    # 3. Tests específicos de configuración y repositorio YAML
-    $PYTEST tests/unit/test_yaml_organizaciones_repository.py tests/unit/test_verificador_unifilar.py -q --no-header
+    # 2. Integridad de inits y tests de detección de modo rápido
+    $PYTEST tests/test_empty_inits.py tests/unit/test_deteccion_modo_rapido.py -q --no-header
     
     END_ALL=$(_time_now)
     TOTAL_DUR=$(_calc_duration "$START_ALL" "$END_ALL")
     echo -e "\n${BOLD}${GREEN}======================================================================${RESET}"
-    echo -e "${BOLD}${GREEN}  ✓ GAUNTLET RÁPIDO (GITOPS CONFIG) SUPERADO — Tiempo total: ${TOTAL_DUR}  ${RESET}"
+    echo -e "${BOLD}${GREEN}  ✓ GAUNTLET RÁPIDO (DOCUMENTACIÓN) SUPERADO — Tiempo total: ${TOTAL_DUR}  ${RESET}"
     echo -e "${BOLD}${GREEN}======================================================================${RESET}\n"
     exit 0
 fi
