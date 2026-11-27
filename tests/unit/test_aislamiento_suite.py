@@ -1,0 +1,96 @@
+"""tests/unit/test_aislamiento_suite.py — Guardia del aislamiento de la suite respecto del entorno local (#386).
+
+Verifica las tres barreras de `tests/conftest.py`: entorno de test fijo, `.env` ignorado y red bloqueada
+fuera de los tests marcados `mysql`. Si alguna se rompe, la suite vuelve a poder escribir en la base o
+conectarse al broker de la estación sin que nadie lo note.
+"""
+
+import os
+import socket
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src.infrastructure.settings.config import Settings, get_settings
+from tests.conftest import ConexionExternaBloqueadaError
+
+
+def test_entorno_de_test_fijo_y_mqtt_apagado():
+    assert os.environ["APP_ENV"] == "test"
+    settings = Settings()
+    assert settings.APP_ENV == "test"
+    assert settings.MQTT_HABILITADO is False
+
+
+def test_un_env_local_que_apunta_a_otro_host_no_cambia_la_configuracion(tmp_path):
+    """Un `.env` apuntando a una base y un broker reales solo se lee si un test lo pide con `_env_file=`."""
+    env_local = tmp_path / ".env"
+    env_local.write_text("DB_HOST=base-real.invalid\nMQTT_BROKER_HOST=broker-real.invalid\n", encoding="utf-8")
+
+    # Control: el archivo es válido y se leería si se pasara explícitamente.
+    assert Settings(_env_file=env_local).DB_HOST == "base-real.invalid"
+
+    # La clase ya no tiene un `.env` por omisión: la configuración no depende del `.env` de la raíz.
+    assert Settings.model_config.get("env_file") is None
+    settings = Settings()
+    assert settings.DB_HOST != "base-real.invalid"
+    assert settings.MQTT_BROKER_HOST != "broker-real.invalid"
+
+
+@pytest.mark.parametrize(
+    ("familia", "direccion"),
+    [
+        (socket.AF_INET, ("127.0.0.1", 3306)),  # MySQL local
+        (socket.AF_INET, ("127.0.0.1", 8884)),  # broker MQTT local
+        (socket.AF_INET6, ("::1", 3306)),
+    ],
+)
+def test_conexion_de_red_bloqueada(familia, direccion):
+    with socket.socket(familia, socket.SOCK_STREAM) as sock:
+        with pytest.raises(ConexionExternaBloqueadaError):
+            sock.connect(direccion)
+        with pytest.raises(ConexionExternaBloqueadaError):
+            sock.connect_ex(direccion)
+
+
+def test_create_connection_tambien_bloqueado():
+    """`socket.create_connection` es lo que usan pymysql, paho-mqtt y urllib."""
+    with pytest.raises(OSError):
+        socket.create_connection(("127.0.0.1", 3306), timeout=1)
+
+
+def test_socket_unix_no_se_bloquea():
+    """Los sockets locales de proceso (asyncio, socketpair) siguen funcionando."""
+    a, b = socket.socketpair()
+    with a, b:
+        a.sendall(b"ok")
+        assert b.recv(2) == b"ok"
+
+
+def test_engine_de_la_app_no_puede_conectarse_a_mysql():
+    from sqlalchemy.exc import OperationalError
+
+    from src.infrastructure.sqlalchemy.database import get_engine
+
+    get_engine.cache_clear()
+    try:
+        with pytest.raises(OperationalError) as info:
+            with get_engine().connect():
+                pass
+        assert "bloqueada" in str(info.value)
+    finally:
+        get_engine.cache_clear()
+
+
+def test_lifespan_de_la_app_no_arranca_mqtt(monkeypatch):
+    """`TestClient(create_app())` corre el lifespan completo: no debe crear ni conectar el listener MQTT."""
+    import src.infrastructure.fastapi.server as server
+
+    creados: list[object] = []
+    monkeypatch.setattr(server, "MQTTListener", lambda **kw: creados.append(kw))
+    get_settings.cache_clear()
+
+    with TestClient(server.create_app()):
+        pass
+
+    assert creados == []

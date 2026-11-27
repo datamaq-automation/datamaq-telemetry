@@ -10,3 +10,6 @@ ignore = ["B008", "E501"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-n auto"
+markers = [
+    "mysql: usa la base MySQL de test datamaq_ci; único caso con red habilitada (tests/conftest.py, #386)",
+]
