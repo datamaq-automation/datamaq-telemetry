@@ -173,7 +173,7 @@ def test_wifi_audit_rechaza_clave_no_ascii(monkeypatch, capsys):
         _fake_lan_config([{"id": 1, "ssid": "MiRed", "password": mu + "iClave123"}]),
     )
 
-    assert pd.auditar_wifi("192.168.4.1", "admin", "powermeter") is False
+    assert pd.auditar_wifi("192.168.4.1", "admin", "clave-de-prueba") is False
     salida = capsys.readouterr().out
     assert "NO ASCII" in salida
     assert "GREEK CAPITAL LETTER MU" in salida
@@ -186,10 +186,40 @@ def test_wifi_audit_acepta_clave_ascii(monkeypatch):
         _fake_lan_config([{"id": 1, "ssid": "MiRed", "password": "MiClave123"}]),
     )
 
-    assert pd.auditar_wifi("192.168.4.1", "admin", "powermeter") is True
+    assert pd.auditar_wifi("192.168.4.1", "admin", "clave-de-prueba") is True
 
 
 def test_wifi_audit_sin_redes_configuradas(monkeypatch):
     monkeypatch.setattr(pd, "make_request", _fake_lan_config([{"id": 1, "ssid": "", "password": ""}]))
 
-    assert pd.auditar_wifi("192.168.4.1", "admin", "powermeter") is False
+    assert pd.auditar_wifi("192.168.4.1", "admin", "clave-de-prueba") is False
+
+
+def test_make_request_sin_contrasena_falla_antes_de_conectar():
+    with pytest.raises(ValueError, match="POWERMETER_PASSWORD"):
+        pd.make_request("http://192.168.4.1/api/status", password=None)
+
+
+def test_backup_device_sin_contrasena_falla_antes_de_conectar():
+    from scripts import backup_powermeter as bp
+
+    with pytest.raises(ValueError, match="POWERMETER_PASSWORD"):
+        bp.backup_device(password=None)
+
+
+@pytest.mark.parametrize(
+    ("script", "argumentos"), [("provision_device.py", ["--status"]), ("backup_powermeter.py", [])]
+)
+def test_cli_sin_contrasena_termina_con_error_y_sin_valor_por_omision(script, argumentos):
+    """Los scripts no traen una contraseña por omisión: sin --password ni POWERMETER_PASSWORD, cortan."""
+    entorno = {k: v for k, v in os.environ.items() if k != "POWERMETER_PASSWORD"}
+    resultado = subprocess.run(
+        [sys.executable, str(RAIZ / "scripts" / script), *argumentos],
+        capture_output=True,
+        text=True,
+        env=entorno,
+        cwd=RAIZ,
+        timeout=30,
+    )
+    assert resultado.returncode == 2
+    assert "POWERMETER_PASSWORD" in resultado.stderr
