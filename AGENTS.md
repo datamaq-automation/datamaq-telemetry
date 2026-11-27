@@ -19,7 +19,7 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 ## CI/CD (decisión 2026-10-27: CI solo en PR a `main`)
 
 - **`develop` se valida en local:** correr `APP_ENV=test ./scripts/pre-push.sh` (o `./scripts/ci.sh` para el gauntlet completo) antes de cada push. El PR a `develop` se abre igual, lleva el resumen del gauntlet local en el cuerpo y se mergea sin CI.
-- **CI en la nube (`ci.yml`) corre solo en PR hacia `main`.** Los push y PR a `develop` no disparan workflows.
+- **CI en PR a `develop` y `main` (`ci.yml`, runner `datamaq-ci`); no se mergea sin check verde** (decisión 2026-11-27, `decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md` del repo padre).
 - **CD de producción (`deploy.yml`)** se dispara con el push a `main` o a mano (`workflow_dispatch`) sobre `main`. No vuelve a correr el gauntlet: no se mergea a `main` un PR con CI rojo o sin terminar (verificar `gh pr checks`).
 - **Staging (`deploy-staging.yml`)** se despliega a mano (`workflow_dispatch`), siempre desde `develop`, una vez por tanda de cambios. Verificar `/health/build`.
 - **CI Nightly (`ci-nightly.yml`)** es solo manual (`workflow_dispatch`), antes de actualizar dependencias.

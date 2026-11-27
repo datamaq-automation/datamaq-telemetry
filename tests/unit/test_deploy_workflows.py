@@ -93,12 +93,19 @@ def test_smoke_post_deploy_urls_publicas_en_workflows():
     assert "scripts/smoke_post_deploy.py" in contenido_staging
 
 
-def test_ci_yml_solo_corre_en_pr_a_main():
-    """Decisión 2026-10-27: el CI en la nube corre solo en el PR hacia main."""
+def test_ci_yml_corre_en_pr_a_develop_y_main():
+    """Decisión 2026-11-27: CI obligatorio en cada PR a develop y a main (enmienda la de 2026-10-27)."""
     disparadores = _disparadores(CI_YML)
 
     assert set(disparadores) == {"pull_request"}
-    assert disparadores["pull_request"]["branches"] == ["main"]
+    assert disparadores["pull_request"]["branches"] == ["develop", "main"]
+
+
+def test_ci_yml_cancela_el_run_anterior_de_la_misma_rama():
+    """El runner corre de a un job: un push nuevo al PR cancela el run viejo en vez de encolarse."""
+    datos = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))
+
+    assert datos["concurrency"] == {"group": "ci-${{ github.head_ref }}", "cancel-in-progress": True}
 
 
 def test_workflows_manuales_solo_workflow_dispatch():
