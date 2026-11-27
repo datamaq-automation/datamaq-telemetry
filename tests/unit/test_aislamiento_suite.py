@@ -94,3 +94,24 @@ def test_lifespan_de_la_app_no_arranca_mqtt(monkeypatch):
         pass
 
     assert creados == []
+
+
+def test_lifespan_de_la_app_no_intenta_conexion_tcp(monkeypatch):
+    """Verifica que con APP_ENV=test el lifespan usa SQLite y no intenta ninguna conexión TCP (#411)."""
+    import src.infrastructure.fastapi.server as server
+
+    intentos_tcp: list[tuple[object, ...]] = []
+    connect_original = socket.socket.connect
+
+    def _spy_connect(self, direccion):
+        if self.family in (socket.AF_INET, socket.AF_INET6):
+            intentos_tcp.append(direccion)
+        return connect_original(self, direccion)
+
+    monkeypatch.setattr(socket.socket, "connect", _spy_connect)
+    get_settings.cache_clear()
+
+    with TestClient(server.create_app()):
+        pass
+
+    assert intentos_tcp == [], f"El lifespan intentó conexiones TCP: {intentos_tcp}"
