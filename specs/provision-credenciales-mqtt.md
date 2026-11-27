@@ -18,7 +18,7 @@ puerto `8883`). No se toca `src/` (no es parte del dominio de la plataforma).
 
 ## 2. Dominio & Puertos (Contrato del medidor)
 
-El medidor Powermeter expone dos endpoints HTTP (Basic Auth `admin`/`powermeter`):
+El medidor Powermeter expone dos endpoints HTTP (Basic Auth `admin`/`<contraseña de fábrica, ver gestor>`):
 
 | Endpoint | Método | Payload | Semántica |
 | :-- | :-- | :-- | :-- |

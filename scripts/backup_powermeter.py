@@ -43,7 +43,9 @@ DEFAULT_ENDPOINTS = [
 ]
 
 
-def backup_device(host="192.168.4.1", user="admin", password="powermeter", output_base="backups"):
+def backup_device(host="192.168.4.1", user="admin", password=None, output_base="backups"):
+    if not password:
+        raise ValueError("Falta la contraseña del medidor (--password o la variable de entorno POWERMETER_PASSWORD).")
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_dir = os.path.join(output_base, f"powermeter_{timestamp}")
     latest_dir = os.path.join(output_base, "latest")
@@ -141,8 +143,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Backup de configuración de Powermeter ESP32")
     parser.add_argument("--host", default="192.168.4.1", help="IP del Powermeter (default: 192.168.4.1)")
     parser.add_argument("--user", default="admin", help="Usuario HTTP Basic Auth (default: admin)")
-    parser.add_argument("--password", default="powermeter", help="Contraseña HTTP Basic Auth (default: powermeter)")
+    parser.add_argument(
+        "--password",
+        default=os.environ.get("POWERMETER_PASSWORD"),
+        help="Contraseña HTTP Basic Auth del medidor (default: variable de entorno POWERMETER_PASSWORD; sin valor por omisión)",
+    )
     parser.add_argument("--out", default="backups", help="Directorio base para guardar backups (default: backups)")
 
     args = parser.parse_args()
+    if not args.password:
+        parser.error("falta la contraseña del medidor: --password o la variable de entorno POWERMETER_PASSWORD")
     backup_device(host=args.host, user=args.user, password=args.password, output_base=args.out)
