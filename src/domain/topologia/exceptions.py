@@ -35,3 +35,23 @@ class DispositivoLayoutNoEncontradoError(TopologiaError):
 
 class InvariantePlantaError(TopologiaError):
     """Se lanza cuando se violan las reglas de consistencia interna del agregado Planta."""
+
+
+class OrganizacionNoEncontradaError(TopologiaError):
+    """Se lanza cuando se busca una organización inexistente."""
+
+
+class OrganizacionDuplicadaError(TopologiaError):
+    """Se lanza cuando ya existe una organización con el mismo ID o CUIT."""
+
+
+class PlantaNoEncontradaError(TopologiaError):
+    """Se lanza cuando se busca una planta inexistente."""
+
+
+class PlantaDuplicadaError(TopologiaError):
+    """Se lanza cuando ya existe una planta con el mismo ID o slug."""
+
+
+class ActivoUnifilarNoEncontradoError(TopologiaError):
+    """Se lanza cuando se busca un activo unifilar inexistente."""
