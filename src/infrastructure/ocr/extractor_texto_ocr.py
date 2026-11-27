@@ -2,7 +2,8 @@
 
 Contiene la regla que decide cuándo el texto nativo de un PDF no alcanza y hay que recurrir al OCR
 (`texto_nativo_es_insuficiente`) y el extractor que ejecuta Tesseract sobre páginas ya preparadas
-(`extraer_texto_ocr`). Este se apoya en tres piezas internas: la reconstrucción de líneas a partir de la salida
+(`reconocer_texto_ocr`, que devuelve el texto y la confianza media en un `ResultadoOcr`; `extraer_texto_ocr` es su
+envoltorio que devuelve solo el texto). Este se apoya en tres piezas internas: la reconstrucción de líneas a partir de la salida
 de Tesseract (`_reconstruir_lineas`), el cálculo de la confianza media y la validación mínima del texto
 (`_validar_resultado`). La rasterización y el preprocesado de las páginas se hacen antes, en sus propios módulos.
 """
@@ -11,6 +12,7 @@ import logging
 import math
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
@@ -194,6 +196,20 @@ def _reconocer_pagina(
         raise OcrNoDisponibleError("Tesseract devolvió una versión no soportada o ilegible.") from e
 
 
+@dataclass(frozen=True)
+class ResultadoOcr:
+    """El texto que reconoció el OCR y la confianza media de Tesseract sobre las palabras que lo forman.
+
+    `confianza_media` (de 0 a 100) es el promedio de la confianza que Tesseract informa para cada palabra de todas las
+    páginas. Es una estimación del motor sobre su propia lectura: no es la probabilidad de que el texto, ni ningún campo
+    de la factura, esté bien interpretado. Un resultado que llega acá ya pasó `_validar_resultado`, así que es al menos
+    `CONFIANZA_MINIMA_OCR`.
+    """
+
+    texto: str
+    confianza_media: float
+
+
 def extraer_texto_ocr(
     paginas: Sequence[Image.Image],
     *,
@@ -201,11 +217,28 @@ def extraer_texto_ocr(
     timeout_pagina_s: float = TIMEOUT_PAGINA_S,
     timeout_total_s: float = TIMEOUT_TOTAL_S,
 ) -> str:
-    """Reconoce con Tesseract el texto de las `paginas` (ya rasterizadas y preprocesadas) y lo devuelve.
+    """Reconoce con Tesseract el texto de las `paginas` y lo devuelve como `str`. Ver `reconocer_texto_ocr`.
+
+    Es un envoltorio de `reconocer_texto_ocr` que descarta la confianza: mismo comportamiento y mismos errores.
+    """
+    return reconocer_texto_ocr(
+        paginas, idioma=idioma, timeout_pagina_s=timeout_pagina_s, timeout_total_s=timeout_total_s
+    ).texto
+
+
+def reconocer_texto_ocr(
+    paginas: Sequence[Image.Image],
+    *,
+    idioma: str = IDIOMA_POR_DEFECTO,
+    timeout_pagina_s: float = TIMEOUT_PAGINA_S,
+    timeout_total_s: float = TIMEOUT_TOTAL_S,
+) -> ResultadoOcr:
+    """Reconoce con Tesseract el texto de las `paginas` (ya rasterizadas y preprocesadas) y devuelve texto y confianza.
 
     Pasos: comprueba que Tesseract y el `idioma` estén disponibles, reconoce cada página, reconstruye las líneas
     (`_reconstruir_lineas`), calcula la confianza media de todas las palabras reconocidas y valida el resultado
-    (`_validar_resultado`). Devuelve una línea por renglón, separadas por un salto de línea, con las páginas en orden.
+    (`_validar_resultado`). El texto tiene una línea por renglón, separadas por un salto de línea, con las páginas en
+    orden.
 
     Cada página tiene un tope de `timeout_pagina_s` y todo el documento uno de `timeout_total_s`: a cada página
     se le da el menor entre su tope y lo que queda del total. La verificación previa de Tesseract no cuenta.
@@ -252,4 +285,4 @@ def extraer_texto_ocr(
         confianza_media,
         time.monotonic() - inicio,
     )
-    return texto
+    return ResultadoOcr(texto=texto, confianza_media=confianza_media)
