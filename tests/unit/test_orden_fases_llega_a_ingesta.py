@@ -20,9 +20,9 @@ from src.infrastructure.yaml import loaders
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 MOTIVO_XFAIL = (
-    "Hoy se pierden: `devices` no tiene columnas para orden_fases/invertido y aplicar_instalacion no los mapea "
+    "#429: Hoy se pierden: `devices` no tiene columnas para orden_fases/invertido y aplicar_instalacion no los mapea "
     "(src/domain/telemetria/servicios/datos_maestros_medidor.py:22-38); el resolver los toma de la fila con getattr "
-    "(src/application/use_cases/ingesta/resolvedor_dispositivo.py:53-54). Ver el reporte de la rama."
+    "(src/application/use_cases/ingesta/resolvedor_dispositivo.py:53-54). Ver issue #429."
 )
 
 ORG_YML = """organizaciones:

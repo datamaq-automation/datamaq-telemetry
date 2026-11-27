@@ -29,12 +29,13 @@ def obtener_commit_actual() -> str:
     return "unknown"
 
 
-def extraer_tests_desde_junit(ruta_xml: Path) -> tuple[dict[str, int], list[dict[str, Any]]]:
+def extraer_tests_desde_junit(ruta_xml: Path) -> tuple[dict[str, int], list[dict[str, Any]], list[dict[str, Any]]]:
     resumen = {"total": 0, "pasados": 0, "fallidos": 0, "salteados": 0, "xfailed": 0}
     fallidos = []
+    salteados = []
 
     if not ruta_xml.exists():
-        return resumen, fallidos
+        return resumen, fallidos, salteados
 
     try:
         tree = ET.parse(ruta_xml)
@@ -68,11 +69,23 @@ def extraer_tests_desde_junit(ruta_xml: Path) -> tuple[dict[str, int], list[dict
                     }
                 )
 
+            skipped = testcase.find("skipped")
+            if skipped is not None:
+                motivo = skipped.attrib.get("message", "") or (skipped.text or "").strip()[:200]
+                salteados.append(
+                    {
+                        "nodeid": nodeid,
+                        "archivo": archivo,
+                        "linea": linea,
+                        "motivo": motivo,
+                    }
+                )
+
         resumen["pasados"] = max(0, resumen["total"] - resumen["fallidos"] - resumen["salteados"] - resumen["xfailed"])
     except Exception as exc:
         sys.stderr.write(f"Error parseando JUnit XML {ruta_xml}: {exc}\n")
 
-    return resumen, fallidos
+    return resumen, fallidos, salteados
 
 
 def extraer_cobertura_desde_txt(ruta_txt: Path) -> dict[str, Any]:
@@ -121,6 +134,7 @@ def construir_resumen(
     cobertura: dict[str, Any],
     fallidos: list[dict[str, Any]],
     avisos: list[str],
+    skips: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     return {
         "repo": repo,
@@ -135,6 +149,7 @@ def construir_resumen(
         "tests": tests,
         "cobertura": cobertura,
         "fallidos": fallidos,
+        "skips": skips or [],
         "avisos": avisos,
     }
 
@@ -206,7 +221,7 @@ def main() -> None:
         junit_path = Path(args.junit_xml)
         cov_path = Path(args.cov_txt)
 
-        tests, fallidos = extraer_tests_desde_junit(junit_path)
+        tests, fallidos, salteados = extraer_tests_desde_junit(junit_path)
         cobertura = extraer_cobertura_desde_txt(cov_path)
 
         commit = obtener_commit_actual()
@@ -225,6 +240,7 @@ def main() -> None:
             cobertura=cobertura,
             fallidos=fallidos,
             avisos=[],
+            skips=salteados,
         )
 
         out_path = Path(args.salida)
