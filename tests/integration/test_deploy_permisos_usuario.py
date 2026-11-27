@@ -7,27 +7,85 @@ sin exponer archivos sensibles como .env, previniendo regresiones por umask 077.
 
 from __future__ import annotations
 
+import os
 import stat
 import subprocess
 import sys
 from pathlib import Path
 
+SCRIPT = Path("tests/scripts/test_deploy_permisos_usuarios.sh")
+
+
+def _entorno_sin_git() -> dict[str, str]:
+    """El entorno actual sin variables GIT_*: dentro de un hook de git, GIT_DIR apunta al repo real (#413)."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, env=_entorno_sin_git()
+    ).stdout
+
+
+def _foto(repo: Path) -> tuple[str, str, str, str]:
+    """Refs, HEAD, config y estado del árbol: lo que el script no debe tocar de otro repo."""
+    return (
+        _git(repo, "for-each-ref", "--format=%(refname) %(objectname)"),
+        _git(repo, "rev-parse", "HEAD"),
+        (repo / ".git" / "config").read_text(encoding="utf-8"),
+        _git(repo, "status", "--porcelain"),
+    )
+
 
 def test_script_deploy_permisos_ejecuta_y_pasa_todas_las_etapas():
     """Ejecuta el script de validación integral de deploy y permisos con usuarios separados."""
-    script_path = Path("tests/scripts/test_deploy_permisos_usuarios.sh")
-    assert script_path.exists(), f"El script {script_path} debe existir."
+    assert SCRIPT.exists(), f"El script {SCRIPT} debe existir."
 
     resultado = subprocess.run(
-        ["bash", str(script_path)],
+        ["bash", str(SCRIPT)],
         capture_output=True,
         text=True,
         check=False,
+        env=_entorno_sin_git(),
     )
     assert resultado.returncode == 0, (
         f"El script de permisos falló:\nSTDOUT:\n{resultado.stdout}\nSTDERR:\n{resultado.stderr}"
     )
     assert "[PASS]" in resultado.stdout
+
+
+def test_script_no_toca_el_repo_de_un_git_dir_heredado(tmp_path):
+    """Regresión #413: corrido desde un hook pre-push en un worktree, GIT_DIR (absoluto) apunta al repo real.
+
+    El script hacía `git init/config/commit/reset --hard` en su directorio temporal, pero git obedecía a GIT_DIR:
+    movía ramas, dejaba el árbol en el commit de prueba y escribía la identidad de prueba en la config.
+    """
+    senuelo = tmp_path / "senuelo"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(senuelo)], check=True, env=_entorno_sin_git())
+    _git(
+        senuelo,
+        "-c",
+        "user.name=dueno",
+        "-c",
+        "user.email=dueno@example.com",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "base",
+    )
+    antes = _foto(senuelo)
+
+    resultado = subprocess.run(
+        ["bash", str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**_entorno_sin_git(), "GIT_DIR": str(senuelo / ".git")},
+    )
+
+    assert resultado.returncode == 0, f"STDOUT:\n{resultado.stdout}\nSTDERR:\n{resultado.stderr}"
+    assert _foto(senuelo) == antes
 
 
 def test_archivos_fuente_src_tienen_permisos_de_lectura_para_otros():
