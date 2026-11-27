@@ -53,6 +53,8 @@ reports/
 htmlcov/
 .pytest_cache/
 .ruff_cache/
+mutants/
+.mutmut-cache/
 
 # Backups & Data
 backups/

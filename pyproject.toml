@@ -13,3 +13,24 @@ addopts = "-n auto -rs"
 markers = [
     "mysql: usa la base MySQL de test datamaq_ci; único caso con red habilitada (tests/conftest.py, #386)",
 ]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+omit = [
+    "*/__init__.py",
+]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+
+[tool.coverage.domain]
+fail_under = 90
+
+[tool.mutmut]
+source_paths = ["src/domain/telemetria/servicios/calidad_thd_i.py"]
+tests_dir = ["tests/unit/test_calidad_thd_i.py"]
+
+
