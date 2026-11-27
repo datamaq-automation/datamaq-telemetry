@@ -194,6 +194,19 @@ class ActivoUnifilar:
     ancho: float | None = None
     alto: float | None = None
     orden: int = 0
+    potencia_contratada_punta_kw: float | None = None
+    potencia_contratada_fuera_punta_kw: float | None = None
+    capacidad_convenida_kw: float | None = None
+    esquema_potencia: str | None = None
+    categoria_tarifaria: str | None = None
+    distribuidora: str | None = None
+    penalizacion_reactiva_aplica: bool | None = None
+    interruptor_cabecera: InterruptorCabecera | None = None
+    metadatos_placa: MetadatosPlaca | None = None
+    fuente_dato: str | None = None
+    notas_metrologicas: str | None = None
+    orientacion: str | None = None
+    es_pasante: bool = False
     creado_en: datetime = field(default_factory=ahora_utc)
     actualizado_en: datetime = field(default_factory=ahora_utc)
 

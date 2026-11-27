@@ -25,6 +25,8 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
         self.db = db
 
     def _to_entity(self, model: DeviceModel) -> Dispositivo:
+        tension_raw = getattr(model, "tension_nominal_v", None)
+        tension_nominal_v = float(tension_raw) if tension_raw is not None else None
         return Dispositivo(
             id=model.id,
             device_uid=MacAddress(model.device_uid),
@@ -47,6 +49,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
             correccion_angular_fases=getattr(model, "ct_phase_angle_offsets", "") or "",
             categoria_tarifaria=getattr(model, "categoria_tarifaria", "T2") or "T2",
             penalizacion_reactiva_aplica=getattr(model, "penalizacion_reactiva_aplica", True),
+            tension_nominal_v=tension_nominal_v,
             creado_en=model.created_at,
             actualizado_en=model.updated_at,
         )
@@ -105,6 +108,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
                 ct_phase_angle_offsets=dispositivo.correccion_angular_fases,
                 categoria_tarifaria=dispositivo.categoria_tarifaria or "T2",
                 penalizacion_reactiva_aplica=dispositivo.penalizacion_reactiva_aplica,
+                tension_nominal_v=dispositivo.tension_nominal_v,
             )
             self.db.add(model)
         else:
@@ -124,6 +128,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
             model.ct_phase_angle_offsets = dispositivo.correccion_angular_fases
             model.categoria_tarifaria = dispositivo.categoria_tarifaria or "T2"
             model.penalizacion_reactiva_aplica = dispositivo.penalizacion_reactiva_aplica
+            model.tension_nominal_v = dispositivo.tension_nominal_v
 
         self.db.commit()
         self.db.refresh(model)

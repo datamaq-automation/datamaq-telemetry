@@ -10,6 +10,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -115,6 +116,7 @@ class DeviceModel(Base):
     offsets_angulares: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     ct_ratio: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
     categoria_tarifaria: Mapped[str] = mapped_column(String(10), default="T2", nullable=False)
+    tension_nominal_v: Mapped[float | None] = mapped_column(Float, nullable=True)
     penalizacion_reactiva_aplica: Mapped[bool] = mapped_column(default=True, nullable=False)
     energia_desde_potencia_corregida: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="0", nullable=False
