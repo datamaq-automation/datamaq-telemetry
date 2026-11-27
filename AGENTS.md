@@ -8,6 +8,8 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 - Push y Deploy con feedback en vivo: `./push.sh` o `git push-watch` — ejecuta el Gauntlet local, hace push y transmite el estado en vivo del CI/CD en GitHub Actions (el CI en la nube corre solo en PR a `main`).
 - Inspección de logs en VPS: `./scripts/logs.sh [-f | -n 200 | --status | --mqtt | --save]` — consulta y transmite logs de producción.
 - Gauntlet unificado (definición única para local, CI y hooks, #378): `./scripts/gauntlet.sh` — 7 etapas (secretos, integridad __init__, ruff check+format, pyright, tests unitarios con cobertura >=88%, integración, arquitectura y tamaño de código) o modo rápido automático si solo cambiaron docs/specs. Aliases compatibles: `./scripts/ci.sh` y `./scripts/pre-push.sh`.
+  - Salida estructurada (#381): genera `reports/gauntlet-resumen.json` y `reports/junit-unit.xml` ignorados por git. Soporta `--no-color` o detección automática de entorno sin TTY.
+  - Códigos de salida por etapa: éxito = 0, error entorno = 2, fallo Stage 0 (secretos) = 10, Stage 1 (inits) = 11, Stage 2 (ruff) = 12, Stage 3 (pyright) = 13, Stage 4 (unitarios) = 14, Stage 5 (integración) = 15, Stage 6 (arquitectura/tamaño) = 16.
 - Hook de git: `git config core.hooksPath .githooks` (una vez por clonado; invoca `scripts/gauntlet.sh` en cada push).
 - Tests unitarios: `.venv/bin/pytest tests/unit/` (agregar `-n auto` para usar todos los núcleos: 57 s → 24 s en 8 cores; un archivo suelto conviene correrlo sin `-n`, el arranque de los workers cuesta ~2 s).
 - Verificación de arquitectura y tamaño: `.venv/bin/python scripts/verify_architecture.py && .venv/bin/python scripts/verify_code_size.py`
