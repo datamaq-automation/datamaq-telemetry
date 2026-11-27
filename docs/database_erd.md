@@ -17,6 +17,7 @@ erDiagram
     DEVICES ||--o{ DEVICE_STATUS_LOGS : "FK_device_id"
     DEVICES ||--o{ DISPOSITIVO_DIAGNOSTICOS : "FK_device_id"
     DEVICES ||--o{ ESTADOS_ENTRADA_AUTOMATE : "FK_device_id"
+    DEVICES ||--o{ FACILITY_DEVICE_LAYOUTS : "FK_device_id"
     DEVICES ||--o{ LOADS : "FK_automate_device_id"
     DEVICES ||--o{ LOADS : "FK_device_id"
     DEVICES ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_device_id"
@@ -27,6 +28,9 @@ erDiagram
     DEVICES ||--o{ TRANSICIONES_CONECTIVIDAD_AUTOMATE : "FK_device_id"
     FACILITIES ||--o{ ACTIVOS_UNIFILAR : "FK_planta_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
+    FACILITIES ||--o{ FACILITY_DEVICE_LAYOUTS : "FK_facility_id"
+    FACILITIES ||--o{ FACILITY_ZONES : "FK_facility_id"
+    FACILITY_ZONES ||--o{ FACILITY_DEVICE_LAYOUTS : "FK_zona_id"
     LOADS ||--o{ CHARACTERIZATION_CAMPAIGNS : "FK_load_id"
     LOADS ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_load_id"
     MACHINES ||--o{ MACHINE_AVAILABILITY_EVENTS : "FK_machine_id"
@@ -206,6 +210,7 @@ erDiagram
         decimal ct_ratio
         string categoria_tarifaria
         boolean penalizacion_reactiva_aplica
+        boolean energia_desde_potencia_corregida
         datetime created_at
         datetime updated_at
     }
@@ -259,6 +264,29 @@ erDiagram
         decimal latitude
         decimal longitude
         string layout_svg_url
+        datetime created_at
+        datetime updated_at
+    }
+
+    FACILITY_DEVICE_LAYOUTS {
+        string id PK
+        string facility_id FK
+        string device_id FK
+        string zona_id FK
+        float posicion_x
+        float posicion_y
+        datetime created_at
+        datetime updated_at
+    }
+
+    FACILITY_ZONES {
+        string id PK
+        string facility_id FK
+        string nombre
+        float posicion_x
+        float posicion_y
+        float ancho
+        float alto
         datetime created_at
         datetime updated_at
     }
@@ -400,6 +428,10 @@ erDiagram
 
     ORGANIZATIONS {
         string id PK
+        string nombre
+        string cuit UK
+        string email_contacto
+        string telefono_contacto
         string plan_id FK
         datetime pro_expires_at
         string free_tier_mode
@@ -593,6 +625,7 @@ erDiagram
 - `idx_activos_unifilar_device`: (`device_id`)
 - `idx_activos_unifilar_parent`: (`parent_id`)
 - `idx_activos_unifilar_planta`: (`planta_id`)
+- `idx_activos_unifilar_planta_parent`: (`planta_id`, `parent_id`)
 
 ### Tabla `audit_logs`
 
@@ -792,6 +825,7 @@ erDiagram
 | `ct_ratio` | `NUMERIC(10, 4)` | - | Sí |
 | `categoria_tarifaria` | `VARCHAR(10)` | - | No |
 | `penalizacion_reactiva_aplica` | `BOOLEAN` | - | No |
+| `energia_desde_potencia_corregida` | `BOOLEAN` | - | No |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
 
@@ -865,6 +899,41 @@ erDiagram
 | `layout_svg_url` | `VARCHAR(500)` | - | Sí |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
+
+### Tabla `facility_device_layouts`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(64)` | **PRIMARY KEY** | No |
+| `facility_id` | `VARCHAR(36)` | FK -> `facilities.id` | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `zona_id` | `VARCHAR(64)` | FK -> `facility_zones.id` | Sí |
+| `posicion_x` | `FLOAT` | - | No |
+| `posicion_y` | `FLOAT` | - | No |
+| `created_at` | `DATETIME` | - | No |
+| `updated_at` | `DATETIME` | - | No |
+
+**Índices:**
+- `ix_facility_device_layouts_device_id`: (`device_id`)
+- `ix_facility_device_layouts_facility_id`: (`facility_id`)
+- `ix_facility_device_layouts_zona_id`: (`zona_id`)
+
+### Tabla `facility_zones`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(64)` | **PRIMARY KEY** | No |
+| `facility_id` | `VARCHAR(36)` | FK -> `facilities.id` | No |
+| `nombre` | `VARCHAR(150)` | - | No |
+| `posicion_x` | `FLOAT` | - | No |
+| `posicion_y` | `FLOAT` | - | No |
+| `ancho` | `FLOAT` | - | No |
+| `alto` | `FLOAT` | - | No |
+| `created_at` | `DATETIME` | - | No |
+| `updated_at` | `DATETIME` | - | No |
+
+**Índices:**
+- `ix_facility_zones_facility_id`: (`facility_id`)
 
 ### Tabla `facturas_distribuidora`
 
@@ -1048,6 +1117,10 @@ erDiagram
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
 | `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `nombre` | `VARCHAR(150)` | - | Sí |
+| `cuit` | `VARCHAR(20)` | UNIQUE | Sí |
+| `email_contacto` | `VARCHAR(255)` | - | Sí |
+| `telefono_contacto` | `VARCHAR(50)` | - | Sí |
 | `plan_id` | `VARCHAR(36)` | FK -> `plans.id` | Sí |
 | `pro_expires_at` | `DATETIME` | - | Sí |
 | `free_tier_mode` | `VARCHAR(30)` | - | No |
