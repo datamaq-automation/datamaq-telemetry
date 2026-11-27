@@ -159,6 +159,7 @@ class TensionNominal:
 class TipoActivoElectrico(str, Enum):
     """Categorización topológica de activos en el diagrama unifilar."""
 
+    ACOMETIDA = "ACOMETIDA"
     TRANSFORMADOR = "TRANSFORMADOR"
     TGBT = "TGBT"
     TABLERO_SECCIONAL = "TABLERO_SECCIONAL"

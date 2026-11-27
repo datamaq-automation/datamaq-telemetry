@@ -20,6 +20,7 @@ from src.domain.telemetria.entities import (
     Organizacion,
     Planta,
     ZonaPlanta,
+    generar_slug_planta,
 )
 from src.domain.telemetria.ports import RepositorioOrganizacionesPort
 from src.domain.telemetria.value_objects import (
@@ -34,6 +35,60 @@ from src.infrastructure.sqlalchemy.models_layout import FacilityDeviceLayoutMode
 from src.infrastructure.sqlalchemy.repositories.facturas_distribuidora_repository import (
     MySQLFacturasDistribuidoraRepository,
 )
+from src.infrastructure.yaml.repositories.organizaciones_repository import (
+    _parsear_interruptor,
+    _parsear_metadatos_placa,
+)
+
+
+def _mapear_row_a_nodo_unifilar(r: ActivoUnifilarModel) -> NodoUnifilar:
+    tipo_str = r.tipo
+    tipo_enum = TipoNodoUnifilar[tipo_str] if tipo_str in TipoNodoUnifilar.__members__ else TipoNodoUnifilar.CARGA
+    coords = None
+    if r.posicion_x is not None and r.posicion_y is not None:
+        coords = CoordenadasNodoUnifilar(
+            x=float(r.posicion_x),
+            y=float(r.posicion_y),
+            ancho=float(r.ancho) if r.ancho is not None else None,
+            orientacion=r.orientacion,
+        )
+    return NodoUnifilar(
+        id=r.id,
+        planta_id=r.planta_id,
+        nombre=r.nombre,
+        tipo=tipo_enum,
+        tension_nominal_v=float(r.tension_nominal_v),
+        parent_id=r.parent_id,
+        device_id=r.device_id,
+        capacidad_nominal_kva=(float(r.capacidad_nominal_kva) if r.capacidad_nominal_kva is not None else None),
+        potencia_nominal_kw=(float(r.potencia_nominal_kw) if r.potencia_nominal_kw is not None else None),
+        uso_significativo=bool(r.uso_significativo),
+        categoria_uso=r.categoria_uso,
+        orden=int(r.orden),
+        categoria_tarifaria=r.categoria_tarifaria,
+        distribuidora=r.distribuidora,
+        esquema_potencia=r.esquema_potencia,
+        capacidad_convenida_kw=(float(r.capacidad_convenida_kw) if r.capacidad_convenida_kw is not None else None),
+        potencia_contratada_punta_kw=(
+            float(r.potencia_contratada_punta_kw) if r.potencia_contratada_punta_kw is not None else None
+        ),
+        potencia_contratada_fuera_punta_kw=(
+            float(r.potencia_contratada_fuera_punta_kw) if r.potencia_contratada_fuera_punta_kw is not None else None
+        ),
+        penalizacion_reactiva_aplica=r.penalizacion_reactiva_aplica,
+        fuente_dato=r.fuente_dato,
+        notas_metrologicas=r.notas_metrologicas,
+        coordenadas=coords,
+        metadatos_placa=(
+            _parsear_metadatos_placa({"metadatos_placa": r.metadatos_placa}) if r.metadatos_placa else None
+        ),
+        interruptor_cabecera=(
+            _parsear_interruptor({"interruptor_cabecera": r.interruptor_cabecera}) if r.interruptor_cabecera else None
+        ),
+        es_pasante=bool(r.es_pasante),
+        creado_en=r.creado_en,
+        actualizado_en=r.actualizado_en,
+    )
 
 
 class MySQLOrganizacionesTelemetriaRepository(RepositorioOrganizacionesPort):
@@ -97,7 +152,7 @@ class MySQLOrganizacionesTelemetriaRepository(RepositorioOrganizacionesPort):
                 latitud=float(m.latitude) if m.latitude is not None else None,
                 longitud=float(m.longitude) if m.longitude is not None else None,
                 layout_svg_url=m.layout_svg_url,
-                slug=m.name.lower().replace(" ", "-"),
+                slug=generar_slug_planta(m.name),
                 creado_en=m.created_at,
                 actualizado_en=m.updated_at,
             )
@@ -118,7 +173,7 @@ class MySQLOrganizacionesTelemetriaRepository(RepositorioOrganizacionesPort):
                     latitud=float(m.latitude) if m.latitude is not None else None,
                     longitud=float(m.longitude) if m.longitude is not None else None,
                     layout_svg_url=m.layout_svg_url,
-                    slug=m.name.lower().replace(" ", "-"),
+                    slug=generar_slug_planta(m.name),
                     creado_en=m.created_at,
                     actualizado_en=m.updated_at,
                 )
@@ -133,43 +188,7 @@ class MySQLOrganizacionesTelemetriaRepository(RepositorioOrganizacionesPort):
                 .order_by(ActivoUnifilarModel.orden.asc(), ActivoUnifilarModel.nombre.asc())
             )
             rows = session.scalars(stmt).all()
-            nodos: list[NodoUnifilar] = []
-            for r in rows:
-                tipo_str = r.tipo
-                tipo_enum = (
-                    TipoNodoUnifilar[tipo_str] if tipo_str in TipoNodoUnifilar.__members__ else TipoNodoUnifilar.CARGA
-                )
-                coords = None
-                if r.posicion_x is not None and r.posicion_y is not None:
-                    coords = CoordenadasNodoUnifilar(
-                        x=float(r.posicion_x),
-                        y=float(r.posicion_y),
-                        ancho=float(r.ancho) if r.ancho is not None else None,
-                    )
-                nodos.append(
-                    NodoUnifilar(
-                        id=r.id,
-                        planta_id=r.planta_id,
-                        nombre=r.nombre,
-                        tipo=tipo_enum,
-                        tension_nominal_v=float(r.tension_nominal_v),
-                        parent_id=r.parent_id,
-                        device_id=r.device_id,
-                        capacidad_nominal_kva=(
-                            float(r.capacidad_nominal_kva) if r.capacidad_nominal_kva is not None else None
-                        ),
-                        potencia_nominal_kw=(
-                            float(r.potencia_nominal_kw) if r.potencia_nominal_kw is not None else None
-                        ),
-                        uso_significativo=bool(r.uso_significativo),
-                        categoria_uso=r.categoria_uso,
-                        orden=int(r.orden),
-                        coordenadas=coords,
-                        creado_en=r.creado_en,
-                        actualizado_en=r.actualizado_en,
-                    )
-                )
-            return nodos
+            return [_mapear_row_a_nodo_unifilar(r) for r in rows]
 
     def obtener_lineas_base_planta(self, planta_id: str) -> list[dict]:
         from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository

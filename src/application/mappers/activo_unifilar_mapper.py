@@ -6,11 +6,16 @@ from src.application.dtos.planta_estructura_dto import (
     NodoUnifilarDTO,
     TipoNodoUnifilarLiteral,
 )
+from src.application.mappers.planta_estructura_mapper import (
+    _mapear_interruptor,
+    _mapear_metadatos_placa,
+)
 from src.domain.telemetria.entities import ActivoUnifilar
 from src.domain.telemetria.servicios.clasificador_nivel_tension import clasificar_nivel_tension
 from src.domain.telemetria.value_objects import TipoActivoUnifilar
 
 _MAPEO_TIPO_A_NODO: dict[TipoActivoUnifilar, TipoNodoUnifilarLiteral] = {
+    TipoActivoUnifilar.ACOMETIDA: "acometida",
     TipoActivoUnifilar.TRANSFORMADOR: "transformador",
     TipoActivoUnifilar.TGBT: "tgbt",
     TipoActivoUnifilar.TABLERO_SECCIONAL: "seccional",
@@ -73,10 +78,12 @@ class ActivoUnifilarMapper:
         tipo_nodo: TipoNodoUnifilarLiteral = _MAPEO_TIPO_A_NODO.get(activo.tipo, "seccional")
         coordenadas = None
         if activo.posicion_x is not None and activo.posicion_y is not None:
+            orientacion = activo.orientacion if activo.orientacion in ("horizontal", "vertical") else None
             coordenadas = CoordenadasNodoUnifilarDTO(
                 x=activo.posicion_x,
                 y=activo.posicion_y,
                 ancho=activo.ancho,
+                orientacion=orientacion,
             )
 
         nivel = clasificar_nivel_tension(activo.tension_nominal_v)
@@ -87,7 +94,7 @@ class ActivoUnifilarMapper:
             tipo=tipo_nodo,
             device_id=activo.device_id,
             es_virtual=activo.device_id is None,
-            es_pasante=False,
+            es_pasante=activo.es_pasante,
             nombre_maquina=activo.nombre if activo.tipo == TipoActivoUnifilar.MAQUINA else None,
             tension_nominal_V=activo.tension_nominal_v,
             nivel_tension=nivel,
@@ -96,5 +103,9 @@ class ActivoUnifilarMapper:
             uso_significativo=activo.uso_significativo,
             categoria_uso=activo.categoria_uso,
             orden=activo.orden,
+            fuente_dato=activo.fuente_dato,
+            notas_metrologicas=activo.notas_metrologicas,
             coordenadas=coordenadas,
+            metadatos_placa=_mapear_metadatos_placa(activo.metadatos_placa),
+            interruptor_cabecera=_mapear_interruptor(activo.interruptor_cabecera),
         )

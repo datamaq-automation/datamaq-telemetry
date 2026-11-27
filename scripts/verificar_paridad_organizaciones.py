@@ -104,6 +104,8 @@ def verificar_paridad(
             p_sql = plantas_mysql[p_id]
             if p_yaml.nombre != p_sql.nombre:
                 discrepancias.append(f"Planta '{p_id}' nombre difiere: YAML='{p_yaml.nombre}' vs SQL='{p_sql.nombre}'")
+            if p_yaml.slug != p_sql.slug:
+                discrepancias.append(f"Planta '{p_id}' slug difiere: YAML='{p_yaml.slug}' vs SQL='{p_sql.slug}'")
             if p_yaml.organizacion_id != p_sql.organizacion_id:
                 discrepancias.append(
                     f"Planta '{p_id}' org_id difiere: YAML='{p_yaml.organizacion_id}' vs SQL='{p_sql.organizacion_id}'"
@@ -181,6 +183,16 @@ def verificar_paridad(
                         discrepancias.append(
                             f"Activo unifilar '{n_id}' nombre difiere: YAML='{n_y.nombre}' vs SQL='{a_s.nombre}'"
                         )
+                    tipo_yaml_str = n_y.tipo.value if hasattr(n_y.tipo, "value") else str(n_y.tipo)
+                    tipo_sql_str = a_s.tipo.value if hasattr(a_s.tipo, "value") else str(a_s.tipo)
+                    if tipo_yaml_str.upper() != tipo_sql_str.upper():
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' tipo difiere: YAML='{tipo_yaml_str}' vs SQL='{tipo_sql_str}'"
+                        )
+                    if abs(float(n_y.tension_nominal_v) - float(a_s.tension_nominal_v)) > 0.1:
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' tension_nominal_v difiere: YAML={n_y.tension_nominal_v} vs SQL={a_s.tension_nominal_v}"
+                        )
                     if (n_y.parent_id or None) != (a_s.parent_id or None):
                         discrepancias.append(
                             f"Activo unifilar '{n_id}' padre difiere: YAML='{n_y.parent_id}' vs SQL='{a_s.parent_id}'"
@@ -189,6 +201,105 @@ def verificar_paridad(
                         discrepancias.append(
                             f"Activo unifilar '{n_id}' dispositivo difiere: YAML='{n_y.device_id}' vs SQL='{a_s.device_id}'"
                         )
+                    if (n_y.categoria_uso or None) != (a_s.categoria_uso or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' categoria_uso difiere: YAML='{n_y.categoria_uso}' vs SQL='{a_s.categoria_uso}'"
+                        )
+                    if bool(n_y.uso_significativo) != bool(a_s.uso_significativo):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' uso_significativo difiere: YAML={n_y.uso_significativo} vs SQL={a_s.uso_significativo}"
+                        )
+                    if (n_y.categoria_tarifaria or None) != (a_s.categoria_tarifaria or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' categoria_tarifaria difiere: YAML='{n_y.categoria_tarifaria}' vs SQL='{a_s.categoria_tarifaria}'"
+                        )
+                    if (n_y.distribuidora or None) != (a_s.distribuidora or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' distribuidora difiere: YAML='{n_y.distribuidora}' vs SQL='{a_s.distribuidora}'"
+                        )
+                    if (n_y.esquema_potencia or None) != (a_s.esquema_potencia or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' esquema_potencia difiere: YAML='{n_y.esquema_potencia}' vs SQL='{a_s.esquema_potencia}'"
+                        )
+                    if n_y.capacidad_convenida_kw is not None or a_s.capacidad_convenida_kw is not None:
+                        if (
+                            n_y.capacidad_convenida_kw is None
+                            or a_s.capacidad_convenida_kw is None
+                            or abs(float(n_y.capacidad_convenida_kw) - float(a_s.capacidad_convenida_kw)) > 0.01
+                        ):
+                            discrepancias.append(
+                                f"Activo unifilar '{n_id}' capacidad_convenida_kw difiere: YAML={n_y.capacidad_convenida_kw} vs SQL={a_s.capacidad_convenida_kw}"
+                            )
+                    if n_y.potencia_contratada_punta_kw is not None or a_s.potencia_contratada_punta_kw is not None:
+                        if (
+                            n_y.potencia_contratada_punta_kw is None
+                            or a_s.potencia_contratada_punta_kw is None
+                            or abs(float(n_y.potencia_contratada_punta_kw) - float(a_s.potencia_contratada_punta_kw))
+                            > 0.01
+                        ):
+                            discrepancias.append(
+                                f"Activo unifilar '{n_id}' potencia_contratada_punta_kw difiere: YAML={n_y.potencia_contratada_punta_kw} vs SQL={a_s.potencia_contratada_punta_kw}"
+                            )
+                    if (
+                        n_y.potencia_contratada_fuera_punta_kw is not None
+                        or a_s.potencia_contratada_fuera_punta_kw is not None
+                    ):
+                        if (
+                            n_y.potencia_contratada_fuera_punta_kw is None
+                            or a_s.potencia_contratada_fuera_punta_kw is None
+                            or abs(
+                                float(n_y.potencia_contratada_fuera_punta_kw)
+                                - float(a_s.potencia_contratada_fuera_punta_kw)
+                            )
+                            > 0.01
+                        ):
+                            discrepancias.append(
+                                f"Activo unifilar '{n_id}' potencia_contratada_fuera_punta_kw difiere: YAML={n_y.potencia_contratada_fuera_punta_kw} vs SQL={a_s.potencia_contratada_fuera_punta_kw}"
+                            )
+                    if n_y.penalizacion_reactiva_aplica is not None or a_s.penalizacion_reactiva_aplica is not None:
+                        if bool(n_y.penalizacion_reactiva_aplica) != bool(a_s.penalizacion_reactiva_aplica):
+                            discrepancias.append(
+                                f"Activo unifilar '{n_id}' penalizacion_reactiva_aplica difiere: YAML={n_y.penalizacion_reactiva_aplica} vs SQL={a_s.penalizacion_reactiva_aplica}"
+                            )
+                    if n_y.interruptor_cabecera is not None or a_s.interruptor_cabecera is not None:
+                        if (
+                            n_y.interruptor_cabecera is None
+                            or a_s.interruptor_cabecera is None
+                            or n_y.interruptor_cabecera.tag != a_s.interruptor_cabecera.tag
+                        ):
+                            discrepancias.append(
+                                f"Activo unifilar '{n_id}' interruptor_cabecera difiere: YAML={n_y.interruptor_cabecera} vs SQL={a_s.interruptor_cabecera}"
+                            )
+                    if (n_y.fuente_dato or None) != (a_s.fuente_dato or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' fuente_dato difiere: YAML='{n_y.fuente_dato}' vs SQL='{a_s.fuente_dato}'"
+                        )
+                    if (n_y.notas_metrologicas or None) != (a_s.notas_metrologicas or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' notas_metrologicas difiere: YAML='{n_y.notas_metrologicas}' vs SQL='{a_s.notas_metrologicas}'"
+                        )
+                    orient_y = n_y.coordenadas.orientacion if n_y.coordenadas else None
+                    if (orient_y or None) != (a_s.orientacion or None):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' orientacion difiere: YAML='{orient_y}' vs SQL='{a_s.orientacion}'"
+                        )
+                    if bool(n_y.es_pasante) != bool(a_s.es_pasante):
+                        discrepancias.append(
+                            f"Activo unifilar '{n_id}' es_pasante difiere: YAML={n_y.es_pasante} vs SQL={a_s.es_pasante}"
+                        )
+
+        # 4. Comparar dispositivos (tension_nominal_v)
+        from src.infrastructure.sqlalchemy.models import DeviceModel
+
+        for p_id in plantas_yaml:
+            for n_y in repo_yaml.obtener_nodos_unifilar(p_id):
+                if n_y.device_id and n_y.tension_nominal_v is not None:
+                    dev = db_sess.query(DeviceModel).filter(DeviceModel.id == n_y.device_id).first()
+                    if dev and dev.tension_nominal_v is not None:
+                        if abs(float(dev.tension_nominal_v) - float(n_y.tension_nominal_v)) > 0.1:
+                            discrepancias.append(
+                                f"Device '{dev.id}' tension_nominal_v difiere: YAML={n_y.tension_nominal_v} vs SQL={dev.tension_nominal_v}"
+                            )
 
     if session is not None:
         _ejecutar_comparacion(session)

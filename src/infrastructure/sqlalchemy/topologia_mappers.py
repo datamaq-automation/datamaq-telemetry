@@ -238,6 +238,7 @@ class ActivoUnifilarTopologiaDataMapper:
     """Traductor bidireccional entre ActivoUnifilarModel (ORM) y ActivoUnifilar (Dominio de Topología)."""
 
     _TIPO_MAP_A_DOMINIO: ClassVar[dict[str, TipoActivoElectrico]] = {
+        "ACOMETIDA": TipoActivoElectrico.ACOMETIDA,
         "TRANSFORMADOR": TipoActivoElectrico.TRANSFORMADOR,
         "TGBT": TipoActivoElectrico.TGBT,
         "TABLERO_SECCIONAL": TipoActivoElectrico.TABLERO_SECCIONAL,

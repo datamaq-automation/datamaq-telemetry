@@ -410,6 +410,7 @@ class CandidatoTI:
 class TipoActivoUnifilar(str, Enum):
     """Tipos de activos del diagrama unifilar persistidos en MySQL (arquitectura híbrida, issue #296)."""
 
+    ACOMETIDA = "ACOMETIDA"
     TRANSFORMADOR = "TRANSFORMADOR"
     TGBT = "TGBT"
     TABLERO_SECCIONAL = "TABLERO_SECCIONAL"

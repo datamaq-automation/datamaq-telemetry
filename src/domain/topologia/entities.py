@@ -121,7 +121,7 @@ class Planta:
         if not self._nombre:
             raise InvariantePlantaError("El nombre de la planta no puede estar vacío.")
 
-        self._slug = str(slug).strip() if slug else generar_slug_planta(self._nombre)
+        self._slug = generar_slug_planta(str(slug).strip()) if slug else generar_slug_planta(self._nombre)
         self._direccion = direccion.strip() if direccion else None
         self._latitud = latitud
         self._longitud = longitud
