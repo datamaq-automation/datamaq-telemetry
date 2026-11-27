@@ -48,6 +48,15 @@ Construido para despliegues ligeros y directos sin Docker (**Python 3 + venv + M
    sudo apt install -y mosquitto mosquitto-clients
    sudo systemctl enable mosquitto --now
    ```
+4. **Tesseract OCR con el idioma español** (solo si se va a activar el fallback OCR de facturas escaneadas,
+   `OCR_FALLBACK_HABILITADO=True`; con el valor por defecto no hace falta):
+   ```bash
+   sudo apt install -y tesseract-ocr tesseract-ocr-spa
+   tesseract --list-langs   # debe listar `spa`
+   ```
+   Sin Tesseract o sin `spa`, con el fallback encendido cada PDF escaneado responde 503 (`ocr_no_disponible`).
+   Si hay más de `OCR_MAX_CONCURRENTES` OCR en curso, responde 503 al instante.
+   Detalle de la configuración, los límites y las limitaciones: [`docs/ocr-fallback-facturas.md`](docs/ocr-fallback-facturas.md).
 
 ---
 
