@@ -9,7 +9,7 @@ ignore = ["B008", "E501"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-n auto"
+addopts = "-n auto -rs"
 markers = [
     "mysql: usa la base MySQL de test datamaq_ci; único caso con red habilitada (tests/conftest.py, #386)",
 ]
