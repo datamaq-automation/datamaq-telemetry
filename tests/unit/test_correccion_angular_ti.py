@@ -2,9 +2,8 @@
 
 Pruebas del cálculo de corrección angular por fase (issue datamaq#29).
 
-Usa el fixture del quiebre del Trafo 2 (medidor 369) del 2026-10-06. El corte de la rotación
-vigente es el deploy ae8f46b, 2026-10-06 02:29:53 UTC: las filas de 02:25 son anteriores, las de
-02:30 posteriores.
+Usa un fixture sintético de quiebre angular de transformador: las filas de 02:25 son
+anteriores al corte y las de 02:30 posteriores.
 
 El fixture no tiene Q ni ángulo. Estas pruebas no fijan el signo de Q ni la polaridad: solo
 verifican lo que V, I y P permiten afirmar.
@@ -25,7 +24,7 @@ from src.domain.telemetria.servicios.correccion_angular_ti import (
     potencia_activa_predicha,
 )
 
-FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "ti" / "trafo2_369_quiebre_2026-10-06.csv"
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "ti" / "trafo_sintetico_quiebre.csv"
 
 
 def _filas() -> dict[str, dict[str, float]]:
