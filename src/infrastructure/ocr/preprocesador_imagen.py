@@ -13,10 +13,18 @@ solamente (sin OpenCV ni NumPy), estos pasos sobre una página ya convertida a i
    1 a 3 leyeron mejor que los pasos 1 a 4; el resultado es preliminar y no permite generalizar. Se
    mantiene disponible para poder compararlo (`aplicar_otsu=True`).
 
+Hay además un paso EXPERIMENTAL, opcional y apagado por defecto, pendiente de evaluar con facturas reales
+(con los valores por defecto el resultado es exactamente el de los pasos 1 a 3):
+
+- Corrección de inclinación (`corregir_inclinacion=True`): endereza la página si estima que está girada.
+  Se aplica después del autocontraste y antes del filtro de mediana. Ver `correccion_inclinacion.py`.
+
 Es independiente de la distribuidora: solo recibe y devuelve imágenes.
 """
 
 from PIL import Image, ImageFilter, ImageOps
+
+from src.infrastructure.ocr.correccion_inclinacion import calcular_angulo_correccion, girar_imagen
 
 # Ventana (impar) del filtro de mediana: 3x3 elimina puntos aislados sin borrar trazos finos.
 _TAMANO_VENTANA_RUIDO = 3
@@ -69,18 +77,29 @@ def binarizar(imagen: Image.Image, umbral: int) -> Image.Image:
     return imagen.point(tabla)
 
 
-def preprocesar_pagina(imagen: Image.Image, *, aplicar_otsu: bool = False) -> Image.Image:
+def preprocesar_pagina(
+    imagen: Image.Image,
+    *,
+    aplicar_otsu: bool = False,
+    corregir_inclinacion: bool = False,
+) -> Image.Image:
     """Devuelve una copia de la página lista para Tesseract, siempre en modo "L" (escala de grises).
 
     Por defecto aplica escala de grises, autocontraste y filtro de mediana: la imagen conserva sus
     tonos de gris. Con `aplicar_otsu=True` agrega además la binarización con el umbral de Otsu y la
-    imagen queda solo con los valores 0 y 255. `aplicar_otsu` se pasa siempre por nombre, para que no
-    se active por accidente con un argumento posicional.
+    imagen queda solo con los valores 0 y 255. Todas las opciones se pasan siempre por nombre, para que no
+    se activen por accidente con un argumento posicional.
+
+    Opciones experimentales (apagadas por defecto; con todas apagadas el resultado es el de siempre):
+    - `corregir_inclinacion`: endereza la página (después del autocontraste y antes de la mediana) si estima que
+      está girada; si no está segura, la deja como está. Ver `correccion_inclinacion.calcular_angulo_correccion`.
 
     No modifica la imagen recibida. Acepta cualquier modo de color de Pillow (RGB, RGBA, L, 1, P).
     """
     gris = ImageOps.grayscale(imagen)
     contrastada = ImageOps.autocontrast(gris)
+    if corregir_inclinacion:
+        contrastada = girar_imagen(contrastada, calcular_angulo_correccion(contrastada))
     sin_ruido = contrastada.filter(ImageFilter.MedianFilter(size=_TAMANO_VENTANA_RUIDO))
     if not aplicar_otsu:
         return sin_ruido
