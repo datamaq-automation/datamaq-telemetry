@@ -91,7 +91,7 @@ Ojo: con esa decisión, el CI de `ci.yml` corre solo en el PR a `main`, así que
 
 ## Mapeo de IDs: YAML vs Base de Datos
 
-**YAML usa IDs lógicos (números o nombres); DB usa UUIDs.** No confundir. Ver tabla completa en `docs/topologia-medidores.md`.
+**YAML usa IDs lógicos (números o nombres); DB usa UUIDs.** No confundir. Ver la tabla completa en la documentación operativa (repo privado).
 
 **Importante:**
 - **Las facturas se cargan a nivel PLANTA, NO dispositivo.** Una planta puede tener múltiples distribuidoras (no son opciones mutuamente excluyentes).

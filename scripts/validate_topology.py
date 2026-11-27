@@ -5,7 +5,6 @@ Validar consistencia topológica entre YAML (organizaciones.yml) y DB (devices, 
 Uso:
     python scripts/validate_topology.py              # Verificar inconsistencias
     python scripts/validate_topology.py --strict     # Fallar en warnings
-    python scripts/validate_topology.py --update-docs  # Actualizar docs/topologia-medidores.md
 """
 
 import subprocess
