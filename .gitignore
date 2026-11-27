@@ -48,6 +48,7 @@ logs/
 .coverage
 .coverage*
 .coverage_report.txt
+gauntlet_report.json
 htmlcov/
 .pytest_cache/
 .ruff_cache/
