@@ -17,7 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from src.infrastructure.sqlalchemy.models import Base, UtcDateTime, ahora_utc
 
 if TYPE_CHECKING:
-    from src.infrastructure.sqlalchemy.models import DeviceModel
+    from src.infrastructure.sqlalchemy.models import DeviceModel, UserModel
 
 
 class AuditoriaChangesTIModel(Base):
@@ -40,6 +40,22 @@ class AuditoriaChangesTIModel(Base):
     timestamp: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
 
     device: Mapped["DeviceModel"] = relationship(back_populates="auditoria_cambios_ti")
+
+
+class AuditoriaChangeContraseniaModel(Base):
+    """Auditoría de cambios de contraseña."""
+
+    __tablename__ = "auditoria_cambio_contrasena"
+    __table_args__ = (Index("idx_auditoria_cambio_contrasena_usuario_creado", "usuario_id", "creado_en"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    usuario_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    estado: Mapped[str] = mapped_column(String(50), nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
+
+    usuario: Mapped["UserModel"] = relationship()
 
 
 class AuditoriaConfiguracionDispositivoModel(Base):
