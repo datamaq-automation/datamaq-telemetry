@@ -268,8 +268,28 @@ run_unit_tests_with_coverage() {
         --junitxml="$REPORTS_DIR/junit-unit.xml" > "$cov_file" 2>&1 || status=$?
 
     if [ $status -ne 0 ]; then
+        echo -e "${RED}Fallos detectados en tests unitarios:${RESET}"
+        if [ -f "$REPORTS_DIR/junit-unit.xml" ]; then
+            python3 -c '
+import xml.etree.ElementTree as ET
+try:
+    tree = ET.parse("reports/junit-unit.xml")
+    for tc in tree.findall(".//testcase"):
+        for f in tc.findall("failure") + tc.findall("error"):
+            print(f"❌ {tc.get(\"file\") or tc.get(\"classname\")}:{tc.get(\"name\")}")
+            msg = f.get("message") or ""
+            txt = (f.text or "").strip()
+            if msg:
+                print(f"   Mensaje: {msg}")
+            if txt:
+                print("   Traceback:")
+                for l in txt.splitlines()[-10:]:
+                    print(f"     {l}")
+except Exception as e:
+    print("Error leyendo junit:", e)
+' || true
+        fi
         if grep -q "FAILED" "$cov_file"; then
-            echo -e "${RED}Fallos detectados en tests unitarios:${RESET}"
             grep -A 8 -E "(FAILED|FAILURES|ERROR:)" "$cov_file" | head -n 35
         else
             tail -n 20 "$cov_file"
