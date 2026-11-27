@@ -18,7 +18,7 @@ from src.domain.topologia.value_objects import (
     TensionNominal,
     TipoActivoElectrico,
 )
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel
+from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.topologia_repositories import (
     MySQLActivoUnifilarRepository,
     MySQLOrganizacionesRepository,
@@ -35,6 +35,18 @@ def db_session():
         conn.exec_driver_sql("PRAGMA foreign_keys = ON")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
+        from src.infrastructure.sqlalchemy.models import DeviceModel
+
+        for dev_id in ["PM_HORNOS_1", "PM_CORTE_1", "DEV_MAQ_1", "DEV_TGBT_1"]:
+            session.add(
+                DeviceModel(
+                    id=dev_id,
+                    facility_id=None,
+                    device_uid=dev_id,
+                    name=f"Device {dev_id}",
+                )
+            )
+        session.commit()
         yield session
 
 
@@ -98,7 +110,6 @@ class TestPlantaRepository:
         # Crear organizacion previa
         repo_org = MySQLOrganizacionesRepository(db_session)
         repo_org.guardar(Organizacion(id="org_1", nombre="Org 1"))
-        db_session.add(DeviceModel(id="PM_HORNOS_1", facility_id=None, device_uid="PM_HORNOS_1", name="Medidor 1"))
         db_session.commit()
 
         repo_planta = MySQLPlantasRepository(db_session)
@@ -141,7 +152,6 @@ class TestPlantaRepository:
     def test_actualizar_planta_sincroniza_eliminacion_hijas(self, db_session: Session):
         repo_org = MySQLOrganizacionesRepository(db_session)
         repo_org.guardar(Organizacion(id="org_1", nombre="Org 1"))
-        db_session.add(DeviceModel(id="PM_HORNOS_1", facility_id=None, device_uid="PM_HORNOS_1", name="Medidor 1"))
         db_session.commit()
 
         repo_planta = MySQLPlantasRepository(db_session)
@@ -169,7 +179,6 @@ class TestPlantaRepository:
     def test_obtener_por_slug(self, db_session: Session):
         repo_org = MySQLOrganizacionesRepository(db_session)
         repo_org.guardar(Organizacion(id="org_1", nombre="Org 1"))
-        db_session.add(DeviceModel(id="PM_HORNOS_1", facility_id=None, device_uid="PM_HORNOS_1", name="Medidor 1"))
         db_session.commit()
 
         repo_planta = MySQLPlantasRepository(db_session)
