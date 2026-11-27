@@ -21,6 +21,7 @@ class ActivoUnifilarModel(Base):
         Index("idx_activos_unifilar_planta", "planta_id"),
         Index("idx_activos_unifilar_parent", "parent_id"),
         Index("idx_activos_unifilar_device", "device_id"),
+        Index("idx_activos_unifilar_planta_parent", "planta_id", "parent_id"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
