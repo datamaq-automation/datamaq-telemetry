@@ -23,19 +23,19 @@ def test_obtener_potencia_bucketizada_valores(db_session: Session):
     """Bucketiza y suma correctamente."""
 
     repo = MySQLTelemetriaRepository(db_session)
-    ahora = datetime.now(timezone.utc)
+    t0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
 
     db_session.execute(
         text(
             "INSERT INTO devices (id, device_uid, nombre, creado_en, actualizado_en) "
             "VALUES ('dev-p99-1', 'AA:BB:CC:DD:EE:01', 'P99Test1', :now, :now)"
         ),
-        {"now": ahora},
+        {"now": t0},
     )
     db_session.commit()
 
-    bucket_1 = ahora - timedelta(minutes=10)
-    bucket_2 = ahora - timedelta(minutes=5)
+    bucket_1 = t0
+    bucket_2 = t0 + timedelta(minutes=5)
 
     for i in range(3):
         db_session.execute(
@@ -61,8 +61,8 @@ def test_obtener_potencia_bucketizada_valores(db_session: Session):
 
     buckets = repo.obtener_potencia_bucketizada(
         ["dev-p99-1"],
-        ahora - timedelta(minutes=15),
-        ahora,
+        t0 - timedelta(minutes=1),
+        t0 + timedelta(minutes=10),
         bucket_segundos=300,
     )
 
@@ -74,15 +74,15 @@ def test_obtener_potencia_bucketizada_valores(db_session: Session):
 def test_p99_sql_vs_python_dan_mismo_resultado(db_session: Session):
     """P99 calculado en SQL es compatible con el histórico Python."""
     repo = MySQLTelemetriaRepository(db_session)
-    ahora = datetime.now(timezone.utc)
-    hace_7d = ahora - timedelta(days=7)
+    t0 = datetime(2026, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
+    hace_7d = t0 - timedelta(days=7)
 
     db_session.execute(
         text(
             "INSERT INTO devices (id, device_uid, nombre, creado_en, actualizado_en) "
             "VALUES ('dev-p99-comp', 'AA:BB:CC:DD:EE:02', 'P99Comp', :now, :now)"
         ),
-        {"now": ahora},
+        {"now": t0},
     )
     db_session.commit()
 
@@ -102,7 +102,7 @@ def test_p99_sql_vs_python_dan_mismo_resultado(db_session: Session):
     buckets = repo.obtener_potencia_bucketizada(
         ["dev-p99-comp"],
         hace_7d,
-        ahora,
+        t0,
         bucket_segundos=300,
     )
 
