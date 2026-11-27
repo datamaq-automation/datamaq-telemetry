@@ -67,8 +67,8 @@ def _configurar_energia_desde_potencia(session_factory) -> None:
         configurar_integrador_compartido,
         ultima_energia_kwh,
     )
+    from src.infrastructure.fastapi.dependencies import repo_organizaciones_resuelto
     from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
-    from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
     def ancla(dispositivo_id: str) -> float | None:
         db = session_factory()
@@ -80,7 +80,7 @@ def _configurar_energia_desde_potencia(session_factory) -> None:
         finally:
             db.close()
 
-    opt_in = YamlOrganizacionesRepository().dispositivos_con_energia_desde_potencia_corregida()
+    opt_in = repo_organizaciones_resuelto().dispositivos_con_energia_desde_potencia_corregida()
     configurar_integrador_compartido(ancla, opt_in)
 
 
@@ -345,10 +345,17 @@ class MQTTListener:
         try:
             # Réplica de solo lectura (decisión 2026-10-29): con la persistencia apagada, ningún repositorio escribe.
             sin_escritura = not self.settings.INGESTA_PERSISTENCIA_HABILITADA
-            repo_disp = sin_escritura_si(
+            repo_disp_base = sin_escritura_si(
                 sin_escritura,
-                DispositivosConDatosMaestrosGateway(MySQLDispositivosRepository(db), YamlOrganizacionesRepository()),
+                MySQLDispositivosRepository(db),
             )
+            if self.settings.TOPOLOGIA_BACKEND == "yaml":
+                repo_disp = DispositivosConDatosMaestrosGateway(
+                    base=repo_disp_base,
+                    organizaciones=YamlOrganizacionesRepository(),
+                )
+            else:
+                repo_disp = repo_disp_base
             repo_telem = sin_escritura_si(sin_escritura, MySQLTelemetriaRepository(db))
             disponibilidad_use_case = GestionarDisponibilidadUseCase(
                 repo_maquinas=MySQLMaquinasRepository(db),

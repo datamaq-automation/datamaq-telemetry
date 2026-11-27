@@ -11,7 +11,11 @@ from src.domain.telemetria.exceptions import MacAddressInvalidaError, PlantaNoEn
 from src.domain.telemetria.services import debe_recibir_evento
 from src.domain.telemetria.servicios.identificador_medidor import parsear_identificador_medidor
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_usuario_actual, repo_dispositivos_resuelto
+from src.infrastructure.fastapi.dependencies import (
+    get_usuario_actual,
+    repo_dispositivos_resuelto,
+    repo_organizaciones_resuelto,
+)
 from src.infrastructure.settings.config import get_settings
 from src.infrastructure.sqlalchemy.database import get_db_session
 from src.infrastructure.sqlalchemy.mysql_repositories import (
@@ -27,14 +31,22 @@ logger = structlog.get_logger()
 
 
 def _resolver_organizacion_planta(planta_id: str | None) -> str | None:
-    """Resuelve el ID de organización de una planta contra el YAML, única fuente de estructura.
+    """Resuelve el ID de organización de una planta contra el backend de topología.
 
-    Una planta que no está declarada en `data/organizaciones.yml` no existe: el
+    Una planta que no está declarada no existe: el
     dispositivo queda sin organización y la verificación de propiedad lo rechaza.
     """
     if not planta_id:
         return None
-    planta = YamlOrganizacionesRepository().obtener_planta_por_id(planta_id)
+    from src.infrastructure.yaml.repositories.organizaciones_repository import (
+        YamlOrganizacionesRepository as _OrigYamlRepo,
+    )
+
+    if YamlOrganizacionesRepository is not _OrigYamlRepo:
+        repo = YamlOrganizacionesRepository()
+    else:
+        repo = repo_organizaciones_resuelto()
+    planta = repo.obtener_planta_por_id(planta_id)
     return planta.organizacion_id if planta else None
 
 

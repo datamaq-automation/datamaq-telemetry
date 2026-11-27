@@ -48,6 +48,7 @@ from src.domain.telemetria.ports import (
     RepositorioDispositivosPort,
     RepositorioFactoryPort,
     RepositorioFacturasDistribuidoraPort,
+    RepositorioOrganizacionesPort,
     RepositorioTelemetriaPort,
 )
 from src.infrastructure.auth.email_service import SmtpEmailService
@@ -75,25 +76,44 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLUsuariosRepository,
 )
 from src.infrastructure.sqlalchemy.repositories.consumo_mqtt_repository import RepositorioConsumoMqttSqlAlchemy
+from src.infrastructure.sqlalchemy.repositories.organizaciones_telemetria_repository import (
+    MySQLOrganizacionesTelemetriaRepository,
+)
 from src.infrastructure.sqlalchemy.repositories.parametros_regulatorios_repository import (
     RepositorioParametrosRegulatoriosSqlAlchemy,
 )
 from src.infrastructure.sqlalchemy.repository_factory import SQLAlchemyRepositorioFactory
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
-# Singleton in-memory broadcaster
 global_event_broadcaster = InMemoryEventBroadcaster()
-
-# Singleton en RAM de últimas lecturas en vivo por dispositivo (sobrevive a un F5 del navegador)
 global_telemetria_buffer = InMemoryTelemetriaBuffer()
-
-# Listener MQTT registrado en el lifespan del servidor (estado de conexión)
 _mqtt_listener_registrado: MQTTListener | None = None
 
 
-def repo_dispositivos_resuelto(db: Session) -> RepositorioDispositivosPort:
-    """Repositorio de dispositivos con la precedencia del YAML aplicada (instalación y contrato)."""
-    return DispositivosConDatosMaestrosGateway(MySQLDispositivosRepository(db), YamlOrganizacionesRepository())
+def repo_dispositivos_resuelto(
+    db: Session,
+    settings: Settings | None = None,
+) -> RepositorioDispositivosPort:
+    """Repositorio de dispositivos con decorador YAML si TOPOLOGIA_BACKEND='yaml' (#330)."""
+    base = MySQLDispositivosRepository(db)
+    st = settings or get_settings()
+    if st.TOPOLOGIA_BACKEND == "yaml":
+        return DispositivosConDatosMaestrosGateway(
+            base=base,
+            organizaciones=repo_organizaciones_resuelto(db=db, settings=st),
+        )
+    return base
+
+
+def repo_organizaciones_resuelto(
+    db: Session | None = None,
+    settings: Settings | None = None,
+) -> RepositorioOrganizacionesPort:
+    """Repositorio de organizaciones resuelto dinámicamente según TOPOLOGIA_BACKEND (#330)."""
+    st = settings or get_settings()
+    if st.TOPOLOGIA_BACKEND == "yaml":
+        return YamlOrganizacionesRepository()
+    return MySQLOrganizacionesTelemetriaRepository(db if db is not None else get_session_factory())
 
 
 def get_dispositivos_repository(db: Annotated[Session, Depends(get_db_session)]) -> RepositorioDispositivosPort:
@@ -126,11 +146,8 @@ def get_settings_dep() -> Settings:
 
 @lru_cache(maxsize=1)
 def get_rate_limiter() -> RateLimiterService:
-    settings = get_settings()
-    return RateLimiterService(
-        max_intentos=settings.LOGIN_MAX_INTENTOS,
-        ventana_segundos=settings.LOGIN_VENTANA_SEGUNDOS,
-    )
+    st = get_settings()
+    return RateLimiterService(max_intentos=st.LOGIN_MAX_INTENTOS, ventana_segundos=st.LOGIN_VENTANA_SEGUNDOS)
 
 
 def get_telemetria_use_case(
@@ -140,7 +157,7 @@ def get_telemetria_use_case(
     return ConsultarTelemetriaUseCase(
         MySQLTelemetriaRepository(db),
         repo_dispositivos_resuelto(db),
-        YamlOrganizacionesRepository(),
+        repo_organizaciones_resuelto(db, settings),
         MySQLPlanesRepository(db),
         buffer_en_vivo=global_telemetria_buffer,
         repo_suscripciones=MySQLSuscripcionesRepository(db),
@@ -180,15 +197,13 @@ def get_dispositivos_use_case(
 ) -> GestionarDispositivosUseCase:
     return GestionarDispositivosUseCase(
         repo_dispositivos_resuelto(db),
-        YamlOrganizacionesRepository(),
+        repo_organizaciones_resuelto(db),
         MySQLPlanesRepository(db),
         repo_suscripciones=MySQLSuscripcionesRepository(db),
     )
 
 
-def get_repositorio_factory(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> RepositorioFactoryPort:
+def get_repositorio_factory(db: Annotated[Session, Depends(get_db_session)]) -> RepositorioFactoryPort:
     return SQLAlchemyRepositorioFactory(db)
 
 
@@ -206,9 +221,7 @@ def get_purga_use_case(
     return PurgarTelemetriaExpiradaUseCase(repo_telem, logger=logger)
 
 
-def get_alertas_use_case(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> GestionarAlertasUseCase:
+def get_alertas_use_case(db: Annotated[Session, Depends(get_db_session)]) -> GestionarAlertasUseCase:
     return GestionarAlertasUseCase(
         repo_telemetria=MySQLTelemetriaRepository(db),
         publicador=global_event_broadcaster,
@@ -258,7 +271,7 @@ def get_consultar_analitica_planta_use_case(
     consultar_telemetria = get_telemetria_use_case(db, settings)
     return ConsultarAnaliticaPlantaUseCase(
         consultar_telemetria=consultar_telemetria,
-        repo_organizaciones=YamlOrganizacionesRepository(),
+        repo_organizaciones=repo_organizaciones_resuelto(db, settings),
         repo_parametros=repo_parametros,
     )
 
@@ -270,7 +283,7 @@ def get_maquinas_use_case(
         MySQLMaquinasRepository(db),
         MySQLTelemetriaRepository(db),
         repo_dispositivos_resuelto(db),
-        YamlOrganizacionesRepository(),
+        repo_organizaciones_resuelto(db),
     )
 
 
@@ -316,14 +329,14 @@ def get_disponibilidad_use_case(
         MySQLEventosDisponibilidadRepository(db),
         MySQLParadasProgramadasRepository(db),
         repo_dispositivos_resuelto(db),
-        YamlOrganizacionesRepository(),
+        repo_organizaciones_resuelto(db),
     )
 
 
 def get_planta_estructura_use_case(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> GestionarPlantaEstructuraUseCase:
-    repo_org = YamlOrganizacionesRepository()
+    repo_org = repo_organizaciones_resuelto(db)
     return GestionarPlantaEstructuraUseCase(repo_org, MySQLMaquinasRepository(db))
 
 
@@ -332,7 +345,7 @@ def get_consultar_nodo_unifilar_use_case(
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> ConsultarNodoUnifilarUseCase:
     return ConsultarNodoUnifilarUseCase(
-        YamlOrganizacionesRepository(),
+        repo_organizaciones_resuelto(db, settings),
         MySQLTelemetriaRepository(db),
         get_telemetria_use_case(db, settings),
     )
@@ -432,7 +445,6 @@ def get_restablecer_contrasena_use_case(
 
 
 def extraer_token(cookie_valor: str | None, authorization: str | None) -> str | None:
-    """Extrae el token desde la cookie HttpOnly o del header Bearer; None si no hay credenciales."""
     if cookie_valor:
         return cookie_valor
     if authorization and authorization.startswith("Bearer "):
@@ -440,13 +452,7 @@ def extraer_token(cookie_valor: str | None, authorization: str | None) -> str | 
     return None
 
 
-def token_valido(
-    cookie_valor: str | None,
-    authorization: str | None,
-    secreto: str,
-    secreto_anterior: str = "",
-) -> bool:
-    """Valida un token JWT desde cookie o header Bearer."""
+def token_valido(cookie_valor: str | None, authorization: str | None, secreto: str, secreto_anterior: str = "") -> bool:
     token = extraer_token(cookie_valor, authorization)
     if token is None:
         return False
@@ -485,8 +491,6 @@ def get_usuario_actual(
 
 
 def requiere_rol_auditor_o_superadmin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    # El rol auditor se retiró (decisión 2026-10-31, datamaq#122): el registro de auditoría es solo del superadmin.
-    # El nombre se conserva por compatibilidad con la matriz de roles y los tests que lo importan.
     if claims.get("client_id") is not None or claims.get("rol") != "superadmin":
         raise HTTPException(status_code=403, detail="forbidden")
     return claims
@@ -499,10 +503,9 @@ def requiere_rol_superadmin(claims: Annotated[dict[str, Any], Depends(get_usuari
 
 
 def requiere_rol_admin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    # Redirigido a superadmin (decisión 2026-11-05, datamaq#170): endpoints de administración exclusivos de superadmin.
     if claims.get("client_id") is not None or claims.get("rol") != "superadmin":
         raise HTTPException(status_code=403, detail="forbidden")
-    return requiere_rol_superadmin(claims)
+    return claims
 
 
 def requiere_rol_escritura(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
@@ -511,13 +514,10 @@ def requiere_rol_escritura(claims: Annotated[dict[str, Any], Depends(get_usuario
     return claims
 
 
-def get_monitorear_potencia_use_case(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> Any:
+def get_monitorear_potencia_use_case(db: Annotated[Session, Depends(get_db_session)]) -> Any:
     from src.application.use_cases.monitorear_potencia_y_alarma import MonitorearPotenciaYAlarmaUseCase
 
-    # Lectura pura: sin publisher, el GET no publica ni instancia TuyaPublisher (Issue #98).
-    return MonitorearPotenciaYAlarmaUseCase(YamlOrganizacionesRepository(), global_telemetria_buffer)
+    return MonitorearPotenciaYAlarmaUseCase(repo_organizaciones_resuelto(db), global_telemetria_buffer)
 
 
 def get_facturas_distribuidora_repository(
@@ -535,12 +535,10 @@ def get_recomendar_capacidad_convenida_use_case(
 ) -> Any:
     from src.application.use_cases.recomendar_capacidad_convenida import RecomendarCapacidadConvenidaUseCase
 
-    return RecomendarCapacidadConvenidaUseCase(repo_facturas, YamlOrganizacionesRepository())
+    return RecomendarCapacidadConvenidaUseCase(repo_facturas, repo_organizaciones_resuelto())
 
 
-def get_reportar_consumo_periodo_use_case(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> Any:
+def get_reportar_consumo_periodo_use_case(db: Annotated[Session, Depends(get_db_session)]) -> Any:
     from src.application.use_cases.reportar_consumo_periodo import ReportarConsumoPeriodoUseCase
 
-    return ReportarConsumoPeriodoUseCase(YamlOrganizacionesRepository(), MySQLTelemetriaRepository(db))
+    return ReportarConsumoPeriodoUseCase(repo_organizaciones_resuelto(db), MySQLTelemetriaRepository(db))

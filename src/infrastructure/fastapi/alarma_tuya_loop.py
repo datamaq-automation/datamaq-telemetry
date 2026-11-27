@@ -11,18 +11,17 @@ Supone un solo proceso, como el listener MQTT y la vigilancia de conectividad (`
 import asyncio
 
 from src.application.use_cases.monitorear_potencia_y_alarma import MonitorearPotenciaYAlarmaUseCase
-from src.infrastructure.fastapi.dependencies import global_telemetria_buffer
+from src.infrastructure.fastapi.dependencies import global_telemetria_buffer, repo_organizaciones_resuelto
 from src.infrastructure.settings.config import Settings
 from src.infrastructure.settings.logger import get_logger
 from src.infrastructure.tuya.tuya_publisher import TuyaPublisher
-from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 logger = get_logger("alarma_tuya_loop")
 
 
 def crear_caso_de_uso_alarma(publisher: TuyaPublisher) -> MonitorearPotenciaYAlarmaUseCase:
     """Use case único del bucle, con publicador: es el único que publica comandos on/off."""
-    return MonitorearPotenciaYAlarmaUseCase(YamlOrganizacionesRepository(), global_telemetria_buffer, publisher)
+    return MonitorearPotenciaYAlarmaUseCase(repo_organizaciones_resuelto(), global_telemetria_buffer, publisher)
 
 
 def iniciar_alarma_tuya(settings: Settings) -> tuple[asyncio.Task[None] | None, TuyaPublisher | None]:

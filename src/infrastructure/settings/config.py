@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     DB_POOL_SIZE: int = 4
     DB_MAX_OVERFLOW: int = 8
 
+    # Topología (#330)
+    TOPOLOGIA_BACKEND: Literal["yaml", "mysql"] = "yaml"
+
     # MQTT
     MQTT_BROKER_HOST: str = "127.0.0.1"
     MQTT_BROKER_PORT: int = 8884

@@ -11,12 +11,11 @@ from src.infrastructure.fastapi.auth_dependencies import (
     get_acceso_plantas_use_case,
     get_accesos_planta_repository,
 )
-from src.infrastructure.fastapi.dependencies import get_usuario_actual
+from src.infrastructure.fastapi.dependencies import get_usuario_actual, repo_organizaciones_resuelto
 from src.infrastructure.settings.config import get_settings
 from src.infrastructure.settings.logger import get_logger
 from src.infrastructure.sqlalchemy.database import get_db_session
 from src.infrastructure.sqlalchemy.repositories.accesos_planta_repository import MySQLAccesosPlantaRepository
-from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
 logger = get_logger("planta_ownership")
 
@@ -91,7 +90,7 @@ def resolver_plantas_permitidas_ws(app: Any, claims: dict[str, Any]) -> frozense
             accesos = repo_accesos.listar_por_usuario(usuario_id)
             if not accesos:
                 return _sin_filas_ws(rol)
-            repo_org = YamlOrganizacionesRepository()
+            repo_org = repo_organizaciones_resuelto()
             roles_globales = roles_de_acceso_global(get_settings().ROLES_ACCESO_GLOBAL_EXTRA)
             use_case = GestionarAccesoPlantasUseCase(repo_accesos, repo_org, roles_globales=roles_globales)
             plantas = use_case.resolver(usuario_id, rol, organizacion_id)
@@ -105,7 +104,7 @@ def resolver_plantas_permitidas_ws(app: Any, claims: dict[str, Any]) -> frozense
             accesos = repo_accesos.listar_por_usuario(usuario_id)
             if not accesos:
                 return _sin_filas_ws(rol)
-            repo_org = YamlOrganizacionesRepository()
+            repo_org = repo_organizaciones_resuelto(db)
             roles_globales = roles_de_acceso_global(get_settings().ROLES_ACCESO_GLOBAL_EXTRA)
             use_case = GestionarAccesoPlantasUseCase(repo_accesos, repo_org, roles_globales=roles_globales)
             plantas = use_case.resolver(usuario_id, rol, organizacion_id)
