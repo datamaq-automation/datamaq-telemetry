@@ -42,11 +42,11 @@ def db_session() -> Iterator[Session]:
             text(
                 """
             CREATE TABLE IF NOT EXISTS telemetry_instantaneous (
-                id INTEGER NOT NULL,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 device_id VARCHAR(36) NOT NULL,
                 recorded_at DATETIME NOT NULL,
                 total_active_power DECIMAL(12, 2),
-                PRIMARY KEY (id, recorded_at)
+                es_dato_confiable BOOLEAN DEFAULT 1
             )
             """
             )

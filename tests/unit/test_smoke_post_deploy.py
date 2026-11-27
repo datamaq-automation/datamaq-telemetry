@@ -132,7 +132,7 @@ class TestSmokePostDeploy:
                 resultado = cargar_organizaciones_modulares("/fake/data/dir")
                 assert resultado is not None
             except FileNotFoundError:
-                pytest.skip("No se encontró el directorio /fake/data/dir")
+                pytest.skip("#390: No se encontró el directorio /fake/data/dir")
             except Exception as e:
                 pytest.fail(f"cargar_organizaciones_modulares() levantó {type(e).__name__}: {e}")
 

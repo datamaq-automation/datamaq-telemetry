@@ -124,6 +124,20 @@
         }
       }
     },
+    "skips": {
+      "type": "array",
+      "description": "Lista de tests salteados con su motivo (#390).",
+      "items": {
+        "type": "object",
+        "required": ["nodeid", "archivo", "linea", "motivo"],
+        "properties": {
+          "nodeid": { "type": "string" },
+          "archivo": { "type": "string" },
+          "linea": { "type": "integer" },
+          "motivo": { "type": "string" }
+        }
+      }
+    },
     "avisos": {
       "type": "array",
       "items": { "type": "string" },

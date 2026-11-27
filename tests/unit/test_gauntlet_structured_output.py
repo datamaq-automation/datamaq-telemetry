@@ -86,7 +86,7 @@ def test_extraer_tests_y_fallos_desde_junit_xml(tmp_path: Path):
 """
     junit_xml.write_text(contenido_xml, encoding="utf-8")
 
-    tests, fallidos = extraer_tests_desde_junit(junit_xml)
+    tests, fallidos, salteados = extraer_tests_desde_junit(junit_xml)
 
     assert tests["total"] == 3
     assert tests["fallidos"] == 1
@@ -98,6 +98,10 @@ def test_extraer_tests_y_fallos_desde_junit_xml(tmp_path: Path):
     assert fallidos[0]["archivo"] == "tests/unit/test_demo.py"
     assert fallidos[0]["linea"] == 30
     assert "AssertionError" in fallidos[0]["mensaje"]
+
+    assert len(salteados) == 1
+    assert salteados[0]["nodeid"] == "tests/unit/test_demo.py::test_omitido"
+    assert "test omitido condicional" in salteados[0]["motivo"]
 
 
 def test_extraer_cobertura_desde_reporte_txt(tmp_path: Path):

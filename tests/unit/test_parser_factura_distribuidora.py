@@ -764,7 +764,7 @@ def test_cammesa_12_facturas_reales_extraen_desglose_y_balancean():
 
     rutas = sorted(glob.glob("data/Papelera platense - CAMMESA/*.pdf"))
     if not rutas:
-        pytest.skip("Los PDFs reales no se encuentran presentes en el entorno")
+        pytest.skip("#390: Los PDFs reales no se encuentran presentes en el entorno")
     assert len(rutas) == 12, "Deben existir exactamente 12 facturas reales de CAMMESA"
 
     parser = ParserFacturaEnergiaCammesa()
@@ -809,7 +809,7 @@ def test_edelap_12_facturas_reales_extraen_desglose_y_balancean():
 
     rutas = sorted(glob.glob("data/Papelera platense - EDELAP/*.pdf"))
     if not rutas:
-        pytest.skip("Los PDFs reales no se encuentran presentes en el entorno")
+        pytest.skip("#390: Los PDFs reales no se encuentran presentes en el entorno")
     assert len(rutas) == 12, "Deben existir exactamente 12 facturas reales de EDELAP"
 
     parser = ParserFacturaPotenciaEdelap()
