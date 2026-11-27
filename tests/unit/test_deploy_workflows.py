@@ -10,10 +10,15 @@ from pathlib import Path
 import yaml
 
 RAIZ = Path(__file__).resolve().parents[2]
-DEPLOY_YML = RAIZ / ".github" / "workflows" / "deploy.yml"
-DEPLOY_STAGING_YML = RAIZ / ".github" / "workflows" / "deploy-staging.yml"
-CI_YML = RAIZ / ".github" / "workflows" / "ci.yml"
-CI_NIGHTLY_YML = RAIZ / ".github" / "workflows" / "ci-nightly.yml"
+WORKFLOWS_DIR = RAIZ / ".github" / "workflows"
+DEPLOY_YML = WORKFLOWS_DIR / "deploy.yml"
+DEPLOY_STAGING_YML = WORKFLOWS_DIR / "deploy-staging.yml"
+CI_YML = WORKFLOWS_DIR / "ci.yml"
+CI_NIGHTLY_YML = WORKFLOWS_DIR / "ci-nightly.yml"
+
+# Workflows autorizados para correr en runners de GitHub (ubuntu-latest) hasta DEV-6 (Issue #395).
+WORKFLOWS_PERMITIDOS_UBUNTU = {"deploy.yml", "deploy-staging.yml"}
+RUNNER_REQUERIDO_CI = ["self-hosted", "linux", "datamaq-ci"]
 
 
 def _disparadores(ruta: Path) -> dict:
@@ -112,3 +117,62 @@ def test_workflows_manuales_solo_workflow_dispatch():
     """Staging y nightly se disparan a mano: solo `workflow_dispatch`, sin schedule ni push."""
     for ruta in (DEPLOY_STAGING_YML, CI_NIGHTLY_YML):
         assert set(_disparadores(ruta)) == {"workflow_dispatch"}, f"{ruta.name} debe ser solo manual"
+
+
+def _extraer_inconsistencias_runners(
+    workflows_dir: Path,
+    permitidos_ubuntu: set[str],
+    runner_requerido: list[str],
+) -> list[str]:
+    """Valida que los workflows fuera de permitidos_ubuntu usen exactamente runner_requerido."""
+    inconsistencias = []
+    for yml_path in sorted(workflows_dir.glob("*.yml")):
+        datos = yaml.safe_load(yml_path.read_text(encoding="utf-8"))
+        if not datos or "jobs" not in datos:
+            continue
+        es_permitido = yml_path.name in permitidos_ubuntu
+        for job_id, job in datos["jobs"].items():
+            runs_on = job.get("runs-on")
+            if es_permitido:
+                continue
+            if runs_on != runner_requerido:
+                inconsistencias.append(
+                    f"{yml_path.name}:{job_id} usa 'runs-on: {runs_on}', se requiere {runner_requerido}"
+                )
+    return inconsistencias
+
+
+def test_ningun_workflow_de_ci_en_runners_de_github():
+    """Decisión 2026-11-21 / Issue #395: CI debe correr siempre en datamaq-ci.
+
+    Solo los workflows en WORKFLOWS_PERMITIDOS_UBUNTU pueden usar ubuntu-latest (deploys hasta DEV-6).
+    """
+    assert WORKFLOWS_DIR.exists(), f"No existe el directorio {WORKFLOWS_DIR}"
+    inconsistencias = _extraer_inconsistencias_runners(
+        workflows_dir=WORKFLOWS_DIR,
+        permitidos_ubuntu=WORKFLOWS_PERMITIDOS_UBUNTU,
+        runner_requerido=RUNNER_REQUERIDO_CI,
+    )
+    assert not inconsistencias, "Workflows con runners no autorizados:\n" + "\n".join(inconsistencias)
+
+
+def test_vigilancia_runners_falla_si_hay_workflow_no_autorizado(tmp_path: Path):
+    """Caso de prueba negativo: el verificador debe detectar y fallar si un workflow nuevo usa ubuntu-latest."""
+    wf_ficticio = tmp_path / "nuevo-ci.yml"
+    wf_ficticio.write_text(
+        """name: Ficticio
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hola
+""",
+        encoding="utf-8",
+    )
+    inconsistencias = _extraer_inconsistencias_runners(
+        workflows_dir=tmp_path,
+        permitidos_ubuntu=WORKFLOWS_PERMITIDOS_UBUNTU,
+        runner_requerido=RUNNER_REQUERIDO_CI,
+    )
+    assert len(inconsistencias) == 1
+    assert "nuevo-ci.yml:test usa 'runs-on: ubuntu-latest'" in inconsistencias[0]
