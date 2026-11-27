@@ -9,7 +9,9 @@ from src.infrastructure.settings.config import Settings
 MODULO = "src.infrastructure.fastapi.server"
 
 
-def test_mqtt_habilitado_por_defecto_es_true() -> None:
+def test_mqtt_habilitado_por_defecto_es_true(monkeypatch) -> None:
+    # tests/conftest.py fija MQTT_HABILITADO=false para toda la suite (#386); acá se mide el valor del código.
+    monkeypatch.delenv("MQTT_HABILITADO", raising=False)
     assert Settings().MQTT_HABILITADO is True
 
 
