@@ -40,7 +40,7 @@ Construido para despliegues ligeros y directos sin Docker (**Python 3 + venv + M
 
 ## 🚀 Requisitos Previos
 
-1. **Python 3.10+**
+1. **Python 3.12**
 2. **MySQL / MariaDB** (servicio activo en el sistema)
 3. **Mosquitto MQTT Broker**:
    ```bash

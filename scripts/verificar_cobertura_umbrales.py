@@ -12,9 +12,8 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from pathlib import Path
-
 import tomllib
+from pathlib import Path
 
 LINEA_BASE_GLOBAL_HISTORICA: float = 88.0
 LINEA_BASE_DOMAIN_HISTORICA: float = 88.0
