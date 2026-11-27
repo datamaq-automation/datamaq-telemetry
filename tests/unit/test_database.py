@@ -8,6 +8,7 @@ from src.infrastructure.sqlalchemy.database import (
     get_db_session,
     get_engine,
     get_session_factory,
+    inicializar_base_en_lifespan,
 )
 
 
@@ -51,10 +52,61 @@ def test_create_tables_if_needed_error(monkeypatch):
     def _boom():
         raise RuntimeError("sin conexion")
 
-    monkeypatch.setattr(database_mod, "get_engine", _boom)
+    monkeypatch.setattr(database_mod, "get_lifespan_engine", _boom)
 
-    # Simplemente asegura que no arroja excepción no capturada
+    logs_error = []
+    monkeypatch.setattr(database_mod.logger, "error", lambda msg, **kw: logs_error.append((msg, kw)))
+
+    # En entorno no productivo no arroja excepción no capturada y registra a nivel error (#411)
     create_tables_if_needed()
+    assert any(msg == "auto_create_tables_failed" for msg, _ in logs_error)
+
+
+def test_inicializar_base_en_lifespan_test_exitoso():
+    """El lifespan con APP_ENV=test se ejecuta limpiamente usando SQLite (#411)."""
+    inicializar_base_en_lifespan()
+
+
+def test_error_conexion_base_datos_lifespan_registra_error(monkeypatch):
+    """Un error de conexión en el lifespan queda registrado con nivel de error (#411)."""
+    from sqlalchemy.exc import OperationalError
+
+    def _falla():
+        raise OperationalError("SELECT 1", {}, Exception("Conexión rechazada"))
+
+    monkeypatch.setattr(database_mod, "get_lifespan_engine", _falla)
+
+    logs_error = []
+    monkeypatch.setattr(database_mod.logger, "error", lambda msg, **kw: logs_error.append((msg, kw)))
+
+    inicializar_base_en_lifespan()
+
+    assert any(msg in ("auto_create_tables_failed", "error_conexion_base_datos_lifespan") for msg, _ in logs_error)
+
+
+def test_error_conexion_base_datos_lifespan_falla_en_produccion(monkeypatch):
+    """En producción (APP_ENV=production), si la base no responde el lifespan falla el arranque (#411)."""
+    import pytest
+    from sqlalchemy.exc import OperationalError
+
+    from src.infrastructure.settings.config import get_settings
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DEBUG", "false")
+    monkeypatch.setenv("API_SECRET_KEY", "c" * 64)
+    monkeypatch.setenv("OTP_HMAC_KEY", "d" * 64)
+    monkeypatch.setenv("DB_PASSWORD", "password_fuerte_123")
+    get_settings.cache_clear()
+
+    def _falla():
+        raise OperationalError("SELECT 1", {}, Exception("Conexión rechazada"))
+
+    monkeypatch.setattr(database_mod, "get_lifespan_engine", _falla)
+
+    with pytest.raises(OperationalError):
+        inicializar_base_en_lifespan()
+
+    get_settings.cache_clear()
 
 
 def test_verificar_estado_migraciones_sincronizado(monkeypatch):

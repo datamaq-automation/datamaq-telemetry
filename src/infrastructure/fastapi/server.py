@@ -82,11 +82,7 @@ from src.infrastructure.fastapi.ws_metrics import ws_metrics
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
-from src.infrastructure.sqlalchemy.database import (
-    create_tables_if_needed,
-    get_session_factory,
-    verificar_estado_migraciones,
-)
+from src.infrastructure.sqlalchemy.database import get_session_factory, inicializar_base_en_lifespan
 from tools.mcp.server import mcp as datamaq_mcp
 
 mcp_app = datamaq_mcp.streamable_http_app()
@@ -337,20 +333,7 @@ async def lifespan(app: FastAPI):
     global async_loop
     async_loop = asyncio.get_running_loop()
 
-    create_tables_if_needed()
-    verificar_estado_migraciones()
-    logger.info("tablas_db_verificadas")
-
-    try:
-        from src.infrastructure.sqlalchemy.verificador_consistencia import verificar_consistencia_organizaciones
-
-        db_session = get_session_factory()()
-        try:
-            verificar_consistencia_organizaciones(db_session)
-        finally:
-            db_session.close()
-    except Exception as e:
-        logger.warning("verificacion_consistencia_fallida", error=str(e))
+    inicializar_base_en_lifespan()
 
     from src.infrastructure.fastapi.startup_verificaciones import ejecutar_verificaciones_yaml
 
