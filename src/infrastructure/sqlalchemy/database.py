@@ -19,6 +19,30 @@ logger = get_logger("database")
 
 
 @lru_cache(maxsize=1)
+def _obtener_engine_sqlite_test() -> Engine:
+    """Engine SQLite en memoria con StaticPool para lifespan en entorno de test (#411)."""
+    from sqlalchemy.pool import StaticPool
+
+    return create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+
+def get_lifespan_engine() -> Engine:
+    """Retorna el engine a utilizar por el lifespan (#411).
+
+    Con APP_ENV=test se usa un SQLite explícito para aislar la suite de la red.
+    En otros entornos (development, production) se usa el engine de configuración.
+    """
+    settings = get_settings()
+    if settings.APP_ENV == "test":
+        return _obtener_engine_sqlite_test()
+    return get_engine()
+
+
+@lru_cache(maxsize=1)
 def get_engine() -> Engine:
     settings = get_settings()
     return create_engine(
@@ -46,17 +70,53 @@ def get_db_session() -> Generator[Session, None, None]:
         db.close()
 
 
-def create_tables_if_needed():
+def create_tables_if_needed(
+    engine: Engine | None = None,
+    session_factory: sessionmaker[Session] | None = None,
+) -> None:
     try:
-        engine = get_engine()
+        engine = engine or get_lifespan_engine()
         Base.metadata.create_all(bind=engine)
-        session_factory = get_session_factory()
-        with session_factory() as db:
+        factory = session_factory or sessionmaker(autocommit=False, autoflush=False, bind=engine)
+        with factory() as db:
             from src.infrastructure.sqlalchemy.repositories.oauth_repository import sembrar_clientes_oauth
 
             sembrar_clientes_oauth(db)
     except Exception as e:
-        logger.warning("auto_create_tables_failed", error=str(e))
+        logger.error("auto_create_tables_failed", error=str(e))
+        if get_settings().APP_ENV == "production":
+            raise
+
+
+def inicializar_base_en_lifespan(engine: Engine | None = None) -> None:
+    """Inicializa y verifica la base de datos durante el lifespan de la app (#411).
+
+    1. Con APP_ENV=test usa un SQLite explícito para aislar la suite de la red.
+    2. En producción o desarrollo usa el engine de la configuración.
+    3. Registra errores de conexión a nivel ERROR y, en producción, falla el arranque.
+    """
+    settings = get_settings()
+    es_produccion = settings.APP_ENV == "production"
+
+    try:
+        if engine is None:
+            engine = get_lifespan_engine()
+
+        factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+        create_tables_if_needed(engine=engine, session_factory=factory)
+        verificar_estado_migraciones(engine=engine)
+        logger.info("tablas_db_verificadas")
+
+        from src.infrastructure.sqlalchemy.verificador_consistencia import (
+            verificar_consistencia_organizaciones,
+        )
+
+        with factory() as db_session:
+            verificar_consistencia_organizaciones(db_session)
+    except Exception as e:
+        logger.error("error_conexion_base_datos_lifespan", error=str(e), app_env=settings.APP_ENV)
+        if es_produccion:
+            raise
 
 
 def verificar_estado_migraciones(engine: Engine | None = None) -> dict[str, Any]:
