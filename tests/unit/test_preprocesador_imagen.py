@@ -321,7 +321,17 @@ def test_la_binarizacion_adaptativa_acepta_cualquier_modo_de_color():
         assert resultado.size == (30, 20)
 
 
-@pytest.mark.parametrize("parametros", [{"radio": 0}, {"radio": -3}, {"margen": -1}, {"margen": 256}])
+@pytest.mark.parametrize(
+    "parametros",
+    [
+        {"radio": 0},
+        {"radio": -3},
+        {"radio": float("nan")},
+        {"radio": float("inf")},
+        {"margen": -1},
+        {"margen": 256},
+    ],
+)
 def test_la_binarizacion_adaptativa_rechaza_parametros_fuera_de_rango(parametros):
     with pytest.raises(ValueError):
         binarizar_adaptativa(Image.new("L", (10, 10)), **parametros)

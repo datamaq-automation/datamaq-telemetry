@@ -25,6 +25,8 @@ reales (con los valores por defecto el resultado es exactamente el de los pasos 
 Es independiente de la distribuidora: solo recibe y devuelve imágenes.
 """
 
+import math
+
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 from src.infrastructure.ocr.correccion_inclinacion import calcular_angulo_correccion, girar_imagen
@@ -99,10 +101,10 @@ def binarizar_adaptativa(
     pierde trazos tenues; un `radio` más chico sigue mejor los cambios de luz y vacía los trazos gruesos.
 
     Devuelve siempre modo "L" con solo los valores 0 y 255. No modifica la imagen recibida. Lanza `ValueError`
-    si `radio` no es mayor que 0 o `margen` no está entre 0 y 255 (error de uso).
+    si `radio` no es un número finito mayor que 0 o `margen` no está entre 0 y 255 (error de uso).
     """
-    if radio <= 0:
-        raise ValueError(f"radio debe ser mayor que 0, se recibió {radio}.")
+    if not math.isfinite(radio) or radio <= 0:
+        raise ValueError(f"radio debe ser un número finito mayor que 0, se recibió {radio}.")
     if not 0 <= margen <= _NIVEL_BLANCO:
         raise ValueError(f"margen debe estar entre 0 y {_NIVEL_BLANCO}, se recibió {margen}.")
     gris = ImageOps.grayscale(imagen)
