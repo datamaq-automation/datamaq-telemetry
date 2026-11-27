@@ -6,12 +6,18 @@ from collections.abc import Callable
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.ocr.extractor_texto_ocr import texto_nativo_es_insuficiente
+from src.infrastructure.pdfplumber.formatos_factura import (
+    _dias_facturados,
+    _numero_ar,
+    _numero_entero,
+    _numero_factura,
+    _numero_kw,
+    _periodo,
+)
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     _energia_registrada,
     _extraer_texto_desde_bytes,
     _normalizar_distribuidora,
-    _numero_ar,
-    _numero_kw,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,9 +108,9 @@ class ExtractorFacturaEnMemoria:
                 "No se pudieron extraer el período o las potencias contratadas de la factura EDELAP."
             )
 
-        periodo = f"{periodo_m.group(1)}-{periodo_m.group(2)}"
-        contratada_punta = _numero_kw(contratadas_m.group(1))
-        contratada_fp = _numero_kw(contratadas_m.group(2))
+        periodo = _periodo(periodo_m.group(1), periodo_m.group(2))
+        contratada_punta = _numero_kw(contratadas_m.group(1), "Potencia contratada punta")
+        contratada_fp = _numero_kw(contratadas_m.group(2), "Potencia contratada fuera de punta")
 
         return periodo, contratada_punta, contratada_fp
 
@@ -118,7 +124,7 @@ class ExtractorFacturaEnMemoria:
         ):
             registrada[franja] = max(
                 registrada.get(franja, 0.0),
-                float(valor),
+                _numero_entero(valor, "Potencia registrada"),
             )
 
         if "punta" not in registrada or not {"resto", "valle"} & registrada.keys():
@@ -146,9 +152,9 @@ class ExtractorFacturaEnMemoria:
         dias = re.search(r"D[ií]as:\s*(\d+)", texto)
 
         return (
-            numero_factura.group(1) if numero_factura else None,
+            _numero_factura(numero_factura.group(1)) if numero_factura else None,
             tarifa.group(1) if tarifa else None,
-            int(dias.group(1)) if dias else None,
+            _dias_facturados(dias.group(1)) if dias else None,
         )
 
     @staticmethod
@@ -161,4 +167,4 @@ class ExtractorFacturaEnMemoria:
         if vencimiento_m is None:
             raise FacturaDistribuidoraIlegibleError("No se pudo extraer el total a pagar de la factura EDELAP.")
 
-        return _numero_ar(vencimiento_m.group(1))
+        return _numero_ar(vencimiento_m.group(1), "Total a pagar")

@@ -843,3 +843,65 @@ def test_cammesa_sin_total_de_liquidacion_lanza_ilegible_en_lugar_de_total_cero(
 
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="total"):
         ParserFacturaEnergiaCammesa().parsear(ruta_pdf, PLANTA_ID)
+
+
+# --- Validación de formatos y conversión segura (Step 6.1) -----------------------------------------------------------
+# Los mismos formatos estrictos rigen en el parser de archivos: un valor mal formado lanza el error de dominio y
+# nunca un `ValueError` sin traducir. Cada caso cambia UN token del fixture literal.
+
+
+def test_edelap_periodo_con_el_mes_fuera_de_01_a_12_lanza_ilegible(tmp_path):
+    lineas = _variante(LINEAS_EDELAP_202411, "Período: 202411 Nº", "Período: 202413 Nº")
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="mes inválido"):
+        _parsear(tmp_path, lineas)
+
+
+def test_edelap_potencia_contratada_malformada_lanza_ilegible_y_no_value_error(tmp_path):
+    lineas = _variante(LINEAS_EDELAP_202411, "Transporte Punta: 800.000", "Transporte Punta: 8.0.0")
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="Potencia contratada punta"):
+        _parsear(tmp_path, lineas)
+
+
+def test_edelap_total_con_miles_mal_agrupados_lanza_ilegible_y_no_value_error(tmp_path):
+    lineas = [linea.replace("21.031.736,78", "21.031.7.36,78") for linea in LINEAS_EDELAP_202411]
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="Total a pagar"):
+        _parsear(tmp_path, lineas)
+
+
+def test_edelap_cero_dias_facturados_lanza_ilegible(tmp_path):
+    lineas = _variante(LINEAS_EDELAP_202411, "Días: 30", "Días: 0")
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="al menos 1"):
+        _parsear(tmp_path, lineas)
+
+
+def test_edelap_numero_de_factura_sin_digitos_lanza_ilegible(tmp_path):
+    lineas = _variante(LINEAS_EDELAP_202411, "Nº de factura:0020-01988580", "Nº de factura:-")
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="Número de factura"):
+        _parsear(tmp_path, lineas)
+
+
+def test_edelap_con_los_formatos_validos_conserva_el_numero_de_factura_y_los_dias(tmp_path):
+    """Regresión: los formatos de los fixtures siguen aceptándose tal cual."""
+    factura = _parsear(tmp_path, LINEAS_EDELAP_202411)
+
+    assert factura.periodo == "2024-11"
+    assert factura.numero_factura == "0020-01988580"
+    assert factura.dias_facturados == 30
+    assert factura.importe_total_ars == pytest.approx(21031736.78)
+
+
+def test_cammesa_total_con_miles_mal_agrupados_lanza_ilegible_y_no_value_error(tmp_path):
+    palabras = [
+        ("29.53.270,32" if texto == "29.532.270,32" else texto, x, top)
+        for texto, x, top in (PALABRAS_CAMMESA_UPP_202410_INTEGRAL)
+    ]
+    ruta_pdf = str(tmp_path / "cammesa_total_mal_agrupado.pdf")
+    _generar_pdf_por_palabras(ruta_pdf, palabras)
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError):
+        ParserFacturaEnergiaCammesa().parsear(ruta_pdf, PLANTA_ID)
