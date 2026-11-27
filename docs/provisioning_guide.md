@@ -100,7 +100,7 @@ python3 scripts/provision_device.py --profile powermeter-official --reboot
 
 Desde el navegador en `http://192.168.4.1/home.html`:
 
-1. Credenciales web del equipo: usuario `admin`, contraseña `powermeter`.
+1. Credenciales web del equipo: usuario `admin`, contraseña `<contraseña de fábrica, ver gestor>` (en los scripts: `--password` o la variable de entorno `POWERMETER_PASSWORD`).
 2. Sección **MQTT**:
    * **Habilitar MQTT:** `Activado`
    * **Tópicos extendidos:** `Activado`
