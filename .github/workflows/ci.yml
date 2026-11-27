@@ -51,13 +51,12 @@ jobs:
           echo "Archivos modificados detectados:"
           echo "$CHANGED_FILES"
 
-          # Modo GitOps: SOLO si todos los cambios son config/docs (sin .py, .sh, .txt productivos)
-          # Criterio: Si hay cualquier archivo .py, .sh, .toml, .txt, el lockfile o un workflow → Gauntlet completo
-          # (el lock y los workflows cambian lo que se instala/corre: nunca son "solo config")
-          ES_SOLO_CONFIG=true
-          if echo "$CHANGED_FILES" | grep -qE "\.py$|\.sh$|\.toml$|requirements\.txt|\.txt$|^requirements\.lock$|^\.github/workflows/"; then
-            # Si encontramos archivos productivos → gauntlet completo
-            ES_SOLO_CONFIG=false
+          # Modo documentación (#379): SOLO si todos los cambios son docs/specs/.md
+          ES_SOLO_CONFIG=false
+          if [ -n "$CHANGED_FILES" ]; then
+            if echo "$CHANGED_FILES" | python3 scripts/es_solo_documentacion.py; then
+              ES_SOLO_CONFIG=true
+            fi
           fi
 
           echo "Archivos encontrados:"
@@ -107,14 +106,10 @@ jobs:
         # --break-system-packages requerido por PEP 668 en el Python administrado por uv en el runner autoalojado.
         run: pip install --break-system-packages -r requirements.lock
 
-      # ---- MODO RÁPIDO: Solo cambios de configuración GitOps / docs ----
-      - name: "GitOps: Validar sintaxis y esquemas YAML"
+      # ---- MODO RÁPIDO: Solo cambios de documentación / specs (#379) ----
+      - name: "Docs: Verificación de integridad y tests de modo rápido"
         if: steps.changes.outputs.is_config_only == 'true'
-        run: python3 -c "import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob('data/*.yml') + glob.glob('data/*.yaml')]"
-
-      - name: "GitOps: Tests de Repositorio YAML y Unifilar"
-        if: steps.changes.outputs.is_config_only == 'true'
-        run: pytest tests/unit/test_yaml_organizaciones_repository.py tests/unit/test_verificador_unifilar.py -q
+        run: pytest tests/test_empty_inits.py tests/unit/test_deteccion_modo_rapido.py -q
 
       # ---- MODO COMPLETO: Cambios en código de producto o arquitectura ----
       - name: Integridad (__init__.py de 0 bytes)
