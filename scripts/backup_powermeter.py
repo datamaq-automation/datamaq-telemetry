@@ -10,8 +10,18 @@ import datetime
 import gzip
 import json
 import os
+import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.credenciales_equipo import (
+    agregar_argumento_password_rechazado,
+    obtener_contrasena_equipo,
+    rechazar_password_por_cli,
+)
 
 DEFAULT_ENDPOINTS = [
     "home.html",
@@ -45,7 +55,7 @@ DEFAULT_ENDPOINTS = [
 
 def backup_device(host="192.168.4.1", user="admin", password=None, output_base="backups"):
     if not password:
-        raise ValueError("Falta la contraseña del medidor (--password o la variable de entorno POWERMETER_PASSWORD).")
+        raise ValueError("Falta la contraseña del medidor (variable de entorno DATAMAQ_DEVICE_PASSWORD).")
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_dir = os.path.join(output_base, f"powermeter_{timestamp}")
     latest_dir = os.path.join(output_base, "latest")
@@ -136,21 +146,17 @@ def backup_device(host="192.168.4.1", user="admin", password=None, output_base="
         print(f"• Broker MQTT Anterior: {mqtt_info.get('broker_host')}:{mqtt_info.get('broker_port')}")
         print(f"• Client ID / MAC: {mqtt_info.get('client_id')}")
         wifi_sta = lan_info.get("wifi_sta", [{}])[0] if isinstance(lan_info.get("wifi_sta"), list) else {}
-        print(f"• Red Wi-Fi STA Guardada: SSID='{wifi_sta.get('ssid')}', Password='{wifi_sta.get('password')}'")
+        print(f"• Red Wi-Fi STA Guardada: SSID='{wifi_sta.get('ssid')}', Password=<oculta>")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Backup de configuración de Powermeter ESP32")
     parser.add_argument("--host", default="192.168.4.1", help="IP del Powermeter (default: 192.168.4.1)")
     parser.add_argument("--user", default="admin", help="Usuario HTTP Basic Auth (default: admin)")
-    parser.add_argument(
-        "--password",
-        default=os.environ.get("POWERMETER_PASSWORD"),
-        help="Contraseña HTTP Basic Auth del medidor (default: variable de entorno POWERMETER_PASSWORD; sin valor por omisión)",
-    )
+    agregar_argumento_password_rechazado(parser)
     parser.add_argument("--out", default="backups", help="Directorio base para guardar backups (default: backups)")
 
     args = parser.parse_args()
-    if not args.password:
-        parser.error("falta la contraseña del medidor: --password o la variable de entorno POWERMETER_PASSWORD")
+    rechazar_password_por_cli(parser, args.password)
+    args.password = obtener_contrasena_equipo()
     backup_device(host=args.host, user=args.user, password=args.password, output_base=args.out)
