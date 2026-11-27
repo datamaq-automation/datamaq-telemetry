@@ -78,7 +78,7 @@ Hecho en `src/domain/telemetria/servicios/pro15_payload.py` (stdlib, puro, sin e
 ## 5. Criterios del Gauntlet
 
 - Gauntlet local verde antes de cada push: `APP_ENV=test ./scripts/pre-push.sh`.
-- Sin broker, sin base real, sin `.env` de producción. Los tests usan `tests/fixtures/pro15_mensajes_reales.json` (copia literal de la captura del 2026-11-03).
+- Sin broker, sin base real, sin `.env` de producción. Los tests usan `tests/fixtures/pro15_mensajes_sinteticos.json`.
 - `m/wifi/#` y `auto24v4m/#` sin cambios de comportamiento: sus tests existentes siguen verdes.
 - Commits atómicos: dominio (`feat(dominio)`), aplicación (`feat(aplicacion)`), infraestructura (`feat(infra)`), docs (`docs(...)`).
 

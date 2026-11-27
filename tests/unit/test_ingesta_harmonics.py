@@ -20,7 +20,7 @@ from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseC
 from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "harmonics_smartplus_backup.json"
+FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "harmonics_smartplus_sintetico.json"
 TOPICO = "m/wifi/AABBCCDDEEFF/harmonics"
 
 

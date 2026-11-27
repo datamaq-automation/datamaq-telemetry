@@ -5,7 +5,7 @@ from pathlib import Path
 
 from src.domain.telemetria.servicios.harmonics_thd import ThdFase, parsear_thd_harmonics
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "harmonics_smartplus_backup.json"
+FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "harmonics_smartplus_sintetico.json"
 
 
 def _fixture() -> dict:
