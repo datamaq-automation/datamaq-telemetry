@@ -7,9 +7,8 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 - Servidor dev: `./run.sh` — activa `.venv/`, setea `PYTHONPATH=.`, corre `uvicorn src.main:app --reload` en `:8000`.
 - Push y Deploy con feedback en vivo: `./push.sh` o `git push-watch` — ejecuta el Gauntlet local, hace push y transmite el estado en vivo del CI/CD en GitHub Actions (el CI en la nube corre solo en PR a `main`).
 - Inspección de logs en VPS: `./scripts/logs.sh [-f | -n 200 | --status | --mqtt | --save]` — consulta y transmite logs de producción.
-- Gauntlet completo (local, el mismo que corre el CI): `./scripts/ci.sh` — integridad, ruff, pyright, tests unitarios con cobertura >=88%, integración.
-- Gauntlet pre-push (local): `./scripts/pre-push.sh` — etapas 1-4 (sin integración).
-- Hook de git: `git config core.hooksPath .githooks` (una vez por clonado; invoca `scripts/pre-push.sh` en cada push).
+- Gauntlet unificado (definición única para local, CI y hooks, #378): `./scripts/gauntlet.sh` — 7 etapas (secretos, integridad __init__, ruff check+format, pyright, tests unitarios con cobertura >=88%, integración, arquitectura y tamaño de código) o modo rápido automático si solo cambiaron docs/specs. Aliases compatibles: `./scripts/ci.sh` y `./scripts/pre-push.sh`.
+- Hook de git: `git config core.hooksPath .githooks` (una vez por clonado; invoca `scripts/gauntlet.sh` en cada push).
 - Tests unitarios: `.venv/bin/pytest tests/unit/` (agregar `-n auto` para usar todos los núcleos: 57 s → 24 s en 8 cores; un archivo suelto conviene correrlo sin `-n`, el arranque de los workers cuesta ~2 s).
 - Verificación de arquitectura y tamaño: `.venv/bin/python scripts/verify_architecture.py && .venv/bin/python scripts/verify_code_size.py`
 - Linter: `.venv/bin/ruff check .`
@@ -18,7 +17,7 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 
 ## CI/CD (decisión 2026-10-27: CI solo en PR a `main`)
 
-- **`develop` se valida en local:** correr `APP_ENV=test ./scripts/pre-push.sh` (o `./scripts/ci.sh` para el gauntlet completo) antes de cada push. El PR a `develop` se abre igual, lleva el resumen del gauntlet local en el cuerpo y se mergea sin CI.
+- **`develop` se valida en local:** correr `APP_ENV=test ./scripts/gauntlet.sh` antes de cada push. Cada PR a `develop` y a `main` corre el Gauntlet completo en el runner `datamaq-ci` y exige check verde para mergear.
 - **CI en PR a `develop` y `main` (`ci.yml`, runner `datamaq-ci`); no se mergea sin check verde** (decisión 2026-11-27, `decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md` del repo padre).
 - **CD de producción (`deploy.yml`)** se dispara con el push a `main` o a mano (`workflow_dispatch`) sobre `main`. No vuelve a correr el gauntlet: no se mergea a `main` un PR con CI rojo o sin terminar (verificar `gh pr checks`).
 - **Staging (`deploy-staging.yml`)** se despliega a mano (`workflow_dispatch`), siempre desde `develop`, una vez por tanda de cambios. Verificar `/health/build`.
