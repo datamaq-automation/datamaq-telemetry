@@ -113,6 +113,7 @@ class Settings(BaseSettings):
     AUTH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "strict"
     APP_ENV: Literal["development", "production", "test"] = "production"
     API_EXPOSE_DOCS: bool | None = None
+    OBSERVABILITY_TOKEN: str | None = None
     DEBUG: bool | None = None
     CORS_ORIGINS: str | None = None
     CSP_HEADER: str = ""

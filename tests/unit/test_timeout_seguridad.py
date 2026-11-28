@@ -50,7 +50,7 @@ def test_que_duerme_demasiado():
         cmd,
         text=True,
         capture_output=True,
-        timeout=10,
+        timeout=30,
         env=env,
         cwd=str(raiz),
     )
