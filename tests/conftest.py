@@ -12,6 +12,7 @@ Tres barreras, en este orden:
 """
 
 import os
+import signal
 import socket
 import sys
 
@@ -114,3 +115,39 @@ def _aislar_active_websockets_global():
         active = getattr(server_mod, "active_websockets", None)
         if active:
             active.clear()
+
+
+# 4. Timeout de seguridad por test (#380 / GAU-3).
+# Por defecto 120 segundos (configurable vía env PYTEST_TIMEOUT_DEFAULT).
+# Un test puntual puede ajustar o eximirse con @pytest.mark.timeout(segundos).
+_DEFAULT_TEST_TIMEOUT_S = int(os.environ.get("PYTEST_TIMEOUT_DEFAULT", "120"))
+
+
+@pytest.fixture(autouse=True)
+def _timeout_de_seguridad_por_test(request):
+    """Interrumpe cualquier test que se cuelgue o tarde más del timeout de seguridad (#380)."""
+    sigalrm = getattr(signal, "SIGALRM", None)
+    if sigalrm is None:
+        yield
+        return
+
+    marker = request.node.get_closest_marker("timeout")
+    if marker and marker.args:
+        timeout_s = int(marker.args[0])
+    else:
+        timeout_s = _DEFAULT_TEST_TIMEOUT_S
+
+    if timeout_s <= 0:
+        yield
+        return
+
+    def _manejador_timeout(signum, frame):
+        pytest.fail(f"Test excedió el timeout de seguridad de {timeout_s}s (#380)")
+
+    prev_handler = signal.signal(sigalrm, _manejador_timeout)
+    signal.alarm(timeout_s)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(sigalrm, prev_handler)

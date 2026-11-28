@@ -172,8 +172,9 @@ def construir_resumen(
     fallidos: list[dict[str, Any]],
     avisos: list[str],
     skips: list[dict[str, Any]] | None = None,
+    load_inicial: str | None = None,
 ) -> dict[str, Any]:
-    return {
+    resultado = {
         "repo": repo,
         "commit": commit,
         "inicio": inicio,
@@ -189,6 +190,9 @@ def construir_resumen(
         "skips": skips or [],
         "avisos": avisos,
     }
+    if load_inicial:
+        resultado["load_inicial"] = load_inicial
+    return resultado
 
 
 def validar_contra_esquema(datos: dict[str, Any], ruta_esquema: Path) -> tuple[bool, str]:
@@ -241,6 +245,9 @@ def main() -> None:
     p_generar.add_argument("--codigo-salida", type=int, required=True)
     p_generar.add_argument("--modo", choices=["fast", "full"], required=True)
     p_generar.add_argument("--etapas-json", required=True, help="Ruta o string JSON con lista de etapas")
+    p_generar.add_argument(
+        "--load-inicial", default=None, help="Carga promedio del sistema al inicio del gauntlet (#380)"
+    )
     p_generar.add_argument("--junit-xml", default="reports/junit-unit.xml")
     p_generar.add_argument("--cov-txt", default=".coverage_report.txt")
     p_generar.add_argument("--salida", default="reports/gauntlet-resumen.json")
@@ -278,6 +285,7 @@ def main() -> None:
             fallidos=fallidos,
             avisos=[],
             skips=salteados,
+            load_inicial=args.load_inicial,
         )
 
         out_path = Path(args.salida)

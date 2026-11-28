@@ -4,6 +4,8 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 from scripts.generate_matriz_roles import (
     ROLES_FUENTE,
     endpoints,
@@ -16,6 +18,8 @@ from scripts.generate_matriz_roles import (
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(180)
 def test_matriz_roles_file_is_in_sync():
     cmd = [sys.executable, os.path.join(ROOT_DIR, "scripts", "generate_matriz_roles.py"), "--check"]
     result = subprocess.run(cmd, capture_output=True, text=True)
@@ -43,6 +47,8 @@ def test_guards_dejan_pasar_exactamente_los_roles_que_su_codigo_dice():
     assert guards["requiere_rol_escritura"] == {"superadmin", "operador"}
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(180)
 def test_cada_endpoint_tiene_su_guard_o_una_razon_para_no_tenerlo():
     eps = endpoints(leer_roles_validos())
 

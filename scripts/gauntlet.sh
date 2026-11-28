@@ -81,12 +81,17 @@ _time_iso() {
     python3 -c "import datetime; print(datetime.datetime.now(datetime.timezone.utc).isoformat())"
 }
 
+_get_load_avg() {
+    python3 -c "import os; print(' '.join(f'{x:.2f}' for x in os.getloadavg()))" 2>/dev/null || awk '{print $1" "$2" "$3}' /proc/loadavg 2>/dev/null || echo "0.00 0.00 0.00"
+}
+
 _calc_duration() {
     python3 -c "t0=$1; t1=$2; diff=t1-t0; mins=int(diff//60); secs=diff%60; print(f'{mins}m {secs:.1f}s' if mins>0 else (f'{secs:.1f}s' if secs>=1 else f'{secs*1000:.0f}ms'))"
 }
 
 START_ALL=$(_time_now)
 START_ISO=$(_time_iso)
+LOAD_INICIAL=$(_get_load_avg)
 
 echo -e "${BOLD}${CYAN}======================================================================${RESET}"
 echo -e "${BOLD}${CYAN}  ⚡ DATAMAQ TELEMETRY — GAUNTLET UNIFICADO (LOCAL / CI / HOOK)       ${RESET}"
@@ -132,18 +137,23 @@ _record_stage() {
     local status="$3"
     local dur_s="$4"
     local exit_c="$5"
+    local load_etapa="${6:-}"
 
     python3 - <<PY
 import json
 with open("$STAGE_RESULTS_JSON", "r") as f:
     stages = json.load(f)
-stages.append({
+entry = {
     "etapa": int("$num"),
     "nombre": "$name",
     "estado": "$status",
     "duracion_s": float("$dur_s"),
     "codigo_salida": int("$exit_c")
-})
+}
+load_val = "$load_etapa".strip()
+if load_val:
+    entry["load_al_inicio"] = load_val
+stages.append(entry)
 with open("$STAGE_RESULTS_JSON", "w") as f:
     json.dump(stages, f)
 PY
@@ -164,6 +174,7 @@ _finalize_report() {
         --estado "$overall_status" \
         --codigo-salida "$final_exit_code" \
         --modo "$mode" \
+        --load-inicial "$LOAD_INICIAL" \
         --etapas-json "$STAGE_RESULTS_JSON" \
         --junit-xml "$REPORTS_DIR/junit-unit.xml" \
         --cov-txt ".coverage_report.txt" \
@@ -179,30 +190,32 @@ if [ "$ES_MODO_DOCS" = true ]; then
 
     # Stage 0: Guard de secretos
     T0=$(_time_now)
-    echo -e "\n${BOLD}${CYAN}==> [0/2] Guard: sin .env reales trackeados${RESET}"
+    LOAD_S0=$(_get_load_avg)
+    echo -e "\n${BOLD}${CYAN}==> [0/2] Guard: sin .env reales trackeados (load: ${LOAD_S0})${RESET}"
     if bash scripts/guard_secrets.sh; then
         T1=$(_time_now)
         dur=$(python3 -c "print(f'{$T1-$T0:.2f}')")
-        _record_stage "0" "guard_secrets" "pass" "$dur" "0"
+        _record_stage "0" "guard_secrets" "pass" "$dur" "0" "$LOAD_S0"
     else
         T1=$(_time_now)
         dur=$(python3 -c "print(f'{$T1-$T0:.2f}')")
-        _record_stage "0" "guard_secrets" "fail" "$dur" "10"
+        _record_stage "0" "guard_secrets" "fail" "$dur" "10" "$LOAD_S0"
         _finalize_report "fail" 10 "fast"
         exit 10
     fi
 
     # Stage 1: Integridad inits y tests de detección de modo rápido
     T0=$(_time_now)
-    echo -e "\n${BOLD}${CYAN}==> [1/2] Integridad de inits y test de detección modo rápido${RESET}"
+    LOAD_S1=$(_get_load_avg)
+    echo -e "\n${BOLD}${CYAN}==> [1/2] Integridad de inits y test de detección modo rápido (load: ${LOAD_S1})${RESET}"
     if $PYTEST tests/test_empty_inits.py tests/unit/test_deteccion_modo_rapido.py -q --no-header --junitxml="$REPORTS_DIR/junit-unit.xml"; then
         T1=$(_time_now)
         dur=$(python3 -c "print(f'{$T1-$T0:.2f}')")
-        _record_stage "1" "integridad_y_modo_rapido" "pass" "$dur" "0"
+        _record_stage "1" "integridad_y_modo_rapido" "pass" "$dur" "0" "$LOAD_S1"
     else
         T1=$(_time_now)
         dur=$(python3 -c "print(f'{$T1-$T0:.2f}')")
-        _record_stage "1" "integridad_y_modo_rapido" "fail" "$dur" "11"
+        _record_stage "1" "integridad_y_modo_rapido" "fail" "$dur" "11" "$LOAD_S1"
         _finalize_report "fail" 11 "fast"
         exit 11
     fi
@@ -225,21 +238,22 @@ run_stage() {
     local title="$3"
     local cmd="$4"
     local expected_fail_code=$((EXIT_BASE + num))
+    local load_etapa=$(_get_load_avg)
 
-    echo -e "\n${BOLD}${CYAN}==> [${num}/${TOTAL_STAGES}] ${title}${RESET}"
+    echo -e "\n${BOLD}${CYAN}==> [${num}/${TOTAL_STAGES}] ${title} (load: ${load_etapa})${RESET}"
     local t_start=$(_time_now)
 
     if eval "$cmd"; then
         local t_end=$(_time_now)
         local dur=$(_calc_duration "$t_start" "$t_end")
         local dur_sec=$(python3 -c "print(f'{$t_end-$t_start:.2f}')")
-        _record_stage "$num" "$name" "pass" "$dur_sec" "0"
+        _record_stage "$num" "$name" "pass" "$dur_sec" "0" "$load_etapa"
         echo -e "${GREEN}✓ [PASS] Stage ${num}/${TOTAL_STAGES} (${title}) superado en ${dur}${RESET}"
     else
         local t_end=$(_time_now)
         local dur=$(_calc_duration "$t_start" "$t_end")
         local dur_sec=$(python3 -c "print(f'{$t_end-$t_start:.2f}')")
-        _record_stage "$num" "$name" "fail" "$dur_sec" "$expected_fail_code"
+        _record_stage "$num" "$name" "fail" "$dur_sec" "$expected_fail_code" "$load_etapa"
         echo -e "${RED}✗ [FAIL] Stage ${num}/${TOTAL_STAGES} (${title}) falló tras ${dur}${RESET}"
         _finalize_report "fail" "$expected_fail_code" "full"
         exit "$expected_fail_code"
@@ -264,8 +278,21 @@ run_unit_tests_with_coverage() {
     local status=0
 
     $PYTEST tests/unit tests/domain tests/application tests/infrastructure -n auto \
+        --durations=25 \
         --cov=src --cov-branch --cov-report=term-missing:skip-covered --cov-fail-under=90 --tb=short \
         --junitxml="$REPORTS_DIR/junit-unit.xml" > "$cov_file" 2>&1 || status=$?
+
+    # Guardar los 25 tests más lentos en reports/durations.txt (#380)
+    python3 -c "
+import re
+from pathlib import Path
+cov = Path('$cov_file').read_text(encoding='utf-8', errors='ignore')
+durations_file = Path('$REPORTS_DIR/durations.txt')
+m = re.search(r'(=+\s*slowest \d+ durations\s*=+\n.*?)(?=\n=+\s*(?:[0-9]+|\w+)|\Z)', cov, re.DOTALL)
+if m:
+    durations_file.parent.mkdir(parents=True, exist_ok=True)
+    durations_file.write_text(m.group(1).strip() + '\n', encoding='utf-8')
+" 2>/dev/null || true
 
     if [ $status -ne 0 ]; then
         echo -e "${RED}Fallos detectados en tests unitarios:${RESET}"
