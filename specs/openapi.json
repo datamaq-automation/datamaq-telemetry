@@ -21003,7 +21003,7 @@
           "BUILD_INFO_PATH": {
             "type": "string",
             "title": "Build Info Path",
-            "default": "/home/agustin/proyectos_software/datamaq/wt-392/build_info.json"
+            "default": "build_info.json"
           }
         },
         "type": "object",

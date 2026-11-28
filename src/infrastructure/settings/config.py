@@ -168,10 +168,7 @@ class Settings(BaseSettings):
     ENERGY_ML_TIMEOUT_S: int = 120
 
     # Build info (#79)
-    BUILD_INFO_PATH: str = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
-        "build_info.json",
-    )
+    BUILD_INFO_PATH: str = "build_info.json"
 
     model_config = SettingsConfigDict(
         env_file=os.path.join(
