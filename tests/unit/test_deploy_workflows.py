@@ -194,3 +194,17 @@ def test_ci_declara_concurrencia_con_cancel_in_progress():
     concurrency = datos.get("concurrency")
     assert concurrency is not None, "ci.yml debe declarar bloque 'concurrency' (#397)"
     assert concurrency.get("cancel-in-progress") is True
+
+
+def test_ci_nightly_corre_en_runner_autoalojado_con_gauntlet_unificado():
+    """Issue #383 (GAU-6): ci-nightly.yml debe correr en datamaq-ci, usar scripts/gauntlet.sh y checkout homogeneizado."""
+    assert CI_NIGHTLY_YML.exists(), "Falta .github/workflows/ci-nightly.yml"
+    contenido = CI_NIGHTLY_YML.read_text(encoding="utf-8")
+    datos = yaml.safe_load(contenido)
+
+    job = datos["jobs"]["test-fresh-deps"]
+    assert job["runs-on"] == RUNNER_REQUERIDO_CI, f"ci-nightly debe correr en {RUNNER_REQUERIDO_CI}"
+    assert "timeout-minutes" in job, "ci-nightly debe definir timeout-minutes"
+    assert "bash scripts/gauntlet.sh" in contenido, "ci-nightly debe invocar scripts/gauntlet.sh"
+    assert "actions/checkout@v4" not in contenido, "ci-nightly no debe mezclar actions/checkout@v4"
+    assert "actions/checkout@v7" in contenido, "ci-nightly debe usar actions/checkout@v7"

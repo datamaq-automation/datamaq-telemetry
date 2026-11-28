@@ -11,14 +11,18 @@ jobs:
   test-fresh-deps:
     name: Gauntlet con dependencias frescas
     runs-on: [self-hosted, linux, datamaq-ci]
+    timeout-minutes: 25
     env:
       APP_ENV: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - name: "Higiene runner: limpiar archivos no versionados de runs anteriores (#397)"
+        run: git clean -ffdx -e .venv -e data
 
       # Sin `data/` los tests de YAML real fallan (ver run 37591679334): mismo checkout que ci.yml.
       - name: Checkout datamaq-data (repo independiente de datos maestros)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: datamaq-automation/datamaq-data
           ssh-key: ${{ secrets.SSH_DEPLOY_KEY_DATA }}
@@ -36,8 +40,8 @@ jobs:
           python -m pip install --break-system-packages --upgrade pip setuptools
           python -m pip install --break-system-packages -r requirements.txt
 
-      - name: Correr gauntlet completo (integridad, format, type check, tests)
-        run: bash scripts/pre-push.sh
+      - name: Correr gauntlet unificado (scripts/gauntlet.sh, #378, #383)
+        run: bash scripts/gauntlet.sh
 
       - name: Alertar por Telegram si falla
         if: failure()
