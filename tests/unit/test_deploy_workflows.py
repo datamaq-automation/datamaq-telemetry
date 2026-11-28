@@ -176,3 +176,21 @@ jobs:
     )
     assert len(inconsistencias) == 1
     assert "nuevo-ci.yml:test usa 'runs-on: ubuntu-latest'" in inconsistencias[0]
+
+
+def test_todos_los_jobs_de_ci_tienen_timeout_minutes():
+    """Issue #397: Todo job en ci.yml debe declarar timeout-minutes para evitar slots colgados."""
+    datos = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))
+    jobs = datos.get("jobs", {})
+    assert jobs, "ci.yml no contiene jobs"
+    for job_id, job in jobs.items():
+        assert "timeout-minutes" in job, f"Job '{job_id}' en ci.yml no declara 'timeout-minutes' (#397)"
+        assert isinstance(job["timeout-minutes"], int) and job["timeout-minutes"] > 0
+
+
+def test_ci_declara_concurrencia_con_cancel_in_progress():
+    """Issue #397: CI debe cancelar ejecuciones anteriores si se empuja un nuevo commit al PR."""
+    datos = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))
+    concurrency = datos.get("concurrency")
+    assert concurrency is not None, "ci.yml debe declarar bloque 'concurrency' (#397)"
+    assert concurrency.get("cancel-in-progress") is True
