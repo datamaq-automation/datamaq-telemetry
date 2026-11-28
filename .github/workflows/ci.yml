@@ -16,6 +16,7 @@ jobs:
     # Decisión 2026-11-21 (decisions/2026-11-21_ci-en-runner-autoalojado.md): CI en el runner propio
     # `datamaq-ci` porque la facturación de GitHub Actions bloquea los runners de GitHub.
     runs-on: [self-hosted, linux, datamaq-ci]
+    timeout-minutes: 20
     env:
       APP_ENV: test
     steps:
@@ -23,6 +24,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: "Higiene runner: limpiar archivos no versionados de runs anteriores (#397)"
+        run: git clean -ffdx -e .venv -e data
 
       - name: "Guard: sin .env reales trackeados (D-2)"
         run: bash scripts/guard_secrets.sh
