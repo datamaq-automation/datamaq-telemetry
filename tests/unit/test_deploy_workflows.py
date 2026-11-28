@@ -208,3 +208,44 @@ def test_ci_nightly_corre_en_runner_autoalojado_con_gauntlet_unificado():
     assert "bash scripts/gauntlet.sh" in contenido, "ci-nightly debe invocar scripts/gauntlet.sh"
     assert "actions/checkout@v4" not in contenido, "ci-nightly no debe mezclar actions/checkout@v4"
     assert "actions/checkout@v7" in contenido, "ci-nightly debe usar actions/checkout@v7"
+
+
+def test_ci_yml_sin_cache_ni_artefactos_de_actions():
+    """Issue #396 (CI-3): ci.yml no debe usar actions/cache, upload-artifact ni cache: pip en setup-python."""
+    contenido = CI_YML.read_text(encoding="utf-8")
+    assert "actions/cache" not in contenido, "ci.yml no debe usar actions/cache (#396)"
+    assert "actions/upload-artifact" not in contenido, "ci.yml no debe usar upload-artifact (#396)"
+    assert "cache: pip" not in contenido, "ci.yml no debe usar cache: pip en setup-python (#396)"
+    assert "publicar_step_summary.py" in contenido, "ci.yml debe publicar en Step Summary (#396)"
+
+
+def test_formatear_markdown_step_summary():
+    """Issue #396: El formateador de Step Summary produce una tabla Markdown estructurada."""
+    from scripts.publicar_step_summary import formatear_markdown
+
+    resumen_mock = {
+        "estado": "pass",
+        "duracion_total_s": 245.5,
+        "modo": "full",
+        "commit": "abc123456789",
+        "load_inicial": "4.20 5.10 4.80",
+        "etapas": [
+            {"numero": "0", "nombre": "guard_secrets", "estado": "pass", "duracion_s": 0.05, "load_promedio": "4.20"},
+            {
+                "numero": "4",
+                "nombre": "tests_unitarios",
+                "estado": "pass",
+                "duracion_s": 180.2,
+                "load_promedio": "6.50",
+            },
+        ],
+        "tests": {"total": 4429, "pasados": 4429, "fallidos": 0, "salteados": 54},
+        "cobertura": {"lineas_pct": "90.9", "ramas_pct": "88.5"},
+        "fallidos": [],
+    }
+
+    md = formatear_markdown(resumen_mock)
+    assert "## ⚡ Gauntlet Unificado — ✅ APROBADO" in md
+    assert "| 0 | guard_secrets | ✓ PASS | 0.05s | 4.20 |" in md
+    assert "Total Tests:** `4429`" in md
+    assert "Cobertura Global:** `90.9%`" in md
