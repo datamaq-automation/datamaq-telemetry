@@ -521,6 +521,48 @@ def verify_relative_path_headers(root_dir: Path | None = None) -> list[str]:
     return errors
 
 
+def verify_no_absolute_external_paths_in_tests(root_dir: Path | None = None) -> list[str]:
+    """Verifica que ningún archivo en tests/ referencie rutas absolutas fuera del repo (#389)."""
+    root = root_dir or find_project_root()
+    tests_dir = root / "tests"
+    errors: list[str] = []
+
+    if not tests_dir.exists():
+        return []
+
+    # Patrón para detectar rutas absolutas del host (ej. /home/..., /Users/..., /root/...)
+    # o referencias directas a otros repositorios vecinos que rompan el determinismo.
+    external_path_pattern = re.compile(r"""^(?:/(?:home|Users|root)(?:/|$)|[A-Za-z]:[/\\](?:Users|home)(?:[/\\]|$))""")
+
+    for current_root, _, files in os.walk(tests_dir):
+        for file in files:
+            if not file.endswith(".py"):
+                continue
+
+            full_path = Path(current_root) / file
+            rel_path = full_path.relative_to(root).as_posix()
+            if rel_path == "tests/test_architecture.py":
+                # Evitar falso positivo reflexivo con los patrones de verificación
+                continue
+
+            try:
+                tree = parse_ast_safely(full_path)
+                if not tree:
+                    continue
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                        val = node.value.strip()
+                        if external_path_pattern.search(val) or "/datamaq-ml" in val:
+                            errors.append(
+                                f"[RUTA EXTERNA EN TEST] {rel_path}:{node.lineno} referencia ruta externa no determinista: {val!r}. "
+                                "Use rutas relativas al repo o tmp_path (#389)."
+                            )
+            except Exception:
+                pass
+
+    return errors
+
+
 # ==============================================================================
 # Suite de Pruebas Pytest ("The Constraint Gauntlet")
 # ==============================================================================
@@ -630,6 +672,14 @@ def test_relative_path_headers():
     )
 
 
+def test_no_absolute_external_paths_in_tests():
+    """Restricción 10: Ningún test debe referenciar rutas absolutas al filesystem del host (#389)."""
+    errors = verify_no_absolute_external_paths_in_tests()
+    assert not errors, f"\n❌ Se detectaron {len(errors)} rutas externas en tests:\n\n" + "\n".join(
+        f"  • {err}" for err in errors
+    )
+
+
 # ==============================================================================
 # CLI Runner Independiente
 # ==============================================================================
@@ -651,6 +701,7 @@ def main() -> None:
         ("7. Acceso Directo a os.environ (Centralizar en Settings)", verify_no_os_environ_direct_access()),
         ("8. Print() No Estructurado (Prohibido en src/)", verify_no_unstructured_prints()),
         ("9. Cabeceras de Ruta Relativa (Trazabilidad)", verify_relative_path_headers()),
+        ("10. Rutas Externas en Tests (Determinismo #389)", verify_no_absolute_external_paths_in_tests()),
     ]
 
     total_errors: list[str] = []
