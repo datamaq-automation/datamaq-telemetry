@@ -114,7 +114,6 @@ def test_control_gateway_mapea_correccion_angular_declarada_en_yaml(repo_ingesta
     assert dispositivo.correccion_angular_fases == "R:0,S:15"
 
 
-@pytest.mark.xfail(strict=True, reason=MOTIVO_XFAIL)
 def test_paso_1_gateway_de_datos_maestros_mapea_orden_fases_e_invertido(repo_ingesta):
     """Paso 1: DispositivosConDatosMaestrosGateway → DatosMaestrosMedidorService.aplicar_instalacion."""
     dispositivo = repo_ingesta.obtener_por_uid(MacAddress(MAC))
@@ -124,7 +123,6 @@ def test_paso_1_gateway_de_datos_maestros_mapea_orden_fases_e_invertido(repo_ing
     assert dispositivo.invertido is True
 
 
-@pytest.mark.xfail(strict=True, reason=MOTIVO_XFAIL)
 def test_paso_2_dispositivo_de_ingesta_recibe_orden_fases_e_invertido(repo_ingesta):
     """Extremo a extremo: el Dispositivo que devuelve ResolvedorDispositivoIngesta (lo que usa el parser)."""
     dispositivo = ResolvedorDispositivoIngesta.obtener_o_crear_dispositivo(
