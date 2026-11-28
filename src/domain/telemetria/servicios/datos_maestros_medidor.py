@@ -35,6 +35,10 @@ class DatosMaestrosMedidorService:
             cambios["correccion_angular_fases"] = instalacion.correccion_angular_fases
         if instalacion.corriente_nominal_ti_a is not None:
             cambios["corriente_nominal_ti_a"] = dict(instalacion.corriente_nominal_ti_a)
+        if instalacion.invertido is not None:
+            cambios["invertido"] = instalacion.invertido
+        if instalacion.orden_fases is not None:
+            cambios["orden_fases"] = list(instalacion.orden_fases)
         return replace(dispositivo, **cambios) if cambios else dispositivo
 
     @staticmethod
