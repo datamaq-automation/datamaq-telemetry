@@ -1,18 +1,12 @@
-"""tests/test_god_components.py — Auditoría de Componentes Dios (Monolitos) en src/.
+"""tests/test_god_components.py — Auditoría de Componentes Dios (responsabilidad única) en src/.
 
-Detecta, mediante análisis estático AST ($0 tokens), archivos/clases/funciones que concentran
-demasiada responsabilidad y son candidatos a refactor por Single Responsibility Principle:
+Audita la cohesión y sobrecarga de responsabilidades en clases (Decisión 2026-11-27, GAU-5 #382):
+  - GOD_CLASS: clase con más de CLASS_METHODS_THRESHOLD (20) métodos definidos.
 
-  - GOD_FILE: archivo .py con más de FILE_LOC_THRESHOLD líneas de código (sin contar blancos/comentarios).
-  - GOD_CLASS: clase con más de CLASS_METHODS_THRESHOLD métodos definidos.
-  - GOD_FUNCTION: función/método con más de FUNCTION_LOC_THRESHOLD líneas de cuerpo.
-
-Uso:
-  - Con Pytest:  pytest tests/test_god_components.py -v
-  - Como Script: python3 tests/test_god_components.py [--strict] [--json]
-
-`--strict` hace que cualquier hallazgo produzca exit code 1 (para CI).
-Sin `--strict`, el script informa hallazgos pero no falla (uso exploratorio humano).
+Nota de arquitectura (Desacoplamiento y Dueño Único por Métrica):
+  Las métricas de tamaño de líneas de código (LOC de archivo, clase y función) pertenecen
+  exclusivamente al script y gate autoritativo `scripts/verify_code_size.py` (550/300/75 líneas).
+  Este test audita exclusivamente la sobrecarga estructural de métodos por clase.
 """
 
 from __future__ import annotations
@@ -23,9 +17,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-FILE_LOC_THRESHOLD = 400
 CLASS_METHODS_THRESHOLD = 20
-FUNCTION_LOC_THRESHOLD = 60
 
 
 @dataclass(frozen=True)
@@ -47,24 +39,6 @@ def find_project_root(start_path: Path | None = None) -> Path:
     return Path.cwd().resolve()
 
 
-def _code_loc(text: str) -> int:
-    """Cuenta líneas no vacías y no puramente comentario."""
-    count = 0
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped and not stripped.startswith("#"):
-            count += 1
-    return count
-
-
-def _function_body_loc(node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
-    if not node.body:
-        return 0
-    start = node.body[0].lineno
-    end = max(getattr(n, "end_lineno", n.lineno) for stmt in node.body for n in ast.walk(stmt) if hasattr(n, "lineno"))
-    return end - start + 1
-
-
 def scan_file(path: Path, root: Path) -> list[Finding]:
     findings: list[Finding] = []
     rel_path = path.relative_to(root).as_posix()
@@ -75,10 +49,6 @@ def scan_file(path: Path, root: Path) -> list[Finding]:
     except Exception:
         return findings
 
-    file_loc = _code_loc(text)
-    if file_loc > FILE_LOC_THRESHOLD:
-        findings.append(Finding("GOD_FILE", rel_path, path.name, 1, file_loc, FILE_LOC_THRESHOLD))
-
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
             method_count = sum(1 for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
@@ -86,10 +56,6 @@ def scan_file(path: Path, root: Path) -> list[Finding]:
                 findings.append(
                     Finding("GOD_CLASS", rel_path, node.name, node.lineno, method_count, CLASS_METHODS_THRESHOLD)
                 )
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            loc = _function_body_loc(node)
-            if loc > FUNCTION_LOC_THRESHOLD:
-                findings.append(Finding("GOD_FUNCTION", rel_path, node.name, node.lineno, loc, FUNCTION_LOC_THRESHOLD))
 
     return findings
 
@@ -111,20 +77,20 @@ def scan_src(root_dir: Path | None = None) -> list[Finding]:
 def format_findings(findings: list[Finding]) -> str:
     lines = []
     for f in findings:
-        lines.append(f"  • [{f.kind}] {f.path}:{f.line} '{f.name}' ({f.metric} > {f.threshold})")
+        lines.append(f"  • [{f.kind}] {f.path}:{f.line} '{f.name}' ({f.metric} métodos > umbral {f.threshold})")
     return "\n".join(lines)
 
 
 # ==============================================================================
-# Suite de Pruebas Pytest (informativa, no bloqueante por defecto)
+# Suite de Pruebas Pytest (aviso de diseño, GAU-5 #382)
 # ==============================================================================
 
 
 def test_no_god_components_report():
-    """Reporta God Components detectados en src/ (no falla el build por defecto, ver --strict en CLI)."""
+    """Reporta clases con excesiva cantidad de métodos en src/ como aviso de criterio (#382)."""
     findings = scan_src()
     if findings:
-        print(f"\n⚠️  {len(findings)} candidatos a Componente Dios detectados:\n{format_findings(findings)}")
+        print(f"\n⚠️  {len(findings)} candidatos a GOD_CLASS (>20 métodos) detectados:\n{format_findings(findings)}")
 
 
 # ==============================================================================
@@ -142,12 +108,12 @@ def main() -> None:
         print(json.dumps([asdict(f) for f in findings], ensure_ascii=False, indent=2))
     else:
         print("=" * 70)
-        print("🔍  AUDITORÍA DE COMPONENTES DIOS (God Components)")
+        print("🔍  AUDITORÍA DE COMPONENTES DIOS (God Classes por métodos)")
         print("=" * 70)
         if findings:
             print(f"\n⚠️  {len(findings)} hallazgos:\n{format_findings(findings)}")
         else:
-            print("\n✅ No se detectaron Componentes Dios en src/.")
+            print("\n✅ No se detectaron Clases Dios en src/.")
         print("=" * 70)
 
     if strict and findings:
