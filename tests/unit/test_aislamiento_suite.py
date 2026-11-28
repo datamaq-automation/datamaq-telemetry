@@ -115,3 +115,51 @@ def test_lifespan_de_la_app_no_intenta_conexion_tcp(monkeypatch):
         pass
 
     assert intentos_tcp == [], f"El lifespan intentó conexiones TCP: {intentos_tcp}"
+
+
+def test_socket_sin_marcador_falla_con_nombre_de_marcador():
+    """Un test sin marcador que intente abrir un socket falla nombrando 'mysql' o 'network' (#389)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        with pytest.raises(ConexionExternaBloqueadaError) as exc_info:
+            sock.connect(("127.0.0.1", 9999))
+
+        mensaje = str(exc_info.value)
+        assert "mysql" in mensaje, f"El mensaje debe nombrar el marcador 'mysql': {mensaje}"
+        assert "network" in mensaje, f"El mensaje debe nombrar el marcador 'network': {mensaje}"
+
+
+def test_pymysql_sin_marcador_falla_con_nombre_de_marcador():
+    """Llamar a pymysql.connect sin marcador falla nombrando el marcador requerido (#389)."""
+    try:
+        import pymysql
+    except ImportError:
+        pytest.skip("pymysql no está instalado en este entorno (#389)")
+
+    with pytest.raises(ConexionExternaBloqueadaError) as exc_info:
+        pymysql.connect(host="127.0.0.1", user="root", port=3306)
+
+    mensaje = str(exc_info.value)
+    assert "mysql" in mensaje or "network" in mensaje, f"El mensaje debe nombrar el marcador requerido: {mensaje}"
+
+
+@pytest.mark.network
+def test_socket_con_marcador_network_permite_red():
+    """Un test marcado con `network` tiene permitido abrir conexiones (la guardia no lo rechaza) (#389)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        try:
+            # Puerto cerrado localmente: debe fallar con ConnectionRefusedError del kernel, no ConexionExternaBloqueadaError
+            sock.connect(("127.0.0.1", 65534))
+        except ConexionExternaBloqueadaError as e:
+            pytest.fail(f"La guardia de tests no debió bloquear un test marcado con `network`: {e}")
+        except OSError:
+            # Error de red legítimo del sistema operativo
+            pass
+
+
+def test_ningun_test_referencia_rutas_absolutas_fuera_del_repo():
+    """Verifica que ningún test referencie rutas absolutas fuera del repo (#389)."""
+    from tests.test_architecture import verify_no_absolute_external_paths_in_tests
+
+    errores = verify_no_absolute_external_paths_in_tests()
+    assert not errores, "Se encontraron referencias a rutas absolutas externas en tests:\n" + "\n".join(errores)

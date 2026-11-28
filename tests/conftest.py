@@ -45,8 +45,8 @@ _red_permitida = False
 def _rechazar_si_es_red(sock, direccion):
     if not _red_permitida and sock.family in _FAMILIAS_DE_RED:
         raise ConexionExternaBloqueadaError(
-            f"Conexión de red bloqueada en tests: {direccion!r}. Solo los tests marcados `mysql` pueden "
-            "abrir conexiones (ver tests/conftest.py)."
+            f"Conexión de red bloqueada en tests: {direccion!r}. Solo los tests marcados `mysql` o `network` pueden "
+            "abrir conexiones (ver tests/conftest.py, #389)."
         )
 
 
@@ -63,11 +63,35 @@ def _conectar_ex_bloqueado(self, direccion):
 socket.socket.connect = _conectar_bloqueado
 socket.socket.connect_ex = _conectar_ex_bloqueado
 
+try:
+    import pymysql
+    import pymysql.err
+
+    class PyMySQLConexionBloqueadaError(pymysql.err.OperationalError, ConexionExternaBloqueadaError):
+        """Error de conexión a MySQL bloqueada compatible con pymysql y ConexionExternaBloqueadaError (#389)."""
+
+    _pymysql_connect_original = pymysql.connect
+
+    def _pymysql_connect_bloqueado(*args, **kwargs):
+        if not _red_permitida:
+            raise PyMySQLConexionBloqueadaError(
+                2003,
+                "Conexión a MySQL con pymysql bloqueada en tests. Solo los tests marcados `mysql` o `network` pueden "
+                "abrir conexiones (ver tests/conftest.py, #389).",
+            )
+        return _pymysql_connect_original(*args, **kwargs)
+
+    pymysql.connect = _pymysql_connect_bloqueado
+except ImportError:
+    pass
+
 
 @pytest.fixture(autouse=True)
-def _red_solo_para_tests_mysql(request):
+def _red_solo_para_tests_marcados(request):
     global _red_permitida
-    _red_permitida = request.node.get_closest_marker("mysql") is not None
+    _red_permitida = (
+        request.node.get_closest_marker("mysql") is not None or request.node.get_closest_marker("network") is not None
+    )
     yield
     _red_permitida = False
 
