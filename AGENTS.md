@@ -1,29 +1,29 @@
 # AGENTS.md — Datamaq Telemetry
 
-API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medidores de energía Powermeter. Clean Architecture + DDD temático, tipado estricto, Python 3.10+ (venv local: `.venv/`, Python 3.12 = CI y producción).
+API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medidores de energía Powermeter. Clean Architecture + DDD temático, tipado estricto, Python 3.12 (venv local: `.venv/`, Python 3.12 = CI y producción).
 
 ## Comandos (siempre desde la raíz del repo)
 
 - Servidor dev: `./run.sh` — activa `.venv/`, setea `PYTHONPATH=.`, corre `uvicorn src.main:app --reload` en `:8000`.
 - Push y Deploy con feedback en vivo: `./push.sh` o `git push-watch` — ejecuta el Gauntlet local, hace push y transmite el estado en vivo del CI/CD en GitHub Actions (el CI en la nube corre solo en PR a `main`).
 - Inspección de logs en VPS: `./scripts/logs.sh [-f | -n 200 | --status | --mqtt | --save]` — consulta y transmite logs de producción.
-- Gauntlet completo (local, el mismo que corre el CI): `./scripts/ci.sh` — integridad, ruff, pyright, tests unitarios con cobertura >=88%, integración.
-- Gauntlet pre-push (local): `./scripts/pre-push.sh` — etapas 1-4 (sin integración).
-- Hook de git: `git config core.hooksPath .githooks` (una vez por clonado; invoca `scripts/pre-push.sh` en cada push).
+- Gauntlet unificado (definición única para local, CI y hooks, #378): `./scripts/gauntlet.sh` — 7 etapas (secretos, integridad __init__, ruff check+format, pyright, tests unitarios con cobertura >=88%, integración, arquitectura y tamaño de código) o modo rápido automático si solo cambiaron docs/specs. Aliases compatibles: `./scripts/ci.sh` y `./scripts/pre-push.sh`.
+  - Salida estructurada (#381): genera `reports/gauntlet-resumen.json` y `reports/junit-unit.xml` ignorados por git. Soporta `--no-color` o detección automática de entorno sin TTY.
+  - Códigos de salida por etapa: éxito = 0, error entorno = 2, fallo Stage 0 (secretos) = 10, Stage 1 (inits) = 11, Stage 2 (ruff) = 12, Stage 3 (pyright) = 13, Stage 4 (unitarios) = 14, Stage 5 (integración) = 15, Stage 6 (arquitectura/tamaño) = 16.
+- Hook de git: `git config core.hooksPath .githooks` (una vez por clonado; invoca `scripts/gauntlet.sh` en cada push).
 - Tests unitarios: `.venv/bin/pytest tests/unit/` (agregar `-n auto` para usar todos los núcleos: 57 s → 24 s en 8 cores; un archivo suelto conviene correrlo sin `-n`, el arranque de los workers cuesta ~2 s).
 - Verificación de arquitectura y tamaño: `.venv/bin/python scripts/verify_architecture.py && .venv/bin/python scripts/verify_code_size.py`
 - Linter: `.venv/bin/ruff check .`
 - LSP de OpenCode: habilitado vía `opencode.json` (servidor `pyright` → `.venv/bin/pyright-langserver --stdio`); da feedback de diagnósticos de tipos de `src/` al agente. La verificación autoritativa de tipos sigue siendo `.venv/bin/pyright` (etapa 3 del Gauntlet).
 - **`gh` en este repo:** el remoto es SSH y `gh` sin `-R` falla con «none of the git remotes ... known GitHub host». Usar siempre `gh <cmd> -R datamaq-automation/datamaq-telemetry`. `gh run watch --exit-status` no es confiable como verificación: confirmar con `gh run list` después.
 
-## CI/CD (decisión 2026-10-27: CI solo en PR a `main`)
+## CI/CD (decisiones 2026-10-27 y 2026-11-27)
 
-- **`develop` se valida en local:** correr `APP_ENV=test ./scripts/pre-push.sh` (o `./scripts/ci.sh` para el gauntlet completo) antes de cada push. El PR a `develop` se abre igual, lleva el resumen del gauntlet local en el cuerpo y se mergea sin CI.
-- **CI en la nube (`ci.yml`) corre solo en PR hacia `main`.** Los push y PR a `develop` no disparan workflows.
-- **CD de producción (`deploy.yml`)** se dispara con el push a `main` o a mano (`workflow_dispatch`) sobre `main`. No vuelve a correr el gauntlet: no se mergea a `main` un PR con CI rojo o sin terminar (verificar `gh pr checks`).
-- **Staging (`deploy-staging.yml`)** se despliega a mano (`workflow_dispatch`), siempre desde `develop`, una vez por tanda de cambios. Verificar `/health/build`.
-- **CI Nightly (`ci-nightly.yml`)** es solo manual (`workflow_dispatch`), antes de actualizar dependencias.
-- Decisión completa: `decisions/2026-10-27_ci-solo-en-pr-a-main.md` (repo padre).
+- **`develop` se valida en local:** correr `APP_ENV=test ./scripts/gauntlet.sh` antes de cada push. Cada PR a `develop` y a `main` corre el Gauntlet completo en el runner `datamaq-ci` y exige check verde para mergear.
+- **CI en PR a `develop` y `main` (`ci.yml`, runner `datamaq-ci`); no se mergea sin check verde** (decisión 2026-11-27, `decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md` del repo padre).
+- **Despliegues a producción y staging (Decisión 4, 2026-11-27):** Se realizan exclusivamente de forma manual por DevOps directamente en la VPS vía `deploy-local.sh <tag>` o `scripts/deploy-server.sh` (ver `docs/deploy.md`). Los workflows `deploy.yml` y `deploy-staging.yml` se encuentran dormidos/en desuso para preservar minutos y cumplir con el principio de mínimo privilegio (A.8.32, A.5.15).
+- **CI Nightly (`ci-nightly.yml`):** Corre semanalmente en el runner propio `datamaq-ci` (domingos 03:00 ART) o manual vía `workflow_dispatch` con dependencias frescas y orden aleatorio (#398).
+- Decisiones de respaldo: `decisions/2026-11-27_*` y `docs/deploy.md`.
 
 ## Workflow de dependencias (desde 2026-09-29)
 
@@ -91,7 +91,7 @@ Ojo: con esa decisión, el CI de `ci.yml` corre solo en el PR a `main`, así que
 
 ## Mapeo de IDs: YAML vs Base de Datos
 
-**YAML usa IDs lógicos (números o nombres); DB usa UUIDs.** No confundir. Ver tabla completa en `docs/topologia-medidores.md`.
+**YAML usa IDs lógicos (números o nombres); DB usa UUIDs.** No confundir. Ver la tabla completa en la documentación operativa (repo privado).
 
 **Importante:**
 - **Las facturas se cargan a nivel PLANTA, NO dispositivo.** Una planta puede tener múltiples distribuidoras (no son opciones mutuamente excluyentes).
@@ -109,6 +109,37 @@ python scripts/validate_topology.py --strict  # Fallar en warnings
 - `data/organizaciones.yml` (topología, medidores, device_uid)
 - `devices` en DB (device_id, last_seen_at, status)
 - App viva (`https://app.datamaq.com.ar/plantas/...`) para verificación visual
+
+## Política de Migraciones: "Expandir y después contraer" (ISO/IEC 27001:2022 A.8.32, #394)
+
+Para garantizar deploys continuos sin tiempo de inactividad ni pérdida de telemetría ante rollbacks (Decisión 2026-11-27), **todo cambio de esquema debe realizarse en fases desacopladas**:
+
+1. **Vigilancia Automática (`scripts/vigilar_migraciones.py`):**
+   - El Gauntlet (Stage 6) y la suite de tests rechazan en `upgrade()` cualquier operación destructiva: `drop_column`, `drop_table`, `rename_table`, `alter_column` con cambio de tipo o nulabilidad restrictiva (`nullable=False` sin `server_default`), salvo que la migración declare `CONTRACCION = True` y se envíe en un PR exclusivo de contracción.
+   - El árbol de migraciones debe mantener estrictamente un solo `head` (sin bifurcaciones).
+   - Los `down_revision` de migraciones históricas liberadas en `main` son inmutables.
+   - Toda migración debe soportar el ciclo `upgrade → downgrade -1 → upgrade`.
+
+2. **Ejemplo Canónico: Renombre de Columna en Tres Pasos (Releases Distintos):**
+   - **Paso 1: Expandir (Release N):**
+     Migración que agrega la nueva columna nullable: `op.add_column('dispositivos', sa.Column('codigo_serie', sa.String(64), nullable=True))`.
+     El código sigue leyendo la columna anterior (`numero_serie`) o empieza a escribir en ambas (doble escritura).
+   - **Paso 2: Migrar código y backfill de datos (Release N+1):**
+     Script o migración de datos copia los valores existentes (`codigo_serie = numero_serie`). El backend pasa a leer y escribir exclusivamente sobre `codigo_serie`.
+   - **Paso 3: Contraer (Release N+2 — PR exclusivo):**
+     Una vez que ningún componente ni versión anterior depende de la columna vieja, se elimina en una migración marcada con:
+     ```python
+     # alembic/versions/xxxx_eliminar_numero_serie_obsoleto.py
+     CONTRACCION = True
+
+
+     def upgrade():
+         op.drop_column("dispositivos", "numero_serie")
+
+
+     def downgrade():
+         op.add_column("dispositivos", sa.Column("numero_serie", sa.String(64), nullable=True))
+     ```
 
 ## Reglas de Dependencia y Arquitectura
 

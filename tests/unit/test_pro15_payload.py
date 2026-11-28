@@ -1,4 +1,4 @@
-"""tests/unit/test_pro15_payload.py — conversión de los mensajes reales del Pro15 (captura 2026-11-03)."""
+"""tests/unit/test_pro15_payload.py — conversión de los mensajes sintéticos del Pro15."""
 
 import json
 from pathlib import Path
@@ -9,34 +9,34 @@ from src.domain.telemetria.servicios.pro15_payload import (
     parsear_topico_pro15,
 )
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "pro15_mensajes_reales.json"
+FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "pro15_mensajes_sinteticos.json"
 MENSAJES = json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
 def test_topico_pro15_valido_extrae_mac_y_subtopico():
-    topico = parsear_topico_pro15("pro15/8C8C291C3FB4/inst/v1")
+    topico = parsear_topico_pro15("pro15/A0B1C2D3E4F5/inst/v1")
     assert topico is not None
-    assert topico.mac == "8C8C291C3FB4"
+    assert topico.mac == "A0B1C2D3E4F5"
     assert topico.subtopico == "inst"
 
 
 def test_topico_pro15_no_confunde_subtopico_con_mac():
     # Con la forma genérica, `inst` quedaría como MAC. Aquí debe validarse la forma completa.
     assert parsear_topico_pro15("pro15/inst/v1") is None
-    assert parsear_topico_pro15("pro15/8C8C291C3FB4/inst") is None
+    assert parsear_topico_pro15("pro15/A0B1C2D3E4F5/inst") is None
 
 
 def test_topico_pro15_rechaza_subtopico_desconocido_y_mac_invalida():
-    assert parsear_topico_pro15("pro15/8C8C291C3FB4/desconocido/v1") is None
+    assert parsear_topico_pro15("pro15/A0B1C2D3E4F5/desconocido/v1") is None
     assert parsear_topico_pro15("pro15/ZZZZ/inst/v1") is None
     assert parsear_topico_pro15("pro15/test") is None
-    assert parsear_topico_pro15("m/wifi/8C8C291C3FB4/inst/v1") is None
+    assert parsear_topico_pro15("m/wifi/A0B1C2D3E4F5/inst/v1") is None
 
 
 def test_inst_separa_los_dos_medidores_por_id():
     bloques = bloques_por_subtopico("inst", MENSAJES["inst"]["payload"])
     assert [b.medidor_id for b in bloques] == [0, 1]
-    assert bloques[0].timestamp == "2026-11-03T12:00:00-03:00"
+    assert bloques[0].timestamp == "2026-01-01T12:00:00-03:00"
 
 
 def test_inst_asigna_fases_por_posicion_y_conserva_valores():

@@ -1,7 +1,7 @@
 # CONVENTIONS.md - Guía de Estilo y Convenciones de Desarrollo (Datamaq Telemetry)
 
 ## 1. Stack Tecnológico & Arquitectura
-* **Lenguaje:** Python 3.10+ con tipado estricto (`typing`, `Annotated`, `dataclasses`).
+* **Lenguaje:** Python 3.12 con tipado estricto (`typing`, `Annotated`, `dataclasses`).
 * **Arquitectura:** Clean Architecture (Robert C. Martin / Ports & Adapters) + Domain-Driven Design (DDD).
 * **Framework Web:** FastAPI (asíncrono, OpenAPI autodocumentado).
 * **Broker & Ingesta:** Mosquitto MQTT + `paho-mqtt`.

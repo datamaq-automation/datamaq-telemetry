@@ -12,9 +12,20 @@ import sys
 import unicodedata
 import urllib.error
 import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.credenciales_equipo import (
+    agregar_argumento_password_rechazado,
+    obtener_contrasena_equipo,
+    rechazar_password_por_cli,
+)
 
 
-def make_request(url, method="GET", data=None, user="admin", password="powermeter"):
+def make_request(url, method="GET", data=None, user="admin", password=None):
+    if not password:
+        raise ValueError("Falta la contraseña del medidor (variable de entorno DATAMAQ_DEVICE_PASSWORD).")
     auth_str = base64.b64encode(f"{user}:{password}".encode()).decode("utf-8")
     headers = {
         "Authorization": f"Basic {auth_str}",
@@ -99,7 +110,7 @@ def _homoglifos(texto):
     Una passphrase WPA2 se deriva de sus bytes: un homóglifo (p. ej. GREEK CAPITAL LETTER MU,
     U+039C, en lugar de la `M` ASCII) produce un PSK distinto y la asociación falla en silencio,
     sin ninguna pista visual. Es exactamente lo que dejó fuera de línea al medidor
-    `D48C49F03564` (ver docs/troubleshooting-conectividad-dispositivos.md).
+    `D48C49F03564` (ver la documentación operativa, en repo privado).
     """
     return [(i, unicodedata.name(c, "?"), hex(ord(c))) for i, c in enumerate(texto) if not c.isascii()]
 
@@ -191,7 +202,7 @@ def apply_profile(
     custom_password=None,
     custom_ca_file=None,
     user="admin",
-    password="powermeter",
+    password=None,
     reboot=False,
 ):
     script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -301,7 +312,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Aprovisionamiento de Servidor en Powermeter (Datamaq vs Oficial)")
     parser.add_argument("--host", default="192.168.4.1", help="IP del Powermeter (default: 192.168.4.1)")
     parser.add_argument("--user", default="admin", help="Usuario HTTP Basic Auth (default: admin)")
-    parser.add_argument("--password", default="powermeter", help="Contraseña HTTP Basic Auth (default: powermeter)")
+    agregar_argumento_password_rechazado(parser)
     parser.add_argument("--status", action="store_true", help="Mostrar estado y broker actual del medidor")
     parser.add_argument(
         "--wifi-audit",
@@ -322,6 +333,8 @@ if __name__ == "__main__":
     parser.add_argument("--reboot", action="store_true", help="Reiniciar el equipo tras aplicar la configuración")
 
     args = parser.parse_args()
+    rechazar_password_por_cli(parser, args.password)
+    args.password = obtener_contrasena_equipo()
 
     if args.wifi_audit:
         sys.exit(0 if auditar_wifi(args.host, args.user, args.password) else 1)

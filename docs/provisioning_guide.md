@@ -6,7 +6,7 @@ Esta guía explica cómo configurar los medidores de energía **Powermeter** que
 > **La configuración del broker cambió el 2026-08-18** (TLS obligatorio + autenticación). Las
 > instrucciones previas de esta guía (`puerto 1883`, `NO-SECURITY`, usuario vacío) **ya no
 > funcionan** y dejan al medidor sin poder conectar nunca. Ver
-> [`docs/troubleshooting-conectividad-dispositivos.md`](./troubleshooting-conectividad-dispositivos.md).
+> `docs/troubleshooting-conectividad-dispositivos.md` (documentación operativa en repo privado).
 
 ---
 
@@ -100,7 +100,9 @@ python3 scripts/provision_device.py --profile powermeter-official --reboot
 
 Desde el navegador en `http://192.168.4.1/home.html`:
 
-1. Credenciales web del equipo: usuario `admin`, contraseña `powermeter`.
+1. Credenciales web del equipo: usuario `admin`, contraseña `<contraseña de fábrica, ver gestor>` (cada medidor tiene la suya, en el gestor de contraseñas). Los scripts la leen de la variable de entorno
+   `DATAMAQ_DEVICE_PASSWORD` o la piden por terminal; no la aceptan como argumento:
+   `DATAMAQ_DEVICE_PASSWORD="$(bw get password medidor-<MAC>)" python scripts/provision_device.py --status`.
 2. Sección **MQTT**:
    * **Habilitar MQTT:** `Activado`
    * **Tópicos extendidos:** `Activado`

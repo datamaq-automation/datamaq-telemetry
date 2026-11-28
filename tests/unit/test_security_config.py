@@ -1,5 +1,7 @@
 """tests/unit/test_security_config.py — Hardening de configuración (postura segura por defecto)."""
 
+import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -40,6 +42,14 @@ _CLAVES_ENV = [
     "LOG_LEVEL",
     "OTP_HMAC_KEY",
 ]
+
+
+# Huella de la contraseña que antes traía `.env.example` por omisión: se compara por hash para no versionar el valor.
+_SHA256_CONTRASENA_POR_OMISION_ANTERIOR = "4f5304d0a069388f5057c385b23b2514353c17db255d26397165fb2ba5873f7f"
+
+
+def _sha256(texto: str) -> str:
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
 def _settings(monkeypatch, **overrides):
@@ -169,7 +179,9 @@ def test_env_example_es_seguro():
     assert "CORS_ORIGINS=*" not in contenido
     assert "DEBUG=False" in contenido
     assert "AUTH_REQUIRED=True" in contenido
-    assert "Contraseña123" not in contenido
+    assert not any(
+        _sha256(token) == _SHA256_CONTRASENA_POR_OMISION_ANTERIOR for token in re.findall(r"[^\s=]+", contenido)
+    )
     assert "DEFAULT_USER_PASSWORD=" in contenido
 
 
@@ -185,5 +197,5 @@ def test_default_user_password_no_puede_ser_vacia():
 
 
 def test_default_user_password_no_tiene_valor_hardcodeado():
-    assert Settings.model_fields["DEFAULT_USER_PASSWORD"].default != "Contraseña123"
+    assert _sha256(Settings.model_fields["DEFAULT_USER_PASSWORD"].default) != _SHA256_CONTRASENA_POR_OMISION_ANTERIOR
     assert Settings.model_fields["DEFAULT_USER_PASSWORD"].default == ""

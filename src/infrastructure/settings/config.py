@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     DB_POOL_SIZE: int = 4
     DB_MAX_OVERFLOW: int = 8
 
+    # Topología (#330)
+    TOPOLOGIA_BACKEND: Literal["yaml", "mysql"] = "yaml"
+
     # MQTT
     MQTT_BROKER_HOST: str = "127.0.0.1"
     MQTT_BROKER_PORT: int = 8884
@@ -61,6 +64,13 @@ class Settings(BaseSettings):
     DISPOSITIVO_OFFLINE_TIMEOUT_S: int = 900
     # Abre además la alerta PÉRDIDA_COMUNICACIÓN. Apagada hasta que el dueño apruebe su texto y su activación.
     DISPOSITIVO_OFFLINE_ALERTA_HABILITADA: bool = False
+    # Fallback OCR de `/api/v1/facturas/parsear-pdf` para PDF escaneados (#197). Apagado por defecto: con False un PDF
+    # sin texto nativo responde como siempre (422). Para encenderlo hace falta Tesseract con el idioma `spa` instalado
+    # en el servidor; sin él cada PDF escaneado responde 503. No se activa en producción hasta validarlo con facturas reales.
+    OCR_FALLBACK_HABILITADO: bool = False
+    # Tope de OCR simultáneos en este proceso. Al alcanzarlo, el siguiente PDF escaneado se rechaza al instante con 503
+    # (sin cola): cada OCR rasteriza hasta 5 páginas y lanza Tesseract, así que acota CPU y memoria.
+    OCR_MAX_CONCURRENTES: int = 2
     # Alarma sonora Tuya (#108): planta cuya potencia controla el bucle de publicación on/off del lifespan.
     # None = bucle apagado (decisión 2026-10-31: la alarma queda apagada en el release).
     ALARMA_TUYA_PLANTA_ID: str | None = None
@@ -122,6 +132,8 @@ class Settings(BaseSettings):
     # Límite de tamaño de payload HTTP (Control A.8.26 Anti-DoS)
     MAX_PAYLOAD_BYTES_GENERAL: int = 2 * 1024 * 1024  # 2 MB general
     MAX_PAYLOAD_BYTES_FACTURAS: int = 10 * 1024 * 1024  # 10 MB facturas/archivos
+    # Almacenamiento de binarios y PDFs de facturas fuera de git (#331)
+    DIR_ALMACENAMIENTO_FACTURAS: str = "/var/data/facturas"
 
     # SMTP / Email de recuperación
     SMTP_HOST: str = "127.0.0.1"
@@ -156,10 +168,7 @@ class Settings(BaseSettings):
     ENERGY_ML_TIMEOUT_S: int = 120
 
     # Build info (#79)
-    BUILD_INFO_PATH: str = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
-        "build_info.json",
-    )
+    BUILD_INFO_PATH: str = "build_info.json"
 
     model_config = SettingsConfigDict(
         env_file=os.path.join(
@@ -213,6 +222,13 @@ class Settings(BaseSettings):
                     raise ValueError("'+' debe ocupar un nivel completo del filtro MQTT")
             if "#" not in subt and "+" not in subt:
                 raise ValueError("MQTT_TOPIC_PREFIX debe contener al menos un comodín (+ o #)")
+        return v
+
+    @field_validator("OCR_MAX_CONCURRENTES")
+    @classmethod
+    def validar_ocr_max_concurrentes(cls, v: int) -> int:
+        if v < 1:
+            raise ValueError("OCR_MAX_CONCURRENTES debe ser al menos 1")
         return v
 
     @model_validator(mode="after")
@@ -296,6 +312,14 @@ class Settings(BaseSettings):
             return self.BUILD_INFO_PATH
         raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
         return os.path.join(raiz, self.BUILD_INFO_PATH)
+
+    @property
+    def ruta_almacenamiento_facturas(self) -> str:
+        """Ruta absoluta del directorio persistente para PDFs de facturas (#331)."""
+        if os.path.isabs(self.DIR_ALMACENAMIENTO_FACTURAS):
+            return self.DIR_ALMACENAMIENTO_FACTURAS
+        raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        return os.path.join(raiz, self.DIR_ALMACENAMIENTO_FACTURAS)
 
 
 @lru_cache(maxsize=1)

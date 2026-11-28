@@ -2,14 +2,12 @@
 
 from datetime import datetime, timedelta, timezone
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
 
 
-@pytest.mark.skip(reason="TODO: test data needs es_dato_confiable=true for filter")
 def test_obtener_potencia_bucketizada_vacia(db_session: Session):
     """Devuelve lista vacía sin datos."""
     repo = MySQLTelemetriaRepository(db_session)
@@ -21,31 +19,30 @@ def test_obtener_potencia_bucketizada_vacia(db_session: Session):
     assert buckets == []
 
 
-@pytest.mark.skip(reason="TODO: test data needs es_dato_confiable=true for filter")
 def test_obtener_potencia_bucketizada_valores(db_session: Session):
     """Bucketiza y suma correctamente."""
 
     repo = MySQLTelemetriaRepository(db_session)
-    ahora = datetime.now(timezone.utc)
+    t0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
 
     db_session.execute(
         text(
             "INSERT INTO devices (id, device_uid, nombre, creado_en, actualizado_en) "
             "VALUES ('dev-p99-1', 'AA:BB:CC:DD:EE:01', 'P99Test1', :now, :now)"
         ),
-        {"now": ahora},
+        {"now": t0},
     )
     db_session.commit()
 
-    bucket_1 = ahora - timedelta(minutes=10)
-    bucket_2 = ahora - timedelta(minutes=5)
+    bucket_1 = t0
+    bucket_2 = t0 + timedelta(minutes=5)
 
     for i in range(3):
         db_session.execute(
             text(
                 "INSERT INTO telemetry_instantaneous "
-                "(device_id, recorded_at, total_active_power) "
-                "VALUES ('dev-p99-1', :ts, :power)"
+                "(device_id, recorded_at, total_active_power, es_dato_confiable) "
+                "VALUES ('dev-p99-1', :ts, :power, 1)"
             ),
             {"ts": bucket_1 + timedelta(seconds=i * 30), "power": 1000.0 + i * 100},
         )
@@ -55,8 +52,8 @@ def test_obtener_potencia_bucketizada_valores(db_session: Session):
         db_session.execute(
             text(
                 "INSERT INTO telemetry_instantaneous "
-                "(device_id, recorded_at, total_active_power) "
-                "VALUES ('dev-p99-1', :ts, :power)"
+                "(device_id, recorded_at, total_active_power, es_dato_confiable) "
+                "VALUES ('dev-p99-1', :ts, :power, 1)"
             ),
             {"ts": bucket_2 + timedelta(seconds=i * 30), "power": 2000.0 + i * 100},
         )
@@ -64,8 +61,8 @@ def test_obtener_potencia_bucketizada_valores(db_session: Session):
 
     buckets = repo.obtener_potencia_bucketizada(
         ["dev-p99-1"],
-        ahora - timedelta(minutes=15),
-        ahora,
+        t0 - timedelta(minutes=1),
+        t0 + timedelta(minutes=10),
         bucket_segundos=300,
     )
 
@@ -74,19 +71,18 @@ def test_obtener_potencia_bucketizada_valores(db_session: Session):
     assert 2000 <= buckets[1] <= 2200
 
 
-@pytest.mark.skip(reason="TODO: test data needs es_dato_confiable=true for filter")
 def test_p99_sql_vs_python_dan_mismo_resultado(db_session: Session):
     """P99 calculado en SQL es compatible con el histórico Python."""
     repo = MySQLTelemetriaRepository(db_session)
-    ahora = datetime.now(timezone.utc)
-    hace_7d = ahora - timedelta(days=7)
+    t0 = datetime(2026, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
+    hace_7d = t0 - timedelta(days=7)
 
     db_session.execute(
         text(
             "INSERT INTO devices (id, device_uid, nombre, creado_en, actualizado_en) "
             "VALUES ('dev-p99-comp', 'AA:BB:CC:DD:EE:02', 'P99Comp', :now, :now)"
         ),
-        {"now": ahora},
+        {"now": t0},
     )
     db_session.commit()
 
@@ -96,8 +92,8 @@ def test_p99_sql_vs_python_dan_mismo_resultado(db_session: Session):
         db_session.execute(
             text(
                 "INSERT INTO telemetry_instantaneous "
-                "(device_id, recorded_at, total_active_power) "
-                "VALUES ('dev-p99-comp', :ts, :power)"
+                "(device_id, recorded_at, total_active_power, es_dato_confiable) "
+                "VALUES ('dev-p99-comp', :ts, :power, 1)"
             ),
             {"ts": ts, "power": power},
         )
@@ -106,7 +102,7 @@ def test_p99_sql_vs_python_dan_mismo_resultado(db_session: Session):
     buckets = repo.obtener_potencia_bucketizada(
         ["dev-p99-comp"],
         hace_7d,
-        ahora,
+        t0,
         bucket_segundos=300,
     )
 

@@ -2,15 +2,20 @@
 
 Contiene la regla que decide cuándo el texto nativo de un PDF no alcanza y hay que recurrir al OCR
 (`texto_nativo_es_insuficiente`) y el extractor que ejecuta Tesseract sobre páginas ya preparadas
-(`extraer_texto_ocr`). Este se apoya en tres piezas internas: la reconstrucción de líneas a partir de la salida
+(`reconocer_texto_ocr`, que devuelve el texto y la confianza media en un `ResultadoOcr`; `extraer_texto_ocr` es su
+envoltorio que devuelve solo el texto). Este se apoya en tres piezas internas: la reconstrucción de líneas a partir de la salida
 de Tesseract (`_reconstruir_lineas`), el cálculo de la confianza media y la validación mínima del texto
 (`_validar_resultado`). La rasterización y el preprocesado de las páginas se hacen antes, en sus propios módulos.
+
+`reconocer_palabras` ejecuta el mismo reconocimiento sobre una página pero devuelve las palabras con su caja
+(`palabras_ocr.PalabraOcr`), para quien necesite ubicar regiones (`localizador_regiones`).
 """
 
 import logging
 import math
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
@@ -22,6 +27,7 @@ from src.domain.telemetria.exceptions import (
     OcrNoDisponibleError,
     OcrTiempoExcedidoError,
 )
+from src.infrastructure.ocr.palabras_ocr import PalabraOcr, palabras_desde_datos
 from src.infrastructure.ocr.verificador_tesseract import IDIOMA_POR_DEFECTO, verificar_tesseract
 
 logger = logging.getLogger(__name__)
@@ -163,13 +169,22 @@ def _confianzas_de_palabras(datos: Mapping[str, Sequence[Any]]) -> list[float]:
 
 
 def _reconocer_pagina(
-    imagen: Image.Image, idioma: str, timeout_s: float, numero: int, mensaje_timeout: str
+    imagen: Image.Image,
+    idioma: str,
+    timeout_s: float,
+    numero: int,
+    mensaje_timeout: str,
+    configuracion: str = "",
 ) -> Mapping[str, Sequence[Any]]:
     """Ejecuta Tesseract sobre una página y traduce sus fallos a excepciones de dominio con mensajes operativos.
 
     `mensaje_timeout` es el texto de `OcrTiempoExcedidoError` si se agota `timeout_s`: lo arma quien llama porque
     solo él sabe si el límite que rigió fue el de la página o el del total.
+
+    `configuracion` son opciones extra de la línea de comandos de Tesseract (por ejemplo `--psm 7`). Si está vacía
+    (el valor por defecto) no se pasa nada y el comportamiento es el de siempre.
     """
+    opciones: dict[str, Any] = {"config": configuracion} if configuracion else {}
     try:
         # `pytesseract` anota `timeout` como int, pero lo pasa tal cual a `subprocess`, que admite fracciones de segundo.
         return pytesseract.image_to_data(
@@ -177,6 +192,7 @@ def _reconocer_pagina(
             lang=idioma,
             output_type=pytesseract.Output.DICT,
             timeout=timeout_s,  # type: ignore[arg-type]
+            **opciones,
         )
     except pytesseract.TesseractError as e:
         raise OcrNoDisponibleError(
@@ -194,6 +210,20 @@ def _reconocer_pagina(
         raise OcrNoDisponibleError("Tesseract devolvió una versión no soportada o ilegible.") from e
 
 
+@dataclass(frozen=True)
+class ResultadoOcr:
+    """El texto que reconoció el OCR y la confianza media de Tesseract sobre las palabras que lo forman.
+
+    `confianza_media` (de 0 a 100) es el promedio de la confianza que Tesseract informa para cada palabra de todas las
+    páginas. Es una estimación del motor sobre su propia lectura: no es la probabilidad de que el texto, ni ningún campo
+    de la factura, esté bien interpretado. Un resultado que llega acá ya pasó `_validar_resultado`, así que es al menos
+    `CONFIANZA_MINIMA_OCR`.
+    """
+
+    texto: str
+    confianza_media: float
+
+
 def extraer_texto_ocr(
     paginas: Sequence[Image.Image],
     *,
@@ -201,11 +231,28 @@ def extraer_texto_ocr(
     timeout_pagina_s: float = TIMEOUT_PAGINA_S,
     timeout_total_s: float = TIMEOUT_TOTAL_S,
 ) -> str:
-    """Reconoce con Tesseract el texto de las `paginas` (ya rasterizadas y preprocesadas) y lo devuelve.
+    """Reconoce con Tesseract el texto de las `paginas` y lo devuelve como `str`. Ver `reconocer_texto_ocr`.
+
+    Es un envoltorio de `reconocer_texto_ocr` que descarta la confianza: mismo comportamiento y mismos errores.
+    """
+    return reconocer_texto_ocr(
+        paginas, idioma=idioma, timeout_pagina_s=timeout_pagina_s, timeout_total_s=timeout_total_s
+    ).texto
+
+
+def reconocer_texto_ocr(
+    paginas: Sequence[Image.Image],
+    *,
+    idioma: str = IDIOMA_POR_DEFECTO,
+    timeout_pagina_s: float = TIMEOUT_PAGINA_S,
+    timeout_total_s: float = TIMEOUT_TOTAL_S,
+) -> ResultadoOcr:
+    """Reconoce con Tesseract el texto de las `paginas` (ya rasterizadas y preprocesadas) y devuelve texto y confianza.
 
     Pasos: comprueba que Tesseract y el `idioma` estén disponibles, reconoce cada página, reconstruye las líneas
     (`_reconstruir_lineas`), calcula la confianza media de todas las palabras reconocidas y valida el resultado
-    (`_validar_resultado`). Devuelve una línea por renglón, separadas por un salto de línea, con las páginas en orden.
+    (`_validar_resultado`). El texto tiene una línea por renglón, separadas por un salto de línea, con las páginas en
+    orden.
 
     Cada página tiene un tope de `timeout_pagina_s` y todo el documento uno de `timeout_total_s`: a cada página
     se le da el menor entre su tope y lo que queda del total. La verificación previa de Tesseract no cuenta.
@@ -252,4 +299,42 @@ def extraer_texto_ocr(
         confianza_media,
         time.monotonic() - inicio,
     )
-    return texto
+    return ResultadoOcr(texto=texto, confianza_media=confianza_media)
+
+
+def validar_timeout(timeout_s: float) -> None:
+    """Lanza `ValueError` si `timeout_s` no es un número finito mayor que 0 (error de uso)."""
+    if not (math.isfinite(timeout_s) and timeout_s > 0):
+        raise ValueError(f"timeout_s debe ser un número finito mayor que 0, se recibió {timeout_s}.")
+
+
+def reconocer_palabras(
+    imagen: Image.Image,
+    *,
+    idioma: str = IDIOMA_POR_DEFECTO,
+    timeout_s: float = TIMEOUT_PAGINA_S,
+    configuracion: str = "",
+    verificar: bool = True,
+) -> list[PalabraOcr]:
+    """Reconoce con Tesseract UNA página y devuelve sus palabras con la caja de cada una, en orden de lectura.
+
+    Es la contraparte de `extraer_texto_ocr` para quien necesita la geometría: ejecuta Tesseract con las mismas
+    verificaciones, el mismo tope de tiempo y la misma traducción de errores (`OcrNoDisponibleError` y
+    `OcrTiempoExcedidoError`), pero no valida la calidad del texto ni lo une en líneas. Las cajas están en
+    píxeles de la `imagen` recibida. No registra el texto reconocido, que puede tener datos privados.
+
+    `configuracion` son opciones extra de Tesseract (por ejemplo `--psm 7`); vacía por defecto, y entonces no se
+    pasa nada. Es una cadena de la línea de comandos: solo debe armarla código propio, nunca venir de una entrada
+    externa.
+
+    Por defecto verifica Tesseract y el idioma antes de ejecutar (una consulta de unos 10 ms). Quien lee muchos
+    recortes seguidos puede verificar una vez con `verificar_tesseract` y pasar `verificar=False`; si Tesseract
+    faltara, el fallo igual se traduce a `OcrNoDisponibleError` al ejecutarlo.
+
+    Lanza `ValueError` si `timeout_s` no es un número finito mayor que 0 (error de uso).
+    """
+    validar_timeout(timeout_s)
+    if verificar:
+        verificar_tesseract(idioma)
+    mensaje_timeout = f"El OCR de la página superó el tiempo máximo de {timeout_s:g} s."
+    return palabras_desde_datos(_reconocer_pagina(imagen, idioma, timeout_s, 1, mensaje_timeout, configuracion))

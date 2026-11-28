@@ -19,7 +19,7 @@ def base_dir():
 def test_migrar_facturas_edelap_formato(base_dir):
     ruta_upp = base_dir / "data" / "facturas_distribuidora.yml"
     if not ruta_upp.exists():
-        pytest.skip("data/facturas_distribuidora.yml no disponible en este entorno")
+        pytest.skip("#390: data/facturas_distribuidora.yml no disponible en este entorno (transicion GitOps)")
 
     facturas = _migrar_facturas_edelap_upp(ruta_upp)
     assert len(facturas) == 12
@@ -37,7 +37,7 @@ def test_migrar_facturas_edelap_formato(base_dir):
 def test_migrar_liquidaciones_edesur_formato(base_dir):
     ruta_durax = base_dir / "data" / "Cristal Avellaneda - EDESUR" / "transcripcion.yml"
     if not ruta_durax.exists():
-        pytest.skip("data/Cristal Avellaneda - EDESUR/transcripcion.yml no disponible")
+        pytest.skip("#390: data/Cristal Avellaneda - EDESUR/transcripcion.yml no disponible (transicion GitOps)")
 
     facturas = _migrar_liquidaciones_edesur_durax(ruta_durax)
     assert len(facturas) == 12

@@ -48,9 +48,13 @@ logs/
 .coverage
 .coverage*
 .coverage_report.txt
+gauntlet_report.json
+reports/
 htmlcov/
 .pytest_cache/
 .ruff_cache/
+mutants/
+.mutmut-cache/
 
 # Backups & Data
 backups/

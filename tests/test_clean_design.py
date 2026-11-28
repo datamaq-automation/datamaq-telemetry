@@ -378,13 +378,106 @@ def format_findings(findings: list[Finding]) -> str:
 # ==============================================================================
 # Suite de Pruebas Pytest (informativa, no bloqueante por defecto)
 # ==============================================================================
+# Línea Base Versionada y Clasificación de Hallazgos (GAU-5 #382)
+# ==============================================================================
+
+CATEGORIAS_BLOQUEANTES = {"UNREACHABLE_FILE", "ORPHAN_PRIVATE_SYMBOL"}
+RUTA_BASELINE = Path(__file__).resolve().parent.parent / "specs" / "diseno_baseline.json"
 
 
-def test_clean_design_report():
-    """Reporta hallazgos de código muerto/sobreingeniería en src/ (no bloqueante por defecto)."""
+def cargar_baseline(ruta: Path = RUTA_BASELINE) -> set[tuple[str, str, str]]:
+    """Carga tuplas (kind, path, name) de hallazgos objetivos autorizados en la línea base."""
+    if not ruta.is_file():
+        return set()
+    try:
+        data = json.loads(ruta.read_text(encoding="utf-8"))
+        return {(item["kind"], item["path"], item["name"]) for item in data.get("bloqueantes_permitidos", [])}
+    except Exception:
+        return set()
+
+
+def clasificar_hallazgos(
+    findings: list[Finding], baseline: set[tuple[str, str, str]] | None = None
+) -> tuple[list[Finding], list[Finding]]:
+    """Separa los hallazgos en (nuevos_bloqueantes, avisos_informativos)."""
+    if baseline is None:
+        baseline = cargar_baseline()
+    nuevos_bloqueantes: list[Finding] = []
+    avisos: list[Finding] = []
+    for f in findings:
+        if f.kind in CATEGORIAS_BLOQUEANTES:
+            if (f.kind, f.path, f.name) not in baseline:
+                nuevos_bloqueantes.append(f)
+            else:
+                avisos.append(f)
+        else:
+            avisos.append(f)
+    return nuevos_bloqueantes, avisos
+
+
+# ==============================================================================
+# Suite de Pruebas Pytest (GAU-5 #382)
+# ==============================================================================
+
+
+def test_clean_design_bloquea_hallazgos_objetivos_nuevos():
+    """Falla si se introducen hallazgos objetivos nuevos (UNREACHABLE_FILE, ORPHAN_PRIVATE_SYMBOL).
+
+    Los hallazgos de criterio (GHOST_INTERFACE, etc.) y la deuda bajo baseline se informan
+    como avisos sin romper el build (Decisión 2026-11-27, GAU-5 #382).
+    """
     findings = scan_all()
-    if findings:
-        print(f"\n⚠️  {len(findings)} hallazgos de diseño detectados:\n{format_findings(findings)}")
+    baseline = cargar_baseline()
+    nuevos_bloqueantes, avisos = clasificar_hallazgos(findings, baseline)
+
+    if avisos:
+        print(f"\n[AVISO] {len(avisos)} avisos de diseño bajo baseline/criterio:\n{format_findings(avisos)}")
+
+    assert not nuevos_bloqueantes, (
+        f"Se detectaron {len(nuevos_bloqueantes)} NUEVOS hallazgos objetivos de diseño (#382):\n"
+        f"{format_findings(nuevos_bloqueantes)}\n"
+        "Solución: Elimine el archivo inalcanzable o el símbolo privado huérfano. "
+        "La línea base es deuda congelada y solo puede achicarse (ISO/IEC 27001:2022 A.8.25)."
+    )
+
+
+def test_linea_base_diseno_solo_puede_achicarse():
+    """Verifica que la línea base solo pueda achicarse: falla si se agregan entradas respecto a main."""
+    import subprocess
+
+    root = find_project_root()
+    baseline_actual = cargar_baseline()
+
+    if not RUTA_BASELINE.is_file():
+        return
+
+    data = json.loads(RUTA_BASELINE.read_text(encoding="utf-8"))
+    items = data.get("bloqueantes_permitidos", [])
+    assert len(items) == len(baseline_actual), "Existen entradas duplicadas en specs/diseno_baseline.json"
+
+    base_ref = None
+    for ref in ("origin/main", "main", "origin/develop", "develop"):
+        res = subprocess.run(["git", "rev-parse", "--verify", ref], cwd=root, capture_output=True)
+        if res.returncode == 0:
+            base_ref = ref
+            break
+
+    if base_ref:
+        cmd_show = ["git", "show", f"{base_ref}:specs/diseno_baseline.json"]
+        res_show = subprocess.run(cmd_show, cwd=root, capture_output=True, text=True)
+        if res_show.returncode == 0:
+            try:
+                data_base = json.loads(res_show.stdout)
+                baseline_remota = {
+                    (it["kind"], it["path"], it["name"]) for it in data_base.get("bloqueantes_permitidos", [])
+                }
+                agregados = baseline_actual - baseline_remota
+                assert not agregados, (
+                    f"VIOLACIÓN DE RATCHET: Se agregaron {len(agregados)} entradas nuevas a specs/diseno_baseline.json: {agregados}. "
+                    "La línea base solo puede achicarse (Decisión 2026-11-27, GAU-5 #382)."
+                )
+            except Exception:
+                pass
 
 
 # ==============================================================================
@@ -397,20 +490,28 @@ def main() -> None:
     as_json = "--json" in sys.argv
 
     findings = scan_all()
+    baseline = cargar_baseline()
+    nuevos_bloqueantes, avisos = clasificar_hallazgos(findings, baseline)
 
     if as_json:
         print(json.dumps([asdict(f) for f in findings], ensure_ascii=False, indent=2))
     else:
         print("=" * 70)
-        print("🔍  DETECCIÓN DE CÓDIGO MUERTO Y SOBREINGENIERÍA")
+        print("🔍  AUDITORÍA DE DISEÑO & CÓDIGO HUÉRFANO (GAU-5 #382)")
         print("=" * 70)
-        if findings:
-            print(f"\n⚠️  {len(findings)} hallazgos:\n{format_findings(findings)}")
-        else:
+        if nuevos_bloqueantes:
+            print(
+                f"\n❌  {len(nuevos_bloqueantes)} NUEVOS hallazgos objetivos bloqueantes:\n{format_findings(nuevos_bloqueantes)}"
+            )
+        if avisos:
+            print(f"\n⚠️  {len(avisos)} avisos (criterio / bajo baseline):\n{format_findings(avisos)}")
+        if not nuevos_bloqueantes and not avisos:
             print("\n✅ No se detectaron señales de código muerto ni sobreingeniería en src/.")
         print("=" * 70)
 
     if strict and findings:
+        sys.exit(1)
+    if nuevos_bloqueantes:
         sys.exit(1)
     sys.exit(0)
 

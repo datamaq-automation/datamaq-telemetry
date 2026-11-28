@@ -1,20 +1,26 @@
 name: CI Nightly
 
-# Job manual que detecta breaking changes de dependencias antes de que lleguen a producción.
-# Sin schedule (decisión 2026-10-27: CI en la nube solo en PR a main; el resto se corre a mano).
+# Job programado semanalmente que detecta breaking changes de dependencias antes de que lleguen a producción.
+# Decisión 2026-11-27 (#398 / CI-5): schedule semanal en el runner propio datamaq-ci con pytest-randomly.
 # Instala desde requirements.txt (no .lock) para testear versiones más nuevas.
 on:
-  # Correr a mano antes de actualizar dependencias: Actions → CI Nightly → Run workflow.
   workflow_dispatch:
+  schedule:
+    # Domingos a las 03:00 ART (06:00 UTC) cuando la estación está libre (#398)
+    - cron: '0 6 * * 0'
 
 jobs:
   test-fresh-deps:
-    name: Gauntlet con dependencias frescas
-    runs-on: ubuntu-latest
+    name: Gauntlet con dependencias frescas y orden aleatorio
+    runs-on: [self-hosted, linux, datamaq-ci]
+    timeout-minutes: 25
     env:
       APP_ENV: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - name: "Higiene runner: limpiar archivos no versionados de runs anteriores (#397)"
+        run: git clean -ffdx -e .venv -e data
 
       # Sin `data/` los tests de YAML real fallan (ver run 37591679334): mismo checkout que ci.yml.
       - name: Checkout datamaq-data (repo independiente de datos maestros)
@@ -30,13 +36,22 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Instalar desde requirements.txt (versiones frescas, no pinadas)
+      - name: Instalar desde requirements.txt con pytest-randomly (#398)
+        # --break-system-packages requerido por PEP 668 en el Python administrado por uv en el runner autoalojado.
         run: |
-          python -m pip install --upgrade pip setuptools
-          python -m pip install -r requirements.txt
+          python -m pip install --break-system-packages --upgrade pip setuptools
+          python -m pip install --break-system-packages -r requirements.txt pytest-randomly
 
-      - name: Correr gauntlet completo (integridad, format, type check, tests)
-        run: bash scripts/pre-push.sh
+      - name: Correr gauntlet unificado (scripts/gauntlet.sh, #378, #383, #398)
+        run: bash scripts/gauntlet.sh
+
+      # ---- STEP SUMMARY EN GITHUB ACTIONS (#396) ----
+      - name: Publicar resumen del Gauntlet en Step Summary
+        if: always()
+        run: |
+          if [ -f "reports/gauntlet-resumen.json" ]; then
+            python3 scripts/publicar_step_summary.py
+          fi
 
       - name: Alertar por Telegram si falla
         if: failure()

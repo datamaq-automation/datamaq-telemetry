@@ -47,8 +47,7 @@ def _lecturas(valores: list[float], inicio: datetime = INICIO) -> list[SimpleNam
 
 def _consultar(series: dict[str, list[SimpleNamespace]], corte: datetime = INICIO - timedelta(days=1)) -> MagicMock:
     def obtener_muestras_bucketizadas(dispositivos_ids, desde, hasta, bucket_segundos=300):
-        """Simula obtener_potencia_bucketizada: suma potencias por dispositivo en cada bucket."""
-        # Crear buckets de 300 s
+        """Simula obtener_potencia_bucketizada: suma potencias de múltiples dispositivos por bucket."""
         buckets = {}
         for device_id in dispositivos_ids:
             if device_id not in series:
@@ -57,11 +56,12 @@ def _consultar(series: dict[str, list[SimpleNamespace]], corte: datetime = INICI
                 if desde <= lectura.registrado_en <= hasta and lectura.es_dato_confiable:
                     bucket_key = int(lectura.registrado_en.timestamp() // bucket_segundos)
                     if bucket_key not in buckets:
-                        buckets[bucket_key] = []
-                    buckets[bucket_key].append(lectura.potencia_activa_total_W)
+                        buckets[bucket_key] = {}
+                    if device_id not in buckets[bucket_key]:
+                        buckets[bucket_key][device_id] = []
+                    buckets[bucket_key][device_id].append(lectura.potencia_activa_total_W)
 
-        # Promediar por bucket
-        return [sum(valores) / len(valores) for valores in buckets.values()]
+        return [sum(sum(vals) / len(vals) for vals in dev_vals.values()) for dev_vals in buckets.values()]
 
     repo_telemetria = MagicMock()
     repo_telemetria.obtener_potencia_bucketizada.side_effect = obtener_muestras_bucketizadas
@@ -102,7 +102,6 @@ def test_potencia_referencia_cuenta_horas_y_no_puntos():
 # --- Caso de uso ---------------------------------------------------------------------------
 
 
-@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada para es_dato_confiable")
 def test_nodo_toma_el_p99_de_la_serie_sumada_y_no_la_suma_de_p99():
     """D2: los picos de A y B no son simultáneos. P99(A) + P99(B) = 2000 W sobreestima; el P99
     de la serie sumada es 1000 W."""
@@ -115,20 +114,18 @@ def test_nodo_toma_el_p99_de_la_serie_sumada_y_no_la_suma_de_p99():
     assert calcular_potencia_referencia(["a", "b"], consultar) == pytest.approx(1000.0)
 
 
-@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada para es_dato_confiable")
 def test_ventana_fija_de_30_dias_a_5_min_sin_hasta():
-    consultar = _consultar({"a": _lecturas([100.0] * 400)})
+    consultar = _consultar({"a": _lecturas([100.0] * 400)}, corte=AHORA - timedelta(days=35))
 
     calcular_potencia_referencia(["a"], consultar)
 
-    kwargs = consultar.listar_instantaneas.call_args.kwargs
-    assert kwargs["horas"] == 720
-    assert kwargs["granularidad"] == "5m"
-    assert kwargs["hasta"] is None
-    assert AHORA - timedelta(days=30, minutes=1) <= kwargs["desde"] <= AHORA - timedelta(days=29, hours=23)
+    call_args = consultar.repo_telemetria.obtener_potencia_bucketizada.call_args
+    assert call_args.args[0] == ["a"]
+    desde = call_args.args[1]
+    assert AHORA - timedelta(days=30, minutes=1) <= desde <= AHORA - timedelta(days=29, hours=23)
+    assert call_args.kwargs.get("bucket_segundos", 300) == 300
 
 
-@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada para es_dato_confiable")
 def test_descarta_los_puntos_anteriores_al_corte_de_retencion():
     viejas = _lecturas([9000.0] * 100, inicio=INICIO - timedelta(days=2))
     nuevas = _lecturas([100.0] * 400)
@@ -288,7 +285,6 @@ def test_nodo_sin_acceso_no_consulta_la_referencia():
     use_case.potencia_referencia.assert_not_called()
 
 
-@pytest.mark.skip(reason="TODO: adaptar mock obtener_potencia_bucketizada para es_dato_confiable")
 def test_registra_duracion_y_muestras_del_calculo():
     # Se parchea el logger del módulo: `capture_logs` no ve nada si otro test ya dejó el logger
     # cacheado con otra configuración de structlog (falla según el reparto de pytest-xdist).

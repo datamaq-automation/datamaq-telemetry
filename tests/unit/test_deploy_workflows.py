@@ -10,10 +10,15 @@ from pathlib import Path
 import yaml
 
 RAIZ = Path(__file__).resolve().parents[2]
-DEPLOY_YML = RAIZ / ".github" / "workflows" / "deploy.yml"
-DEPLOY_STAGING_YML = RAIZ / ".github" / "workflows" / "deploy-staging.yml"
-CI_YML = RAIZ / ".github" / "workflows" / "ci.yml"
-CI_NIGHTLY_YML = RAIZ / ".github" / "workflows" / "ci-nightly.yml"
+WORKFLOWS_DIR = RAIZ / ".github" / "workflows"
+DEPLOY_YML = WORKFLOWS_DIR / "deploy.yml"
+DEPLOY_STAGING_YML = WORKFLOWS_DIR / "deploy-staging.yml"
+CI_YML = WORKFLOWS_DIR / "ci.yml"
+CI_NIGHTLY_YML = WORKFLOWS_DIR / "ci-nightly.yml"
+
+# Workflows autorizados para correr en runners de GitHub (ubuntu-latest) hasta DEV-6 (Issue #395).
+WORKFLOWS_PERMITIDOS_UBUNTU = {"deploy.yml", "deploy-staging.yml"}
+RUNNER_REQUERIDO_CI = ["self-hosted", "linux", "datamaq-ci"]
 
 
 def _disparadores(ruta: Path) -> dict:
@@ -93,15 +98,184 @@ def test_smoke_post_deploy_urls_publicas_en_workflows():
     assert "scripts/smoke_post_deploy.py" in contenido_staging
 
 
-def test_ci_yml_solo_corre_en_pr_a_main():
-    """Decisión 2026-10-27: el CI en la nube corre solo en el PR hacia main."""
+def test_ci_yml_corre_en_pr_a_develop_y_main():
+    """Decisión 2026-11-27: CI obligatorio en cada PR a develop y a main (enmienda la de 2026-10-27)."""
     disparadores = _disparadores(CI_YML)
 
     assert set(disparadores) == {"pull_request"}
-    assert disparadores["pull_request"]["branches"] == ["main"]
+    assert disparadores["pull_request"]["branches"] == ["develop", "main"]
+
+
+def test_ci_yml_cancela_el_run_anterior_de_la_misma_rama():
+    """El runner corre de a un job: un push nuevo al PR cancela el run viejo en vez de encolarse."""
+    datos = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))
+
+    assert datos["concurrency"] == {"group": "ci-${{ github.head_ref }}", "cancel-in-progress": True}
 
 
 def test_workflows_manuales_solo_workflow_dispatch():
-    """Staging y nightly se disparan a mano: solo `workflow_dispatch`, sin schedule ni push."""
-    for ruta in (DEPLOY_STAGING_YML, CI_NIGHTLY_YML):
-        assert set(_disparadores(ruta)) == {"workflow_dispatch"}, f"{ruta.name} debe ser solo manual"
+    """Staging se dispara exclusivamente a mano: solo `workflow_dispatch`, sin schedule ni push."""
+    assert set(_disparadores(DEPLOY_STAGING_YML)) == {"workflow_dispatch"}, (
+        f"{DEPLOY_STAGING_YML.name} debe ser solo manual"
+    )
+
+
+def _extraer_inconsistencias_runners(
+    workflows_dir: Path,
+    permitidos_ubuntu: set[str],
+    runner_requerido: list[str],
+) -> list[str]:
+    """Valida que los workflows fuera de permitidos_ubuntu usen exactamente runner_requerido."""
+    inconsistencias = []
+    for yml_path in sorted(workflows_dir.glob("*.yml")):
+        datos = yaml.safe_load(yml_path.read_text(encoding="utf-8"))
+        if not datos or "jobs" not in datos:
+            continue
+        es_permitido = yml_path.name in permitidos_ubuntu
+        for job_id, job in datos["jobs"].items():
+            runs_on = job.get("runs-on")
+            if es_permitido:
+                continue
+            if runs_on != runner_requerido:
+                inconsistencias.append(
+                    f"{yml_path.name}:{job_id} usa 'runs-on: {runs_on}', se requiere {runner_requerido}"
+                )
+    return inconsistencias
+
+
+def test_ningun_workflow_de_ci_en_runners_de_github():
+    """Decisión 2026-11-21 / Issue #395: CI debe correr siempre en datamaq-ci.
+
+    Solo los workflows en WORKFLOWS_PERMITIDOS_UBUNTU pueden usar ubuntu-latest (deploys hasta DEV-6).
+    """
+    assert WORKFLOWS_DIR.exists(), f"No existe el directorio {WORKFLOWS_DIR}"
+    inconsistencias = _extraer_inconsistencias_runners(
+        workflows_dir=WORKFLOWS_DIR,
+        permitidos_ubuntu=WORKFLOWS_PERMITIDOS_UBUNTU,
+        runner_requerido=RUNNER_REQUERIDO_CI,
+    )
+    assert not inconsistencias, "Workflows con runners no autorizados:\n" + "\n".join(inconsistencias)
+
+
+def test_vigilancia_runners_falla_si_hay_workflow_no_autorizado(tmp_path: Path):
+    """Caso de prueba negativo: el verificador debe detectar y fallar si un workflow nuevo usa ubuntu-latest."""
+    wf_ficticio = tmp_path / "nuevo-ci.yml"
+    wf_ficticio.write_text(
+        """name: Ficticio
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hola
+""",
+        encoding="utf-8",
+    )
+    inconsistencias = _extraer_inconsistencias_runners(
+        workflows_dir=tmp_path,
+        permitidos_ubuntu=WORKFLOWS_PERMITIDOS_UBUNTU,
+        runner_requerido=RUNNER_REQUERIDO_CI,
+    )
+    assert len(inconsistencias) == 1
+    assert "nuevo-ci.yml:test usa 'runs-on: ubuntu-latest'" in inconsistencias[0]
+
+
+def test_todos_los_jobs_de_ci_tienen_timeout_minutes():
+    """Issue #397: Todo job en ci.yml debe declarar timeout-minutes para evitar slots colgados."""
+    datos = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))
+    jobs = datos.get("jobs", {})
+    assert jobs, "ci.yml no contiene jobs"
+    for job_id, job in jobs.items():
+        assert "timeout-minutes" in job, f"Job '{job_id}' en ci.yml no declara 'timeout-minutes' (#397)"
+        assert isinstance(job["timeout-minutes"], int) and job["timeout-minutes"] > 0
+
+
+def test_ci_declara_concurrencia_con_cancel_in_progress():
+    """Issue #397: CI debe cancelar ejecuciones anteriores si se empuja un nuevo commit al PR."""
+    datos = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))
+    concurrency = datos.get("concurrency")
+    assert concurrency is not None, "ci.yml debe declarar bloque 'concurrency' (#397)"
+    assert concurrency.get("cancel-in-progress") is True
+
+
+def test_ci_nightly_corre_en_runner_autoalojado_con_gauntlet_unificado():
+    """Issue #383 (GAU-6): ci-nightly.yml debe correr en datamaq-ci, usar scripts/gauntlet.sh y checkout homogeneizado."""
+    assert CI_NIGHTLY_YML.exists(), "Falta .github/workflows/ci-nightly.yml"
+    contenido = CI_NIGHTLY_YML.read_text(encoding="utf-8")
+    datos = yaml.safe_load(contenido)
+
+    job = datos["jobs"]["test-fresh-deps"]
+    assert job["runs-on"] == RUNNER_REQUERIDO_CI, f"ci-nightly debe correr en {RUNNER_REQUERIDO_CI}"
+    assert "timeout-minutes" in job, "ci-nightly debe definir timeout-minutes"
+    assert "bash scripts/gauntlet.sh" in contenido, "ci-nightly debe invocar scripts/gauntlet.sh"
+    assert "actions/checkout@v4" not in contenido, "ci-nightly no debe mezclar actions/checkout@v4"
+    assert "actions/checkout@v7" in contenido, "ci-nightly debe usar actions/checkout@v7"
+
+
+def test_ci_nightly_schedule_y_pytest_randomly():
+    """Issue #398 (CI-5): ci-nightly.yml debe tener schedule semanal y workflow_dispatch, e instalar pytest-randomly."""
+    assert CI_NIGHTLY_YML.exists(), "Falta .github/workflows/ci-nightly.yml"
+    disparadores = _disparadores(CI_NIGHTLY_YML)
+    assert "workflow_dispatch" in disparadores, "ci-nightly debe soportar workflow_dispatch"
+    assert "schedule" in disparadores, "ci-nightly debe tener schedule (#398)"
+
+    # Cron semanal los domingos 03:00 ART (06:00 UTC)
+    cron_configs = disparadores["schedule"]
+    assert any(c.get("cron") == "0 6 * * 0" for c in cron_configs), "ci-nightly debe correr domingos 06:00 UTC"
+
+    contenido = CI_NIGHTLY_YML.read_text(encoding="utf-8")
+    assert "pytest-randomly" in contenido, "ci-nightly debe instalar pytest-randomly (#398)"
+    assert "publicar_step_summary.py" in contenido, "ci-nightly debe publicar en Step Summary (#398)"
+
+
+def test_ci_yml_sin_cache_ni_artefactos_de_actions():
+    """Issue #396 (CI-3): ci.yml no debe usar actions/cache, upload-artifact ni cache: pip en setup-python."""
+    contenido = CI_YML.read_text(encoding="utf-8")
+    assert "actions/cache" not in contenido, "ci.yml no debe usar actions/cache (#396)"
+    assert "actions/upload-artifact" not in contenido, "ci.yml no debe usar upload-artifact (#396)"
+    assert "cache: pip" not in contenido, "ci.yml no debe usar cache: pip en setup-python (#396)"
+    assert "publicar_step_summary.py" in contenido, "ci.yml debe publicar en Step Summary (#396)"
+
+
+def test_formatear_markdown_step_summary():
+    """Issue #396: El formateador de Step Summary produce una tabla Markdown estructurada."""
+    from scripts.publicar_step_summary import formatear_markdown
+
+    resumen_mock = {
+        "estado": "pass",
+        "duracion_total_s": 245.5,
+        "modo": "full",
+        "commit": "abc123456789",
+        "load_inicial": "4.20 5.10 4.80",
+        "etapas": [
+            {"numero": "0", "nombre": "guard_secrets", "estado": "pass", "duracion_s": 0.05, "load_promedio": "4.20"},
+            {
+                "numero": "4",
+                "nombre": "tests_unitarios",
+                "estado": "pass",
+                "duracion_s": 180.2,
+                "load_promedio": "6.50",
+            },
+        ],
+        "tests": {"total": 4429, "pasados": 4429, "fallidos": 0, "salteados": 54},
+        "cobertura": {"lineas_pct": "90.9", "ramas_pct": "88.5"},
+        "fallidos": [],
+    }
+
+    md = formatear_markdown(resumen_mock)
+    assert "## ⚡ Gauntlet Unificado — ✅ APROBADO" in md
+    assert "| 0 | guard_secrets | ✓ PASS | 0.05s | 4.20 |" in md
+    assert "Total Tests:** `4429`" in md
+    assert "Cobertura Global:** `90.9%`" in md
+
+
+def test_docs_deploy_existe_y_sin_referencias_a_docs_cd():
+    """Issue #405 (DEV-6): docs/deploy.md debe existir y scripts/ no debe referenciar docs/CD.md inexistente."""
+    docs_deploy = RAIZ / "docs" / "deploy.md"
+    assert docs_deploy.exists(), "docs/deploy.md debe existir (#405)"
+
+    scripts_dir = RAIZ / "scripts"
+    for script_path in scripts_dir.glob("*.sh"):
+        contenido = script_path.read_text(encoding="utf-8")
+        assert "docs/CD.md" not in contenido, (
+            f"{script_path.name} contiene referencia a docs/CD.md inexistente. Usar docs/deploy.md (#405)."
+        )

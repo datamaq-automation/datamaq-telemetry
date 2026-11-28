@@ -25,7 +25,7 @@ def base_dir():
 def test_recomendar_csc_durax_edesur_t3(base_dir):
     ruta_durax = base_dir / "data" / "Cristal Avellaneda - EDESUR" / "transcripcion.yml"
     if not ruta_durax.exists():
-        pytest.skip("data/Cristal Avellaneda - EDESUR/transcripcion.yml no disponible")
+        pytest.skip("#390: data/Cristal Avellaneda - EDESUR/transcripcion.yml no disponible (transicion GitOps)")
 
     facturas_durax = _migrar_liquidaciones_edesur_durax(ruta_durax)
 
@@ -68,7 +68,7 @@ def test_recomendar_csc_durax_edesur_t3(base_dir):
 def test_recomendar_csc_upp_edelap_por_franja(base_dir):
     ruta_upp = base_dir / "data" / "facturas_distribuidora.yml"
     if not ruta_upp.exists():
-        pytest.skip("data/facturas_distribuidora.yml no disponible")
+        pytest.skip("#390: data/facturas_distribuidora.yml no disponible (transicion GitOps)")
 
     facturas_upp = _migrar_facturas_edelap_upp(ruta_upp)
 

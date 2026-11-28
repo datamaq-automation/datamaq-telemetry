@@ -173,7 +173,7 @@ def test_wifi_audit_rechaza_clave_no_ascii(monkeypatch, capsys):
         _fake_lan_config([{"id": 1, "ssid": "MiRed", "password": mu + "iClave123"}]),
     )
 
-    assert pd.auditar_wifi("192.168.4.1", "admin", "powermeter") is False
+    assert pd.auditar_wifi("192.168.4.1", "admin", "clave-de-prueba") is False
     salida = capsys.readouterr().out
     assert "NO ASCII" in salida
     assert "GREEK CAPITAL LETTER MU" in salida
@@ -186,10 +186,96 @@ def test_wifi_audit_acepta_clave_ascii(monkeypatch):
         _fake_lan_config([{"id": 1, "ssid": "MiRed", "password": "MiClave123"}]),
     )
 
-    assert pd.auditar_wifi("192.168.4.1", "admin", "powermeter") is True
+    assert pd.auditar_wifi("192.168.4.1", "admin", "clave-de-prueba") is True
 
 
 def test_wifi_audit_sin_redes_configuradas(monkeypatch):
     monkeypatch.setattr(pd, "make_request", _fake_lan_config([{"id": 1, "ssid": "", "password": ""}]))
 
-    assert pd.auditar_wifi("192.168.4.1", "admin", "powermeter") is False
+    assert pd.auditar_wifi("192.168.4.1", "admin", "clave-de-prueba") is False
+
+
+def test_make_request_sin_contrasena_falla_antes_de_conectar():
+    with pytest.raises(ValueError, match="DATAMAQ_DEVICE_PASSWORD"):
+        pd.make_request("http://192.168.4.1/api/status", password=None)
+
+
+def test_backup_device_sin_contrasena_falla_antes_de_conectar():
+    from scripts import backup_powermeter as bp
+
+    with pytest.raises(ValueError, match="DATAMAQ_DEVICE_PASSWORD"):
+        bp.backup_device(password=None)
+
+
+def _no_leer(_prompt: str) -> str:
+    raise AssertionError("no debería pedir la contraseña por terminal")
+
+
+def test_contrasena_desde_la_variable_de_entorno_sin_preguntar():
+    from scripts.credenciales_equipo import obtener_contrasena_equipo
+
+    entorno = {"DATAMAQ_DEVICE_PASSWORD": "clave-de-prueba"}
+    assert obtener_contrasena_equipo(entorno, leer=_no_leer, es_tty=lambda: True) == "clave-de-prueba"
+
+
+def test_sin_variable_y_con_terminal_la_pide_con_getpass():
+    from scripts.credenciales_equipo import obtener_contrasena_equipo
+
+    preguntas: list[str] = []
+
+    def leer(prompt: str) -> str:
+        preguntas.append(prompt)
+        return "clave-tipeada"
+
+    assert obtener_contrasena_equipo({}, leer=leer, es_tty=lambda: True) == "clave-tipeada"
+    assert len(preguntas) == 1
+
+
+@pytest.mark.parametrize("es_tty", [False, True])
+def test_sin_variable_y_sin_valor_termina_con_error(es_tty):
+    """Sin TTY no se puede preguntar; con TTY y respuesta vacía, tampoco hay contraseña."""
+    from scripts.credenciales_equipo import obtener_contrasena_equipo
+
+    with pytest.raises(SystemExit) as salida:
+        obtener_contrasena_equipo({}, leer=lambda _p: "", es_tty=lambda: es_tty)
+    assert salida.value.code != 0
+    assert "DATAMAQ_DEVICE_PASSWORD" in str(salida.value.code)
+
+
+@pytest.mark.parametrize(
+    ("script", "argumentos"), [("provision_device.py", ["--status"]), ("backup_powermeter.py", [])]
+)
+def test_cli_rechaza_la_contrasena_como_argumento(script, argumentos):
+    resultado = _correr_script(script, [*argumentos, "--password", "clave-de-prueba"], {})
+    assert resultado.returncode == 2
+    assert "no se acepta por línea de comando" in resultado.stderr
+    assert "clave-de-prueba" not in resultado.stdout + resultado.stderr
+
+
+@pytest.mark.parametrize(
+    ("script", "argumentos"), [("provision_device.py", ["--status"]), ("backup_powermeter.py", [])]
+)
+def test_cli_sin_variable_ni_terminal_termina_con_error(script, argumentos):
+    resultado = _correr_script(script, argumentos, {})
+    assert resultado.returncode != 0
+    assert "DATAMAQ_DEVICE_PASSWORD" in resultado.stderr
+
+
+def test_la_contrasena_no_se_imprime_al_consultar_el_estado(monkeypatch, capsys):
+    monkeypatch.setattr(pd, "make_request", lambda *a, **k: (401, {"error": "no autorizado"}))
+    pd.show_status("192.168.4.1", "admin", "canario-no-imprimir")
+    salida = capsys.readouterr()
+    assert "canario-no-imprimir" not in salida.out + salida.err
+
+
+def _correr_script(script: str, argumentos: list[str], extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    entorno = {k: v for k, v in os.environ.items() if k not in ("DATAMAQ_DEVICE_PASSWORD", "POWERMETER_PASSWORD")}
+    return subprocess.run(
+        [sys.executable, str(RAIZ / "scripts" / script), *argumentos],
+        capture_output=True,
+        text=True,
+        env={**entorno, **extra},
+        cwd=RAIZ,
+        stdin=subprocess.DEVNULL,
+        timeout=30,
+    )

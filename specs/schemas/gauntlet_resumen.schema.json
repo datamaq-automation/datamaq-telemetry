@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datamaq.com.ar/schemas/gauntlet-resumen.v1.schema.json",
+  "title": "GauntletResumenV1",
+  "description": "Esquema del informe estructurado de ejecución del Gauntlet para agentes (CON-1 / GAU-4 #381).",
+  "type": "object",
+  "required": [
+    "repo",
+    "commit",
+    "inicio",
+    "fin",
+    "duracion_total_s",
+    "estado",
+    "codigo_salida",
+    "modo",
+    "etapas",
+    "tests",
+    "cobertura",
+    "fallidos",
+    "avisos"
+  ],
+  "properties": {
+    "repo": {
+      "type": "string",
+      "description": "Identificador del repositorio."
+    },
+    "commit": {
+      "type": "string",
+      "description": "Hash SHA del commit evaluado."
+    },
+    "inicio": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Marca de tiempo ISO 8601 UTC de inicio."
+    },
+    "fin": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Marca de tiempo ISO 8601 UTC de fin."
+    },
+    "duracion_total_s": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Duración total de la corrida en segundos."
+    },
+    "estado": {
+      "type": "string",
+      "enum": ["pass", "fail"],
+      "description": "Resultado global de la verificación."
+    },
+    "codigo_salida": {
+      "type": "integer",
+      "description": "Código numérico de salida de proceso."
+    },
+    "modo": {
+      "type": "string",
+      "enum": ["fast", "full"],
+      "description": "Modo de ejecución: fast (solo docs/specs) o full (7 etapas)."
+    },
+    "load_inicial": {
+      "type": "string",
+      "description": "Carga promedio del sistema al iniciar el gauntlet (#380)."
+    },
+    "etapas": {
+      "type": "array",
+      "description": "Detalle de cada una de las etapas evaluadas.",
+      "items": {
+        "type": "object",
+        "required": ["etapa", "nombre", "estado", "duracion_s", "codigo_salida"],
+        "properties": {
+          "etapa": {
+            "type": "integer",
+            "description": "Índice numérico de la etapa (0 a 6)."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre canónico de la etapa."
+          },
+          "estado": {
+            "type": "string",
+            "enum": ["pass", "fail", "skip"],
+            "description": "Resultado de la etapa individual."
+          },
+          "duracion_s": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Duración de la etapa en segundos."
+          },
+          "codigo_salida": {
+            "type": "integer",
+            "description": "Código de salida devuelto por la etapa."
+          },
+          "load_al_inicio": {
+            "type": "string",
+            "description": "Carga promedio del sistema al inicio de la etapa (#380)."
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "required": ["total", "pasados", "fallidos", "salteados", "xfailed"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "pasados": { "type": "integer", "minimum": 0 },
+        "fallidos": { "type": "integer", "minimum": 0 },
+        "salteados": { "type": "integer", "minimum": 0 },
+        "xfailed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "cobertura": {
+      "type": "object",
+      "required": ["porcentaje", "minimo_requerido", "lineas_totales", "lineas_faltantes"],
+      "properties": {
+        "porcentaje": { "type": "number", "minimum": 0, "maximum": 100 },
+        "minimo_requerido": { "type": "number", "minimum": 0, "maximum": 100 },
+        "lineas_totales": { "type": "integer", "minimum": 0 },
+        "lineas_faltantes": { "type": "integer", "minimum": 0 },
+        "ramas_totales": { "type": "integer", "minimum": 0 },
+        "ramas_faltantes": { "type": "integer", "minimum": 0 },
+        "dominio_porcentaje": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "fallidos": {
+      "type": "array",
+      "description": "Lista de tests que fallaron en la corrida.",
+      "items": {
+        "type": "object",
+        "required": ["nodeid", "archivo", "linea"],
+        "properties": {
+          "nodeid": { "type": "string" },
+          "archivo": { "type": "string" },
+          "linea": { "type": "integer" },
+          "mensaje": { "type": "string" }
+        }
+      }
+    },
+    "skips": {
+      "type": "array",
+      "description": "Lista de tests salteados con su motivo (#390).",
+      "items": {
+        "type": "object",
+        "required": ["nodeid", "archivo", "linea", "motivo"],
+        "properties": {
+          "nodeid": { "type": "string" },
+          "archivo": { "type": "string" },
+          "linea": { "type": "integer" },
+          "motivo": { "type": "string" }
+        }
+      }
+    },
+    "avisos": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Avisos no bloqueantes recolectados durante la ejecución."
+    }
+  }
+}

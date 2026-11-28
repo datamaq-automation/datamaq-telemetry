@@ -1,22 +1,60 @@
 # src/infrastructure/pdfplumber/extractor_factura_en_memoria.py
+import logging
 import re
+from collections.abc import Callable
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.ocr.extractor_texto_ocr import texto_nativo_es_insuficiente
+from src.infrastructure.pdfplumber.coherencia_factura import advertir_incoherencias
+from src.infrastructure.pdfplumber.formatos_factura import (
+    _dias_facturados,
+    _numero_ar,
+    _numero_entero,
+    _numero_factura,
+    _numero_kw,
+    _periodo,
+)
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     _energia_registrada,
     _extraer_texto_desde_bytes,
     _normalizar_distribuidora,
-    _numero_ar,
-    _numero_kw,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ExtractorFacturaEnMemoria:
-    """Extrae datos de facturas EDELAP desde bytes, sin persistencia."""
+    """Extrae datos de facturas EDELAP desde bytes, sin persistencia.
+
+    Usa el texto nativo del PDF (`pdfplumber`). Si es vacío o insuficiente (`texto_nativo_es_insuficiente`), por
+    ejemplo en un escaneo, recurre al OCR: la función se inyecta para poder simularla en los tests. El texto,
+    venga de donde venga, pasa por los mismos regexes.
+
+    El OCR es opcional y por defecto no hay ninguno (`extraer_texto_ocr=None`): el fallback queda apagado y el
+    extractor se comporta como antes de incorporarlo. Quien lo construye decide si lo activa (ver
+    `OCR_FALLBACK_HABILITADO` en `Settings`).
+    """
+
+    def __init__(self, extraer_texto_ocr: Callable[[bytes], str] | None = None) -> None:
+        self._extraer_texto_ocr = extraer_texto_ocr
+
+    def _obtener_texto(self, contenido_pdf: bytes) -> str:
+        texto_nativo = _extraer_texto_desde_bytes(contenido_pdf)
+        if not texto_nativo_es_insuficiente(texto_nativo):
+            return texto_nativo
+        if self._extraer_texto_ocr is None:
+            # Fallback apagado: se conserva el comportamiento anterior. Un PDF sin ningún texto se rechaza con este
+            # mismo mensaje (que antes lanzaba `_extraer_texto_desde_bytes`); uno con poco texto se sigue parseando.
+            if not texto_nativo.strip():
+                raise FacturaDistribuidoraIlegibleError("El PDF no contiene texto extraíble.")
+            return texto_nativo
+        # Solo se registra la cantidad de caracteres: el texto puede tener datos privados.
+        logger.info("Texto nativo insuficiente (%d caracteres): se recurre al OCR.", len(texto_nativo.strip()))
+        return self._extraer_texto_ocr(contenido_pdf)
 
     def extraer(self, contenido_pdf: bytes) -> FacturaParseadaDTO:
-        texto = _extraer_texto_desde_bytes(contenido_pdf)
+        texto = self._obtener_texto(contenido_pdf)
         distribuidora = self._validar_distribuidora(texto)
 
         periodo, contratada_punta, contratada_fp = self._extraer_periodo_y_potencias(texto)
@@ -25,7 +63,7 @@ class ExtractorFacturaEnMemoria:
         importe_total = self._extraer_total_a_pagar(texto)
         energia = _energia_registrada(texto, "PDF recibido en memoria")
 
-        return FacturaParseadaDTO(
+        factura = FacturaParseadaDTO(
             distribuidora=distribuidora,
             periodo=periodo,
             numero_factura=numero_factura,
@@ -41,6 +79,11 @@ class ExtractorFacturaEnMemoria:
             energia_registrada_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
             total_a_pagar_ars=importe_total,
         )
+
+        # Step 6.2: solo registra advertencias internas, y solo de una extracción que ya se completó; no rechaza ni
+        # cambia nada de lo extraído.
+        advertir_incoherencias(texto, importe_total)
+        return factura
 
     @staticmethod
     def _validar_distribuidora(texto: str) -> str:
@@ -71,9 +114,9 @@ class ExtractorFacturaEnMemoria:
                 "No se pudieron extraer el período o las potencias contratadas de la factura EDELAP."
             )
 
-        periodo = f"{periodo_m.group(1)}-{periodo_m.group(2)}"
-        contratada_punta = _numero_kw(contratadas_m.group(1))
-        contratada_fp = _numero_kw(contratadas_m.group(2))
+        periodo = _periodo(periodo_m.group(1), periodo_m.group(2))
+        contratada_punta = _numero_kw(contratadas_m.group(1), "Potencia contratada punta")
+        contratada_fp = _numero_kw(contratadas_m.group(2), "Potencia contratada fuera de punta")
 
         return periodo, contratada_punta, contratada_fp
 
@@ -87,7 +130,7 @@ class ExtractorFacturaEnMemoria:
         ):
             registrada[franja] = max(
                 registrada.get(franja, 0.0),
-                float(valor),
+                _numero_entero(valor, "Potencia registrada"),
             )
 
         if "punta" not in registrada or not {"resto", "valle"} & registrada.keys():
@@ -115,9 +158,9 @@ class ExtractorFacturaEnMemoria:
         dias = re.search(r"D[ií]as:\s*(\d+)", texto)
 
         return (
-            numero_factura.group(1) if numero_factura else None,
+            _numero_factura(numero_factura.group(1)) if numero_factura else None,
             tarifa.group(1) if tarifa else None,
-            int(dias.group(1)) if dias else None,
+            _dias_facturados(dias.group(1)) if dias else None,
         )
 
     @staticmethod
@@ -130,4 +173,4 @@ class ExtractorFacturaEnMemoria:
         if vencimiento_m is None:
             raise FacturaDistribuidoraIlegibleError("No se pudo extraer el total a pagar de la factura EDELAP.")
 
-        return _numero_ar(vencimiento_m.group(1))
+        return _numero_ar(vencimiento_m.group(1), "Total a pagar")

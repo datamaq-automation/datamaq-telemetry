@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.application.dtos.planta_estructura_dto import NodoUnifilarDTO
 
 TipoActivoUnifilarLiteral = Literal[
+    "ACOMETIDA",
     "TRANSFORMADOR",
     "TGBT",
     "TABLERO_SECCIONAL",

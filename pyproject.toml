@@ -1,12 +1,42 @@
 [tool.ruff]
-target-version = "py310"
+target-version = "py312"
 line-length = 120
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "RUF"]
-ignore = ["B008", "E501"]
+ignore = ["B008", "E501", "UP017", "UP042"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-n auto"
+addopts = "-n auto -rs --strict-markers"
+markers = [
+    "unit: tests unitarios puros sin I/O (#393)",
+    "integration: tests de integración con adaptadores e infraestructura (#393)",
+    "ocr: tests de procesamiento OCR y visión (#393)",
+    "mysql: usa la base MySQL de test datamaq_ci; único caso con red habilitada (tests/conftest.py, #386)",
+    "network: permite abrir conexiones de red en tests (#389)",
+    "slow: marca tests de ejecución lenta (#380)",
+    "timeout(segundos): timeout de seguridad personalizado para el test (#380)",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+omit = [
+    "*/__init__.py",
+]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+
+[tool.coverage.domain]
+fail_under = 90
+
+[tool.mutmut]
+source_paths = ["src/domain/telemetria/servicios/calidad_thd_i.py"]
+tests_dir = ["tests/unit/test_calidad_thd_i.py"]
+
+

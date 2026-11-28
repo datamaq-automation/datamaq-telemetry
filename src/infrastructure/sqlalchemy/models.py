@@ -10,6 +10,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -36,16 +37,19 @@ def generate_uuid() -> str:
 
 
 class OrganizationModel(Base):
-    """Suscripción (estado comercial) de una organización.
+    """Organización cliente persistida en MySQL (SSOT de identidad y suscripción).
 
-    La identidad (nombre, CUIT, contacto) vive en `data/organizaciones.yml`; acá
-    queda el `id` como ancla de las FK de `users`/`facilities` y lo que tiene
-    fecha de vencimiento: plan, PRO y modo free.
+    Contiene tanto la identidad corporativa (nombre, CUIT, contactos) como su
+    estado de suscripción (plan, PRO, modo free).
     """
 
     __tablename__ = "organizations"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    nombre: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    cuit: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
+    email_contacto: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    telefono_contacto: Mapped[str | None] = mapped_column(String(50), nullable=True)
     plan_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("plans.id", ondelete="SET NULL"), nullable=True)
     pro_expires_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     free_tier_mode: Mapped[str] = mapped_column(String(30), default="PRIVADO_BASICO", nullable=False)
@@ -76,6 +80,10 @@ class FacilityModel(Base):
 
     organization: Mapped["OrganizationModel"] = relationship(back_populates="facilities")
     devices: Mapped[list["DeviceModel"]] = relationship(back_populates="facility")
+    zones: Mapped[list["FacilityZoneModel"]] = relationship(back_populates="facility", cascade="all, delete-orphan")
+    device_layouts: Mapped[list["FacilityDeviceLayoutModel"]] = relationship(
+        back_populates="facility", cascade="all, delete-orphan"
+    )
 
 
 class DeviceModel(Base):
@@ -108,7 +116,11 @@ class DeviceModel(Base):
     offsets_angulares: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     ct_ratio: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
     categoria_tarifaria: Mapped[str] = mapped_column(String(10), default="T2", nullable=False)
+    tension_nominal_v: Mapped[float | None] = mapped_column(Float, nullable=True)
     penalizacion_reactiva_aplica: Mapped[bool] = mapped_column(default=True, nullable=False)
+    energia_desde_potencia_corregida: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, onupdate=ahora_utc, nullable=False)
 
@@ -510,24 +522,9 @@ class CambioContraseniaValidacionModel(Base):
     usuario: Mapped["UserModel"] = relationship()
 
 
-class AuditoriaChangeContraseniaModel(Base):
-    """Auditoría de cambios de contraseña."""
-
-    __tablename__ = "auditoria_cambio_contrasena"
-    __table_args__ = (Index("idx_auditoria_cambio_contrasena_usuario_creado", "usuario_id", "creado_en"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    usuario_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
-    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    estado: Mapped[str] = mapped_column(String(50), nullable=False)
-    creado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
-
-    usuario: Mapped["UserModel"] = relationship()
-
-
 from src.infrastructure.sqlalchemy.activos_unifilar_models import ActivoUnifilarModel  # noqa: E402, F401
-from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402
+from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402, F401
+    AuditoriaChangeContraseniaModel,
     AuditoriaChangesTIModel,
     AuditoriaConfiguracionDispositivoModel,
 )
@@ -535,6 +532,10 @@ from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401
     EstadoEntradaAutomateModel,
     ProduccionAutomateModel,
     TransicionConectividadAutomateModel,
+)
+from src.infrastructure.sqlalchemy.models_layout import (  # noqa: E402
+    FacilityDeviceLayoutModel,
+    FacilityZoneModel,
 )
 from src.infrastructure.sqlalchemy.models_tokens_mcp import TokenAccesoPersonalModel  # noqa: E402, F401
 from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401
