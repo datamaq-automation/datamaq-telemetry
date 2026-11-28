@@ -1,0 +1,21 @@
+# =====================================================================
+# Mosquitto ACL — Datamaq Telemetry Platform
+# Control de Acceso Declarativo (Principio de Mínimo Privilegio - ISO 27001 A.8.20)
+# =====================================================================
+
+# 1. Backend Ingestion Worker (datamaq_worker)
+# Permisos amplios de ingesta de telemetría y publicación de comandos
+user datamaq_worker
+topic readwrite telemetria/#
+topic readwrite comandos/#
+topic read $SYS/#
+
+# 2. Clientes IoT / Medidores Powermeter (patrón por username %u = device_uid)
+# Solo pueden publicar en sus propios tópicos de telemetría y heartbeat
+pattern write telemetria/+/%u/#
+pattern write telemetria/%u/#
+pattern write heartbeats/%u
+
+# Recepción de comandos dirigidos exclusivamente al propio dispositivo
+pattern read comandos/+/%u/#
+pattern read comandos/%u/#
