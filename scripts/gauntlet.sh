@@ -270,24 +270,16 @@ run_unit_tests_with_coverage() {
     if [ $status -ne 0 ]; then
         echo -e "${RED}Fallos detectados en tests unitarios:${RESET}"
         if [ -f "$REPORTS_DIR/junit-unit.xml" ]; then
-            python3 -c '
-import xml.etree.ElementTree as ET
+            python3 -c "
+from pathlib import Path
+from scripts.gauntlet_reporter import extraer_tests_desde_junit
 try:
-    tree = ET.parse("reports/junit-unit.xml")
-    for tc in tree.findall(".//testcase"):
-        for f in tc.findall("failure") + tc.findall("error"):
-            print(f"❌ {tc.get(\"file\") or tc.get(\"classname\")}:{tc.get(\"name\")}")
-            msg = f.get("message") or ""
-            txt = (f.text or "").strip()
-            if msg:
-                print(f"   Mensaje: {msg}")
-            if txt:
-                print("   Traceback:")
-                for l in txt.splitlines()[-10:]:
-                    print(f"     {l}")
+    _, fallidos, _ = extraer_tests_desde_junit(Path('reports/junit-unit.xml'))
+    for f in fallidos:
+        print('❌ ' + f.get('nodeid', 'test') + ': ' + f.get('mensaje', 'fallo'))
 except Exception as e:
-    print("Error leyendo junit:", e)
-' || true
+    print('Error leyendo fallos de junit:', e)
+" || true
         fi
         if grep -q "FAILED" "$cov_file"; then
             grep -A 8 -E "(FAILED|FAILURES|ERROR:)" "$cov_file" | head -n 35
