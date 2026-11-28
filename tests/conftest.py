@@ -123,15 +123,15 @@ def _aislar_active_websockets_global():
 _DEFAULT_TEST_TIMEOUT_S = int(os.environ.get("PYTEST_TIMEOUT_DEFAULT", "120"))
 
 
-@pytest.fixture(autouse=True)
-def _timeout_de_seguridad_por_test(request):
-    """Interrumpe cualquier test que se cuelgue o tarde más del timeout de seguridad (#380)."""
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    """Interrumpe la ejecución del test si supera el timeout de seguridad (#380)."""
     sigalrm = getattr(signal, "SIGALRM", None)
     if sigalrm is None:
         yield
         return
 
-    marker = request.node.get_closest_marker("timeout")
+    marker = item.get_closest_marker("timeout")
     if marker and marker.args:
         timeout_s = int(marker.args[0])
     else:
@@ -142,7 +142,7 @@ def _timeout_de_seguridad_por_test(request):
         return
 
     def _manejador_timeout(signum, frame):
-        pytest.fail(f"Test excedió el timeout de seguridad de {timeout_s}s (#380)")
+        raise TimeoutError(f"Test excedió el timeout de seguridad de {timeout_s}s (#380)")
 
     prev_handler = signal.signal(sigalrm, _manejador_timeout)
     signal.alarm(timeout_s)
