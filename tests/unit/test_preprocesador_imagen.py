@@ -1,11 +1,14 @@
 """tests/unit/test_preprocesador_imagen.py — Tests del preprocesamiento de páginas antes del OCR."""
 
+import random
+
 import pytest
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from src.infrastructure.ocr.correccion_inclinacion import calcular_angulo_correccion
 from src.infrastructure.ocr.preprocesador_imagen import (
     binarizar,
+    binarizar_adaptativa,
     calcular_umbral_otsu,
     preprocesar_pagina,
 )
@@ -155,6 +158,14 @@ def test_binarizar_manda_a_blanco_solo_lo_que_supera_el_umbral():
     assert [resultado.getpixel((x, 0)) for x in range(4)] == [0, 0, 255, 255]
 
 
+def test_con_las_opciones_nuevas_apagadas_el_resultado_es_el_de_siempre():
+    pagina = _pagina_con_tres_tonos()
+
+    explicito = preprocesar_pagina(pagina, corregir_inclinacion=False, binarizacion_adaptativa=False)
+
+    assert explicito.tobytes() == preprocesar_pagina(pagina).tobytes()
+
+
 @pytest.mark.parametrize("aplicar_otsu", [False, True], ids=["sin_otsu", "con_otsu"])
 def test_las_opciones_nuevas_apagadas_no_cambian_a_otsu(aplicar_otsu):
     pagina = _pagina_con_tres_tonos()
@@ -172,6 +183,163 @@ def test_el_bajo_contraste_se_estira_a_todo_el_rango():
 
     assert pagina.getextrema() == (150, 190)
     assert resultado.getextrema() == (0, 255)
+
+
+ANCHO, ALTO = 600, 400
+
+
+PALABRAS = (45, 75, 30, 100, 55, 35, 85, 48)
+
+
+def _pagina_con_texto() -> tuple[Image.Image, Image.Image]:
+    """Página de 600x400 con renglones de "palabras" (rectángulos) y su máscara de tinta (255 donde hay texto)."""
+    pagina = Image.new("L", (ANCHO, ALTO), 235)
+    mascara = Image.new("L", (ANCHO, ALTO), 0)
+    for numero in range(7):
+        y = 30 + 50 * numero
+        x = 40
+        for ancho in PALABRAS:
+            if x + ancho > ANCHO - 40:
+                break
+            ImageDraw.Draw(pagina).rectangle((x, y, x + ancho, y + 11), fill=50)
+            ImageDraw.Draw(mascara).rectangle((x, y, x + ancho, y + 11), fill=255)
+            x += ancho + 15
+    return pagina, mascara
+
+
+def _con_sombra(pagina: Image.Image) -> Image.Image:
+    """Oscurece la página de forma progresiva, de un lado al otro (como una sombra o una luz desigual)."""
+    degradado = Image.linear_gradient("L").rotate(90).resize(pagina.size).point(lambda v: int(64 + v * 191 / 255))
+    return ImageChops.multiply(pagina, degradado)
+
+
+def _con_ruido(pagina: Image.Image, amplitud: int, semilla: int = 7) -> Image.Image:
+    """Suma a cada píxel un ruido uniforme de ±`amplitud` niveles (determinista: usa una semilla fija)."""
+    azar = random.Random(semilla)
+    ruido = Image.frombytes("L", pagina.size, bytes(azar.randrange(2 * amplitud + 1) for _ in range(ANCHO * ALTO)))
+    return ImageChops.add(pagina, ruido, scale=1, offset=-amplitud)
+
+
+def _medir_tinta(binaria: Image.Image, mascara: Image.Image) -> tuple[float, float]:
+    """(fracción de la tinta que quedó negra, fracción de los píxeles negros que NO son tinta)."""
+    negros = binaria.histogram()[0]
+    tinta = mascara.histogram()[255]
+    pares = zip(binaria.tobytes(), mascara.tobytes(), strict=True)
+    tinta_negra = sum(1 for valor, tinta_real in pares if valor == 0 and tinta_real)
+    return tinta_negra / tinta, (negros - tinta_negra) / max(negros, 1)
+
+
+def test_la_binarizacion_adaptativa_devuelve_solo_blanco_y_negro_del_mismo_tamano():
+    pagina, _ = _pagina_con_texto()
+
+    resultado = binarizar_adaptativa(pagina)
+
+    assert resultado.mode == "L"
+    assert resultado.size == pagina.size
+    histograma = resultado.histogram()
+    assert sum(histograma[1:255]) == 0
+    assert histograma[0] > 0
+    assert histograma[255] > 0
+
+
+def test_la_binarizacion_adaptativa_deja_el_texto_negro_y_el_papel_blanco():
+    pagina, mascara = _pagina_con_texto()
+
+    recuperada, ruido = _medir_tinta(binarizar_adaptativa(pagina), mascara)
+
+    assert recuperada >= 0.95
+    assert ruido <= 0.01
+
+
+def test_con_una_sombra_otsu_pierde_el_texto_y_la_adaptativa_no():
+    pagina, mascara = _pagina_con_texto()
+    con_sombra = _con_ruido(_con_sombra(pagina), 0)
+
+    _, ruido_otsu = _medir_tinta(preprocesar_pagina(con_sombra, aplicar_otsu=True), mascara)
+    recuperada, ruido_adaptativa = _medir_tinta(preprocesar_pagina(con_sombra, binarizacion_adaptativa=True), mascara)
+
+    assert ruido_otsu > 0.5  # más de la mitad de lo que Otsu pone en negro es la sombra, no texto
+    assert recuperada >= 0.9
+    assert ruido_adaptativa <= 0.02
+
+
+def test_la_binarizacion_adaptativa_con_ruido_deja_pocas_manchas():
+    pagina, mascara = _pagina_con_texto()
+    ruidosa = _con_ruido(_con_sombra(pagina), 40)
+
+    recuperada, ruido = _medir_tinta(preprocesar_pagina(ruidosa, binarizacion_adaptativa=True), mascara)
+
+    assert recuperada >= 0.9
+    assert ruido <= 0.15  # el filtro de mediana previo elimina casi todo el grano
+
+
+def test_subir_el_margen_adaptativo_reduce_las_manchas_a_costa_del_texto():
+    pagina, mascara = _pagina_con_texto()
+    ruidosa = _con_ruido(_con_sombra(pagina), 40)
+
+    recuperada_baja, ruido_bajo = _medir_tinta(
+        preprocesar_pagina(ruidosa, binarizacion_adaptativa=True, margen_adaptativo=18), mascara
+    )
+    recuperada_alta, ruido_alto = _medir_tinta(
+        preprocesar_pagina(ruidosa, binarizacion_adaptativa=True, margen_adaptativo=45), mascara
+    )
+
+    assert ruido_alto <= ruido_bajo
+    assert recuperada_alta <= recuperada_baja
+
+
+def test_la_binarizacion_adaptativa_de_una_pagina_uniforme_es_toda_blanca():
+    resultado = binarizar_adaptativa(Image.new("L", (50, 40), 128))
+
+    assert resultado.getextrema() == (255, 255)
+
+
+def test_la_binarizacion_adaptativa_elimina_el_ruido_de_puntos_aislados():
+    pagina = Image.new("L", (80, 60), 255)
+    pagina.putpixel((20, 20), 0)  # un punto negro aislado: el filtro de mediana lo borra antes de binarizar
+
+    resultado = preprocesar_pagina(pagina, binarizacion_adaptativa=True)
+
+    assert resultado.getextrema() == (255, 255)
+
+
+def test_la_binarizacion_adaptativa_no_modifica_la_imagen_original():
+    pagina, _ = _pagina_con_texto()
+    antes = pagina.tobytes()
+
+    binarizar_adaptativa(pagina)
+    preprocesar_pagina(pagina, binarizacion_adaptativa=True)
+
+    assert pagina.tobytes() == antes
+
+
+def test_la_binarizacion_adaptativa_acepta_cualquier_modo_de_color():
+    for modo in ("RGB", "RGBA", "L", "1", "P"):
+        resultado = binarizar_adaptativa(Image.new(modo, (30, 20)))
+
+        assert resultado.mode == "L"
+        assert resultado.size == (30, 20)
+
+
+@pytest.mark.parametrize(
+    "parametros",
+    [
+        {"radio": 0},
+        {"radio": -3},
+        {"radio": float("nan")},
+        {"radio": float("inf")},
+        {"margen": -1},
+        {"margen": 256},
+    ],
+)
+def test_la_binarizacion_adaptativa_rechaza_parametros_fuera_de_rango(parametros):
+    with pytest.raises(ValueError):
+        binarizar_adaptativa(Image.new("L", (10, 10)), **parametros)
+
+
+def test_otsu_y_la_binarizacion_adaptativa_son_excluyentes():
+    with pytest.raises(ValueError, match="excluyentes"):
+        preprocesar_pagina(_pagina_con_bloque_oscuro(), aplicar_otsu=True, binarizacion_adaptativa=True)
 
 
 def test_las_opciones_nuevas_solo_se_aceptan_por_nombre():
@@ -220,3 +388,14 @@ def test_la_correccion_de_inclinacion_no_modifica_la_imagen_original():
     preprocesar_pagina(inclinada, corregir_inclinacion=True)
 
     assert inclinada.tobytes() == antes
+
+
+def test_la_correccion_de_inclinacion_se_combina_con_las_binarizaciones():
+    inclinada = _pagina_con_renglones().rotate(2.0, resample=Image.Resampling.BICUBIC, fillcolor=255)
+
+    for opciones in ({"aplicar_otsu": True}, {"binarizacion_adaptativa": True}):
+        resultado = preprocesar_pagina(inclinada, corregir_inclinacion=True, **opciones)
+
+        histograma = resultado.histogram()
+        assert sum(histograma[1:255]) == 0  # solo blanco y negro
+        assert histograma[0] > 0
