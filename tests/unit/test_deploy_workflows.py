@@ -266,3 +266,16 @@ def test_formatear_markdown_step_summary():
     assert "| 0 | guard_secrets | ✓ PASS | 0.05s | 4.20 |" in md
     assert "Total Tests:** `4429`" in md
     assert "Cobertura Global:** `90.9%`" in md
+
+
+def test_docs_deploy_existe_y_sin_referencias_a_docs_cd():
+    """Issue #405 (DEV-6): docs/deploy.md debe existir y scripts/ no debe referenciar docs/CD.md inexistente."""
+    docs_deploy = RAIZ / "docs" / "deploy.md"
+    assert docs_deploy.exists(), "docs/deploy.md debe existir (#405)"
+
+    scripts_dir = RAIZ / "scripts"
+    for script_path in scripts_dir.glob("*.sh"):
+        contenido = script_path.read_text(encoding="utf-8")
+        assert "docs/CD.md" not in contenido, (
+            f"{script_path.name} contiene referencia a docs/CD.md inexistente. Usar docs/deploy.md (#405)."
+        )

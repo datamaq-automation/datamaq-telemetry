@@ -17,14 +17,13 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 - LSP de OpenCode: habilitado vía `opencode.json` (servidor `pyright` → `.venv/bin/pyright-langserver --stdio`); da feedback de diagnósticos de tipos de `src/` al agente. La verificación autoritativa de tipos sigue siendo `.venv/bin/pyright` (etapa 3 del Gauntlet).
 - **`gh` en este repo:** el remoto es SSH y `gh` sin `-R` falla con «none of the git remotes ... known GitHub host». Usar siempre `gh <cmd> -R datamaq-automation/datamaq-telemetry`. `gh run watch --exit-status` no es confiable como verificación: confirmar con `gh run list` después.
 
-## CI/CD (decisión 2026-10-27: CI solo en PR a `main`)
+## CI/CD (decisiones 2026-10-27 y 2026-11-27)
 
 - **`develop` se valida en local:** correr `APP_ENV=test ./scripts/gauntlet.sh` antes de cada push. Cada PR a `develop` y a `main` corre el Gauntlet completo en el runner `datamaq-ci` y exige check verde para mergear.
 - **CI en PR a `develop` y `main` (`ci.yml`, runner `datamaq-ci`); no se mergea sin check verde** (decisión 2026-11-27, `decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md` del repo padre).
-- **CD de producción (`deploy.yml`)** se dispara con el push a `main` o a mano (`workflow_dispatch`) sobre `main`. No vuelve a correr el gauntlet: no se mergea a `main` un PR con CI rojo o sin terminar (verificar `gh pr checks`).
-- **Staging (`deploy-staging.yml`)** se despliega a mano (`workflow_dispatch`), siempre desde `develop`, una vez por tanda de cambios. Verificar `/health/build`.
-- **CI Nightly (`ci-nightly.yml`)** es solo manual (`workflow_dispatch`), antes de actualizar dependencias.
-- Decisión completa: `decisions/2026-10-27_ci-solo-en-pr-a-main.md` (repo padre).
+- **Despliegues a producción y staging (Decisión 4, 2026-11-27):** Se realizan exclusivamente de forma manual por DevOps directamente en la VPS vía `deploy-local.sh <tag>` o `scripts/deploy-server.sh` (ver `docs/deploy.md`). Los workflows `deploy.yml` y `deploy-staging.yml` se encuentran dormidos/en desuso para preservar minutos y cumplir con el principio de mínimo privilegio (A.8.32, A.5.15).
+- **CI Nightly (`ci-nightly.yml`):** Corre semanalmente en el runner propio `datamaq-ci` (domingos 03:00 ART) o manual vía `workflow_dispatch` con dependencias frescas y orden aleatorio (#398).
+- Decisiones de respaldo: `decisions/2026-11-27_*` y `docs/deploy.md`.
 
 ## Workflow de dependencias (desde 2026-09-29)
 

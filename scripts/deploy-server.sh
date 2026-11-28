@@ -3,7 +3,7 @@ set -e
 
 # Deploy server de datamaq-telemetry al VPS (git pull + deps + restart + health + rollback).
 # Requiere bootstrap previo en el VPS: clon del repo, .venv, systemd service,
-# base de datos y .env (ver docs/CD.md).
+# base de datos y .env (ver docs/deploy.md).
 
 if [ -f "scripts/.env.deploy" ]; then
     source scripts/.env.deploy
