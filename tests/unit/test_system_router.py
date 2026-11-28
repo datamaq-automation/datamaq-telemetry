@@ -7,8 +7,13 @@ from fastapi.testclient import TestClient
 from src.infrastructure.fastapi.server import create_app
 
 
-def _cliente_con_sistema_saludable():
+def _cliente_con_sistema_saludable(auth: bool = True):
     app = create_app()
+    if auth:
+        from src.infrastructure.settings.config import Settings, get_settings
+
+        app.dependency_overrides[get_settings] = lambda: Settings(OBSERVABILITY_TOKEN="sys-obs-test")
+        return TestClient(app, headers={"X-Observability-Token": "sys-obs-test"})
     return TestClient(app)
 
 

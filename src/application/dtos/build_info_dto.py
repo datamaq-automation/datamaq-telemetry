@@ -6,5 +6,7 @@ from pydantic import BaseModel, ConfigDict
 class BuildInfoResponseDTO(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    commit: str
-    rama: str
+    version: str = "1.0.0"
+    status: str = "ok"
+    commit: str | None = None
+    rama: str | None = None
