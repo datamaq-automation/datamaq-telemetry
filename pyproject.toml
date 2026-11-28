@@ -9,8 +9,11 @@ ignore = ["B008", "E501", "UP017", "UP042"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-n auto -rs"
+addopts = "-n auto -rs --strict-markers"
 markers = [
+    "unit: tests unitarios puros sin I/O (#393)",
+    "integration: tests de integración con adaptadores e infraestructura (#393)",
+    "ocr: tests de procesamiento OCR y visión (#393)",
     "mysql: usa la base MySQL de test datamaq_ci; único caso con red habilitada (tests/conftest.py, #386)",
     "network: permite abrir conexiones de red en tests (#389)",
     "slow: marca tests de ejecución lenta (#380)",
