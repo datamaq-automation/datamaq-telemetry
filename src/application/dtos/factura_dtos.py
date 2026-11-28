@@ -133,6 +133,18 @@ class FacturaParseadaDTO(BaseModel):
         validation_alias="totalAPagarArs",
         serialization_alias="totalAPagarArs",
     )
+    confianza_media_ocr: float | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        validation_alias="confianzaMediaOcr",
+        serialization_alias="confianzaMediaOcr",
+        description=(
+            "Promedio (de 0 a 100) de la confianza que Tesseract informa para las palabras reconocidas. "
+            "Es una estimación del motor OCR, no la probabilidad de que el texto ni los campos de la factura "
+            "se hayan interpretado correctamente. Es null cuando no se dispone de confianza OCR."
+        ),
+    )
 
     model_config = ConfigDict(
         populate_by_name=True,

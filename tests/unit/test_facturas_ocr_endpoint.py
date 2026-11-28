@@ -29,6 +29,7 @@ from src.domain.telemetria.exceptions import (
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.routes.facturas_router import router
 from src.infrastructure.ocr import texto_pdf_escaneado, verificador_tesseract
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.pdfplumber import extractor_factura_en_memoria as extractor
 from src.infrastructure.settings.config import get_settings
 from tests.unit.test_extractor_factura_en_memoria import ENERGIA_SIMULADA, TEXTO_FACTURA_EDELAP
@@ -62,15 +63,20 @@ def _post(cliente: TestClient, contenido: bytes):
 class OcrSimulado:
     """Sustituye al OCR de PDF escaneado: registra las llamadas y devuelve un texto o lanza un error."""
 
-    def __init__(self, texto: str = "", error: Exception | None = None) -> None:
+    def __init__(
+        self, texto: str = "", error: Exception | None = None, confianza_media: float | None = None
+    ) -> None:
         self.texto = texto
         self.error = error
+        self.confianza_media = confianza_media
         self.llamadas: list[bytes] = []
 
-    def __call__(self, contenido_pdf: bytes) -> str:
+    def __call__(self, contenido_pdf: bytes) -> str | ResultadoOcr:
         self.llamadas.append(contenido_pdf)
         if self.error is not None:
             raise self.error
+        if self.confianza_media is not None:
+            return ResultadoOcr(self.texto, self.confianza_media)
         return self.texto
 
 
@@ -89,7 +95,7 @@ def edelap(monkeypatch):
 
 
 def _instalar_ocr(monkeypatch, ocr: OcrSimulado) -> OcrSimulado:
-    monkeypatch.setattr(texto_pdf_escaneado, "extraer_texto_pdf_escaneado", ocr)
+    monkeypatch.setattr(texto_pdf_escaneado, "reconocer_pdf_escaneado", ocr)
     return ocr
 
 
@@ -128,6 +134,7 @@ def test_con_texto_nativo_suficiente_no_se_invoca_el_ocr(monkeypatch, edelap):
 
     assert response.status_code == 200
     assert response.json()["periodo"] == "2024-11"
+    assert response.json()["confianzaMediaOcr"] is None
     assert ocr.llamadas == []
 
 
@@ -141,6 +148,18 @@ def test_un_pdf_escaneado_pasa_por_el_ocr_y_su_texto_llega_al_parser(monkeypatch
     assert response.json()["distribuidora"] == "EDELAP"
     assert response.json()["periodo"] == "2024-11"
     assert response.json()["totalAPagarArs"] == 21031736.78
+    assert response.json()["confianzaMediaOcr"] is None
+    assert ocr.llamadas == [pdf]
+
+
+def test_un_pdf_escaneado_devuelve_la_confianza_ocr_en_la_respuesta_http(monkeypatch, edelap):
+    pdf = _pdf_escaneado()
+    ocr = _instalar_ocr(monkeypatch, OcrSimulado(texto=TEXTO_FACTURA_EDELAP, confianza_media=87.5))
+
+    response = _post(_cliente(habilitado=True), pdf)
+
+    assert response.status_code == 200
+    assert response.json()["confianzaMediaOcr"] == 87.5
     assert ocr.llamadas == [pdf]
 
 
@@ -232,13 +251,13 @@ def test_pasado_el_tope_responde_503_al_instante_y_el_cupo_se_libera(monkeypatch
     entra, sale = threading.Event(), threading.Event()
     llamadas: list[bytes] = []
 
-    def ocr_bloqueado(contenido: bytes) -> str:
+    def ocr_bloqueado(contenido: bytes) -> ResultadoOcr:
         llamadas.append(contenido)
         entra.set()
         assert sale.wait(ESPERA_MAXIMA_S), "el test no liberó el OCR a tiempo"
-        return TEXTO_FACTURA_EDELAP
+        return ResultadoOcr(TEXTO_FACTURA_EDELAP, 87.5)
 
-    monkeypatch.setattr(texto_pdf_escaneado, "extraer_texto_pdf_escaneado", ocr_bloqueado)
+    monkeypatch.setattr(texto_pdf_escaneado, "reconocer_pdf_escaneado", ocr_bloqueado)
     resultados: list[int] = []
     primero = threading.Thread(
         target=lambda: resultados.append(_post(_cliente(habilitado=True, max_concurrentes=1), pdf).status_code)

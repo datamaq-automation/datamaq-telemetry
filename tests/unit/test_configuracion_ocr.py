@@ -11,6 +11,7 @@ import pytest
 from src.domain.telemetria.exceptions import OcrNoDisponibleError
 from src.infrastructure.fastapi.routes.facturas_router import get_parsear_factura_pdf_use_case
 from src.infrastructure.ocr import texto_pdf_escaneado
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.settings.config import ConfiguracionInvalidaError, Settings
 
 
@@ -64,8 +65,9 @@ def test_el_router_no_conecta_el_ocr_con_el_fallback_apagado():
 
 
 def test_el_router_conecta_el_ocr_con_el_fallback_encendido(monkeypatch):
+    resultado = ResultadoOcr(texto="texto", confianza_media=80.0)
     llamadas: list[bytes] = []
-    monkeypatch.setattr(texto_pdf_escaneado, "extraer_texto_pdf_escaneado", lambda pdf: llamadas.append(pdf) or "texto")
+    monkeypatch.setattr(texto_pdf_escaneado, "reconocer_pdf_escaneado", lambda pdf: llamadas.append(pdf) or resultado)
     caso_de_uso = get_parsear_factura_pdf_use_case(
         SimpleNamespace(OCR_FALLBACK_HABILITADO=True, OCR_MAX_CONCURRENTES=2)
     )
@@ -73,7 +75,7 @@ def test_el_router_conecta_el_ocr_con_el_fallback_encendido(monkeypatch):
     extraer_ocr = caso_de_uso._extractor._extraer_texto_ocr
 
     assert extraer_ocr is not None
-    assert extraer_ocr(b"pdf") == "texto"  # es el OCR de PDF escaneado, con el tope de simultáneos
+    assert extraer_ocr(b"pdf") == resultado  # OCR detallado, con el tope de simultáneos
     assert llamadas == [b"pdf"]
 
 
@@ -82,12 +84,12 @@ def test_el_router_aplica_el_tope_configurado(monkeypatch):
     texto_pdf_escaneado.reiniciar_semaforos_de_ocr()
     entra, sale = threading.Event(), threading.Event()
 
-    def ocr_bloqueado(pdf: bytes) -> str:
+    def ocr_bloqueado(pdf: bytes) -> ResultadoOcr:
         entra.set()
         assert sale.wait(5)
-        return "texto"
+        return ResultadoOcr("texto", 80.0)
 
-    monkeypatch.setattr(texto_pdf_escaneado, "extraer_texto_pdf_escaneado", ocr_bloqueado)
+    monkeypatch.setattr(texto_pdf_escaneado, "reconocer_pdf_escaneado", ocr_bloqueado)
     configuracion = SimpleNamespace(OCR_FALLBACK_HABILITADO=True, OCR_MAX_CONCURRENTES=1)
     primero = get_parsear_factura_pdf_use_case(configuracion)._extractor._extraer_texto_ocr
     segundo = get_parsear_factura_pdf_use_case(configuracion)._extractor._extraer_texto_ocr
