@@ -29,15 +29,25 @@ def test_openapi_snapshot_coincide_con_app_actual():
 
     snapshot_data = json.loads(SNAPSHOT_OPENAPI_PATH.read_text(encoding="utf-8"))
     app = create_app()
-    actual_data = app.openapi()
+    actual_data = json.loads(json.dumps(app.openapi()))
 
     resultado = comparar_esquemas_openapi(snapshot_data, actual_data)
 
-    mensaje_error = (
-        "El esquema OpenAPI actual difiere del snapshot versionado en specs/openapi.json.\n"
-        f"{resultado.resumen_texto()}\n\n"
-        "Si los cambios son intencionales, actualice specs/openapi.json y documente el cambio de contrato."
-    )
+    mensaje_error = ""
+    if not resultado.es_identico:
+        import difflib
+
+        s_snap = json.dumps(snapshot_data, indent=2, sort_keys=True).splitlines()
+        s_act = json.dumps(actual_data, indent=2, sort_keys=True).splitlines()
+        diff_lines = list(difflib.unified_diff(s_snap, s_act, fromfile="snapshot", tofile="actual", lineterm=""))
+        diff_str = "\n".join(diff_lines[:60])
+        mensaje_error = (
+            "El esquema OpenAPI actual difiere del snapshot versionado en specs/openapi.json.\n"
+            f"{resultado.resumen_texto()}\n\n"
+            f"Diff de esquema (primeras 60 líneas):\n{diff_str}\n\n"
+            "Si los cambios son intencionales, actualice specs/openapi.json y documente el cambio de contrato."
+        )
+
     assert resultado.es_identico, mensaje_error
 
 

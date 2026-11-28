@@ -275,11 +275,26 @@ def _comparar_components(
                         rompientes.append(f"Propiedad '{p}' en componente '{nombre}' cambió de '{t_b}' a '{t_n}'")
 
 
+def _normalizar_para_comparacion(obj: Any) -> Any:
+    """Normaliza un objeto serializándolo y deserializándolo a JSON para uniformar tipos."""
+    try:
+        return json.loads(json.dumps(obj))
+    except (TypeError, ValueError):
+        return obj
+
+
 def comparar_esquemas_openapi(base: dict[str, Any], nuevo: dict[str, Any]) -> ResultadoComparacionOpenAPI:
     """Compara dos diccionarios OpenAPI y retorna el resultado clasificado."""
+    # Normalización para evitar falsos positivos por tuplas vs listas u orden en tipos heterogéneos
+    base_norm = _normalizar_para_comparacion(base)
+    nuevo_norm = _normalizar_para_comparacion(nuevo)
+
     # Verificación de igualdad estricta inicial
-    if base == nuevo:
+    if base_norm == nuevo_norm:
         return ResultadoComparacionOpenAPI(es_identico=True)
+
+    base = base_norm if isinstance(base_norm, dict) else base
+    nuevo = nuevo_norm if isinstance(nuevo_norm, dict) else nuevo
 
     rompientes: list[str] = []
     aditivos: list[str] = []
@@ -359,6 +374,18 @@ def comparar_esquemas_openapi(base: dict[str, Any], nuevo: dict[str, Any]) -> Re
                     aditivos,
                 )
 
+                # Metadatos informativos de operación
+                for campo_meta in ("summary", "description", "operationId", "deprecated"):
+                    v_b = op_b.get(campo_meta)
+                    v_n = op_n.get(campo_meta)
+                    if v_b != v_n:
+                        informativos.append(f"Metadato '{campo_meta}' modificado en {ctx}")
+
+                tags_b = set(op_b.get("tags") or [])
+                tags_n = set(op_n.get("tags") or [])
+                if tags_b != tags_n:
+                    informativos.append(f"Tags modificados en {ctx}: {sorted(tags_b)} -> {sorted(tags_n)}")
+
     # 3. Components
     _comparar_components(
         base.get("components", {}),
@@ -366,6 +393,9 @@ def comparar_esquemas_openapi(base: dict[str, Any], nuevo: dict[str, Any]) -> Re
         rompientes,
         aditivos,
     )
+
+    if not rompientes and not aditivos and not informativos:
+        informativos.append("Diferencias menores en metadatos o estructura OpenAPI no clasificadas")
 
     return ResultadoComparacionOpenAPI(
         es_identico=False,
