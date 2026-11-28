@@ -57,6 +57,10 @@
       "enum": ["fast", "full"],
       "description": "Modo de ejecución: fast (solo docs/specs) o full (7 etapas)."
     },
+    "load_inicial": {
+      "type": "string",
+      "description": "Carga promedio del sistema al iniciar el gauntlet (#380)."
+    },
     "etapas": {
       "type": "array",
       "description": "Detalle de cada una de las etapas evaluadas.",
@@ -85,6 +89,10 @@
           "codigo_salida": {
             "type": "integer",
             "description": "Código de salida devuelto por la etapa."
+          },
+          "load_al_inicio": {
+            "type": "string",
+            "description": "Carga promedio del sistema al inicio de la etapa (#380)."
           }
         }
       }

@@ -54,6 +54,41 @@ def test_esquema_json_con1_valida_ejemplo_correcto():
     assert es_valido, f"El resumen válido fue rechazado: {motivo}"
 
 
+def test_esquema_json_con1_valida_ejemplo_con_load_y_duraciones():
+    """Un resumen con métricas de load promedio al inicio de etapas y gauntlet (#380) debe ser válido."""
+    ruta_esquema = _obtener_ruta_esquema()
+    ejemplo = construir_resumen(
+        repo="datamaq-telemetry",
+        commit="abc1234def",
+        inicio="2026-11-27T12:00:00Z",
+        fin="2026-11-27T12:04:00Z",
+        duracion_total_s=240.5,
+        estado="pass",
+        codigo_salida=0,
+        modo="full",
+        etapas=[
+            {
+                "etapa": 0,
+                "nombre": "guard_secrets",
+                "estado": "pass",
+                "duracion_s": 0.05,
+                "codigo_salida": 0,
+                "load_al_inicio": "1.25 0.90 0.85",
+            },
+        ],
+        tests={"total": 10, "pasados": 10, "fallidos": 0, "salteados": 0, "xfailed": 0},
+        cobertura={"porcentaje": 91.0, "minimo_requerido": 90.0, "lineas_totales": 100, "lineas_faltantes": 9},
+        fallidos=[],
+        avisos=[],
+        load_inicial="1.50 1.10 0.95",
+    )
+    assert ejemplo["load_inicial"] == "1.50 1.10 0.95"
+    assert ejemplo["etapas"][0]["load_al_inicio"] == "1.25 0.90 0.85"
+
+    es_valido, motivo = validar_contra_esquema(ejemplo, ruta_esquema)
+    assert es_valido, f"El resumen con load fue rechazado: {motivo}"
+
+
 def test_esquema_json_con1_rechaza_resumen_invalido():
     """Un resumen sin campos obligatorios o con tipos incorrectos debe fallar la validación."""
     ruta_esquema = _obtener_ruta_esquema()

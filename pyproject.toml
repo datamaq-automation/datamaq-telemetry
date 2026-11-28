@@ -12,6 +12,8 @@ pythonpath = ["."]
 addopts = "-n auto -rs"
 markers = [
     "mysql: usa la base MySQL de test datamaq_ci; único caso con red habilitada (tests/conftest.py, #386)",
+    "slow: marca tests de ejecución lenta (#380)",
+    "timeout(segundos): timeout de seguridad personalizado para el test (#380)",
 ]
 
 [tool.coverage.run]
