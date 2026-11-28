@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.adapters.gateways.in_memory_variables_proceso_repository import (
     InMemoryVariablesProcesoRepository,
@@ -14,7 +14,7 @@ from src.application.dtos.produccion_dto import (
 from src.application.mappers.produccion_mapper import lectura_to_dto
 from src.application.use_cases.registrar_lectura_proceso import RegistrarLecturaProcesoUseCase
 from src.domain.produccion.ports import RepositorioVariablesProcesoPort
-from src.infrastructure.fastapi.dependencies import get_usuario_actual
+from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_escritura
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 
 _repo_proceso_singleton: RepositorioVariablesProcesoPort = InMemoryVariablesProcesoRepository()
@@ -43,6 +43,7 @@ router = APIRouter(
     response_model_by_alias=True,
     status_code=status.HTTP_201_CREATED,
     summary="Ingestar lectura de sensórica de proceso (sensor inductivo de corte o metros)",
+    dependencies=[Depends(requiere_rol_escritura)],
 )
 def registrar_lectura(
     dto: LecturaProcesoRequestDTO,
@@ -51,8 +52,14 @@ def registrar_lectura(
         Depends(get_registrar_lectura_use_case),
     ],
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
+    repo: Annotated[
+        RepositorioVariablesProcesoPort,
+        Depends(get_variables_proceso_repository),
+    ],
 ) -> LecturaProcesoResponseDTO:
     """Registra una lectura discreta o acumulada de un sensor de proceso industrial."""
+    if repo.obtener_configuracion(dto.maquina_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="maquina_no_encontrada")
     try:
         lectura = use_case.ejecutar(
             maquina_id=dto.maquina_id,

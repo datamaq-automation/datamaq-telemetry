@@ -388,6 +388,22 @@ async def _autenticar_cliente_ws(websocket: WebSocket, settings: Settings, clien
     if not settings.AUTH_REQUIRED:
         return ConnectedClient(websocket=websocket, organizacion_id=None, es_superadmin=True, plantas_permitidas=None)
 
+    origin = websocket.headers.get("origin")
+    if origin and settings.AUTH_REQUIRED:
+        from src.infrastructure.fastapi.auth_cookies import (
+            ORIGENES_CORS_CYBERSYN,
+            obtener_origenes_permitidos,
+        )
+
+        permitidos = obtener_origenes_permitidos(settings) | {o.rstrip("/") for o in ORIGENES_CORS_CYBERSYN}
+        if settings.APP_ENV != "production":
+            permitidos.add("http://localhost:5173")
+        origin_norm = origin.strip().rstrip("/")
+        if permitidos and origin_norm not in permitidos:
+            logger.warning("ws_origin_rechazado", client=client_host, origin=origin)
+            await websocket.close(code=1008, reason="origin_no_permitido")
+            return None
+
     cookie_token = websocket.cookies.get(settings.AUTH_COOKIE_NOMBRE)
     auth_header = websocket.headers.get("authorization")
     token = extraer_token(cookie_token, auth_header)

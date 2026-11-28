@@ -246,7 +246,7 @@ class Settings(BaseSettings):
             raise ValueError("ROLES_ACCESO_GLOBAL_EXTRA no puede usarse en producción")
 
         if self.API_EXPOSE_DOCS is None:
-            object.__setattr__(self, "API_EXPOSE_DOCS", not es_produccion)
+            object.__setattr__(self, "API_EXPOSE_DOCS", self.APP_ENV == "development")
         if self.CORS_ORIGINS is None:
             object.__setattr__(self, "CORS_ORIGINS", "" if es_produccion else "http://localhost:5173")
         if self.LOG_FORMAT is None:

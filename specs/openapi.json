@@ -9555,6 +9555,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 60,
+              "minimum": 7,
               "description": "Ventana de análisis en días (rango 7-60, ISO 50001: mínimo 30)",
               "default": 30,
               "title": "Periodo Dias"
