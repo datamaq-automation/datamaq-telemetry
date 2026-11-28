@@ -111,6 +111,37 @@ python scripts/validate_topology.py --strict  # Fallar en warnings
 - `devices` en DB (device_id, last_seen_at, status)
 - App viva (`https://app.datamaq.com.ar/plantas/...`) para verificación visual
 
+## Política de Migraciones: "Expandir y después contraer" (ISO/IEC 27001:2022 A.8.32, #394)
+
+Para garantizar deploys continuos sin tiempo de inactividad ni pérdida de telemetría ante rollbacks (Decisión 2026-11-27), **todo cambio de esquema debe realizarse en fases desacopladas**:
+
+1. **Vigilancia Automática (`scripts/vigilar_migraciones.py`):**
+   - El Gauntlet (Stage 6) y la suite de tests rechazan en `upgrade()` cualquier operación destructiva: `drop_column`, `drop_table`, `rename_table`, `alter_column` con cambio de tipo o nulabilidad restrictiva (`nullable=False` sin `server_default`), salvo que la migración declare `CONTRACCION = True` y se envíe en un PR exclusivo de contracción.
+   - El árbol de migraciones debe mantener estrictamente un solo `head` (sin bifurcaciones).
+   - Los `down_revision` de migraciones históricas liberadas en `main` son inmutables.
+   - Toda migración debe soportar el ciclo `upgrade → downgrade -1 → upgrade`.
+
+2. **Ejemplo Canónico: Renombre de Columna en Tres Pasos (Releases Distintos):**
+   - **Paso 1: Expandir (Release N):**
+     Migración que agrega la nueva columna nullable: `op.add_column('dispositivos', sa.Column('codigo_serie', sa.String(64), nullable=True))`.
+     El código sigue leyendo la columna anterior (`numero_serie`) o empieza a escribir en ambas (doble escritura).
+   - **Paso 2: Migrar código y backfill de datos (Release N+1):**
+     Script o migración de datos copia los valores existentes (`codigo_serie = numero_serie`). El backend pasa a leer y escribir exclusivamente sobre `codigo_serie`.
+   - **Paso 3: Contraer (Release N+2 — PR exclusivo):**
+     Una vez que ningún componente ni versión anterior depende de la columna vieja, se elimina en una migración marcada con:
+     ```python
+     # alembic/versions/xxxx_eliminar_numero_serie_obsoleto.py
+     CONTRACCION = True
+
+
+     def upgrade():
+         op.drop_column("dispositivos", "numero_serie")
+
+
+     def downgrade():
+         op.add_column("dispositivos", sa.Column("numero_serie", sa.String(64), nullable=True))
+     ```
+
 ## Reglas de Dependencia y Arquitectura
 
 - `src/domain/{tematica}/` — `entities.py`, `value_objects.py`, `services.py`, `ports.py`, `exceptions.py`. Dominio 100% puro: solo stdlib + `@dataclass(frozen=True)`; **prohibido importar librerías de terceros**.
