@@ -114,9 +114,10 @@ def test_ci_yml_cancela_el_run_anterior_de_la_misma_rama():
 
 
 def test_workflows_manuales_solo_workflow_dispatch():
-    """Staging y nightly se disparan a mano: solo `workflow_dispatch`, sin schedule ni push."""
-    for ruta in (DEPLOY_STAGING_YML, CI_NIGHTLY_YML):
-        assert set(_disparadores(ruta)) == {"workflow_dispatch"}, f"{ruta.name} debe ser solo manual"
+    """Staging se dispara exclusivamente a mano: solo `workflow_dispatch`, sin schedule ni push."""
+    assert set(_disparadores(DEPLOY_STAGING_YML)) == {"workflow_dispatch"}, (
+        f"{DEPLOY_STAGING_YML.name} debe ser solo manual"
+    )
 
 
 def _extraer_inconsistencias_runners(
@@ -208,6 +209,22 @@ def test_ci_nightly_corre_en_runner_autoalojado_con_gauntlet_unificado():
     assert "bash scripts/gauntlet.sh" in contenido, "ci-nightly debe invocar scripts/gauntlet.sh"
     assert "actions/checkout@v4" not in contenido, "ci-nightly no debe mezclar actions/checkout@v4"
     assert "actions/checkout@v7" in contenido, "ci-nightly debe usar actions/checkout@v7"
+
+
+def test_ci_nightly_schedule_y_pytest_randomly():
+    """Issue #398 (CI-5): ci-nightly.yml debe tener schedule semanal y workflow_dispatch, e instalar pytest-randomly."""
+    assert CI_NIGHTLY_YML.exists(), "Falta .github/workflows/ci-nightly.yml"
+    disparadores = _disparadores(CI_NIGHTLY_YML)
+    assert "workflow_dispatch" in disparadores, "ci-nightly debe soportar workflow_dispatch"
+    assert "schedule" in disparadores, "ci-nightly debe tener schedule (#398)"
+
+    # Cron semanal los domingos 03:00 ART (06:00 UTC)
+    cron_configs = disparadores["schedule"]
+    assert any(c.get("cron") == "0 6 * * 0" for c in cron_configs), "ci-nightly debe correr domingos 06:00 UTC"
+
+    contenido = CI_NIGHTLY_YML.read_text(encoding="utf-8")
+    assert "pytest-randomly" in contenido, "ci-nightly debe instalar pytest-randomly (#398)"
+    assert "publicar_step_summary.py" in contenido, "ci-nightly debe publicar en Step Summary (#398)"
 
 
 def test_ci_yml_sin_cache_ni_artefactos_de_actions():
