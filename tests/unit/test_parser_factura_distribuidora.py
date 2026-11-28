@@ -759,6 +759,8 @@ def test_cammesa_factura_202410_extrae_desglose_completo_con_palabras(tmp_path):
     assert factura.valor_energia_integral_ars_kwh == pytest.approx(22551140.0 / 300960.0)
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(240)
 def test_cammesa_12_facturas_reales_extraen_desglose_y_balancean():
     import glob
 
