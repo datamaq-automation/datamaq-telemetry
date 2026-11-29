@@ -136,6 +136,7 @@ def test_con_texto_nativo_suficiente_no_se_usa_el_ocr(monkeypatch):
     resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF simulado")
 
     _verificar_factura_edelap(resultado)
+    assert resultado.metodo_extraccion == "texto_nativo"
     assert ocr.llamadas == []
 
 
@@ -158,6 +159,7 @@ def test_con_texto_nativo_insuficiente_se_usa_el_ocr_y_su_texto_alimenta_el_pars
     resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF escaneado")
 
     _verificar_factura_edelap(resultado)
+    assert resultado.metodo_extraccion == "ocr"
     assert ocr.llamadas == [b"PDF escaneado"]
 
 
@@ -212,6 +214,35 @@ def test_el_texto_del_ocr_sin_campos_de_factura_se_rechaza_como_ilegible(monkeyp
 
 def test_por_defecto_el_extractor_no_tiene_ocr():
     assert modulo.ExtractorFacturaEnMemoria()._extraer_texto_ocr is None
+
+
+def test_obtener_texto_conserva_su_contrato_de_devolver_str(monkeypatch):
+    _simular_texto_nativo(monkeypatch, TEXTO_FACTURA_EDELAP)
+
+    texto = modulo.ExtractorFacturaEnMemoria()._obtener_texto(b"PDF simulado")
+
+    assert isinstance(texto, str)
+    assert texto == TEXTO_FACTURA_EDELAP
+
+
+def test_extraer_respeta_sobrescritura_de_obtener_texto_y_su_origen(monkeypatch):
+    _simular_edelap(monkeypatch)
+
+    class ExtractorSobrescrito(modulo.ExtractorFacturaEnMemoria):
+        def __init__(self) -> None:
+            super().__init__()
+            self.llamadas: list[bytes] = []
+
+        def _obtener_texto(self, contenido_pdf: bytes) -> str:
+            self.llamadas.append(contenido_pdf)
+            return modulo._TextoConMetodo(TEXTO_FACTURA_EDELAP, "ocr")
+
+    extractor = ExtractorSobrescrito()
+    resultado = extractor.extraer(b"PDF provisto por la sobrescritura")
+
+    _verificar_factura_edelap(resultado)
+    assert extractor.llamadas == [b"PDF provisto por la sobrescritura"]
+    assert resultado.metodo_extraccion == "ocr"
 
 
 # --- Fallback apagado (sin OCR): se conserva el comportamiento anterior --------------------------------------------
