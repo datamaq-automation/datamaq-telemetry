@@ -17,6 +17,7 @@ from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     ParserFacturaEnergiaCammesa,
     ParserFacturaPotenciaEdelap,
+    error_de_lectura_pdf,
 )
 
 
@@ -82,7 +83,7 @@ class FacturaParserFactory:
         except Exception as exc:
             if isinstance(exc, FacturaDistribuidoraIlegibleError):
                 raise
-            raise FacturaDistribuidoraIlegibleError(f"Error al abrir o leer el PDF: {exc}") from exc
+            raise error_de_lectura_pdf(exc, "Error al abrir o leer el PDF") from exc
 
         try:
             return cls.crear_por_texto(texto_completo)

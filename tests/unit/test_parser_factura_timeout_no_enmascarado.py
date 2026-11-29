@@ -119,3 +119,77 @@ def test_cammesa_pdf_sin_paginas_sigue_siendo_factura_ilegible(monkeypatch, tmp_
 
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="vacío"):
         pfd.ParserFacturaEnergiaCammesa().parsear(str(ruta), "planta-test")
+
+
+class _PdfQueAgotaElTiempoAlLeerPagina:
+    """pdfplumber envuelve en PdfminerException el error de procesar la página (page.layout)."""
+
+    pages = ()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _pagina_que_envuelve_timeout():
+    from pdfplumber.utils.exceptions import PdfminerException
+
+    class _Pagina:
+        def extract_text(self):
+            raise PdfminerException(TimeoutError("Test excedió el timeout de seguridad de 120s (#380)"))
+
+        def extract_words(self):
+            raise PdfminerException(TimeoutError("Test excedió el timeout de seguridad de 120s (#380)"))
+
+    return _Pagina()
+
+
+def _pdf_con_pagina_que_envuelve_timeout():
+    pdf = _PdfQueAgotaElTiempoAlLeerPagina()
+    pdf.pages = (_pagina_que_envuelve_timeout(),)
+    return pdf
+
+
+def test_timeout_envuelto_por_pdfplumber_llega_como_timeout_en_la_lectura_de_texto(monkeypatch):
+    monkeypatch.setattr(pfd.pdfplumber, "open", lambda *a, **k: _pdf_con_pagina_que_envuelve_timeout())
+
+    with pytest.raises(TimeoutError) as info:
+        pfd._extraer_texto_desde_bytes(PDF_BASURA)
+
+    assert not isinstance(info.value, FacturaDistribuidoraIlegibleError)
+
+
+def test_timeout_envuelto_por_pdfplumber_llega_como_timeout_en_extraccion_de_palabras(monkeypatch, tmp_path):
+    monkeypatch.setattr(pfd.pdfplumber, "open", lambda *a, **k: _pdf_con_pagina_que_envuelve_timeout())
+    ruta = tmp_path / "factura.pdf"
+    ruta.write_bytes(PDF_BASURA)
+
+    with pytest.raises(TimeoutError) as info:
+        pfd.ParserFacturaEnergiaCammesa().parsear(str(ruta), "planta-test")
+
+    assert not isinstance(info.value, FacturaDistribuidoraIlegibleError)
+
+
+def test_timeout_envuelto_por_pdfplumber_llega_como_timeout_en_la_fabrica(monkeypatch, tmp_path):
+    monkeypatch.setattr(pfd.pdfplumber, "open", lambda *a, **k: _pdf_con_pagina_que_envuelve_timeout())
+    ruta = tmp_path / "factura.pdf"
+    ruta.write_bytes(PDF_BASURA)
+
+    with pytest.raises(TimeoutError) as info:
+        FacturaParserFactory.detectar_y_crear(ruta)
+
+    assert not isinstance(info.value, FacturaDistribuidoraIlegibleError)
+
+
+def test_pdf_ilegible_envuelto_en_pdfminer_sigue_siendo_factura_ilegible(monkeypatch):
+    from pdfplumber.utils.exceptions import PdfminerException
+
+    def _pdf_corrupto(*args, **kwargs):
+        raise PdfminerException(ValueError("estructura de PDF no válida"))
+
+    monkeypatch.setattr(pfd.pdfplumber, "open", _pdf_corrupto)
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError):
+        pfd._extraer_texto_desde_bytes(PDF_BASURA)
