@@ -1,0 +1,80 @@
+# tests/unit/test_parser_factura_timeout_no_enmascarado.py
+"""El parser de facturas no disfraza timeouts ni errores inesperados de PDF ilegible (#457)."""
+
+import pytest
+
+from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
+from src.infrastructure.pdfplumber import parser_factura_distribuidora as pfd
+
+PDF_BASURA = b"esto no es un pdf " * 50
+
+
+def _abrir_que_agota_el_tiempo(*args, **kwargs):
+    # Mismo efecto que el hook de #380 (SIGALRM) disparado mientras pdfplumber abre el archivo.
+    raise TimeoutError("Test excedió el timeout de seguridad de 120s (#380)")
+
+
+def test_timeout_al_abrir_el_pdf_llega_como_timeout_error(monkeypatch, tmp_path):
+    monkeypatch.setattr(pfd.pdfplumber, "open", _abrir_que_agota_el_tiempo)
+    ruta = tmp_path / "factura.pdf"
+    ruta.write_bytes(b"%PDF-1.4\n")
+
+    with pytest.raises(TimeoutError) as info:
+        pfd._extraer_texto(str(ruta))
+
+    assert not isinstance(info.value, FacturaDistribuidoraIlegibleError)
+
+
+def test_timeout_al_abrir_el_pdf_recibido_en_memoria_llega_como_timeout_error(monkeypatch):
+    monkeypatch.setattr(pfd.pdfplumber, "open", _abrir_que_agota_el_tiempo)
+
+    with pytest.raises(TimeoutError) as info:
+        pfd._extraer_texto_desde_bytes(PDF_BASURA)
+
+    assert not isinstance(info.value, FacturaDistribuidoraIlegibleError)
+
+
+def test_timeout_durante_la_extraccion_de_texto_llega_como_timeout_error(monkeypatch):
+    class _PaginaQueAgotaElTiempo:
+        def extract_text(self):
+            raise TimeoutError("Test excedió el timeout de seguridad de 120s (#380)")
+
+    class _PdfConPagina:
+        pages = (_PaginaQueAgotaElTiempo(),)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(pfd.pdfplumber, "open", lambda *a, **k: _PdfConPagina())
+
+    with pytest.raises(TimeoutError):
+        pfd._extraer_texto_desde_bytes(PDF_BASURA)
+
+
+def test_pdf_realmente_ilegible_sigue_dando_factura_ilegible(tmp_path):
+    ruta = tmp_path / "basura.pdf"
+    ruta.write_bytes(PDF_BASURA)
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError):
+        pfd._extraer_texto(str(ruta))
+    with pytest.raises(FacturaDistribuidoraIlegibleError):
+        pfd._extraer_texto_desde_bytes(PDF_BASURA)
+
+
+def test_archivo_inexistente_sigue_dando_factura_ilegible(tmp_path):
+    with pytest.raises(FacturaDistribuidoraIlegibleError):
+        pfd._extraer_texto(str(tmp_path / "no_existe.pdf"))
+
+
+def test_error_inesperado_se_propaga_sin_envolverse(monkeypatch):
+    # Decisión de #457: un error que no es de lectura de PDF no se presenta como factura ilegible.
+    def _abrir_con_bug(*args, **kwargs):
+        raise ValueError("bug interno del parser")
+
+    monkeypatch.setattr(pfd.pdfplumber, "open", _abrir_con_bug)
+
+    with pytest.raises(ValueError, match="bug interno"):
+        pfd._extraer_texto_desde_bytes(PDF_BASURA)
