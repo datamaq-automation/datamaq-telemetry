@@ -41,8 +41,24 @@ class FacturaParserFactory:
         return parser_cls()
 
     @classmethod
+    def crear_por_texto(cls, texto: str) -> ParserFacturaDistribuidoraPort:
+        """Selecciona el parser según las firmas presentes en un texto."""
+        texto_completo = texto.upper()
+
+        if "CAMMESA" in texto_completo or "MERCADO ELECTRICO MAYORISTA" in texto_completo:
+            return ParserFacturaEnergiaCammesa()
+
+        if "EDELAP" in texto_completo or "EMPRESA DISTRIBUIDORA LA PLATA" in texto_completo:
+            return ParserFacturaPotenciaEdelap()
+
+        raise FacturaDistribuidoraIlegibleError(
+            "No se pudo determinar la distribuidora emisora de la factura. "
+            "Especifique el tipo manualmente con --tipo (potencia/energia)."
+        )
+
+    @classmethod
     def detectar_y_crear(cls, ruta_pdf: str | Path) -> ParserFacturaDistribuidoraPort:
-        """Analiza las primeras páginas del PDF y resuelve el parser adecuado según firmas de texto."""
+        """Analiza las primeras páginas del PDF y resuelve el parser adecuado según sus firmas."""
         ruta = Path(ruta_pdf)
         if not ruta.is_file():
             raise FacturaDistribuidoraIlegibleError(f"El archivo no existe: {ruta}")
@@ -53,23 +69,20 @@ class FacturaParserFactory:
                     raise FacturaDistribuidoraIlegibleError(f"El archivo PDF está vacío: {ruta}")
 
                 texto_paginas = []
-                for p in pdf.pages[:2]:
-                    t = p.extract_text()
-                    if t:
-                        texto_paginas.append(t.upper())
+                for pagina in pdf.pages[:2]:
+                    texto = pagina.extract_text()
+                    if texto:
+                        texto_paginas.append(texto)
                 texto_completo = "\n".join(texto_paginas)
-        except Exception as e:
-            if isinstance(e, FacturaDistribuidoraIlegibleError):
+        except Exception as exc:
+            if isinstance(exc, FacturaDistribuidoraIlegibleError):
                 raise
-            raise FacturaDistribuidoraIlegibleError(f"Error al abrir o leer el PDF: {e}") from e
+            raise FacturaDistribuidoraIlegibleError(f"Error al abrir o leer el PDF: {exc}") from exc
 
-        if "CAMMESA" in texto_completo or "MERCADO ELECTRICO MAYORISTA" in texto_completo:
-            return ParserFacturaEnergiaCammesa()
-
-        if "EDELAP" in texto_completo or "EMPRESA DISTRIBUIDORA LA PLATA" in texto_completo:
-            return ParserFacturaPotenciaEdelap()
-
-        raise FacturaDistribuidoraIlegibleError(
-            f"No se pudo determinar la distribuidora emisora de la factura en {ruta.name}. "
-            "Especifique el tipo manualmente con --tipo (potencia/energia)."
-        )
+        try:
+            return cls.crear_por_texto(texto_completo)
+        except FacturaDistribuidoraIlegibleError as exc:
+            raise FacturaDistribuidoraIlegibleError(
+                f"No se pudo determinar la distribuidora emisora de la factura en {ruta.name}. "
+                "Especifique el tipo manualmente con --tipo (potencia/energia)."
+            ) from exc
