@@ -1,3 +1,5 @@
+# tests/infrastructure/ocr/test_rasterizador_pdf.py
+
 """tests/infrastructure/ocr/test_rasterizador_pdf.py — Tests del rasterizado de PDF a imágenes PIL en memoria."""
 
 import gc
@@ -15,6 +17,7 @@ from src.infrastructure.ocr.rasterizador_pdf import (
     DPI_MAXIMO,
     DPI_POR_DEFECTO,
     MAX_PAGINAS_POR_DEFECTO,
+    rasterizar_paginas_pdf,
     rasterizar_pdf,
 )
 
@@ -50,8 +53,8 @@ def test_la_imagen_tiene_fondo_blanco_y_texto_negro():
     imagen = rasterizar_pdf(_pdf(1), dpi=72)[0]
 
     minimo, maximo = imagen.convert("L").getextrema()
-    assert maximo == 255  # el fondo de la hoja es blanco
-    assert minimo < 128  # hay tinta oscura: el texto se dibujó
+    assert maximo == 255
+    assert minimo < 128
 
 
 def test_rasteriza_pdf_de_varias_paginas_en_orden():
@@ -59,9 +62,46 @@ def test_rasteriza_pdf_de_varias_paginas_en_orden():
 
     assert len(paginas) == 3
     assert all(isinstance(p, Image.Image) for p in paginas)
-    assert len({p.size for p in paginas}) == 1  # todas del mismo tamaño
-    assert paginas[0].tobytes() != paginas[1].tobytes()  # cada página dice algo distinto
+    assert len({p.size for p in paginas}) == 1
+    assert paginas[0].tobytes() != paginas[1].tobytes()
     assert paginas[1].tobytes() != paginas[2].tobytes()
+
+
+def test_rasteriza_solo_una_pagina_de_un_pdf_de_seis():
+    pdf = _pdf(6)
+
+    paginas = rasterizar_paginas_pdf(pdf, [5], dpi=72)
+
+    assert list(paginas) == [5]
+    assert len(paginas) == 1
+    assert isinstance(paginas[5], Image.Image)
+    assert paginas[5].mode == "RGB"
+    _assert_tamano_a4(paginas[5], 72)
+
+
+def test_rasteriza_paginas_seleccionadas_y_conserva_sus_indices():
+    pdf = _pdf(6)
+
+    paginas = rasterizar_paginas_pdf(pdf, [4, 0, 2], dpi=72)
+
+    assert list(paginas) == [4, 0, 2]
+    assert all(isinstance(imagen, Image.Image) for imagen in paginas.values())
+    assert paginas[4].tobytes() != paginas[0].tobytes()
+    assert paginas[0].tobytes() != paginas[2].tobytes()
+
+
+def test_rechaza_mas_de_cinco_paginas_seleccionadas_para_ocr():
+    pdf = _pdf(6)
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="límite"):
+        rasterizar_paginas_pdf(pdf, [0, 1, 2, 3, 4, 5], dpi=72)
+
+
+def test_rechaza_indice_de_pagina_fuera_de_rango():
+    pdf = _pdf(3)
+
+    with pytest.raises(ValueError, match="fuera de rango"):
+        rasterizar_paginas_pdf(pdf, [3], dpi=72)
 
 
 @pytest.mark.parametrize("dpi", [72, 150, 300])
@@ -82,7 +122,7 @@ def test_bytes_que_no_son_un_pdf_lanzan_error_claro(contenido):
 
 def test_el_limite_por_defecto_es_de_5_paginas():
     assert MAX_PAGINAS_POR_DEFECTO == 5
-    assert len(rasterizar_pdf(_pdf(5), dpi=72)) == 5  # justo en el límite: se acepta
+    assert len(rasterizar_pdf(_pdf(5), dpi=72)) == 5
 
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="límite"):
         rasterizar_pdf(_pdf(6), dpi=72)
@@ -96,7 +136,7 @@ def test_el_limite_de_paginas_es_configurable():
 
 
 def test_una_pagina_gigante_se_rechaza_sin_renderizarla():
-    pdf_gigante = _pdf(1, tamano=(14400, 14400))  # el máximo que admite el formato PDF
+    pdf_gigante = _pdf(1, tamano=(14400, 14400))
 
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="demasiado grande"):
         rasterizar_pdf(pdf_gigante)
@@ -115,12 +155,12 @@ def test_max_paginas_menor_a_uno_es_un_error_de_uso():
 
 def test_las_imagenes_siguen_siendo_validas_despues_de_liberar_pdfium():
     paginas = rasterizar_pdf(_pdf(2), dpi=72)
-    gc.collect()  # fuerza la liberación de cualquier recurso que hubiera quedado
+    gc.collect()
 
     for pagina in paginas:
         datos = pagina.tobytes()
         assert len(datos) == pagina.width * pagina.height * 3
-        assert datos == pagina.tobytes()  # el contenido es estable
+        assert datos == pagina.tobytes()
 
 
 def test_funciona_solo_en_memoria_sin_archivos_temporales(monkeypatch, tmp_path):
@@ -132,7 +172,7 @@ def test_funciona_solo_en_memoria_sin_archivos_temporales(monkeypatch, tmp_path)
     monkeypatch.chdir(tmp_path)
 
     assert len(rasterizar_pdf(_pdf(1), dpi=72)) == 1
-    assert list(tmp_path.iterdir()) == []  # tampoco dejó archivos en la carpeta de trabajo
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_es_seguro_usarlo_desde_varios_hilos_a_la_vez():
