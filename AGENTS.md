@@ -25,44 +25,43 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 - **CI Nightly (`ci-nightly.yml`):** Corre semanalmente en el runner propio `datamaq-ci` (domingos 03:00 ART) o manual vía `workflow_dispatch` con dependencias frescas y orden aleatorio (#398).
 - Decisiones de respaldo: `decisions/2026-11-27_*` y `docs/deploy.md`.
 
-## Workflow de dependencias (desde 2026-09-29)
+## Workflow de dependencias (desde 2026-09-29, actualizado #384)
 
-**Lockfile determinístico:** `datamaq-telemetry` usa `requirements.lock` (generado con `pip-compile`
-de pip-tools) para reproducibilidad. El lock se resuelve para **Python 3.12**, que es lo que corre
-producción (VPS, `/var/www/datamaq-telemetry/.venv`, Python 3.12.14); CI y el nightly también
-corren en 3.12.
+**Lockfiles determinísticos segregados (#384 / ISO/IEC 27001 A.8.19):** `datamaq-telemetry` separa estrictamente las dependencias de producción de las herramientas de desarrollo y testing:
+- **Producción:** `requirements.txt` y `requirements.lock` (solo paquetes de runtime). No contiene `pytest`, `coverage`, `ruff`, `pyright` ni `reportlab`.
+- **Desarrollo y Testing:** `requirements-dev.txt` y `requirements-dev.lock` (herramientas de test, linters y `pip-tools`, ancladas con `-c requirements.lock` para garantizar versiones idénticas en dependencias compartidas).
+- Los locks se resuelven para **Python 3.12**, que es lo que corre producción (VPS, `/var/www/datamaq-telemetry/.venv`, Python 3.12.14); CI y nightly también corren en 3.12.
 
 **Quién instala desde el `.lock`:**
-- CI (`ci.yml`): desde `1ec0f28`.
-- Deploy al VPS (`scripts/deploy-server.sh`): desde `ca04855` (desplegado 2026-09-29;
-  `pip freeze` del VPS verificado igual al `.lock`).
+- CI (`ci.yml`) y Nightly (`ci-nightly.yml`): instalan tanto `requirements.lock` como `requirements-dev.lock`.
+- Deploy al VPS (`scripts/deploy-server.sh` y `scripts/deploy-local.sh`): sincroniza con `pip-sync requirements.lock` eliminando dependencias sobrantes de test.
 
-### Si cambias `requirements.txt` (agregar/quitar/actualizar dependencias):
+### Si cambias dependencias de producción (`requirements.txt`):
 
 1. **Edita `requirements.txt`** con los cambios (ej. `fastapi>=0.110`)
-2. **Regenera el lockfile** (desde la raíz de `datamaq-telemetry`):
+2. **Regenera el lockfile de producción y desarrollo**:
    ```bash
    uvx --python 3.12 --from pip-tools pip-compile -o requirements.lock requirements.txt
+   uvx --python 3.12 --from pip-tools pip-compile -o requirements-dev.lock requirements-dev.txt
    ```
-   El `-o` es obligatorio: `pip-compile requirements.txt` a secas falla con
-   `input and output filenames must not be matched`. El `--python 3.12` es para que el lock
-   resuelva para la versión de producción, no para la del `venv/` local.
-3. **Verifica los cambios** en `requirements.lock` (nuevas versiones, nuevas subdependencias)
-4. **Commit ambos archivos:**
+3. **Commit de manifiestos y locks:**
    ```bash
-   git add requirements.txt requirements.lock
+   git add requirements.txt requirements.lock requirements-dev.txt requirements-dev.lock
    git commit -m "deps: actualizar fastapi a 0.110+"
    ```
-5. **Push:** CI verifica que `.lock` esté sincronizado. Si no lo está, CI falla. Un cambio que toque
-   solo `requirements.lock` o `.github/workflows/` corre el gauntlet completo (desde `1ec0f28`).
 
-### Actualizar todas las dependencias (menos crítico):
+### Si agregas o cambias herramientas de desarrollo/testing (`requirements-dev.txt`):
 
-```bash
-uvx --python 3.12 --from pip-tools pip-compile --upgrade -o requirements.lock requirements.txt
-```
-
-Esto descarga las últimas versiones compatibles y regenera `.lock`.
+1. **Edita `requirements-dev.txt`**
+2. **Regenera el lockfile de desarrollo**:
+   ```bash
+   uvx --python 3.12 --from pip-tools pip-compile -o requirements-dev.lock requirements-dev.txt
+   ```
+3. **Commit:**
+   ```bash
+   git add requirements-dev.txt requirements-dev.lock
+   git commit -m "deps(dev): actualizar ruff"
+   ```
 
 ### CI nightly detecta breaking changes
 

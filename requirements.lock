@@ -31,22 +31,14 @@ certifi==2026.10.19
 cffi==2.1.1
     # via cryptography
 charset-normalizer==3.5.1
-    # via
-    #   pdfminer-six
-    #   reportlab
+    # via pdfminer-six
 click==8.5.0
     # via uvicorn
-coverage[toml]==7.16.2
-    # via
-    #   -r requirements.txt
-    #   pytest-cov
 cryptography==50.0.1
     # via
     #   -r requirements.txt
     #   pdfminer-six
     #   pyjwt
-execnet==2.1.2
-    # via pytest-xdist
 fastapi==0.141.1
     # via -r requirements.txt
 greenlet==3.5.6
@@ -69,8 +61,6 @@ idna==3.20
     # via
     #   anyio
     #   httpx
-iniconfig==2.3.0
-    # via pytest
 jsonschema==4.26.0
     # via mcp
 jsonschema-specifications==2025.9.1
@@ -81,12 +71,8 @@ markupsafe==3.0.3
     # via mako
 mcp==1.30.0
     # via -r requirements.txt
-nodeenv==1.11.0
-    # via pyright
 packaging==26.3
-    # via
-    #   pytesseract
-    #   pytest
+    # via pytesseract
 paho-mqtt==2.1.0
     # via -r requirements.txt
 pdfminer-six==20260107
@@ -98,11 +84,6 @@ pillow==12.3.0
     #   -r requirements.txt
     #   pdfplumber
     #   pytesseract
-    #   reportlab
-pluggy==1.6.0
-    # via
-    #   pytest
-    #   pytest-cov
 pycparser==3.0
     # via cffi
 pydantic==2.13.5
@@ -117,8 +98,6 @@ pydantic-settings==2.15.0
     # via
     #   -r requirements.txt
     #   mcp
-pygments==2.21.0
-    # via pytest
 pyjwt[crypto]==2.15.1
     # via mcp
 pymysql==1.2.3
@@ -129,21 +108,7 @@ pypdfium2==5.13.0
     # via
     #   -r requirements.txt
     #   pdfplumber
-pyright==1.1.414
-    # via -r requirements.txt
 pytesseract==0.3.13
-    # via -r requirements.txt
-pytest==9.1.1
-    # via
-    #   -r requirements.txt
-    #   pytest-asyncio
-    #   pytest-cov
-    #   pytest-xdist
-pytest-asyncio==1.4.0
-    # via -r requirements.txt
-pytest-cov==7.1.0
-    # via -r requirements.txt
-pytest-xdist==3.8.0
     # via -r requirements.txt
 python-dotenv==1.2.3
     # via
@@ -162,14 +127,10 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
-reportlab==5.0.1
-    # via -r requirements.txt
 rpds-py==2026.9.1
     # via
     #   jsonschema
     #   referencing
-ruff==0.16.9
-    # via -r requirements.txt
 six==1.17.0
     # via apscheduler
 sqlalchemy==2.0.54
@@ -193,8 +154,6 @@ typing-extensions==4.16.0
     #   mcp
     #   pydantic
     #   pydantic-core
-    #   pyright
-    #   pytest-asyncio
     #   referencing
     #   sqlalchemy
     #   starlette

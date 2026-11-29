@@ -46,7 +46,9 @@ def get_parsear_factura_pdf_use_case(
     solicitud falla al instante con `OcrNoDisponibleError` (503), sin cola.
     """
     extraer_texto_ocr = (
-        crear_extractor_pdf_escaneado(settings.OCR_MAX_CONCURRENTES) if settings.OCR_FALLBACK_HABILITADO else None
+        crear_extractor_pdf_escaneado(settings.OCR_MAX_CONCURRENTES, detallado=True)
+        if settings.OCR_FALLBACK_HABILITADO
+        else None
     )
     return ParsearFacturaPdfUseCase(ExtractorFacturaEnMemoria(extraer_texto_ocr))
 

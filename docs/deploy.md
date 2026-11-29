@@ -34,8 +34,12 @@ cd /var/www/datamaq-telemetry
 git fetch origin main --tags
 git checkout <tag_a_desplegar>
 
-# 4. Sincronizar dependencias de producción
-.venv/bin/pip install --no-deps -r requirements.lock
+# 4. Sincronizar dependencias de producción (#384 / ISO 27001 A.8.19)
+if [ -x ".venv/bin/pip-sync" ]; then
+    .venv/bin/pip-sync requirements.lock
+else
+    .venv/bin/pip install -r requirements.lock
+fi
 
 # 5. Aplicar migraciones pendientes (patrón expandir y contraer)
 APP_ENV=production .venv/bin/alembic upgrade head
@@ -59,7 +63,11 @@ Conforme a ISO 27001 A.8.32 y la política de migraciones de expansión, el roll
 git checkout <tag_anterior>
 
 # 2. Reinstalar dependencias de la versión anterior
-.venv/bin/pip install --no-deps -r requirements.lock
+if [ -x ".venv/bin/pip-sync" ]; then
+    .venv/bin/pip-sync requirements.lock
+else
+    .venv/bin/pip install -r requirements.lock
+fi
 
 # 3. Reiniciar el servicio
 sudo systemctl restart datamaq-telemetry

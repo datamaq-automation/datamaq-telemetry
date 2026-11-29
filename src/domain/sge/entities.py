@@ -182,3 +182,38 @@ class FacturaDistribuidora:
         if total_kw <= 0.0:
             return None
         return self.importe_potencia_ars / total_kw
+
+
+TipoVariableRelevante = Literal[
+    "produccion",
+    "grados_dia_calefaccion",
+    "grados_dia_refrigeracion",
+    "horas_operativas",
+    "ocupacion_personas",
+    "otra",
+]
+
+
+@dataclass(frozen=True)
+class VariableRelevante:
+    """Variable independiente de proceso o clima que afecta el consumo energético (ISO 50006)."""
+
+    id: str
+    nombre: str
+    tipo: TipoVariableRelevante
+    unidad: str
+    planta_id: str
+    descripcion: str = ""
+
+
+@dataclass(frozen=True)
+class ObservacionVariable:
+    """Medición puntual de una variable relevante en un instante de tiempo."""
+
+    variable_id: str
+    timestamp: datetime
+    valor: float
+
+    def __post_init__(self) -> None:
+        if self.valor != self.valor or abs(self.valor) == float("inf"):
+            raise ValueError(f"El valor de la observación debe ser un número real finito ({self.valor})")
