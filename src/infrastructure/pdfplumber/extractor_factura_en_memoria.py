@@ -2,6 +2,7 @@
 import logging
 import re
 from collections.abc import Callable
+from typing import Literal
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
@@ -22,13 +23,21 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
 )
 
 logger = logging.getLogger(__name__)
+MetodoExtraccion = Literal["texto_nativo", "ocr"]
 
 
-class _TextoConConfianza(str):
+class _TextoConMetodo(str):
+    metodo_extraccion: MetodoExtraccion
     confianza_media_ocr: float | None
 
-    def __new__(cls, texto: str, confianza_media_ocr: float | None) -> "_TextoConConfianza":
+    def __new__(
+        cls,
+        texto: str,
+        metodo_extraccion: MetodoExtraccion,
+        confianza_media_ocr: float | None = None,
+    ) -> "_TextoConMetodo":
         instancia = super().__new__(cls, texto)
+        instancia.metodo_extraccion = metodo_extraccion
         instancia.confianza_media_ocr = confianza_media_ocr
         return instancia
 
@@ -48,26 +57,32 @@ class ExtractorFacturaEnMemoria:
     def __init__(self, extraer_texto_ocr: Callable[[bytes], str | ResultadoOcr] | None = None) -> None:
         self._extraer_texto_ocr = extraer_texto_ocr
 
-    def _obtener_texto(self, contenido_pdf: bytes) -> str:
+    def _obtener_texto_con_metodo(self, contenido_pdf: bytes) -> tuple[str, MetodoExtraccion, float | None]:
         texto_nativo = _extraer_texto_desde_bytes(contenido_pdf)
         if not texto_nativo_es_insuficiente(texto_nativo):
-            return _TextoConConfianza(texto_nativo, None)
+            return texto_nativo, "texto_nativo", None
         if self._extraer_texto_ocr is None:
             # Fallback apagado: se conserva el comportamiento anterior. Un PDF sin ningún texto se rechaza con este
             # mismo mensaje (que antes lanzaba `_extraer_texto_desde_bytes`); uno con poco texto se sigue parseando.
             if not texto_nativo.strip():
                 raise FacturaDistribuidoraIlegibleError("El PDF no contiene texto extraíble.")
-            return _TextoConConfianza(texto_nativo, None)
+            return texto_nativo, "texto_nativo", None
         # Solo se registra la cantidad de caracteres: el texto puede tener datos privados.
         logger.info("Texto nativo insuficiente (%d caracteres): se recurre al OCR.", len(texto_nativo.strip()))
         reconocido = self._extraer_texto_ocr(contenido_pdf)
         if isinstance(reconocido, ResultadoOcr):
-            return _TextoConConfianza(reconocido.texto, reconocido.confianza_media)
-        return _TextoConConfianza(reconocido, None)
+            return reconocido.texto, "ocr", reconocido.confianza_media
+        return reconocido, "ocr", None
+
+    def _obtener_texto(self, contenido_pdf: bytes) -> str:
+        """Devuelve texto str-compatible con su origen para que extraer conserve las sobrescrituras."""
+        texto, metodo, confianza = self._obtener_texto_con_metodo(contenido_pdf)
+        return _TextoConMetodo(texto, metodo, confianza)
 
     def extraer(self, contenido_pdf: bytes) -> FacturaParseadaDTO:
         texto = self._obtener_texto(contenido_pdf)
-        confianza_media_ocr = texto.confianza_media_ocr if isinstance(texto, _TextoConConfianza) else None
+        metodo_extraccion = texto.metodo_extraccion if isinstance(texto, _TextoConMetodo) else None
+        confianza_media_ocr = texto.confianza_media_ocr if isinstance(texto, _TextoConMetodo) else None
         distribuidora = self._validar_distribuidora(texto)
 
         periodo, contratada_punta, contratada_fp = self._extraer_periodo_y_potencias(texto)
@@ -91,6 +106,7 @@ class ExtractorFacturaEnMemoria:
             energia_registrada_reactiva_resto_kvarh=energia.reactiva_resto_kvarh,
             energia_registrada_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
             total_a_pagar_ars=importe_total,
+            metodo_extraccion=metodo_extraccion,
             confianza_media_ocr=confianza_media_ocr,
         )
 

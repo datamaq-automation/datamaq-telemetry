@@ -1,4 +1,6 @@
 # src/application/dtos/factura_dtos.py
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -144,6 +146,11 @@ class FacturaParseadaDTO(BaseModel):
             "Es una estimación del motor OCR, no la probabilidad de que el texto ni los campos de la factura "
             "se hayan interpretado correctamente. Es null cuando no se dispone de confianza OCR."
         ),
+    )
+    metodo_extraccion: Literal["texto_nativo", "ocr"] | None = Field(
+        default=None,
+        validation_alias="metodoExtraccion",
+        serialization_alias="metodoExtraccion",
     )
 
     model_config = ConfigDict(

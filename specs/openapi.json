@@ -50,7 +50,7 @@
           "Sistema"
         ],
         "summary": "Readiness Check",
-        "description": "Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.\n\nExpone `commit` (7 caracteres) del build desplegado, leído de `build_info.json`, para detectar\ndivergencia entre `main` y producción sin acceso a la VPS (#26). Es el mismo valor que `/health/build`.\n\nNota operativa: La indisponibilidad del servicio FastMCP (`mcp_activo: False`) se expone\ncomo métrica diagnóstica sin degradar el código HTTP a 503 para preservar la continuidad\noperativa de la ingesta y la API HTTP principal de telemetría.",
+        "description": "Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.\n\nPúblico / Anónimo: responde status ('ready'/'not_ready') y version semántica ('1.0.0').\nAutorizado (JWT o X-Observability-Token): responde además commit, diagnósticos de BD,\nmigraciones, datamaq-data, mqtt y lag de telemetría.",
         "operationId": "readiness_check_health_ready_get",
         "responses": {
           "200": {
@@ -68,7 +68,7 @@
           "Sistema"
         ],
         "summary": "Readiness Check",
-        "description": "Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.\n\nExpone `commit` (7 caracteres) del build desplegado, leído de `build_info.json`, para detectar\ndivergencia entre `main` y producción sin acceso a la VPS (#26). Es el mismo valor que `/health/build`.\n\nNota operativa: La indisponibilidad del servicio FastMCP (`mcp_activo: False`) se expone\ncomo métrica diagnóstica sin degradar el código HTTP a 503 para preservar la continuidad\noperativa de la ingesta y la API HTTP principal de telemetría.",
+        "description": "Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.\n\nPúblico / Anónimo: responde status ('ready'/'not_ready') y version semántica ('1.0.0').\nAutorizado (JWT o X-Observability-Token): responde además commit, diagnósticos de BD,\nmigraciones, datamaq-data, mqtt y lag de telemetría.",
         "operationId": "readiness_check_health_ready_head",
         "responses": {
           "200": {
@@ -126,7 +126,7 @@
           "Sistema"
         ],
         "summary": "Health Build",
-        "description": "Retorna información de la versión construida (commit y rama).",
+        "description": "Retorna información de la versión construida.\n\nPúblico / Anónimo: expone version semántica ('1.0.0') y status ('ok').\nAutorizado (JWT o X-Observability-Token): expone además commit y rama.",
         "operationId": "health_build_health_build_get",
         "responses": {
           "200": {
@@ -12901,21 +12901,41 @@
       },
       "BuildInfoResponseDTO": {
         "properties": {
-          "commit": {
+          "version": {
             "type": "string",
+            "title": "Version",
+            "default": "1.0.0"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "ok"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Commit"
           },
           "rama": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Rama"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "commit",
-          "rama"
-        ],
         "title": "BuildInfoResponseDTO"
       },
       "CalibracionDispositivoRequestDTO": {
@@ -16283,6 +16303,21 @@
             ],
             "title": "Confianzamediaocr",
             "description": "Promedio (de 0 a 100) de la confianza que Tesseract informa para las palabras reconocidas. Es una estimación del motor OCR, no la probabilidad de que el texto ni los campos de la factura se hayan interpretado correctamente. Es null cuando no se dispone de confianza OCR."
+          },
+          "metodoExtraccion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "texto_nativo",
+                  "ocr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metodoextraccion"
           }
         },
         "type": "object",
@@ -20846,6 +20881,17 @@
               }
             ],
             "title": "Api Expose Docs"
+          },
+          "OBSERVABILITY_TOKEN": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observability Token"
           },
           "DEBUG": {
             "anyOf": [

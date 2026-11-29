@@ -33,12 +33,14 @@ def client():
     app.dependency_overrides.clear()
 
 
-def test_parsear_pdf_exito(client):
+@pytest.mark.parametrize("metodo", ["texto_nativo", "ocr"])
+def test_parsear_pdf_exito(client, metodo):
     mock_use_case = MagicMock()
     mock_use_case.ejecutar.return_value = FacturaParseadaDTO(
         distribuidora="EDELAP",
         periodo="2024-11",
         total_a_pagar_ars=21031736.78,
+        metodo_extraccion=metodo,
     )
 
     client.app.dependency_overrides[get_parsear_factura_pdf_use_case] = lambda: mock_use_case
@@ -51,6 +53,7 @@ def test_parsear_pdf_exito(client):
     assert response.status_code == 200
     assert response.json()["distribuidora"] == "EDELAP"
     assert response.json()["totalAPagarArs"] == 21031736.78
+    assert response.json()["metodoExtraccion"] == metodo
     mock_use_case.ejecutar.assert_called_once_with(b"contenido PDF")
 
 
