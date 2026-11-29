@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.verificar_politica_pr import _entorno_sin_git_de_hook
+
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "deploy-local.sh"
 GIT_REAL = shutil.which("git") or "/usr/bin/git"
 
@@ -77,7 +79,14 @@ exit 0
 
     def _git(self, *args: str) -> str:
         """Ejecuta git en self.remoto. Si falla, el error incluye el stderr de git (antes se perdía)."""
-        r = subprocess.run([GIT_REAL, *args], cwd=self.remoto, capture_output=True, text=True)
+        # Sin GIT_DIR/GIT_INDEX_FILE del hook: git debe operar sobre self.remoto (#400, hallazgo de #213).
+        r = subprocess.run(
+            [GIT_REAL, *args],
+            cwd=self.remoto,
+            capture_output=True,
+            text=True,
+            env=_entorno_sin_git_de_hook(),
+        )
         if r.returncode != 0:
             raise RuntimeError(
                 f"git {' '.join(args)} falló (código {r.returncode}) en {self.remoto}: {r.stderr.strip()} "
