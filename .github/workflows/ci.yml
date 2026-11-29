@@ -28,6 +28,15 @@ jobs:
       - name: "Higiene runner: limpiar archivos no versionados de runs anteriores (#397)"
         run: git clean -ffdx -e .venv -e data
 
+      - name: "Política de PR: formato, capas y tamaño (CI-8, #213)"
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          mkdir -p reports
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
+          python3 scripts/verificar_politica_pr.py --base "origin/${{ github.base_ref }}" --head HEAD --cuerpo-archivo "$RUNNER_TEMP/pr_body.md" --salida-json reports/politica-pr.json
+
       - name: "Guard: sin .env reales trackeados (D-2)"
         run: bash scripts/guard_secrets.sh
 
