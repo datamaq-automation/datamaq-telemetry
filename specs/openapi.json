@@ -16289,6 +16289,21 @@
           "totalAPagarArs": {
             "type": "number",
             "title": "Totalapagarars"
+          },
+          "metodoExtraccion": {
+            "anyOf": [
+              {
+                "enum": [
+                  "texto_nativo",
+                  "ocr"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metodoextraccion"
           }
         },
         "type": "object",

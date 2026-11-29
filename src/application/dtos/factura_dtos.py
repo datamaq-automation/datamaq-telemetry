@@ -1,4 +1,6 @@
 # src/application/dtos/factura_dtos.py
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -132,6 +134,11 @@ class FacturaParseadaDTO(BaseModel):
     total_a_pagar_ars: float = Field(
         validation_alias="totalAPagarArs",
         serialization_alias="totalAPagarArs",
+    )
+    metodo_extraccion: Literal["texto_nativo", "ocr"] | None = Field(
+        default=None,
+        validation_alias="metodoExtraccion",
+        serialization_alias="metodoExtraccion",
     )
 
     model_config = ConfigDict(
