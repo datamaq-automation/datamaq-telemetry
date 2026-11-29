@@ -59,38 +59,31 @@ exit 0
         )
         _escribir_stub(self.venv / "alembic", 'echo "alembic $*" >> "$LOG"')
 
-        # Configurar repo git real en self.remoto
-        subprocess.run([GIT_REAL, "init", "-b", "main"], cwd=self.remoto, check=True, capture_output=True)
-        subprocess.run(
-            [GIT_REAL, "config", "user.name", "Test"],
-            cwd=self.remoto,
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            [GIT_REAL, "config", "user.email", "test@test.local"],
-            cwd=self.remoto,
-            check=True,
-            capture_output=True,
-        )
+        # Repo git real en self.remoto. Cada llamada usa cwd=self.remoto y levanta el stderr si falla (#400).
+        self._git("init", "-b", "main")
+        # Aislamiento: git debe resolver el repo de self.remoto y no uno externo (p. ej. el del proyecto).
+        raiz = Path(self._git("rev-parse", "--show-toplevel").strip()).resolve()
+        assert raiz == self.remoto.resolve(), f"git resuelve otro repo: {raiz} (esperado {self.remoto})"
+        self._git("config", "user.name", "Test")
+        self._git("config", "user.email", "test@test.local")
 
         (self.remoto / "version.txt").write_text("v1", encoding="utf-8")
         (self.remoto / "requirements.lock").write_text("pkg==1.0", encoding="utf-8")
         (self.remoto / ".env").write_text("DB_HOST=127.0.0.1\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\n", encoding="utf-8")
 
-        subprocess.run([GIT_REAL, "add", "."], cwd=self.remoto, check=True, capture_output=True)
-        subprocess.run(
-            [GIT_REAL, "commit", "-m", "init"],
-            cwd=self.remoto,
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            [GIT_REAL, "tag", "v2026.11.28"],
-            cwd=self.remoto,
-            check=True,
-            capture_output=True,
-        )
+        self._git("add", ".")
+        self._git("commit", "-m", "init")
+        self._git("tag", "v2026.11.28")
+
+    def _git(self, *args: str) -> str:
+        """Ejecuta git en self.remoto. Si falla, el error incluye el stderr de git (antes se perdía)."""
+        r = subprocess.run([GIT_REAL, *args], cwd=self.remoto, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(
+                f"git {' '.join(args)} falló (código {r.returncode}) en {self.remoto}: {r.stderr.strip()} "
+                f"| stdout: {r.stdout.strip()}"
+            )
+        return r.stdout
 
     def correr(self, *args: str, **env_vars: str) -> subprocess.CompletedProcess[str]:
         env = {
