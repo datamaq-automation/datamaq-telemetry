@@ -1,3 +1,4 @@
+# tests/unit/test_factura_parseada_dto.py
 import math
 
 import pytest
@@ -32,9 +33,7 @@ def test_confianza_media_ocr_rechaza_valores_fuera_de_rango_o_no_finitos(confian
 
 
 def test_esquema_aclara_que_la_confianza_no_es_una_probabilidad():
-    descripcion = FacturaParseadaDTO.model_json_schema(by_alias=True)["properties"]["confianzaMediaOcr"][
-        "description"
-    ]
+    descripcion = FacturaParseadaDTO.model_json_schema(by_alias=True)["properties"]["confianzaMediaOcr"]["description"]
 
     assert "Tesseract" in descripcion
     assert "no la probabilidad" in descripcion

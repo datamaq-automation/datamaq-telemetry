@@ -63,9 +63,7 @@ def _post(cliente: TestClient, contenido: bytes):
 class OcrSimulado:
     """Sustituye al OCR de PDF escaneado: registra las llamadas y devuelve un texto o lanza un error."""
 
-    def __init__(
-        self, texto: str = "", error: Exception | None = None, confianza_media: float | None = None
-    ) -> None:
+    def __init__(self, texto: str = "", error: Exception | None = None, confianza_media: float | None = None) -> None:
         self.texto = texto
         self.error = error
         self.confianza_media = confianza_media

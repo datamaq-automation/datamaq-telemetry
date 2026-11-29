@@ -44,9 +44,7 @@ ENERGIA_SIMULADA = SimpleNamespace(
 class OcrSimulado:
     """Función OCR falsa que registra sus llamadas y devuelve un texto o lanza una excepción."""
 
-    def __init__(
-        self, texto: str = "", error: Exception | None = None, confianza_media: float | None = None
-    ) -> None:
+    def __init__(self, texto: str = "", error: Exception | None = None, confianza_media: float | None = None) -> None:
         self.texto = texto
         self.error = error
         self.confianza_media = confianza_media
