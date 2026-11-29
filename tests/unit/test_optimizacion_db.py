@@ -642,6 +642,7 @@ def test_heartbeat_throttling_60s():
     use_case.ejecutar(
         "m/wifi/AABB11223344/inst",
         {"timestamp": t0.isoformat(), "phase_r": {"voltage_V": 220.0}},
+        hora_recepcion=t0,
     )
     assert repo_disp.guardar_calls == 1
     assert repo_disp.actualizar_heartbeat_calls == 0
@@ -651,6 +652,7 @@ def test_heartbeat_throttling_60s():
         use_case.ejecutar(
             "m/wifi/AABB11223344/inst",
             {"timestamp": (t0 + timedelta(seconds=i * 2)).isoformat(), "phase_r": {"voltage_V": 220.0}},
+            hora_recepcion=t0 + timedelta(seconds=i * 2),
         )
 
     # El guardado en la tabla devices NO debe repetirse en cada frame (se mantiene en 1)
@@ -661,6 +663,7 @@ def test_heartbeat_throttling_60s():
     use_case.ejecutar(
         "m/wifi/AABB11223344/inst",
         {"timestamp": (t0 + timedelta(seconds=65)).isoformat(), "phase_r": {"voltage_V": 220.0}},
+        hora_recepcion=t0 + timedelta(seconds=65),
     )
 
     # El refresco de heartbeat se persiste vía actualizar_heartbeat() (UPDATE parcial), no
