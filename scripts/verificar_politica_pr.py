@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
@@ -194,8 +195,31 @@ def evaluar(
     }
 
 
+VARIABLES_GIT_DE_HOOK = (
+    "GIT_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+)
+
+
+def _entorno_sin_git_de_hook() -> dict[str, str]:
+    """Quita las variables GIT_* que exporta un hook (p. ej. pre-push): si no, git lee el repo del hook y no el de `cwd`."""
+    return {k: v for k, v in os.environ.items() if k not in VARIABLES_GIT_DE_HOOK}
+
+
 def _git(*args: str, cwd: str | None = None) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True, cwd=cwd).stdout
+    return subprocess.run(
+        ["git", *args],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=cwd,
+        env=_entorno_sin_git_de_hook(),
+    ).stdout
 
 
 def leer_commits(base: str, head: str, cwd: str | None = None) -> list[Commit]:

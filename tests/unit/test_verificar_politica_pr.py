@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 import pytest
 
 from scripts.verificar_politica_pr import (
+    VARIABLES_GIT_DE_HOOK,
     Commit,
+    _entorno_sin_git_de_hook,
     es_excluido_del_tamano,
     evaluar,
     leer_commits,
@@ -184,13 +186,30 @@ def test_salida_tiene_los_campos_del_subconjunto_con_1():
 
 
 def _git(repo, *args):
-    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
+    subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_entorno_sin_git_de_hook(),
+    )
 
 
-def test_lectura_desde_git_real_detecta_formato_y_capas(tmp_path):
+def test_lectura_desde_git_real_detecta_formato_y_capas(monkeypatch, tmp_path):
+    # Un hook pre-push exporta GIT_DIR/GIT_INDEX_FILE: sin quitarlos, estos git tocan el repo del hook (#213).
+    for variable in VARIABLES_GIT_DE_HOOK:
+        monkeypatch.delenv(variable, raising=False)
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "develop")
+    toplevel = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--show-toplevel"],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_entorno_sin_git_de_hook(),
+    ).stdout.strip()
+    assert toplevel == str(repo.resolve())
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "user.email", "test@test.local")
     (repo / "src").mkdir()
