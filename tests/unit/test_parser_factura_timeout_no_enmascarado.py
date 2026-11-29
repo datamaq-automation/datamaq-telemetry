@@ -5,6 +5,7 @@ import pytest
 
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.pdfplumber import parser_factura_distribuidora as pfd
+from src.infrastructure.pdfplumber.factura_parser_factory import FacturaParserFactory
 
 PDF_BASURA = b"esto no es un pdf " * 50
 
@@ -78,3 +79,43 @@ def test_error_inesperado_se_propaga_sin_envolverse(monkeypatch):
 
     with pytest.raises(ValueError, match="bug interno"):
         pfd._extraer_texto_desde_bytes(PDF_BASURA)
+
+
+def test_factory_detectar_y_crear_propaga_el_timeout(monkeypatch, tmp_path):
+    monkeypatch.setattr(pfd.pdfplumber, "open", _abrir_que_agota_el_tiempo)
+    ruta = tmp_path / "factura.pdf"
+    ruta.write_bytes(PDF_BASURA)
+
+    with pytest.raises(TimeoutError) as info:
+        FacturaParserFactory.detectar_y_crear(ruta)
+
+    assert not isinstance(info.value, FacturaDistribuidoraIlegibleError)
+
+
+def test_cammesa_parsear_propaga_el_timeout(monkeypatch, tmp_path):
+    monkeypatch.setattr(pfd.pdfplumber, "open", _abrir_que_agota_el_tiempo)
+    ruta = tmp_path / "factura.pdf"
+    ruta.write_bytes(PDF_BASURA)
+
+    with pytest.raises(TimeoutError) as info:
+        pfd.ParserFacturaEnergiaCammesa().parsear(str(ruta), "planta-test")
+
+    assert not isinstance(info.value, FacturaDistribuidoraIlegibleError)
+
+
+def test_cammesa_pdf_sin_paginas_sigue_siendo_factura_ilegible(monkeypatch, tmp_path):
+    class _PdfSinPaginas:
+        pages = ()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(pfd.pdfplumber, "open", lambda *a, **k: _PdfSinPaginas())
+    ruta = tmp_path / "vacio.pdf"
+    ruta.write_bytes(PDF_BASURA)
+
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="vacío"):
+        pfd.ParserFacturaEnergiaCammesa().parsear(str(ruta), "planta-test")

@@ -15,6 +15,7 @@ import pdfplumber
 from src.domain.sge.ports import ParserFacturaDistribuidoraPort
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
+    _ERRORES_DE_LECTURA_PDF,
     ParserFacturaEnergiaCammesa,
     ParserFacturaPotenciaEdelap,
 )
@@ -58,9 +59,9 @@ class FacturaParserFactory:
                     if t:
                         texto_paginas.append(t.upper())
                 texto_completo = "\n".join(texto_paginas)
-        except Exception as e:
-            if isinstance(e, FacturaDistribuidoraIlegibleError):
-                raise
+        except TimeoutError:
+            raise
+        except _ERRORES_DE_LECTURA_PDF as e:
             raise FacturaDistribuidoraIlegibleError(f"Error al abrir o leer el PDF: {e}") from e
 
         if "CAMMESA" in texto_completo or "MERCADO ELECTRICO MAYORISTA" in texto_completo:

@@ -407,6 +407,19 @@ def _extraer_neto_total_impuestos(
     return imp_neto, imp_total, imp_impuestos
 
 
+def _palabras_primera_pagina(ruta_pdf: str) -> list[dict]:
+    """Palabras con posición de la primera página. Un PDF sin páginas es ilegible (#457)."""
+    try:
+        with pdfplumber.open(ruta_pdf) as pdf:
+            if not pdf.pages:
+                raise FacturaDistribuidoraIlegibleError("El archivo PDF está vacío.")
+            return pdf.pages[0].extract_words()
+    except TimeoutError:
+        raise
+    except _ERRORES_DE_LECTURA_PDF as e:
+        raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF '{ruta_pdf}': {e}") from e
+
+
 class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
     """Extrae los campos de ENERGÍA y DESGLOSE REGULATORIO de una factura de CAMMESA (MEM).
 
@@ -422,11 +435,7 @@ class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
     """
 
     def parsear(self, ruta_pdf: str, planta_id: str) -> FacturaDistribuidora:
-        try:
-            with pdfplumber.open(ruta_pdf) as pdf:
-                palabras = pdf.pages[0].extract_words()
-        except Exception as e:
-            raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF '{ruta_pdf}': {e}") from e
+        palabras = _palabras_primera_pagina(ruta_pdf)
 
         def _fila(top: float, tolerancia: float = 1.5) -> list[dict]:
             return sorted((p for p in palabras if abs(p["top"] - top) <= tolerancia), key=lambda p: p["x0"])
