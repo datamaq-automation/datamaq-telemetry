@@ -155,7 +155,7 @@ def _extraer_neto_total_impuestos(
     return imp_neto, imp_total, imp_impuestos
 
 
-def _extraer_datos_principales_cammesa(
+def extraer_datos_principales_cammesa(
     palabras: list[dict],
     ruta_pdf: str,
 ) -> tuple[str, float, float, str]:
@@ -212,7 +212,7 @@ def _extraer_datos_principales_cammesa(
     )
 
 
-def _extraer_desglose_cammesa(
+def extraer_desglose_cammesa(
     palabras: list[dict],
 ) -> tuple[
     float | None,
@@ -221,7 +221,7 @@ def _extraer_desglose_cammesa(
     float | None,
     float | None,
     float | None,
-    float | None,
+    float,
     float | None,
 ]:
     """Extrae potencia, adicionales, transporte, otros cargos, neto, total e impuestos."""

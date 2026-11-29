@@ -7,8 +7,9 @@ contenido del documento PDF.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar, cast
 
 import pdfplumber
 
@@ -18,6 +19,8 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     ParserFacturaEnergiaCammesa,
     ParserFacturaPotenciaEdelap,
 )
+
+_abrir_pdf: Callable[..., Any] = cast(Callable[..., Any], getattr(pdfplumber, "open"))  # noqa: B009
 
 
 class FacturaParserFactory:
@@ -64,7 +67,7 @@ class FacturaParserFactory:
             raise FacturaDistribuidoraIlegibleError(f"El archivo no existe: {ruta}")
 
         try:
-            with pdfplumber.open(ruta) as pdf:
+            with _abrir_pdf(ruta) as pdf:
                 if not pdf.pages:
                     raise FacturaDistribuidoraIlegibleError(f"El archivo PDF está vacío: {ruta}")
 

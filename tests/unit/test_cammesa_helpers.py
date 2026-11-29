@@ -1,11 +1,13 @@
+"""Tests para tests/unit/test_cammesa_helpers.py."""
+
 import pytest
 
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.pdfplumber.cammesa_helpers import (
-    _extraer_datos_principales_cammesa,
-    _extraer_desglose_cammesa,
     _numero_ar,
     _numero_coma,
+    extraer_datos_principales_cammesa,
+    extraer_desglose_cammesa,
 )
 
 
@@ -32,7 +34,7 @@ def test_extrae_datos_principales_cammesa():
         _palabra("2024-12345678", 400, 10),
     ]
 
-    assert _extraer_datos_principales_cammesa(palabras, "factura.pdf") == (
+    assert extraer_datos_principales_cammesa(palabras, "factura.pdf") == (
         "2024-01",
         1234567,
         1234567.89,
@@ -62,7 +64,7 @@ def test_extrae_desglose_cammesa_y_suma_cargos_intermedios():
         _palabra("1.600,00", 600, 90),
     ]
 
-    assert _extraer_desglose_cammesa(palabras) == (
+    assert extraer_desglose_cammesa(palabras) == (
         1230,
         1234.56,
         100,
@@ -76,12 +78,12 @@ def test_extrae_desglose_cammesa_y_suma_cargos_intermedios():
 
 def test_requiere_etiquetas_principales_cammesa():
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="etiquetas obligatorias"):
-        _extraer_datos_principales_cammesa([], "factura.pdf")
+        extraer_datos_principales_cammesa([], "factura.pdf")
 
 
 def test_requiere_importe_total_cammesa():
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="importe total"):
-        _extraer_desglose_cammesa([])
+        extraer_desglose_cammesa([])
 
 
 @pytest.mark.parametrize(
