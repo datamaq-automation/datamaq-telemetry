@@ -97,9 +97,8 @@ def alias_de_dependencias() -> dict[str, list[str]]:
     return alias
 
 
-def dependencias_de(funcion: ast.FunctionDef) -> list[str]:
+def dependencias_de(funcion: ast.FunctionDef, alias: dict[str, list[str]]) -> list[str]:
     nombres: list[str] = []
-    alias = alias_de_dependencias()
     for argumento in [*funcion.args.args, *funcion.args.kwonlyargs]:
         if argumento.annotation is not None:
             nombres += [n for n in map(nombre_de_depends, ast.walk(argumento.annotation)) if n]
@@ -172,6 +171,8 @@ def config_del_router(arbol: ast.Module) -> tuple[str, list[str]]:
 def endpoints(roles: list[str]) -> list[Endpoint]:
     guards = guards_de_rol(roles)
     auxiliares = indice_de_funciones_auxiliares()
+    # El alias se calcula una vez por corrida: parsear todos los módulos por cada función era el cuello de tiempo (#453).
+    alias = alias_de_dependencias()
     resultado: list[Endpoint] = []
     for archivo in sorted(RUTAS_DIR.glob("*_router.py")):
         arbol = ast.parse(archivo.read_text(encoding="utf-8"))
@@ -208,7 +209,7 @@ def endpoints(roles: list[str]) -> list[Endpoint]:
                 while funciones:
                     actual = funciones.pop()
                     ep.chequeo_manual = ep.chequeo_manual or hay_chequeo_manual(actual)
-                    nombres += dependencias_de(actual)
+                    nombres += dependencias_de(actual, alias)
                     while nombres:
                         nombre = nombres.pop()
                         if nombre in visto:
