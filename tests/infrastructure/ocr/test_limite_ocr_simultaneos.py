@@ -11,6 +11,7 @@ import pytest
 
 from src.domain.telemetria.exceptions import OcrNoDisponibleError, OcrTiempoExcedidoError
 from src.infrastructure.ocr import texto_pdf_escaneado as modulo
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 
 ESPERA_MAXIMA_S = 5
 ENSAYOS_DE_CARRERA = 400
@@ -75,6 +76,67 @@ def test_sin_saturacion_devuelve_el_texto_del_ocr(monkeypatch):
 
     assert modulo.crear_extractor_pdf_escaneado(2)(b"pdf") == "texto reconocido"
     assert ocr.llamadas == 1
+
+
+def test_modo_detallado_devuelve_resultado_ocr_sin_cambiar_el_modo_predeterminado(monkeypatch):
+    resultado = ResultadoOcr(texto="texto reconocido", confianza_media=86.5)
+    llamadas: list[bytes] = []
+    monkeypatch.setattr(modulo, "reconocer_pdf_escaneado", lambda pdf: llamadas.append(pdf) or resultado)
+
+    assert modulo.crear_extractor_pdf_escaneado(2, detallado=True)(b"pdf") == resultado
+    assert llamadas == [b"pdf"]
+
+
+def test_modo_detallado_rechaza_una_llamada_si_el_semaforo_compartido_esta_lleno(monkeypatch):
+    resultado = ResultadoOcr(texto="texto reconocido", confianza_media=86.5)
+    dentro = threading.Event()
+    liberar = threading.Event()
+    llamadas: list[bytes] = []
+
+    def reconocer(contenido_pdf: bytes) -> ResultadoOcr:
+        llamadas.append(contenido_pdf)
+        dentro.set()
+        assert liberar.wait(ESPERA_MAXIMA_S), "el test no liberó el OCR detallado a tiempo"
+        return resultado
+
+    monkeypatch.setattr(modulo, "reconocer_pdf_escaneado", reconocer)
+    extraer_detallado = modulo.crear_extractor_pdf_escaneado(1, detallado=True)
+    resultados: list = []
+    hilo = _en_hilo(extraer_detallado, resultados, b"primer-pdf")
+
+    try:
+        assert dentro.wait(ESPERA_MAXIMA_S), "el primer OCR detallado no llegó a iniciarse"
+        with pytest.raises(OcrNoDisponibleError, match="OCR está ocupado"):
+            extraer_detallado(b"segundo-pdf")
+        assert llamadas == [b"primer-pdf"]
+    finally:
+        liberar.set()
+        hilo.join(timeout=ESPERA_MAXIMA_S)
+
+    assert not hilo.is_alive(), "el primer OCR detallado no terminó"
+    assert resultados == [resultado]
+
+
+def test_el_cupo_detallado_se_libera_tras_un_ocr_que_falla(monkeypatch):
+    error = RuntimeError("fallo detallado")
+    resultado = ResultadoOcr(texto="texto reconocido", confianza_media=86.5)
+    llamadas = 0
+
+    def reconocer(contenido_pdf: bytes) -> ResultadoOcr:
+        nonlocal llamadas
+        llamadas += 1
+        if llamadas == 1:
+            raise error
+        return resultado
+
+    monkeypatch.setattr(modulo, "reconocer_pdf_escaneado", reconocer)
+    extraer = modulo.crear_extractor_pdf_escaneado(1, detallado=True)
+
+    with pytest.raises(RuntimeError, match="fallo detallado"):
+        extraer(b"pdf")
+
+    assert extraer(b"pdf") == resultado
+    assert llamadas == 2
 
 
 @pytest.mark.parametrize("tope", [0, -1])

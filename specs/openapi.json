@@ -16290,14 +16290,28 @@
             "type": "number",
             "title": "Totalapagarars"
           },
+          "confianzaMediaOcr": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confianzamediaocr",
+            "description": "Promedio (de 0 a 100) de la confianza que Tesseract informa para las palabras reconocidas. Es una estimación del motor OCR, no la probabilidad de que el texto ni los campos de la factura se hayan interpretado correctamente. Es null cuando no se dispone de confianza OCR."
+          },
           "metodoExtraccion": {
             "anyOf": [
               {
+                "type": "string",
                 "enum": [
                   "texto_nativo",
                   "ocr"
-                ],
-                "type": "string"
+                ]
               },
               {
                 "type": "null"

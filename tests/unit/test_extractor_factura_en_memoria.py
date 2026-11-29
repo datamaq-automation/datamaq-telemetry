@@ -8,6 +8,7 @@ from src.domain.telemetria.exceptions import (
     OcrNoDisponibleError,
     OcrTiempoExcedidoError,
 )
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.pdfplumber import extractor_factura_en_memoria as modulo
 
 # Textos de al menos 50 caracteres: con menos, el extractor los trataría como texto nativo insuficiente y
@@ -43,15 +44,18 @@ ENERGIA_SIMULADA = SimpleNamespace(
 class OcrSimulado:
     """Función OCR falsa que registra sus llamadas y devuelve un texto o lanza una excepción."""
 
-    def __init__(self, texto: str = "", error: Exception | None = None) -> None:
+    def __init__(self, texto: str = "", error: Exception | None = None, confianza_media: float | None = None) -> None:
         self.texto = texto
         self.error = error
+        self.confianza_media = confianza_media
         self.llamadas: list[bytes] = []
 
-    def __call__(self, contenido_pdf: bytes) -> str:
+    def __call__(self, contenido_pdf: bytes) -> str | ResultadoOcr:
         self.llamadas.append(contenido_pdf)
         if self.error is not None:
             raise self.error
+        if self.confianza_media is not None:
+            return ResultadoOcr(self.texto, self.confianza_media)
         return self.texto
 
 
@@ -123,6 +127,7 @@ def test_extrae_factura_edelap_y_separa_energia_registrada(monkeypatch):
     resultado = extractor.extraer(b"PDF simulado")
 
     _verificar_factura_edelap(resultado)
+    assert resultado.confianza_media_ocr is None
 
 
 # --- Fallback OCR -----------------------------------------------------------------------------------------------
@@ -160,7 +165,20 @@ def test_con_texto_nativo_insuficiente_se_usa_el_ocr_y_su_texto_alimenta_el_pars
 
     _verificar_factura_edelap(resultado)
     assert resultado.metodo_extraccion == "ocr"
+    assert resultado.confianza_media_ocr is None
     assert ocr.llamadas == [b"PDF escaneado"]
+
+
+def test_con_ocr_detallado_se_propaga_la_confianza_media(monkeypatch):
+    _simular_texto_nativo(monkeypatch, "")
+    _simular_edelap(monkeypatch)
+    ocr = OcrSimulado(texto=TEXTO_FACTURA_EDELAP, confianza_media=87.5)
+
+    resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF escaneado")
+
+    _verificar_factura_edelap(resultado)
+    assert resultado.metodo_extraccion == "ocr"
+    assert resultado.confianza_media_ocr == 87.5
 
 
 def test_el_ocr_se_invoca_una_sola_vez_por_extraccion(monkeypatch):
