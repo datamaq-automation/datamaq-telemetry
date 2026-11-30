@@ -7,8 +7,8 @@ from unittest.mock import Mock
 import pytest
 from PIL import Image
 
+import src.infrastructure.ocr.procesador_factura_ocr as modulo
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError, OcrTiempoExcedidoError
-from src.infrastructure.ocr import procesador_factura_ocr as modulo
 from src.infrastructure.ocr.clasificador_paginas import ResultadoPagina, TipoPagina
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     ParserFacturaEnergiaCammesa,
