@@ -50,6 +50,7 @@ def test_no_calcula_compensacion_sin_cos_phi(use_case):
     resultado = use_case.ejecutar(factura)
 
     assert resultado.potencia_reactiva_compensacion_kvar is None
+    assert resultado.ahorro_mensual_estimado_ars is None
 
 
 def test_informa_recargos_sin_presentarlos_como_ahorro(use_case):
