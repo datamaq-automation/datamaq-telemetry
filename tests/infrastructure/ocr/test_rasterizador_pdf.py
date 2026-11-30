@@ -15,6 +15,7 @@ from src.infrastructure.ocr.rasterizador_pdf import (
     DPI_MAXIMO,
     DPI_POR_DEFECTO,
     MAX_PAGINAS_POR_DEFECTO,
+    rasterizar_paginas_pdf,
     rasterizar_pdf,
 )
 
@@ -62,6 +63,37 @@ def test_rasteriza_pdf_de_varias_paginas_en_orden():
     assert len({p.size for p in paginas}) == 1  # todas del mismo tamaño
     assert paginas[0].tobytes() != paginas[1].tobytes()  # cada página dice algo distinto
     assert paginas[1].tobytes() != paginas[2].tobytes()
+
+
+def test_rasteriza_solo_paginas_seleccionadas_y_conserva_indices():
+    paginas = rasterizar_paginas_pdf(_pdf(6), [4, 0, 2], dpi=72)
+    assert list(paginas) == [4, 0, 2]
+    assert all(isinstance(imagen, Image.Image) for imagen in paginas.values())
+    assert paginas[4].tobytes() != paginas[0].tobytes()
+    assert paginas[0].tobytes() != paginas[2].tobytes()
+
+
+def test_rasteriza_cantidad_seleccionada_sin_limitar_total_del_pdf():
+    paginas = rasterizar_paginas_pdf(_pdf(6), [5], dpi=72)
+    assert list(paginas) == [5]
+    assert paginas[5].mode == "RGB"
+    _assert_tamano_a4(paginas[5], 72)
+
+
+def test_rechaza_mas_paginas_seleccionadas_que_el_limite_ocr():
+    with pytest.raises(FacturaDistribuidoraIlegibleError, match="límite"):
+        rasterizar_paginas_pdf(_pdf(6), [0, 1, 2, 3, 4, 5], dpi=72)
+
+
+def test_rechaza_indice_seleccionado_fuera_de_rango():
+    with pytest.raises(ValueError, match="fuera de rango"):
+        rasterizar_paginas_pdf(_pdf(3), [3], dpi=72)
+
+
+@pytest.mark.parametrize("indices", [[-1], [1, 1], [True]])
+def test_rechaza_indices_seleccionados_invalidos(indices):
+    with pytest.raises(ValueError):
+        rasterizar_paginas_pdf(_pdf(3), indices, dpi=72)
 
 
 @pytest.mark.parametrize("dpi", [72, 150, 300])
