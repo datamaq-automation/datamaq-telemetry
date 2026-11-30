@@ -8,17 +8,20 @@ contenido del documento PDF.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import pdfplumber
 
 from src.domain.sge.ports import ParserFacturaDistribuidoraPort
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
-    _ERRORES_DE_LECTURA_PDF,
     ParserFacturaEnergiaCammesa,
     ParserFacturaPotenciaEdelap,
 )
+
+
+def _abrir_pdf(*args: Any, **kwargs: Any) -> Any:
+    return pdfplumber.open(*args, **kwargs)
 
 
 class FacturaParserFactory:
@@ -42,28 +45,9 @@ class FacturaParserFactory:
         return parser_cls()
 
     @classmethod
-    def detectar_y_crear(cls, ruta_pdf: str | Path) -> ParserFacturaDistribuidoraPort:
-        """Analiza las primeras páginas del PDF y resuelve el parser adecuado según firmas de texto."""
-        ruta = Path(ruta_pdf)
-        if not ruta.is_file():
-            raise FacturaDistribuidoraIlegibleError(f"El archivo no existe: {ruta}")
-
-        try:
-            with pdfplumber.open(ruta) as pdf:
-                if not pdf.pages:
-                    raise FacturaDistribuidoraIlegibleError(f"El archivo PDF está vacío: {ruta}")
-
-                texto_paginas = []
-                for p in pdf.pages[:2]:
-                    t = p.extract_text()
-                    if t:
-                        texto_paginas.append(t.upper())
-                texto_completo = "\n".join(texto_paginas)
-        except TimeoutError:
-            raise
-        except _ERRORES_DE_LECTURA_PDF as e:
-            raise FacturaDistribuidoraIlegibleError(f"Error al abrir o leer el PDF: {e}") from e
-
+    def crear_por_texto(cls, texto: str) -> ParserFacturaDistribuidoraPort:
+        """Selecciona el parser según las firmas presentes en un texto."""
+        texto_completo = texto.upper()
         if "CAMMESA" in texto_completo or "MERCADO ELECTRICO MAYORISTA" in texto_completo:
             return ParserFacturaEnergiaCammesa()
 
@@ -71,6 +55,39 @@ class FacturaParserFactory:
             return ParserFacturaPotenciaEdelap()
 
         raise FacturaDistribuidoraIlegibleError(
-            f"No se pudo determinar la distribuidora emisora de la factura en {ruta.name}. "
+            "No se pudo determinar la distribuidora emisora de la factura. "
             "Especifique el tipo manualmente con --tipo (potencia/energia)."
         )
+
+    @classmethod
+    def detectar_y_crear(cls, ruta_pdf: str | Path) -> ParserFacturaDistribuidoraPort:
+        """Analiza las primeras páginas del PDF y resuelve el parser adecuado según sus firmas."""
+        ruta = Path(ruta_pdf)
+        if not ruta.is_file():
+            raise FacturaDistribuidoraIlegibleError(f"El archivo no existe: {ruta}")
+
+        try:
+            with _abrir_pdf(ruta) as pdf:
+                if not pdf.pages:
+                    raise FacturaDistribuidoraIlegibleError(f"El archivo PDF está vacío: {ruta}")
+
+                texto_paginas = []
+                for pagina in pdf.pages[:2]:
+                    texto = pagina.extract_text()
+                    if texto:
+                        texto_paginas.append(texto)
+                texto_completo = "\n".join(texto_paginas)
+        except TimeoutError:
+            raise
+        except Exception as exc:
+            if isinstance(exc, FacturaDistribuidoraIlegibleError):
+                raise
+            raise FacturaDistribuidoraIlegibleError(f"Error al abrir o leer el PDF: {exc}") from exc
+
+        try:
+            return cls.crear_por_texto(texto_completo)
+        except FacturaDistribuidoraIlegibleError as exc:
+            raise FacturaDistribuidoraIlegibleError(
+                f"No se pudo determinar la distribuidora emisora de la factura en {ruta.name}. "
+                "Especifique el tipo manualmente con --tipo (potencia/energia)."
+            ) from exc
