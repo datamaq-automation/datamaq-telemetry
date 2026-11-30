@@ -11,6 +11,15 @@ from src.infrastructure.fastapi.server import create_app
 class TestSmokePostDeploy:
     """Suite de smoke tests: validación rápida post-deploy."""
 
+    def _crear_cliente(self, auth: bool = True) -> TestClient:
+        app = create_app()
+        if auth:
+            from src.infrastructure.settings.config import Settings, get_settings
+
+            app.dependency_overrides[get_settings] = lambda: Settings(OBSERVABILITY_TOKEN="smoke-obs-test")
+            return TestClient(app, headers={"X-Observability-Token": "smoke-obs-test"})
+        return TestClient(app)
+
     def test_health_ready_returns_200_ok(self):
         """GET /health/ready responde con status 200 cuando todo está listo."""
         with (
@@ -28,8 +37,7 @@ class TestSmokePostDeploy:
                 return_value=MagicMock(esta_conectado=lambda: True),
             ),
         ):
-            app = create_app()
-            client = TestClient(app)
+            client = self._crear_cliente()
             response = client.get("/health/ready")
 
             assert response.status_code == 200
@@ -51,8 +59,7 @@ class TestSmokePostDeploy:
                 return_value=MagicMock(esta_conectado=lambda: True),
             ),
         ):
-            app = create_app()
-            client = TestClient(app)
+            client = self._crear_cliente()
             response = client.get("/health/ready")
 
             data = response.json()
@@ -79,8 +86,7 @@ class TestSmokePostDeploy:
                 return_value={"valido": True, "organizaciones": 1, "plantas_totales": 5},
             ),
         ):
-            app = create_app()
-            client = TestClient(app)
+            client = self._crear_cliente()
             response = client.get("/health/ready")
 
             assert response.status_code == 503
@@ -101,8 +107,7 @@ class TestSmokePostDeploy:
                 return_value={"valido": False, "razon": "sin_organizaciones"},
             ),
         ):
-            app = create_app()
-            client = TestClient(app)
+            client = self._crear_cliente()
             response = client.get("/health/ready")
 
             assert response.status_code == 503
@@ -150,8 +155,7 @@ class TestSmokePostDeploy:
             ),
         ):
             caplog.set_level(logging.CRITICAL)
-            app = create_app()
-            client = TestClient(app)
+            client = self._crear_cliente()
             client.get("/health/ready")
 
             critical_logs = [record for record in caplog.records if record.levelname == "CRITICAL"]
@@ -170,8 +174,7 @@ class TestSmokePostDeploy:
                 return_value={"valido": True, "organizaciones": 1, "plantas_totales": 5},
             ),
         ):
-            app = create_app()
-            client = TestClient(app)
+            client = self._crear_cliente()
             rutas_criticas = ["/health/ready", "/health/live", "/health"]
             for ruta in rutas_criticas:
                 response = client.get(ruta)

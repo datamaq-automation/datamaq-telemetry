@@ -7,9 +7,8 @@ contenido del documento PDF.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 import pdfplumber
 
@@ -20,7 +19,9 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     ParserFacturaPotenciaEdelap,
 )
 
-_abrir_pdf: Callable[..., Any] = cast(Callable[..., Any], getattr(pdfplumber, "open"))  # noqa: B009
+
+def _abrir_pdf(*args: Any, **kwargs: Any) -> Any:
+    return pdfplumber.open(*args, **kwargs)
 
 
 class FacturaParserFactory:
@@ -47,7 +48,6 @@ class FacturaParserFactory:
     def crear_por_texto(cls, texto: str) -> ParserFacturaDistribuidoraPort:
         """Selecciona el parser según las firmas presentes en un texto."""
         texto_completo = texto.upper()
-
         if "CAMMESA" in texto_completo or "MERCADO ELECTRICO MAYORISTA" in texto_completo:
             return ParserFacturaEnergiaCammesa()
 
@@ -77,6 +77,8 @@ class FacturaParserFactory:
                     if texto:
                         texto_paginas.append(texto)
                 texto_completo = "\n".join(texto_paginas)
+        except TimeoutError:
+            raise
         except Exception as exc:
             if isinstance(exc, FacturaDistribuidoraIlegibleError):
                 raise

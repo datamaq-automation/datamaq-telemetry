@@ -19,12 +19,14 @@ con el campo que faltó), no un fallo silencioso.
 """
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
-from typing import Any, cast
+from typing import Any
 
 import pdfplumber
+from pdfminer.pdfexceptions import PDFException
+from pdfminer.psexceptions import PSException
+from pdfplumber.utils.exceptions import PdfminerException
 
 from src.domain.sge.entities import FacturaDistribuidora
 from src.domain.sge.ports import ParserFacturaDistribuidoraPort
@@ -42,7 +44,9 @@ from src.infrastructure.pdfplumber.formatos_factura import (
     _periodo,
 )
 
-_abrir_pdf: Callable[..., Any] = cast(Callable[..., Any], getattr(pdfplumber, "open"))  # noqa: B009
+
+def _abrir_pdf(*args: Any, **kwargs: Any) -> Any:
+    return pdfplumber.open(*args, **kwargs)
 
 _DISTRIBUIDORAS_CONOCIDAS = {
     "EMPRESA DISTRIBUIDORA LA PLATA": "EDELAP",
@@ -51,33 +55,43 @@ _DISTRIBUIDORAS_CONOCIDAS = {
 }
 
 
-def _extraer_texto(ruta_pdf: str) -> str:
-    try:
-        with _abrir_pdf(ruta_pdf) as pdf:
-            paginas = [pagina.extract_text() or "" for pagina in pdf.pages]
-    except Exception as e:
-        raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF '{ruta_pdf}': {e}") from e
-    return "\n".join(paginas)
+# Errores que significan "este PDF no se puede leer": pdfplumber envuelve los de pdfminer en PdfminerException
+# (la causa original es, p. ej., PDFSyntaxError), y OSError cubre archivo inexistente o sin permisos.
+# TimeoutError hereda de OSError: se re-lanza sin envolver, porque un timeout de ejecución no es un PDF ilegible (#457).
+_ERRORES_DE_LECTURA_PDF = (PdfminerException, PDFException, PSException, OSError)
 
+
+def _leer_paginas(abrir_pdf, descripcion: str) -> list[str]:
+    try:
+        with abrir_pdf() as pdf:
+            return [pagina.extract_text() or "" for pagina in pdf.pages]
+    except TimeoutError:
+        raise
+    except _ERRORES_DE_LECTURA_PDF as exc:
+        raise FacturaDistribuidoraIlegibleError(
+            f"No se pudo abrir o leer {descripcion}: {exc}"
+        ) from exc
+
+
+def _extraer_texto(ruta_pdf: str) -> str:
+    return "\n".join(
+        _leer_paginas(lambda: _abrir_pdf(ruta_pdf), f"el PDF '{ruta_pdf}'")
+    )
 
 def _extraer_texto_desde_bytes(contenido_pdf: bytes) -> str:
     """Extrae el texto nativo de un PDF recibido en memoria, sin escribirlo en disco.
 
-    Devuelve un texto vacío si el PDF no tiene capa de texto (por ejemplo, un escaneo): decidir qué hacer en ese
-    caso, como recurrir al OCR, le corresponde a quien llama. Lanza `FacturaDistribuidoraIlegibleError` si los
-    bytes están vacíos o el PDF no se puede abrir.
+    Devuelve texto vacío si el PDF no tiene capa de texto. Lanza
+    FacturaDistribuidoraIlegibleError si los bytes están vacíos o el PDF no se puede abrir.
     """
     if not contenido_pdf:
         raise FacturaDistribuidoraIlegibleError("El archivo PDF está vacío.")
 
-    try:
-        with _abrir_pdf(BytesIO(contenido_pdf)) as pdf:
-            paginas = [pagina.extract_text() or "" for pagina in pdf.pages]
-    except Exception as e:
-        raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF recibido: {e}") from e
-
+    paginas = _leer_paginas(
+        lambda: _abrir_pdf(BytesIO(contenido_pdf)),
+        "el PDF recibido",
+    )
     return "\n".join(paginas)
-
 
 def _normalizar_distribuidora(texto: str) -> str:
     texto_norm = texto.upper()
@@ -276,6 +290,20 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
         )
 
 
+def _palabras_primera_pagina(ruta_pdf: str) -> list[dict]:
+    """Palabras con posición de la primera página. Un PDF sin páginas es ilegible."""
+    try:
+        with _abrir_pdf(ruta_pdf) as pdf:
+            if not pdf.pages:
+                raise FacturaDistribuidoraIlegibleError("El archivo PDF está vacío.")
+            return pdf.pages[0].extract_words()
+    except TimeoutError:
+        raise
+    except _ERRORES_DE_LECTURA_PDF as exc:
+        raise FacturaDistribuidoraIlegibleError(
+            f"No se pudo abrir o leer el PDF '{ruta_pdf}': {exc}"
+        ) from exc
+
 class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
     """Extrae los campos de ENERGÍA y DESGLOSE REGULATORIO de una factura de CAMMESA (MEM).
 
@@ -291,11 +319,7 @@ class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
     """
 
     def parsear(self, ruta_pdf: str, planta_id: str) -> FacturaDistribuidora:
-        try:
-            with _abrir_pdf(ruta_pdf) as pdf:
-                palabras = pdf.pages[0].extract_words()
-        except Exception as e:
-            raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF '{ruta_pdf}': {e}") from e
+        palabras = _palabras_primera_pagina(ruta_pdf)
 
         periodo, energia_total_kwh, importe_energia, numero_factura = extraer_datos_principales_cammesa(
             palabras, ruta_pdf
