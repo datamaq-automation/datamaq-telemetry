@@ -18,7 +18,6 @@ from src.infrastructure.pdfplumber.formatos_factura import (
 )
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     _energia_registrada,
-    _extraer_exceso_potencia_edelap,
     _extraer_importes_edelap,
     _extraer_texto_desde_bytes,
     _normalizar_distribuidora,
@@ -26,6 +25,15 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
 
 logger = logging.getLogger(__name__)
 MetodoExtraccion = Literal["texto_nativo", "ocr"]
+
+
+def _extraer_exceso_potencia_edelap(texto: str) -> float | None:
+    """Extrae cargos impresos por exceso de potencia, separados del cargo base de transporte."""
+    importes = re.findall(
+        r"Exceso de Potencia (?:en|Fuera de) Pico Transporte\s*\d+kW\s*\*[\d.,]+\s*\$/kW\s*([\d.]+,\d{2})",
+        texto,
+    )
+    return sum(_numero_ar(importe) for importe in importes) if importes else None
 
 
 class _TextoConMetodo(str):

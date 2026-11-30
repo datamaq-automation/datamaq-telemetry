@@ -208,15 +208,6 @@ def _extraer_importes_edelap(texto: str) -> tuple[float, float | None, float | N
     return importe_potencia, importe_neto, importe_impuestos
 
 
-def _extraer_exceso_potencia_edelap(texto: str) -> float | None:
-    """Extrae solo los cargos impresos de exceso de potencia, separados del cargo base de transporte."""
-    importes = re.findall(
-        r"Exceso de Potencia (?:en|Fuera de) Pico Transporte\s*\d+kW\s*\*[\d.,]+\s*\$/kW\s*([\d.]+,\d{2})",
-        texto,
-    )
-    return sum(_numero_ar(importe) for importe in importes) if importes else None
-
-
 class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
     """Extrae los campos de POTENCIA de una factura de EdeLAP (tarifa T5M12, Media Tensión).
 
