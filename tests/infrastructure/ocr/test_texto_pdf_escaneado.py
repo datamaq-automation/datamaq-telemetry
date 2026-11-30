@@ -191,3 +191,14 @@ def test_un_error_del_rasterizador_llega_sin_traducirse(llamadas, monkeypatch):
         modulo.extraer_texto_pdf_escaneado(PDF)
 
     assert info.value is error
+
+
+def test_factory_clasificada_aplica_limite_y_devuelve_resultado_del_procesador(monkeypatch):
+    from src.infrastructure.ocr import procesador_factura_ocr
+
+    resultado = ResultadoOcr("factura nativa y escaneada", 86.0)
+    monkeypatch.setattr(procesador_factura_ocr, "reconocer_pdf_clasificado", lambda contenido: resultado)
+    modulo.reiniciar_semaforos_de_ocr()
+    extraer = modulo.crear_extractor_pdf_clasificado(1)
+
+    assert extraer(PDF) == resultado

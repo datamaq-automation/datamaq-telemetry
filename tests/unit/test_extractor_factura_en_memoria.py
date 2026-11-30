@@ -198,6 +198,29 @@ def test_con_ocr_detallado_se_propaga_la_confianza_media(monkeypatch):
     assert resultado.confianza_media_ocr == 87.5
 
 
+def test_con_procesador_clasificado_se_conserva_texto_nativo_si_no_hay_paginas_escaneadas(monkeypatch):
+    _simular_texto_nativo(monkeypatch, TEXTO_FACTURA_EDELAP)
+    _simular_edelap(monkeypatch)
+
+    resultado = modulo.ExtractorFacturaEnMemoria(extraer_documento_ocr=lambda contenido: None).extraer(b"PDF nativo")
+
+    _verificar_factura_edelap(resultado)
+    assert resultado.metodo_extraccion == "texto_nativo"
+    assert resultado.confianza_media_ocr is None
+
+
+def test_con_procesador_clasificado_se_propaga_texto_y_confianza_ocr(monkeypatch):
+    _simular_texto_nativo(monkeypatch, "texto nativo breve")
+    _simular_edelap(monkeypatch)
+    resultado_ocr = ResultadoOcr(TEXTO_FACTURA_EDELAP, 87.5)
+
+    factura = modulo.ExtractorFacturaEnMemoria(extraer_documento_ocr=lambda contenido: resultado_ocr).extraer(b"PDF mixto")
+
+    _verificar_factura_edelap(factura)
+    assert factura.metodo_extraccion == "ocr"
+    assert factura.confianza_media_ocr == 87.5
+
+
 def test_el_ocr_se_invoca_una_sola_vez_por_extraccion(monkeypatch):
     _simular_texto_nativo(monkeypatch, "")
     _simular_edelap(monkeypatch)

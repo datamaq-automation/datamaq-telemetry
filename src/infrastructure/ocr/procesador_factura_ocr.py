@@ -17,9 +17,10 @@ from src.infrastructure.ocr.clasificador_paginas import (
     TipoPagina,
     clasificar_paginas_pdf,
 )
-from src.infrastructure.ocr.extractor_texto_ocr import extraer_palabras_ocr
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr, _validar_resultado, extraer_palabras_ocr
 from src.infrastructure.ocr.preprocesador_imagen import preprocesar_pagina
 from src.infrastructure.ocr.rasterizador_pdf import DPI_POR_DEFECTO, rasterizar_paginas_pdf
+from src.infrastructure.ocr.verificador_tesseract import verificar_tesseract
 from src.infrastructure.pdfplumber.factura_parser_factory import FacturaParserFactory
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     ParserFacturaEnergiaCammesa,
@@ -41,6 +42,33 @@ def _coordenada_de_palabra(palabra: dict[str, object], campo: str) -> float:
     if not isinstance(valor, (int, float)) or isinstance(valor, bool):
         raise ValueError(f"El campo OCR {campo!r} debe ser numérico.")
     return float(valor)
+
+
+def reconocer_pdf_clasificado(contenido_pdf: bytes) -> ResultadoOcr | None:
+    """Reconoce páginas escaneadas y combina su OCR con el texto nativo."""
+    resultados = clasificar_paginas_pdf(contenido_pdf)
+    ilegibles = [resultado.numero for resultado in resultados if resultado.tipo == TipoPagina.ILEGIBLE]
+    if ilegibles:
+        raise FacturaDistribuidoraIlegibleError(f"No se pueden procesar automáticamente las páginas ilegibles: {ilegibles}.")
+    indices = [resultado.numero - 1 for resultado in resultados if resultado.tipo == TipoPagina.ESCANEADA]
+    if not indices:
+        return None
+
+    verificar_tesseract()
+    palabras_por_pagina = _extraer_palabras_ocr_por_pagina(contenido_pdf, resultados)
+    palabras = [palabra for pagina in palabras_por_pagina.values() for palabra in pagina]
+    confianzas: list[float] = []
+    for palabra in palabras:
+        confianza = palabra["conf"]
+        if not isinstance(confianza, (int, float)) or isinstance(confianza, bool):
+            raise ValueError("La confianza de una palabra OCR debe ser numérica.")
+        confianzas.append(float(confianza))
+    confianza_media = sum(confianzas) / len(confianzas) if confianzas else 0.0
+
+    texto_ocr = _reconstruir_texto_ocr(palabras)
+    texto_combinado = _extraer_texto_paginas(contenido_pdf, resultados, texto_ocr)
+    _validar_resultado(texto_combinado, confianza_media)
+    return ResultadoOcr(texto_combinado, confianza_media)
 
 
 def _reconstruir_texto_ocr(palabras: list[dict[str, object]]) -> dict[int, str]:

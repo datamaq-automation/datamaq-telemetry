@@ -19,7 +19,7 @@ from src.domain.telemetria.exceptions import (
 )
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.error_handler import manejar_error_http
-from src.infrastructure.ocr.texto_pdf_escaneado import crear_extractor_pdf_escaneado
+from src.infrastructure.ocr.texto_pdf_escaneado import crear_extractor_pdf_clasificado
 from src.infrastructure.pdfplumber.extractor_factura_en_memoria import (
     ExtractorFacturaEnMemoria,
 )
@@ -45,12 +45,10 @@ def get_parsear_factura_pdf_use_case(
     Con el fallback encendido, el OCR corre con un tope de `OCR_MAX_CONCURRENTES` simultáneos: pasado el tope, la
     solicitud falla al instante con `OcrNoDisponibleError` (503), sin cola.
     """
-    extraer_texto_ocr = (
-        crear_extractor_pdf_escaneado(settings.OCR_MAX_CONCURRENTES, detallado=True)
-        if settings.OCR_FALLBACK_HABILITADO
-        else None
+    extraer_documento_ocr = (
+        crear_extractor_pdf_clasificado(settings.OCR_MAX_CONCURRENTES) if settings.OCR_FALLBACK_HABILITADO else None
     )
-    return ParsearFacturaPdfUseCase(ExtractorFacturaEnMemoria(extraer_texto_ocr))
+    return ParsearFacturaPdfUseCase(ExtractorFacturaEnMemoria(extraer_documento_ocr=extraer_documento_ocr))
 
 
 def get_generar_diagnostico_factura_use_case() -> GenerarDiagnosticoFacturaUseCase:

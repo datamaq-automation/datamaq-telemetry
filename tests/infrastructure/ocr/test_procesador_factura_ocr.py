@@ -167,3 +167,37 @@ def test_pdf_vacio_falla_antes_de_clasificar(monkeypatch):
         modulo.procesar_factura_pdf(b"", "factura.pdf", "planta-1")
 
     assert not clasificar.called
+
+
+def test_reconocer_pdf_clasificado_no_ejecuta_ocr_si_todas_las_paginas_son_nativas(monkeypatch):
+    monkeypatch.setattr(modulo, "clasificar_paginas_pdf", Mock(return_value=[_resultado(1, TipoPagina.NATIVA)]))
+    extraer_palabras = Mock()
+    monkeypatch.setattr(modulo, "_extraer_palabras_ocr_por_pagina", extraer_palabras)
+
+    assert modulo.reconocer_pdf_clasificado(b"pdf") is None
+    extraer_palabras.assert_not_called()
+
+
+def test_reconocer_pdf_clasificado_combina_texto_y_confianza_de_paginas_escaneadas(monkeypatch):
+    monkeypatch.setattr(modulo, "clasificar_paginas_pdf", Mock(return_value=[_resultado(1, TipoPagina.ESCANEADA)]))
+    monkeypatch.setattr(modulo, "verificar_tesseract", Mock())
+    palabra = {
+        "text": "EDELAP",
+        "x0": 1.0,
+        "page_num": 1,
+        "block_num": 1,
+        "par_num": 1,
+        "line_num": 1,
+        "conf": 87.5,
+    }
+    monkeypatch.setattr(modulo, "_extraer_palabras_ocr_por_pagina", lambda contenido, resultados: {1: [palabra]})
+    monkeypatch.setattr(modulo, "_extraer_texto_paginas", lambda contenido, resultados, textos: "Factura EDELAP")
+    validar = Mock()
+    monkeypatch.setattr(modulo, "_validar_resultado", validar)
+
+    resultado = modulo.reconocer_pdf_clasificado(b"pdf")
+
+    assert resultado is not None
+    assert resultado.texto == "Factura EDELAP"
+    assert resultado.confianza_media == 87.5
+    validar.assert_called_once_with("Factura EDELAP", 87.5)

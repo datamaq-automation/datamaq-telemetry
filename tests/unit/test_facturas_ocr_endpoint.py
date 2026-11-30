@@ -28,7 +28,8 @@ from src.domain.telemetria.exceptions import (
 )
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.routes.facturas_router import router
-from src.infrastructure.ocr import texto_pdf_escaneado, verificador_tesseract
+from src.infrastructure.ocr import procesador_factura_ocr, texto_pdf_escaneado, verificador_tesseract
+from src.infrastructure.ocr.clasificador_paginas import TipoPagina
 from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.pdfplumber import extractor_factura_en_memoria as extractor
 from src.infrastructure.settings.config import get_settings
@@ -93,7 +94,13 @@ def edelap(monkeypatch):
 
 
 def _instalar_ocr(monkeypatch, ocr: OcrSimulado) -> OcrSimulado:
-    monkeypatch.setattr(texto_pdf_escaneado, "reconocer_pdf_escaneado", ocr)
+    def reconocer(contenido_pdf: bytes) -> ResultadoOcr | None:
+        resultado = ocr(contenido_pdf)
+        if isinstance(resultado, ResultadoOcr):
+            return resultado
+        return ResultadoOcr(resultado, 100.0)
+
+    monkeypatch.setattr(procesador_factura_ocr, "reconocer_pdf_clasificado", reconocer)
     return ocr
 
 
@@ -127,6 +134,7 @@ def test_con_el_fallback_apagado_un_pdf_con_texto_nativo_suficiente_se_parsea(mo
 def test_con_texto_nativo_suficiente_no_se_invoca_el_ocr(monkeypatch, edelap):
     monkeypatch.setattr(extractor, "_extraer_texto_desde_bytes", lambda contenido: TEXTO_FACTURA_EDELAP)
     ocr = _instalar_ocr(monkeypatch, OcrSimulado(texto="NO DEBE USARSE"))
+    monkeypatch.setattr(procesador_factura_ocr, "reconocer_pdf_clasificado", lambda contenido: None)
 
     response = _post(_cliente(habilitado=True), b"PDF nativo")
 
@@ -146,7 +154,7 @@ def test_un_pdf_escaneado_pasa_por_el_ocr_y_su_texto_llega_al_parser(monkeypatch
     assert response.json()["distribuidora"] == "EDELAP"
     assert response.json()["periodo"] == "2024-11"
     assert response.json()["totalAPagarArs"] == 21031736.78
-    assert response.json()["confianzaMediaOcr"] is None
+    assert response.json()["confianzaMediaOcr"] == 100.0
     assert ocr.llamadas == [pdf]
 
 
@@ -204,6 +212,12 @@ def test_un_tiempo_agotado_del_ocr_responde_504(monkeypatch):
 
 
 def _simular_tesseract(monkeypatch, *, salida: bytes | None = None, error: Exception | None = None) -> None:
+    monkeypatch.setattr(
+        procesador_factura_ocr,
+        "clasificar_paginas_pdf",
+        lambda contenido: [SimpleNamespace(numero=1, tipo=TipoPagina.ESCANEADA)],
+    )
+
     def ejecutar(*args, **kwargs):
         if error is not None:
             raise error
@@ -255,7 +269,7 @@ def test_pasado_el_tope_responde_503_al_instante_y_el_cupo_se_libera(monkeypatch
         assert sale.wait(ESPERA_MAXIMA_S), "el test no liberó el OCR a tiempo"
         return ResultadoOcr(TEXTO_FACTURA_EDELAP, 87.5)
 
-    monkeypatch.setattr(texto_pdf_escaneado, "reconocer_pdf_escaneado", ocr_bloqueado)
+    monkeypatch.setattr(procesador_factura_ocr, "reconocer_pdf_clasificado", ocr_bloqueado)
     resultados: list[int] = []
     primero = threading.Thread(
         target=lambda: resultados.append(_post(_cliente(habilitado=True, max_concurrentes=1), pdf).status_code)

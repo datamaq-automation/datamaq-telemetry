@@ -64,11 +64,21 @@ class ExtractorFacturaEnMemoria:
     `OCR_FALLBACK_HABILITADO` en `Settings`).
     """
 
-    def __init__(self, extraer_texto_ocr: Callable[[bytes], str | ResultadoOcr] | None = None) -> None:
+    def __init__(
+        self,
+        extraer_texto_ocr: Callable[[bytes], str | ResultadoOcr] | None = None,
+        extraer_documento_ocr: Callable[[bytes], ResultadoOcr | None] | None = None,
+    ) -> None:
         self._extraer_texto_ocr = extraer_texto_ocr
+        self._extraer_documento_ocr = extraer_documento_ocr
 
     def _obtener_texto_con_metodo(self, contenido_pdf: bytes) -> tuple[str, MetodoExtraccion, float | None]:
         texto_nativo = _extraer_texto_desde_bytes(contenido_pdf)
+        if self._extraer_documento_ocr is not None:
+            reconocido = self._extraer_documento_ocr(contenido_pdf)
+            if reconocido is None:
+                return texto_nativo, "texto_nativo", None
+            return reconocido.texto, "ocr", reconocido.confianza_media
         if not texto_nativo_es_insuficiente(texto_nativo):
             return texto_nativo, "texto_nativo", None
         if self._extraer_texto_ocr is None:
