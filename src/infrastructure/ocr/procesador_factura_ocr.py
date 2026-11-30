@@ -29,21 +29,35 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
 DPI_OCR = DPI_POR_DEFECTO
 
 
+def _entero_de_palabra(palabra: dict[str, object], campo: str) -> int:
+    valor = palabra[campo]
+    if not isinstance(valor, int) or isinstance(valor, bool):
+        raise ValueError(f"El campo OCR {campo!r} debe ser un entero.")
+    return valor
+
+
+def _coordenada_de_palabra(palabra: dict[str, object], campo: str) -> float:
+    valor = palabra[campo]
+    if not isinstance(valor, (int, float)) or isinstance(valor, bool):
+        raise ValueError(f"El campo OCR {campo!r} debe ser numérico.")
+    return float(valor)
+
+
 def _reconstruir_texto_ocr(palabras: list[dict[str, object]]) -> dict[int, str]:
     """Reconstruye texto por página a partir de las palabras OCR ordenadas por línea y posición."""
     lineas: dict[tuple[int, int, int, int], list[dict[str, object]]] = defaultdict(list)
     for palabra in palabras:
         clave = (
-            int(palabra["page_num"]),
-            int(palabra["block_num"]),
-            int(palabra["par_num"]),
-            int(palabra["line_num"]),
+            _entero_de_palabra(palabra, "page_num"),
+            _entero_de_palabra(palabra, "block_num"),
+            _entero_de_palabra(palabra, "par_num"),
+            _entero_de_palabra(palabra, "line_num"),
         )
         lineas[clave].append(palabra)
 
     por_pagina: dict[int, list[str]] = defaultdict(list)
     for clave in sorted(lineas):
-        ordenadas = sorted(lineas[clave], key=lambda palabra: float(palabra["x0"]))
+        ordenadas = sorted(lineas[clave], key=lambda palabra: _coordenada_de_palabra(palabra, "x0"))
         texto_linea = " ".join(str(palabra["text"]) for palabra in ordenadas)
         if texto_linea:
             por_pagina[clave[0]].append(texto_linea)
