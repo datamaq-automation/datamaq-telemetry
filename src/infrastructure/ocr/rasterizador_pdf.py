@@ -65,6 +65,45 @@ def rasterizar_pdf(
             raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF para OCR: {e}") from e
 
 
+def rasterizar_paginas_pdf(
+    contenido_pdf: bytes,
+    indices_paginas: list[int],
+    dpi: int = DPI_POR_DEFECTO,
+    max_paginas: int = MAX_PAGINAS_POR_DEFECTO,
+) -> dict[int, Image.Image]:
+    """Rasteriza páginas seleccionadas y devuelve imágenes indexadas desde cero."""
+    if not 1 <= dpi <= DPI_MAXIMO:
+        raise ValueError(f"dpi debe estar entre 1 y {DPI_MAXIMO}, se recibió {dpi}.")
+    if max_paginas < 1:
+        raise ValueError(f"max_paginas debe ser al menos 1, se recibió {max_paginas}.")
+    if not contenido_pdf:
+        raise FacturaDistribuidoraIlegibleError("El archivo PDF está vacío.")
+    if len(indices_paginas) > max_paginas:
+        raise FacturaDistribuidoraIlegibleError(
+            f"Se solicitaron {len(indices_paginas)} páginas para OCR y el límite es {max_paginas}."
+        )
+    if any(not isinstance(indice, int) or isinstance(indice, bool) for indice in indices_paginas):
+        raise ValueError("Los índices de página deben ser números enteros.")
+    if len(set(indices_paginas)) != len(indices_paginas):
+        raise ValueError("La lista de páginas contiene índices duplicados.")
+    if any(indice < 0 for indice in indices_paginas):
+        raise ValueError("Los índices de página no pueden ser negativos.")
+    if not indices_paginas:
+        return {}
+
+    escala = dpi / _PUNTOS_POR_PULGADA
+    with _CERROJO_PDFIUM:
+        try:
+            with pdfium.PdfDocument(contenido_pdf) as documento:
+                if len(documento) == 0:
+                    raise FacturaDistribuidoraIlegibleError("El PDF no tiene páginas.")
+                if any(indice >= len(documento) for indice in indices_paginas):
+                    raise ValueError(f"El PDF tiene {len(documento)} páginas; se solicitó un índice fuera de rango.")
+                return {indice: _renderizar_pagina(documento[indice], escala, dpi) for indice in indices_paginas}
+        except pdfium.PdfiumError as e:
+            raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF para OCR: {e}") from e
+
+
 def _validar_cantidad_de_paginas(cantidad: int, max_paginas: int) -> None:
     """Se valida ANTES de renderizar nada, para no gastar memoria en un PDF que se va a rechazar."""
     if cantidad == 0:
