@@ -1,3 +1,4 @@
+# tests/infrastructure/ocr/test_extractor_palabras_ocr.py
 """Pruebas de extracción OCR de palabras con coordenadas y página."""
 
 from unittest.mock import Mock
