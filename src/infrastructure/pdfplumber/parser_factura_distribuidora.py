@@ -76,6 +76,11 @@ def _extraer_texto(ruta_pdf: str) -> str:
     return "\n".join(_leer_paginas(lambda: _abrir_pdf(ruta_pdf), f"el PDF '{ruta_pdf}'"))
 
 
+def _nombre_archivo(ruta_pdf: str) -> str:
+    """Obtiene el nombre de archivo independientemente del separador de rutas del sistema."""
+    return ruta_pdf.replace("\\", "/").rsplit("/", 1)[-1]
+
+
 def _extraer_texto_desde_bytes(contenido_pdf: bytes) -> str:
     """Extrae el texto nativo de un PDF recibido en memoria, sin escribirlo en disco.
 
@@ -213,7 +218,10 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
     """
 
     def parsear(self, ruta_pdf: str, planta_id: str) -> FacturaDistribuidora:
-        texto = _extraer_texto(ruta_pdf)
+        return self.parsear_texto(_extraer_texto(ruta_pdf), ruta_pdf, planta_id)
+
+    def parsear_texto(self, texto: str, ruta_pdf: str, planta_id: str) -> FacturaDistribuidora:
+        """Procesa texto ya extraído en memoria con las mismas reglas del parser por ruta."""
 
         periodo_m = re.search(r"Per[ií]odo:\s*\n?\s*(\d{4})(\d{2})\s+N[ºo°]\s*de\s*factura", texto)
         contratadas_m = re.search(r"Transporte Punta:\s*([\d.]+)\s*Transporte Fuera Punta:\s*([\d.]+)", texto)
@@ -285,7 +293,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
             energia_reactiva_punta_kvarh=energia.reactiva_punta_kvarh,
             energia_reactiva_resto_kvarh=energia.reactiva_resto_kvarh,
             energia_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
-            fuente_archivo=ruta_pdf.rsplit("/", 1)[-1],
+            fuente_archivo=_nombre_archivo(ruta_pdf),
         )
 
 
@@ -318,6 +326,10 @@ class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
 
     def parsear(self, ruta_pdf: str, planta_id: str) -> FacturaDistribuidora:
         palabras = _palabras_primera_pagina(ruta_pdf)
+        return self.parsear_palabras(palabras, ruta_pdf, planta_id)
+
+    def parsear_palabras(self, palabras: list[dict], ruta_pdf: str, planta_id: str) -> FacturaDistribuidora:
+        """Procesa palabras ya extraídas en memoria con las mismas reglas del parser por ruta."""
 
         periodo, energia_total_kwh, importe_energia, numero_factura = extraer_datos_principales_cammesa(
             palabras, ruta_pdf
@@ -351,5 +363,5 @@ class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
             importe_otros_cargos_mem_ars=imp_otros,
             importe_neto_ars=imp_neto,
             importe_impuestos_ars=imp_impuestos,
-            fuente_archivo=ruta_pdf.rsplit("/", 1)[-1],
+            fuente_archivo=_nombre_archivo(ruta_pdf),
         )
