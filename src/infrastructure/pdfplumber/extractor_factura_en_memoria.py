@@ -93,8 +93,9 @@ class ExtractorFacturaEnMemoria:
         importe_total = self._extraer_total_a_pagar(texto)
         energia = _energia_registrada(texto, "PDF recibido en memoria")
         importe_potencia, importe_neto, importe_impuestos = _extraer_importes_edelap(texto)
-        cos_phi = _cos_phi_desde_energia(energia.total_kwh, energia.reactiva_punta_kvarh,
-            energia.reactiva_resto_kvarh, energia.reactiva_valle_kvarh)
+        cos_phi = _cos_phi_desde_energia(
+            energia.total_kwh, energia.reactiva_punta_kvarh, energia.reactiva_resto_kvarh, energia.reactiva_valle_kvarh
+        )
         titular = re.search(r"EMPRESA DISTRIBUIDORA LA PLATA S\.A\.\s*\r?\n([^\r\n]+)", texto)
         nir = re.search(r"NIR\s*:?[ \t]*(\d+)[ -]+(\d+)[ -]+(\d+)(?:[ -]+\d{2}/\d{2}/\d{4})?", texto)
         cesp = re.search(r"N[ºo°]\s*CESP:\s*(\d+)", texto)
@@ -130,7 +131,6 @@ class ExtractorFacturaEnMemoria:
         # cambia nada de lo extraído.
         advertir_incoherencias(texto, importe_total)
         return factura
-
 
     @staticmethod
     def _validar_distribuidora(texto: str) -> str:

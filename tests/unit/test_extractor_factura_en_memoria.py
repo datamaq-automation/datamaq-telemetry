@@ -144,9 +144,7 @@ def test_extrae_identificadores_importes_exceso_y_factor_de_potencia_del_fixture
     assert resultado.importe_neto_ars == pytest.approx(15419479.84)
     assert resultado.importe_impuestos_ars == pytest.approx(5612256.94)
     assert resultado.recargo_exceso_potencia_ars == pytest.approx(2405080.17 + 1774760.73)
-    assert resultado.cos_phi == pytest.approx(
-        315810 / (315810**2 + (29538 + 83304 + 23202) ** 2) ** 0.5
-    )
+    assert resultado.cos_phi == pytest.approx(315810 / (315810**2 + (29538 + 83304 + 23202) ** 2) ** 0.5)
 
 
 # --- Fallback OCR -----------------------------------------------------------------------------------------------
