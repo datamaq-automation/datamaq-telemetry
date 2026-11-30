@@ -26,7 +26,8 @@ class GenerarDiagnosticoFacturaUseCase:
         if total_recargos is not None:
             parametros["recargosIdentificadosArs"] = total_recargos
 
-        resumen = self._construir_resumen(factura, total_recargos, compensacion_kvar)
+        ahorro_mensual = self._calcular_ahorro_mensual_estimado(factura)
+        resumen = self._construir_resumen(factura, total_recargos, compensacion_kvar, ahorro_mensual)
 
         if not recomendaciones:
             recomendaciones.append(
@@ -39,7 +40,7 @@ class GenerarDiagnosticoFacturaUseCase:
             recomendaciones=recomendaciones,
             cos_phi_actual=cos_phi,
             potencia_reactiva_compensacion_kvar=compensacion_kvar,
-            ahorro_mensual_estimado_ars=None,
+            ahorro_mensual_estimado_ars=ahorro_mensual,
         )
 
     def _construir_parametros(self, factura: FacturaParseadaDTO) -> dict[str, float | str | None]:
@@ -121,11 +122,30 @@ class GenerarDiagnosticoFacturaUseCase:
         ]
         return sum(recargos) if recargos else None
 
+    def _calcular_ahorro_mensual_estimado(self, factura: FacturaParseadaDTO) -> float | None:
+        """Proyecta a 30 días el cargo explícito de exceso, solo si también se verifica exceso medido."""
+        excede_punta = (
+            factura.potencia_contratada_punta_kw is not None
+            and factura.potencia_registrada_punta_kw is not None
+            and factura.potencia_registrada_punta_kw > factura.potencia_contratada_punta_kw
+        )
+        excede_fuera_punta = (
+            factura.potencia_contratada_fuera_punta_kw is not None
+            and factura.potencia_registrada_fuera_punta_kw is not None
+            and factura.potencia_registrada_fuera_punta_kw > factura.potencia_contratada_fuera_punta_kw
+        )
+        dias = factura.dias_facturados
+        recargo = factura.recargo_exceso_potencia_ars
+        if not (excede_punta or excede_fuera_punta) or recargo is None or dias is None or dias <= 0:
+            return None
+        return recargo * 30 / dias
+
     def _construir_resumen(
         self,
         factura: FacturaParseadaDTO,
         total_recargos: float | None,
         compensacion_kvar: float | None,
+        ahorro_mensual: float | None,
     ) -> str:
         resumen = (
             f"Diagnóstico de factura de {factura.distribuidora}"
@@ -143,5 +163,11 @@ class GenerarDiagnosticoFacturaUseCase:
 
         if compensacion_kvar is not None:
             resumen += f" La compensación reactiva teórica estimada es de {compensacion_kvar:.2f} kVAr."
+
+        if ahorro_mensual is not None:
+            resumen += (
+                f" El ahorro mensual potencial estimado por exceso de potencia es de ${ahorro_mensual:,.2f}, "
+                "normalizado a 30 días; no es un ahorro garantizado."
+            )
 
         return resumen
