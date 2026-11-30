@@ -1,3 +1,4 @@
+# tests/infrastructure/ocr/test_clasificador_paginas.py
 """Pruebas del clasificador de páginas PDF para OCR."""
 
 import io
