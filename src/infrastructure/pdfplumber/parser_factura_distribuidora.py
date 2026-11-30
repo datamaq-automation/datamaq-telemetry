@@ -48,6 +48,7 @@ from src.infrastructure.pdfplumber.formatos_factura import (
 def _abrir_pdf(*args: Any, **kwargs: Any) -> Any:
     return pdfplumber.open(*args, **kwargs)
 
+
 _DISTRIBUIDORAS_CONOCIDAS = {
     "EMPRESA DISTRIBUIDORA LA PLATA": "EDELAP",
     "EMPRESA DISTRIBUIDORA Y COMERCIALIZADORA NORTE": "EDENOR",
@@ -68,15 +69,12 @@ def _leer_paginas(abrir_pdf, descripcion: str) -> list[str]:
     except TimeoutError:
         raise
     except _ERRORES_DE_LECTURA_PDF as exc:
-        raise FacturaDistribuidoraIlegibleError(
-            f"No se pudo abrir o leer {descripcion}: {exc}"
-        ) from exc
+        raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer {descripcion}: {exc}") from exc
 
 
 def _extraer_texto(ruta_pdf: str) -> str:
-    return "\n".join(
-        _leer_paginas(lambda: _abrir_pdf(ruta_pdf), f"el PDF '{ruta_pdf}'")
-    )
+    return "\n".join(_leer_paginas(lambda: _abrir_pdf(ruta_pdf), f"el PDF '{ruta_pdf}'"))
+
 
 def _extraer_texto_desde_bytes(contenido_pdf: bytes) -> str:
     """Extrae el texto nativo de un PDF recibido en memoria, sin escribirlo en disco.
@@ -92,6 +90,7 @@ def _extraer_texto_desde_bytes(contenido_pdf: bytes) -> str:
         "el PDF recibido",
     )
     return "\n".join(paginas)
+
 
 def _normalizar_distribuidora(texto: str) -> str:
     texto_norm = texto.upper()
@@ -300,9 +299,8 @@ def _palabras_primera_pagina(ruta_pdf: str) -> list[dict]:
     except TimeoutError:
         raise
     except _ERRORES_DE_LECTURA_PDF as exc:
-        raise FacturaDistribuidoraIlegibleError(
-            f"No se pudo abrir o leer el PDF '{ruta_pdf}': {exc}"
-        ) from exc
+        raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF '{ruta_pdf}': {exc}") from exc
+
 
 class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
     """Extrae los campos de ENERGÍA y DESGLOSE REGULATORIO de una factura de CAMMESA (MEM).
