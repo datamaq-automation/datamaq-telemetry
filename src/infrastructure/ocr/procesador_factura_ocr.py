@@ -49,7 +49,9 @@ def reconocer_pdf_clasificado(contenido_pdf: bytes) -> ResultadoOcr | None:
     resultados = clasificar_paginas_pdf(contenido_pdf)
     ilegibles = [resultado.numero for resultado in resultados if resultado.tipo == TipoPagina.ILEGIBLE]
     if ilegibles:
-        raise FacturaDistribuidoraIlegibleError(f"No se pueden procesar automáticamente las páginas ilegibles: {ilegibles}.")
+        raise FacturaDistribuidoraIlegibleError(
+            f"No se pueden procesar automáticamente las páginas ilegibles: {ilegibles}."
+        )
     indices = [resultado.numero - 1 for resultado in resultados if resultado.tipo == TipoPagina.ESCANEADA]
     if not indices:
         return None

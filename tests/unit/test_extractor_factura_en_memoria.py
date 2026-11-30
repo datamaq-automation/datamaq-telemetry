@@ -214,7 +214,9 @@ def test_con_procesador_clasificado_se_propaga_texto_y_confianza_ocr(monkeypatch
     _simular_edelap(monkeypatch)
     resultado_ocr = ResultadoOcr(TEXTO_FACTURA_EDELAP, 87.5)
 
-    factura = modulo.ExtractorFacturaEnMemoria(extraer_documento_ocr=lambda contenido: resultado_ocr).extraer(b"PDF mixto")
+    factura = modulo.ExtractorFacturaEnMemoria(extraer_documento_ocr=lambda contenido: resultado_ocr).extraer(
+        b"PDF mixto"
+    )
 
     _verificar_factura_edelap(factura)
     assert factura.metodo_extraccion == "ocr"
