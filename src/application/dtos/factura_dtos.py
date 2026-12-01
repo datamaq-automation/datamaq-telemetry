@@ -72,6 +72,21 @@ class FacturaParseadaDTO(BaseModel):
         validation_alias="numeroCuenta",
         serialization_alias="numeroCuenta",
     )
+    titular_suministro: str | None = Field(
+        default=None,
+        validation_alias="titularSuministro",
+        serialization_alias="titularSuministro",
+    )
+    numero_suministro: str | None = Field(
+        default=None,
+        validation_alias="numeroSuministro",
+        serialization_alias="numeroSuministro",
+    )
+    numero_cesp: str | None = Field(
+        default=None,
+        validation_alias="numeroCesp",
+        serialization_alias="numeroCesp",
+    )
     periodo_desde: str | None = Field(
         default=None,
         validation_alias="periodoDesde",
@@ -129,6 +144,21 @@ class FacturaParseadaDTO(BaseModel):
         default=None,
         validation_alias="recargoExcesoPotenciaArs",
         serialization_alias="recargoExcesoPotenciaArs",
+    )
+    importe_potencia_ars: float | None = Field(
+        default=None,
+        validation_alias="importePotenciaArs",
+        serialization_alias="importePotenciaArs",
+    )
+    importe_neto_ars: float | None = Field(
+        default=None,
+        validation_alias="importeNetoArs",
+        serialization_alias="importeNetoArs",
+    )
+    importe_impuestos_ars: float | None = Field(
+        default=None,
+        validation_alias="importeImpuestosArs",
+        serialization_alias="importeImpuestosArs",
     )
 
     total_a_pagar_ars: float = Field(
