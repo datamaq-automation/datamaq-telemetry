@@ -10,7 +10,7 @@ import pytest
 
 from src.domain.telemetria.exceptions import OcrNoDisponibleError
 from src.infrastructure.fastapi.routes.facturas_router import get_parsear_factura_pdf_use_case
-from src.infrastructure.ocr import texto_pdf_escaneado
+from src.infrastructure.ocr import procesador_factura_ocr, texto_pdf_escaneado
 from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.settings.config import ConfiguracionInvalidaError, Settings
 
@@ -67,12 +67,17 @@ def test_el_router_no_conecta_el_ocr_con_el_fallback_apagado():
 def test_el_router_conecta_el_ocr_con_el_fallback_encendido(monkeypatch):
     resultado = ResultadoOcr(texto="texto", confianza_media=80.0)
     llamadas: list[bytes] = []
-    monkeypatch.setattr(texto_pdf_escaneado, "reconocer_pdf_escaneado", lambda pdf: llamadas.append(pdf) or resultado)
+
+    def reconocer_pdf_clasificado(pdf: bytes) -> ResultadoOcr:
+        llamadas.append(pdf)
+        return resultado
+
+    monkeypatch.setattr(procesador_factura_ocr, "reconocer_pdf_clasificado", reconocer_pdf_clasificado)
     caso_de_uso = get_parsear_factura_pdf_use_case(
         SimpleNamespace(OCR_FALLBACK_HABILITADO=True, OCR_MAX_CONCURRENTES=2)
     )
 
-    extraer_ocr = caso_de_uso._extractor._extraer_texto_ocr
+    extraer_ocr = caso_de_uso._extractor._extraer_documento_ocr
 
     assert extraer_ocr is not None
     assert extraer_ocr(b"pdf") == resultado  # OCR detallado, con el tope de simultáneos
@@ -83,17 +88,31 @@ def test_el_router_aplica_el_tope_configurado(monkeypatch):
     # Con OCR_MAX_CONCURRENTES=1 y un OCR en curso, el OCR de otra solicitud (otra factory) se rechaza.
     texto_pdf_escaneado.reiniciar_semaforos_de_ocr()
     entra, sale = threading.Event(), threading.Event()
+    resultado = ResultadoOcr("texto", 80.0)
+    llamadas: list[bytes] = []
 
     def ocr_bloqueado(pdf: bytes) -> ResultadoOcr:
+        llamadas.append(pdf)
         entra.set()
         assert sale.wait(5)
-        return ResultadoOcr("texto", 80.0)
+        return resultado
 
-    monkeypatch.setattr(texto_pdf_escaneado, "reconocer_pdf_escaneado", ocr_bloqueado)
+    monkeypatch.setattr(procesador_factura_ocr, "reconocer_pdf_clasificado", ocr_bloqueado)
     configuracion = SimpleNamespace(OCR_FALLBACK_HABILITADO=True, OCR_MAX_CONCURRENTES=1)
-    primero = get_parsear_factura_pdf_use_case(configuracion)._extractor._extraer_texto_ocr
-    segundo = get_parsear_factura_pdf_use_case(configuracion)._extractor._extraer_texto_ocr
-    hilo = threading.Thread(target=lambda: primero(b"a"))
+    primero = get_parsear_factura_pdf_use_case(configuracion)._extractor._extraer_documento_ocr
+    segundo = get_parsear_factura_pdf_use_case(configuracion)._extractor._extraer_documento_ocr
+    assert primero is not None
+    assert segundo is not None
+    resultado_primero: list[ResultadoOcr] = []
+    errores: list[BaseException] = []
+
+    def ejecutar_primero() -> None:
+        try:
+            resultado_primero.append(primero(b"a"))
+        except BaseException as error:
+            errores.append(error)
+
+    hilo = threading.Thread(target=ejecutar_primero)
     hilo.start()
     try:
         assert entra.wait(5)
@@ -103,3 +122,8 @@ def test_el_router_aplica_el_tope_configurado(monkeypatch):
         sale.set()
         hilo.join(5)
         texto_pdf_escaneado.reiniciar_semaforos_de_ocr()
+
+    assert not hilo.is_alive()
+    assert errores == []
+    assert resultado_primero == [resultado]
+    assert llamadas == [b"a"]
