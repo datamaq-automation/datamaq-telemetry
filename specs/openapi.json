@@ -16165,6 +16165,39 @@
             ],
             "title": "Numerocuenta"
           },
+          "titularSuministro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titularsuministro"
+          },
+          "numeroSuministro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numerosuministro"
+          },
+          "numeroCesp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numerocesp"
+          },
           "periodoDesde": {
             "anyOf": [
               {
@@ -16285,6 +16318,39 @@
               }
             ],
             "title": "Recargoexcesopotenciaars"
+          },
+          "importePotenciaArs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importepotenciaars"
+          },
+          "importeNetoArs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importenetoars"
+          },
+          "importeImpuestosArs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importeimpuestosars"
           },
           "totalAPagarArs": {
             "type": "number",
