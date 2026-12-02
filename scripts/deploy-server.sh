@@ -101,6 +101,9 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
 
     esperar_health_build() {
         local i build_commit
+        # /health/build solo informa commit y rama a quien envía el token de observabilidad (#446, #447).
+        local obs_token
+        obs_token=$(grep -E '^OBSERVABILITY_TOKEN=' .env 2>/dev/null | cut -d= -f2- | tr -d ' "\r' || true)
         local health_build_url="${DEPLOY_HEALTH_BUILD_URL:-${HEALTH_URL%/health*}/health/build}"
         local commit_esperado="${COMMIT_CORTO:-${DEPLOY_COMMIT:0:7}}"
         if [ -z "$commit_esperado" ]; then
@@ -110,7 +113,7 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
         fi
         for i in $(seq 1 "$ATTEMPTS"); do
             sleep "$INTERVAL"
-            build_commit=$(./.venv/bin/python3 -c "import urllib.request, json; print(json.loads(urllib.request.urlopen('$health_build_url', timeout=5).read().decode('utf-8')).get('commit', ''))" 2>/dev/null || echo "")
+            build_commit=$(OBS_TOKEN="$obs_token" ./.venv/bin/python3 -c "import os, urllib.request, json; req = urllib.request.Request('$health_build_url', headers={'X-Observability-Token': os.environ.get('OBS_TOKEN', '')}); print(json.loads(urllib.request.urlopen(req, timeout=5).read().decode('utf-8')).get('commit', ''))" 2>/dev/null || echo "")
             if [ -n "$commit_esperado" ] && [ "$build_commit" = "$commit_esperado" ]; then
                 echo "Health-check /health/build OK: commit '$build_commit' verificado en el intento $i."
                 return 0
@@ -247,6 +250,12 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
     if [ -n "$PERMISOS_MALOS" ]; then
         printf '%s' "$PERMISOS_MALOS"
         abortar_con_rollback "hay archivos o directorios trackeados sin lectura para el usuario del servicio (listados arriba)."
+    fi
+
+    # Va antes del backup y del stop: sin el token, /health/build no informa el commit y el deploy se revertiría al
+    # final. Mejor fallar ahora, con la base intacta.
+    if ! grep -qE '^OBSERVABILITY_TOKEN=[^[:space:]"]' .env 2>/dev/null; then
+        abortar_con_rollback "falta OBSERVABILITY_TOKEN en .env: sin él /health/build no informa el commit y no se puede verificar el deploy. Cargarlo (ver docs/runbook-release.md) y reintentar."
     fi
 
     echo "==> Escribiendo metadatos de build (build_info.json)..."
