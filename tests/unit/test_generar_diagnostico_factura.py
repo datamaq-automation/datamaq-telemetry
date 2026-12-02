@@ -1,4 +1,4 @@
-# tests/unit/test_generar_diagnostico_factura.py
+
 import pytest
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
@@ -81,10 +81,40 @@ def test_estima_ahorro_por_exceso_real_normalizado_a_30_dias(use_case):
     resultado = use_case.ejecutar(factura)
 
     assert resultado.ahorro_mensual_estimado_ars == pytest.approx(18000)
-    assert "normalizado a 30 días" in resultado.resumen_ejecutivo
+    assert "normalizado a 30" in resultado.resumen_ejecutivo
+    assert "no es un ahorro garantizado" in resultado.resumen_ejecutivo
 
 
-def test_no_estima_ahorro_sin_recargo_explicito_o_dias(use_case):
+def test_no_estima_ahorro_sin_recargo_explicito(use_case):
+    factura = FacturaParseadaDTO(
+        distribuidora="EDELAP",
+        potencia_contratada_punta_kw=400,
+        potencia_registrada_punta_kw=500,
+        dias_facturados=20,
+        total_a_pagar_ars=100000,
+    )
+
+    resultado = use_case.ejecutar(factura)
+
+    assert resultado.ahorro_mensual_estimado_ars is None
+
+
+def test_no_estima_ahorro_sin_exceso_medido(use_case):
+    factura = FacturaParseadaDTO(
+        distribuidora="EDELAP",
+        potencia_contratada_punta_kw=400,
+        potencia_registrada_punta_kw=300,
+        recargo_exceso_potencia_ars=12000,
+        dias_facturados=20,
+        total_a_pagar_ars=100000,
+    )
+
+    resultado = use_case.ejecutar(factura)
+
+    assert resultado.ahorro_mensual_estimado_ars is None
+
+
+def test_no_estima_ahorro_sin_dias_facturados(use_case):
     factura = FacturaParseadaDTO(
         distribuidora="EDELAP",
         potencia_contratada_punta_kw=400,
@@ -93,7 +123,9 @@ def test_no_estima_ahorro_sin_recargo_explicito_o_dias(use_case):
         total_a_pagar_ars=100000,
     )
 
-    assert use_case.ejecutar(factura).ahorro_mensual_estimado_ars is None
+    resultado = use_case.ejecutar(factura)
+
+    assert resultado.ahorro_mensual_estimado_ars is None
 
 
 def test_rechaza_cos_phi_invalido(use_case):
