@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 from scripts.certificar_deploy import (
     _sanitizar_linea,
     certificar_despliegue,
+    consultar_endpoint_json,
+    leer_token_observabilidad,
     main,
     verificar_health_build,
     verificar_health_ready,
@@ -184,3 +186,148 @@ def test_cli_main_retorna_1_si_falla():
     ):
         codigo = main()
         assert codigo == 1
+
+
+# --- Token de observabilidad (/health/build y /health/ready solo informan detalle a quien lo envía) ---
+
+TOKEN_PRUEBA = "token-de-prueba-no-real-123"
+
+
+def _respuesta_http_falsa(cuerpo: str = '{"status": "ready"}'):
+    respuesta = MagicMock()
+    respuesta.status = 200
+    respuesta.read.return_value = cuerpo.encode("utf-8")
+    respuesta.__enter__ = MagicMock(return_value=respuesta)
+    respuesta.__exit__ = MagicMock(return_value=False)
+    return respuesta
+
+
+def test_consultar_endpoint_json_envia_la_cabecera_cuando_hay_token():
+    with patch("urllib.request.urlopen", return_value=_respuesta_http_falsa()) as urlopen_falso:
+        consultar_endpoint_json("http://127.0.0.1:8885/health/build", token=TOKEN_PRUEBA)
+
+    peticion = urlopen_falso.call_args.args[0]
+    assert peticion.get_header("X-observability-token") == TOKEN_PRUEBA
+
+
+def test_consultar_endpoint_json_no_envia_la_cabecera_sin_token():
+    with patch("urllib.request.urlopen", return_value=_respuesta_http_falsa()) as urlopen_falso:
+        consultar_endpoint_json("http://127.0.0.1:8885/health/build")
+
+    peticion = urlopen_falso.call_args.args[0]
+    assert peticion.get_header("X-observability-token") is None
+
+
+def test_leer_token_observabilidad_toma_el_valor_del_entorno(monkeypatch):
+    monkeypatch.setenv("OBSERVABILITY_TOKEN", f"  {TOKEN_PRUEBA}  ")
+
+    assert leer_token_observabilidad() == TOKEN_PRUEBA
+
+
+def test_leer_token_observabilidad_vacio_o_ausente_es_none(monkeypatch):
+    monkeypatch.setenv("OBSERVABILITY_TOKEN", "   ")
+    assert leer_token_observabilidad() is None
+
+    monkeypatch.delenv("OBSERVABILITY_TOKEN")
+    assert leer_token_observabilidad() is None
+
+
+def test_verificar_health_build_sin_token_explica_que_falta_el_token_y_no_habla_de_discrepancia():
+    # El servicio responde 200 sin commit ni rama: es lo que ve un llamador sin autorización.
+    with patch(
+        "scripts.certificar_deploy.consultar_endpoint_json",
+        return_value=(200, {"version": "1.0.0", "status": "ok"}),
+    ):
+        res = verificar_health_build("http://127.0.0.1:8885", "abcdef0123456789", token=None)
+
+    assert res["ok"] is False
+    assert res["motivo"] == "token_ausente"
+    assert "OBSERVABILITY_TOKEN" in res["detalle"]
+    assert "Discrepancia" not in res["detalle"]
+
+
+def test_verificar_health_build_con_token_que_no_surte_efecto_lo_dice_sin_filtrar_el_valor():
+    with patch(
+        "scripts.certificar_deploy.consultar_endpoint_json",
+        return_value=(200, {"version": "1.0.0", "status": "ok"}),
+    ):
+        res = verificar_health_build("http://127.0.0.1:8885", "abcdef0123456789", token=TOKEN_PRUEBA)
+
+    assert res["ok"] is False
+    assert res["motivo"] == "token_sin_efecto"
+    assert "Discrepancia" not in res["detalle"]
+    assert TOKEN_PRUEBA not in json.dumps(res)
+
+
+def test_verificar_health_build_con_token_correcto_valida_el_commit_y_envia_el_token():
+    with patch(
+        "scripts.certificar_deploy.consultar_endpoint_json",
+        return_value=(200, {"commit": "abcdef0", "rama": "main"}),
+    ) as consulta:
+        res = verificar_health_build("http://127.0.0.1:8885", "abcdef0123456789", token=TOKEN_PRUEBA)
+
+    assert res["ok"] is True
+    assert consulta.call_args.kwargs["token"] == TOKEN_PRUEBA
+
+
+def test_verificar_health_build_con_commit_distinto_sigue_reportando_discrepancia():
+    with patch(
+        "scripts.certificar_deploy.consultar_endpoint_json",
+        return_value=(200, {"commit": "9999999", "rama": "main"}),
+    ):
+        res = verificar_health_build("http://127.0.0.1:8885", "abcdef0123456789", token=TOKEN_PRUEBA)
+
+    assert res["ok"] is False
+    assert "Discrepancia en commit" in res["detalle"]
+
+
+def test_verificar_health_ready_envia_el_token():
+    with patch(
+        "scripts.certificar_deploy.consultar_endpoint_json",
+        return_value=(200, {"status": "ready", "database_conectada": True}),
+    ) as consulta:
+        res = verificar_health_ready("http://127.0.0.1:8885", token=TOKEN_PRUEBA)
+
+    assert res["ok"] is True
+    assert consulta.call_args.kwargs["token"] == TOKEN_PRUEBA
+
+
+def test_certificar_despliegue_lee_el_token_del_entorno_y_no_lo_vuelca_al_informe(monkeypatch):
+    monkeypatch.setenv("OBSERVABILITY_TOKEN", TOKEN_PRUEBA)
+    with (
+        patch(
+            "scripts.certificar_deploy.verificar_health_ready",
+            return_value={"ok": True, "codigo_http": 200, "status": "ready"},
+        ) as ready,
+        patch(
+            "scripts.certificar_deploy.verificar_health_build",
+            return_value={"ok": True, "codigo_http": 200, "commit": "abcdef0"},
+        ) as build,
+        patch("scripts.certificar_deploy.verificar_alembic_heads", return_value={"ok": True}),
+        patch("scripts.certificar_deploy.verificar_logs_recientes", return_value={"ok": True}),
+    ):
+        reporte = certificar_despliegue(entorno="produccion", commit="abcdef0123", rapido=True)
+
+    assert ready.call_args.kwargs["token"] == TOKEN_PRUEBA
+    assert build.call_args.kwargs["token"] == TOKEN_PRUEBA
+    assert TOKEN_PRUEBA not in json.dumps(reporte)
+
+
+def test_certificar_despliegue_sin_token_falla_con_el_motivo_claro(monkeypatch):
+    monkeypatch.delenv("OBSERVABILITY_TOKEN", raising=False)
+    with (
+        patch(
+            "scripts.certificar_deploy.consultar_endpoint_json",
+            side_effect=[
+                (200, {"status": "ready", "version": "1.0.0"}),
+                (200, {"version": "1.0.0", "status": "ok"}),
+            ],
+        ),
+        patch("scripts.certificar_deploy.verificar_alembic_heads", return_value={"ok": True}),
+        patch("scripts.certificar_deploy.verificar_logs_recientes", return_value={"ok": True}),
+    ):
+        reporte = certificar_despliegue(entorno="produccion", commit="abcdef0123", rapido=True)
+
+    assert reporte["resultado"] != "ok"
+    assert any("OBSERVABILITY_TOKEN" in e for e in reporte["errores"])
+    assert not any("Discrepancia" in e for e in reporte["errores"])
