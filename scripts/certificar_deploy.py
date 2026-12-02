@@ -49,12 +49,24 @@ def _sanitizar_linea(linea: str) -> str:
     return linea.strip()
 
 
-def consultar_endpoint_json(url: str, timeout: float = 10.0) -> tuple[int, dict[str, Any] | str]:
-    """Consulta un endpoint HTTP local y devuelve el código de estado y el JSON parseado."""
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Datamaq-CertificarDeploy/1.0", "Accept": "application/json"},
-    )
+def leer_token_observabilidad() -> str | None:
+    """Lee OBSERVABILITY_TOKEN del entorno; vacío o ausente equivale a None."""
+    token = os.environ.get("OBSERVABILITY_TOKEN", "").strip()
+    return token or None
+
+
+def consultar_endpoint_json(
+    url: str, timeout: float = 10.0, token: str | None = None
+) -> tuple[int, dict[str, Any] | str]:
+    """Consulta un endpoint HTTP local y devuelve el código de estado y el JSON parseado.
+
+    Si se pasa `token`, se envía en X-Observability-Token: sin él, /health/ready y /health/build
+    responden solo lo mínimo a un llamador anónimo.
+    """
+    headers = {"User-Agent": "Datamaq-CertificarDeploy/1.0", "Accept": "application/json"}
+    if token:
+        headers["X-Observability-Token"] = token
+    req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             codigo = int(resp.status)
@@ -73,10 +85,10 @@ def consultar_endpoint_json(url: str, timeout: float = 10.0) -> tuple[int, dict[
         return 0, str(e)
 
 
-def verificar_health_ready(base_url: str) -> dict[str, Any]:
+def verificar_health_ready(base_url: str, token: str | None = None) -> dict[str, Any]:
     """Verifica /health/ready del servicio."""
     url = f"{base_url.rstrip('/')}/health/ready"
-    codigo, datos = consultar_endpoint_json(url)
+    codigo, datos = consultar_endpoint_json(url, token=token)
     if codigo == 200 and isinstance(datos, dict):
         status = datos.get("status")
         db_ok = datos.get("database_conectada")
@@ -102,11 +114,36 @@ def verificar_health_ready(base_url: str) -> dict[str, Any]:
     }
 
 
-def verificar_health_build(base_url: str, commit_esperado: str) -> dict[str, Any]:
-    """Verifica /health/build y valida coincidencia con el commit esperado."""
+def verificar_health_build(base_url: str, commit_esperado: str, token: str | None = None) -> dict[str, Any]:
+    """Verifica /health/build y valida coincidencia con el commit esperado.
+
+    El endpoint solo informa commit y rama a quien envía un token válido; un llamador anónimo
+    recibe 200 sin esos campos. Eso se distingue de una discrepancia real de commit.
+    """
     url = f"{base_url.rstrip('/')}/health/build"
-    codigo, datos = consultar_endpoint_json(url)
+    codigo, datos = consultar_endpoint_json(url, token=token)
     prefix_esperado = commit_esperado[:7].lower()
+
+    if codigo == 200 and isinstance(datos, dict) and "commit" not in datos:
+        if token is None:
+            return {
+                "ok": False,
+                "codigo_http": codigo,
+                "motivo": "token_ausente",
+                "detalle": (
+                    "/health/build no informa el commit sin autorización y no hay OBSERVABILITY_TOKEN "
+                    "en el entorno: definirlo (mismo valor que en el .env del servicio) y reintentar."
+                ),
+            }
+        return {
+            "ok": False,
+            "codigo_http": codigo,
+            "motivo": "token_sin_efecto",
+            "detalle": (
+                "/health/build respondió sin commit aunque se envió OBSERVABILITY_TOKEN: "
+                "el valor no coincide con el del servicio (revisar el .env y reiniciar)."
+            ),
+        }
 
     if codigo == 200 and isinstance(datos, dict):
         commit_reportado = str(datos.get("commit", "")).strip().lower()
@@ -266,14 +303,16 @@ def certificar_despliegue(
     comprobaciones: dict[str, Any] = {}
     errores: list[str] = []
 
+    token = leer_token_observabilidad()
+
     # 1. Health Ready
-    ready_res = verificar_health_ready(base_url)
+    ready_res = verificar_health_ready(base_url, token=token)
     comprobaciones["health_ready"] = ready_res
     if not ready_res.get("ok"):
         errores.append(ready_res.get("detalle", "Fallo /health/ready"))
 
     # 2. Health Build
-    build_res = verificar_health_build(base_url, commit)
+    build_res = verificar_health_build(base_url, commit, token=token)
     comprobaciones["health_build"] = build_res
     if not build_res.get("ok"):
         errores.append(build_res.get("detalle", "Fallo /health/build"))
