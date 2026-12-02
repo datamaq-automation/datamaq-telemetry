@@ -1,7 +1,7 @@
 {
   "descripcion": "Línea base versionada de deuda técnica en auditorías de diseño (Decisión 2026-11-27, GAU-5 #382). Solo puede achicarse.",
   "version": 1,
-  "total_bloqueantes": 30,
+  "total_bloqueantes": 28,
   "bloqueantes_permitidos": [
     {
       "kind": "ORPHAN_PRIVATE_SYMBOL",
@@ -167,20 +167,8 @@
     },
     {
       "kind": "UNREACHABLE_FILE",
-      "path": "src/infrastructure/jobs/scheduler.py",
-      "name": "scheduler.py",
-      "line": 1
-    },
-    {
-      "kind": "UNREACHABLE_FILE",
       "path": "src/infrastructure/sqlalchemy/adapters/telemetria_diagnostico_adapter.py",
       "name": "telemetria_diagnostico_adapter.py",
-      "line": 1
-    },
-    {
-      "kind": "UNREACHABLE_FILE",
-      "path": "src/infrastructure/tuya/tuya_listener.py",
-      "name": "tuya_listener.py",
       "line": 1
     }
   ]

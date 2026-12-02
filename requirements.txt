@@ -17,6 +17,5 @@ pdfplumber>=0.11.0
 pypdfium2>=5.9.0      # OCR: rasterizar PDFs escaneados (src/infrastructure/ocr/rasterizador_pdf.py)
 Pillow>=12.2.0        # OCR: preprocesado de imágenes (src/infrastructure/ocr/)
 pytesseract>=0.3.13   # OCR: envoltorio de Tesseract (src/infrastructure/ocr/extractor_texto_ocr.py)
-apscheduler==3.10.4
 mcp>=1.0.0,<2
 certifi>=2026.10.19
