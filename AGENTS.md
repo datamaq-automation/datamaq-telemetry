@@ -142,8 +142,11 @@ Para garantizar deploys continuos sin tiempo de inactividad ni pérdida de telem
 
 ## Reglas de Dependencia y Arquitectura
 
-- `src/domain/{tematica}/` — `entities.py`, `value_objects.py`, `services.py`, `ports.py`, `exceptions.py`. Dominio 100% puro: solo stdlib + `@dataclass(frozen=True)`; **prohibido importar librerías de terceros**.
-- `src/application/` — `dtos/` (Pydantic v2), `mappers/`, `use_cases/`. Solo importa de `domain/`.
+- `src/domain/{tematica}/` — `entities.py`, `value_objects.py`, `services.py`, `ports.py`, `exceptions.py`. Dominio puro: solo stdlib y `src`, con `@dataclass(frozen=True)`; **prohibido importar librerías de terceros** (lo hace cumplir `tests/test_architecture.py`).
+  - `threading` es stdlib y está permitido. **Excepción aceptada (decisión 2026-12-02):** seis servicios con estado en memoria usan un `threading.Lock` para ser thread-safe: `telemetria/servicios/{cooldown_notificaciones,calculos_potencia,persistencia_alertas,supresor_rafagas_alertas,consumo_mqtt}.py` y `disponibilidad/servicios/filtro_persistencia.py`.
+- `src/application/` — `dtos/` (Pydantic v2), `mappers/`, `use_cases/`. Puede importar de `domain/`, la stdlib, `pydantic` (DTOs) y `structlog` (logging). **Prohibido** importar de `src/infrastructure/` y `src/adapters/`, frameworks web, ORM, drivers de base de datos y brokers; la lista exacta es `application_forbidden` en `tests/test_architecture.py`.
+  - Hay dos formas de loguear: `LoggerPort` inyectado (`src/domain/telemetria/ports.py`) y `structlog.get_logger(__name__)` directo en seis casos de uso (`atribuir_consumo`, `agregacion_dispositivos`, `consultar_nodo_unifilar`, `reportar_consumo_periodo`, `ingesta/procesador_alertas_ingesta`, `oauth/autorizar_consentimiento`). Unificarlas es opcional, al tocar esos casos de uso.
+  - Decisión: `decisions/2026-12-02_regla-arquitectura-structlog-threading.md` del repo padre.
 - `src/adapters/` — `gateways/`, `presenters/`.
   - **Inversión de Dependencias:** Nunca importa `src/infrastructure/`.
   - **Agnosticismo Web:** Presenters y gateways son clases puras de Python agnósticas de frameworks web. La lógica de entrada vive en los casos de uso de `application/`; los routers de `infrastructure/fastapi/` los inyectan directamente (sin capa de controllers).
