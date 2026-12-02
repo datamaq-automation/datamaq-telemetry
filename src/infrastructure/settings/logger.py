@@ -8,6 +8,7 @@ import structlog
 from structlog.types import EventDict, WrappedLogger
 
 from src.domain.telemetria.ports import LoggerPort
+from src.infrastructure.security.logging_filter import sanitizar_objeto, sanitizar_texto
 from src.infrastructure.settings.config import get_settings
 
 # Colores ANSI estilo Uvicorn
@@ -36,6 +37,22 @@ def redactar_secretos(_: WrappedLogger, __: str, event_dict: EventDict) -> Event
         clave_lower = clave.lower()
         if any(fragmento in clave_lower for fragmento in _CLAVES_SENSIBLES):
             event_dict[clave] = "***"
+    return event_dict
+
+
+def sanitizar_evento(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+    """Redacta secretos dentro del TEXTO de cada campo (mensaje, traceback, stack) del evento.
+
+    `redactar_secretos` solo mira el nombre de las claves; no ve `password=...` dentro de un
+    mensaje ni dentro del traceback de una excepción. Debe correr después de `format_exc_info`
+    y `StackInfoRenderer` (que son los que convierten el traceback a texto). Va en la misma lista
+    que usa `foreign_pre_chain`, así que también cubre los logs de librerías externas (#471).
+    """
+    for clave, valor in event_dict.items():
+        if isinstance(valor, str):
+            event_dict[clave] = sanitizar_texto(valor)
+        elif isinstance(valor, (dict, list, tuple)):
+            event_dict[clave] = sanitizar_objeto(valor)
     return event_dict
 
 
@@ -88,6 +105,7 @@ def setup_logging() -> None:
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
         structlog.processors.UnicodeDecoder(),
+        sanitizar_evento,
     ]
 
     if (settings.LOG_FORMAT or "console").lower() == "json":
