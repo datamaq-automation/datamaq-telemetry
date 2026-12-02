@@ -259,6 +259,11 @@ echo "==> Ejecutando certificación post-deploy de solo lectura..."
 CERTIFICACION_OK=true
 if [ -f "scripts/certificar_deploy.py" ]; then
     CERT_SALIDA="$BACKUP_DIR/certificacion_${ENTORNO}_${TIMESTAMP}.json"
+    # /health/build y /health/ready solo informan commit a quien envía el token de observabilidad.
+    if [ -z "${OBSERVABILITY_TOKEN:-}" ] && [ -f ".env" ]; then
+        OBSERVABILITY_TOKEN=$(grep -E '^OBSERVABILITY_TOKEN=' .env | cut -d= -f2- | tr -d ' "\r' || echo "")
+        export OBSERVABILITY_TOKEN
+    fi
     if ! ./.venv/bin/python scripts/certificar_deploy.py --entorno "$ENTORNO" --commit "$TAG_COMMIT" --puerto "$PORT" --servicio "$SERVICE_NAME" --rapido --salida "$CERT_SALIDA"; then
         CERTIFICACION_OK=false
         ejecutar_rollback "La certificación post-deploy falló (/health o consistencia no validada)."
