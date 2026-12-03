@@ -34,7 +34,8 @@ def emparejar(candidata: CargaCandidata, cargas: list[Carga], tolerancia_relativ
     mejores: list[tuple[float, str, Carga]] = []
     for carga in cargas_validas:
         potencia_esperada = carga.potencia_esperada_w
-        assert potencia_esperada is not None
+        if potencia_esperada is None:
+            continue
         diferencia = abs(candidata.potencia_w - potencia_esperada)
 
         if diferencia <= tolerancia:
