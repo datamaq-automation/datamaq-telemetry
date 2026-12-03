@@ -45,7 +45,6 @@ BASELINE_CEILINGS: dict[str, int] = {
     "func:src/infrastructure/fastapi/server.py::create_app": 95,
     "func:src/domain/telemetria/servicios/persistencia_alertas.py::procesar_alerta": 90,
     "func:src/infrastructure/sqlalchemy/repositories/telemetria_repository.py::_instantanea_to_entity": 90,
-    "func:src/application/use_cases/purgar_telemetria.py::ejecutar": 85,
 }
 
 
