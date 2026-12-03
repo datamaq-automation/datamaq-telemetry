@@ -58,14 +58,17 @@ def test_suscribir_el_mismo_listener_dos_veces_lo_deja_una_vez():
 
 def test_desuscribir_es_idempotente():
     broadcaster = InMemoryEventBroadcaster(logger=MagicMock(spec=LoggerPort))
+    recibidos: list[str] = []
 
     def listener(topico, datos):
-        pass
+        recibidos.append(topico)
 
     broadcaster.suscribir(listener)
     broadcaster.desuscribir(listener)
     broadcaster.desuscribir(listener)
     broadcaster.publicar_telemetria_en_vivo("t", {})
+
+    assert recibidos == []
 
 
 def test_listeners_sanos_siguen_recibiendo_sin_errores_registrados():
