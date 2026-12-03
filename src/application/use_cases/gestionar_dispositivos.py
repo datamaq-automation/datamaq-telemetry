@@ -2,6 +2,8 @@
 
 import uuid
 
+import structlog
+
 from src.application.dtos.dispositivo_dto import (
     DispositivoCreateDTO,
     DispositivoResponseDTO,
@@ -29,6 +31,8 @@ from src.domain.telemetria.ports import (
 )
 from src.domain.telemetria.servicios.datos_maestros_medidor import DatosMaestrosMedidorService
 from src.domain.telemetria.servicios.identificador_medidor import parsear_identificador_medidor
+
+_logger = structlog.get_logger(__name__)
 
 
 class GestionarDispositivosUseCase:
@@ -81,8 +85,8 @@ class GestionarDispositivosUseCase:
                 )
                 if d_layout:
                     area_id = d_layout.zona_id
-            except Exception:
-                pass
+            except Exception as exc:
+                _logger.warning("enriquecer_dispositivo_layout_fallo", dispositivo_id=dev.id, error=str(exc))
 
             try:
                 nodos = self.repo_organizaciones.obtener_nodos_unifilar(dev.planta_id)
@@ -92,8 +96,8 @@ class GestionarDispositivosUseCase:
                 )
                 if nodo:
                     nodo_unifilar_id = nodo.id
-            except Exception:
-                pass
+            except Exception as exc:
+                _logger.warning("enriquecer_dispositivo_unifilar_fallo", dispositivo_id=dev.id, error=str(exc))
 
         return DispositivoMapper.to_dto(dev, area_id=area_id, nodo_unifilar_id=nodo_unifilar_id)
 
@@ -108,9 +112,10 @@ class GestionarDispositivosUseCase:
         if not dev:
             try:
                 ident = parsear_identificador_medidor(id_o_uid)
+            except ValueError:
+                ident = None
+            if ident is not None:
                 dev = self.repo_dispositivos.obtener_por_uid(ident.mac, ident.medidor_id)
-            except Exception:
-                pass
         if not dev:
             raise DispositivoNoEncontradoError(f"Dispositivo '{id_o_uid}' no encontrado.")
         return self._enriquecer_dispositivo(dev)
@@ -160,9 +165,10 @@ class GestionarDispositivosUseCase:
         if not dev:
             try:
                 ident = parsear_identificador_medidor(id_o_uid)
+            except ValueError:
+                ident = None
+            if ident is not None:
                 dev = self.repo_dispositivos.obtener_por_uid(ident.mac, ident.medidor_id)
-            except Exception:
-                pass
         if not dev:
             raise DispositivoNoEncontradoError(f"Dispositivo '{id_o_uid}' no encontrado.")
 
@@ -201,8 +207,8 @@ class GestionarDispositivosUseCase:
             from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorDispositivoIngesta
 
             ResolvedorDispositivoIngesta.invalidar_dispositivo(saved.device_uid)
-        except Exception:
-            pass
+        except Exception as exc:
+            _logger.warning("invalidar_cache_dispositivo_fallo", device_uid=saved.device_uid.valor, error=str(exc))
         return self._enriquecer_dispositivo(saved)
 
     def _rechazar_campos_gobernados_por_yaml(self, dev: Dispositivo, dto: DispositivoUpdateDTO) -> None:

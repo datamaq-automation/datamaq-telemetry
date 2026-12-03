@@ -106,7 +106,7 @@ class MonitorearPotenciaYAlarmaUseCase:
             potencia_kw = factura.potencia_contratada_punta_kw or factura.potencia_contratada_fuera_punta_kw or 0.0
             return potencia_kw * 1000
         except Exception as e:
-            logger.error(f"Error al obtener potencia contratada: {e}")
+            logger.exception(f"Error al obtener potencia contratada: {e}")
             return 0.0
 
     def _obtener_potencia_adquirida_viva(self, planta_id: str) -> float | None:
@@ -150,5 +150,5 @@ class MonitorearPotenciaYAlarmaUseCase:
             return potencia_total if potencia_total > 0 else None
 
         except Exception as e:
-            logger.error(f"Error al obtener potencia en vivo: {e}")
+            logger.exception(f"Error al obtener potencia en vivo: {e}")
             return None

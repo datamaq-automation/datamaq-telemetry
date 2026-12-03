@@ -104,11 +104,12 @@ class ConsultarTelemetriaUseCase:
         # Try checking by MAC
         try:
             ident = parsear_identificador_medidor(id_o_uid)
+        except ValueError:
+            ident = None
+        if ident is not None:
             dev = self.repo_dispositivos.obtener_por_uid(ident.mac, ident.medidor_id)
             if dev:
                 return dev
-        except Exception:
-            pass
         raise DispositivoNoEncontradoError(f"Dispositivo '{id_o_uid}' no encontrado.")
 
     def _obtener_contexto_suscripcion(self, dev: Dispositivo) -> tuple[bool, ModoFreeTier, int | None, int]:

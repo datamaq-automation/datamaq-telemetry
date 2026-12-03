@@ -83,7 +83,7 @@ def create_tables_if_needed(
 
             sembrar_clientes_oauth(db)
     except Exception as e:
-        logger.error("auto_create_tables_failed", error=str(e))
+        logger.exception("auto_create_tables_failed", error=str(e))
         if get_settings().APP_ENV == "production":
             raise
 
@@ -114,7 +114,7 @@ def inicializar_base_en_lifespan(engine: Engine | None = None) -> None:
         with factory() as db_session:
             verificar_consistencia_organizaciones(db_session)
     except Exception as e:
-        logger.error("error_conexion_base_datos_lifespan", error=str(e), app_env=settings.APP_ENV)
+        logger.exception("error_conexion_base_datos_lifespan", error=str(e), app_env=settings.APP_ENV)
         if es_produccion:
             raise
 

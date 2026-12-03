@@ -6,6 +6,10 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import structlog
+
+logger = structlog.get_logger(__name__)
+
 
 @dataclass
 class MensajeBuffer:
@@ -60,8 +64,8 @@ class BufferMensajesMQTT:
                 if self.on_descarte:
                     try:
                         self.on_descarte(descartado)
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.warning("mqtt_buffer_on_descarte_fallo", topic=descartado.topic, error=str(exc))
 
             ahora = time.time()
             msg = MensajeBuffer(

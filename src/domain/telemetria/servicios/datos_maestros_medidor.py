@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from src.domain.telemetria.entities import Dispositivo, InstalacionMedidor, NodoUnifilar
-from src.domain.telemetria.exceptions import CampoGestionadoPorYamlError
+from src.domain.telemetria.exceptions import CampoGestionadoPorYamlError, NodoUnifilarNoEncontradoError
 from src.domain.telemetria.servicios.arbol_unifilar import ArbolUnifilarService
 from src.domain.telemetria.value_objects import TipoNodoUnifilar
 
@@ -62,7 +62,7 @@ class DatosMaestrosMedidorService:
                 return None
             try:
                 actual = arbol.obtener(actual.parent_id)
-            except Exception:
+            except NodoUnifilarNoEncontradoError:
                 return None
         return None
 

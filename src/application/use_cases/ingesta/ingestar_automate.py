@@ -180,7 +180,8 @@ class IngestarAutomateUseCase:
 
         try:
             mac_vo = MacAddress(uid_limpio)
-        except Exception:
+        except ValueError:
+            # UID recibido por MQTT sin formato MAC válido: se ignora el registro automático.
             return None
 
         with self._lock:
@@ -440,7 +441,7 @@ def _actualizar_disponibilidad_por_ppm_helper(
         )
     except Exception as e:
         if logger:
-            logger.error("error_actualizar_disponibilidad_ppm", error=str(e))
+            logger.exception("error_actualizar_disponibilidad_ppm", error=str(e))
 
 
 def _claves(payload: Any) -> set[str]:

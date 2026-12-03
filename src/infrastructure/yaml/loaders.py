@@ -6,7 +6,10 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+import structlog
 import yaml
+
+logger = structlog.get_logger(__name__)
 
 _cache_por_firma: dict[tuple[str, str], tuple[tuple, Any]] = {}
 _cache_lock = threading.Lock()
@@ -57,7 +60,8 @@ def cargar_yaml_seguro(file_path: str) -> dict | list | None:
             contenido = yaml.safe_load(f)
             if isinstance(contenido, (dict, list)):
                 return contenido
-    except Exception:
+    except Exception as exc:
+        logger.warning("yaml_carga_fallida", ruta=file_path, error=str(exc))
         return None
     return None
 
