@@ -260,8 +260,8 @@ def trigger_purge(
     claims: Annotated[dict, Depends(requiere_rol_superadmin)],
     use_case: Annotated[PurgarTelemetriaExpiradaUseCase, Depends(get_purga_use_case)],
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)],
+    request: Request,
     dto: PurgaSolicitudDTO | None = None,
-    request: Request = None,  # type: ignore[assignment]
 ):
     """Purga de telemetría (datamaq#119). Solo superadmin. Sin `confirmar` simula: cuenta y no borra.
     Cada llamada queda en auditoría con quién, parámetros y cantidades."""
@@ -297,13 +297,18 @@ def trigger_purge(
                 )
             return resultado
         # Confirmado: la intención queda registrada ANTES del borrado; si falla, no se borra.
-        audit_use_case.ejecutar(  # type: ignore[union-attr]
+        if audit_use_case is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Auditoría no disponible; la purga confirmada se bloquea por seguridad.",
+            )
+        audit_use_case.ejecutar(
             construir_auditoria_purga(
                 **actor, parametros=parametros, total_registros=None, simulado=False, accion="PURGA_SOLICITADA"
             )
         )
         resultado = use_case.ejecutar(solicitud)
-        audit_use_case.ejecutar(  # type: ignore[union-attr]
+        audit_use_case.ejecutar(
             construir_auditoria_purga(
                 **actor,
                 parametros=parametros,

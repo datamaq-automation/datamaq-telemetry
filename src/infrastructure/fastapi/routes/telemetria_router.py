@@ -183,8 +183,8 @@ def get_alerts_history(
 
 @router.get("/exportar/csv", dependencies=[Depends(verificar_propiedad_dispositivo)])
 def exportar_telemetria_csv(
+    use_case: Annotated[ExportarTelemetriaUseCase, Depends(get_exportar_telemetria_use_case)],
     dispositivo_id: str = Query(..., description="ID del dispositivo a exportar"),
-    use_case: Annotated[ExportarTelemetriaUseCase, Depends(get_exportar_telemetria_use_case)] = None,  # type: ignore
     desde: FechaHoraUTC | None = Query(None, description="Fecha de inicio ISO8601 UTC"),
     hasta: FechaHoraUTC | None = Query(None, description="Fecha de fin ISO8601 UTC"),
     limite: int = Query(10000, ge=1, le=50000, description="Límite máximo de lecturas"),
