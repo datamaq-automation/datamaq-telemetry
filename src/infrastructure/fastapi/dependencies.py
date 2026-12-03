@@ -29,6 +29,7 @@ from src.application.use_cases.gestionar_maquinas import GestionarMaquinasUseCas
 from src.application.use_cases.gestionar_planes import GestionarPlanesUseCase
 from src.application.use_cases.gestionar_planta_estructura import GestionarPlantaEstructuraUseCase
 from src.application.use_cases.ingesta.registro_campanas import registro_campanas_activas
+from src.application.use_cases.ingestar_nilm_disponibilidad import IngestarNilmDisponibilidadUseCase
 from src.application.use_cases.purgar_telemetria import PurgarTelemetriaExpiradaUseCase
 from src.application.use_cases.recuperar_contrasena import (
     RestablecerContrasenaUseCase,
@@ -321,9 +322,7 @@ def get_analisis_consumo_use_case(
     return AnalizarConsumoUseCase(MySQLSeriePotenciaRepository(db))
 
 
-def get_disponibilidad_use_case(
-    db: Annotated[Session, Depends(get_db_session)],
-) -> GestionarDisponibilidadUseCase:
+def get_disponibilidad_use_case(db: Annotated[Session, Depends(get_db_session)]) -> GestionarDisponibilidadUseCase:  # fmt: skip
     return GestionarDisponibilidadUseCase(
         MySQLMaquinasRepository(db),
         MySQLEventosDisponibilidadRepository(db),
@@ -331,6 +330,12 @@ def get_disponibilidad_use_case(
         repo_dispositivos_resuelto(db),
         repo_organizaciones_resuelto(db),
     )
+
+
+def get_ingestar_nilm_disponibilidad_use_case(
+    db: Annotated[Session, Depends(get_db_session)],
+) -> IngestarNilmDisponibilidadUseCase:
+    return IngestarNilmDisponibilidadUseCase(MySQLMaquinasRepository(db), MySQLEventosDisponibilidadRepository(db))
 
 
 def get_planta_estructura_use_case(
