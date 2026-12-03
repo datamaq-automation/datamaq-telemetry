@@ -62,6 +62,19 @@ _DISTRIBUIDORAS_CONOCIDAS = {
 _ERRORES_DE_LECTURA_PDF = (PdfminerException, PDFException, PSException, OSError)
 
 
+def error_de_lectura_pdf(error: Exception, mensaje: str) -> Exception:
+    """Error que corresponde a un fallo de lectura de PDF (#457).
+
+    pdfplumber envuelve en PdfminerException cualquier error del procesamiento de página (`raise
+    PdfminerException(e)`), también un TimeoutError del hook de tests (#380). Un timeout no es un PDF
+    ilegible: se desenvuelve y se devuelve tal cual. Cualquier otro error se convierte en
+    FacturaDistribuidoraIlegibleError con `mensaje`.
+    """
+    if isinstance(error, PdfminerException) and error.args and isinstance(error.args[0], TimeoutError):
+        return error.args[0]
+    return FacturaDistribuidoraIlegibleError(f"{mensaje}: {error}")
+
+
 def _leer_paginas(abrir_pdf, descripcion: str) -> list[str]:
     try:
         with abrir_pdf() as pdf:
@@ -69,7 +82,7 @@ def _leer_paginas(abrir_pdf, descripcion: str) -> list[str]:
     except TimeoutError:
         raise
     except _ERRORES_DE_LECTURA_PDF as exc:
-        raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer {descripcion}: {exc}") from exc
+        raise error_de_lectura_pdf(exc, f"No se pudo abrir o leer {descripcion}") from exc
 
 
 def _extraer_texto(ruta_pdf: str) -> str:
@@ -307,7 +320,7 @@ def _palabras_primera_pagina(ruta_pdf: str) -> list[dict]:
     except TimeoutError:
         raise
     except _ERRORES_DE_LECTURA_PDF as exc:
-        raise FacturaDistribuidoraIlegibleError(f"No se pudo abrir o leer el PDF '{ruta_pdf}': {exc}") from exc
+        raise error_de_lectura_pdf(exc, f"No se pudo abrir o leer el PDF '{ruta_pdf}'") from exc
 
 
 class ParserFacturaEnergiaCammesa(ParserFacturaDistribuidoraPort):
