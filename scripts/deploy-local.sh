@@ -153,6 +153,7 @@ fi
 
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 BACKUP_FILE="$BACKUP_DIR/pre_deploy_${ENTORNO}_${TIMESTAMP}.sql.gz"
+BACKUP_EPOCH="$INICIO_DEPLOY"
 MIGRACION_EJECUTADA=false
 SERVICIO_MODIFICADO=false
 
@@ -177,9 +178,13 @@ ejecutar_rollback() {
         ./.venv/bin/pip install -r "$DEPS_ANTERIORES" 2>/dev/null || true
     fi
 
-    # 3. Rollback de base de datos (solo si fue migrada y se solicitó explícitamente)
+    # 3. Rollback de base de datos (DEV-3/#402: nunca automático; solo si se solicitó --restaurar-dump)
+    local tipo_rollback="codigo"
+    local ventana_perdida_min=0
     if [ "$MIGRACION_EJECUTADA" = true ] && [ "$RESTAURAR_DUMP" = true ] && [ -f "$BACKUP_FILE" ] && [ -n "$MYCNF" ]; then
-        echo "==> Restaurando dump de base de datos..." >&2
+        tipo_rollback="dump"
+        ventana_perdida_min=$(( ($(date +%s) - BACKUP_EPOCH) / 60 ))
+        echo "==> Restaurando dump de base de datos (--restaurar-dump explícito; ventana afectada ~${ventana_perdida_min} min)..." >&2
         gunzip -c "$BACKUP_FILE" | mysql --defaults-file="$MYCNF" "$DB_NAME" 2>/dev/null || true
     fi
 
@@ -188,6 +193,25 @@ ejecutar_rollback() {
         echo "==> Reiniciando servicio para recuperar versión anterior..." >&2
         sudo systemctl restart "$SERVICE_NAME" 2>/dev/null || true
     fi
+
+    local duracion_rb=$(( $(date +%s) - INICIO_DEPLOY ))
+    local destino_rb="${SALIDA_REPORTE:-$BACKUP_DIR/informe_deploy_${ENTORNO}_${TIMESTAMP}.json}"
+    local motivo_escapado="${motivo//\"/\\\"}"
+    cat <<EOF > "$destino_rb" 2>/dev/null || true
+{
+  "resultado": "rollback",
+  "tipo_rollback": "$tipo_rollback",
+  "ventana_datos_perdidos_minutos": $ventana_perdida_min,
+  "motivo": "$motivo_escapado",
+  "tag": "$TAG",
+  "commit_anterior": "$PREVIOUS_COMMIT",
+  "entorno": "$ENTORNO",
+  "servicio": "$SERVICE_NAME",
+  "fecha": "$FECHA_ISO",
+  "duracion_segundos": $duracion_rb,
+  "emergencia": $EMERGENCIA
+}
+EOF
 
     limpiar_mycnf
     exit 1
@@ -200,6 +224,7 @@ if [ -n "$MYCNF" ] && [ -n "$DB_NAME" ] && command -v mysqldump >/dev/null 2>&1;
         ejecutar_rollback "Fallo al generar el backup de base de datos."
     fi
     chmod 600 "$BACKUP_FILE" 2>/dev/null || true
+    BACKUP_EPOCH=$(date +%s)
 fi
 
 # 7. Cambiar código al tag
