@@ -168,6 +168,9 @@ class StructlogAdapter(LoggerPort):
     def error(self, evento: str, **kwargs: object) -> None:
         self._logger.error(evento, **kwargs)
 
+    def exception(self, evento: str, **kwargs: object) -> None:
+        self._logger.exception(evento, **kwargs)
+
     def debug(self, evento: str, **kwargs: object) -> None:
         self._logger.debug(evento, **kwargs)
 

@@ -185,8 +185,8 @@ def logout(
                 c = JwtTokenService(settings.API_SECRET_KEY).verificar(token)
                 if c:
                     usuario_id = str(c.get("sub", ""))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("logout_token_no_verificable", error=str(exc))
 
     if usuario_id:
         if repo_usuarios is not None:

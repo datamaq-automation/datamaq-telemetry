@@ -281,8 +281,9 @@ async def _revalidar_sesiones_ws(app: FastAPI) -> None:
         logger.warning("ws_sesion_no_vigente_cerrada", organizacion_id=cliente.organizacion_id)
         try:
             await cliente.websocket.close(code=WS_CLOSE_TOKEN_INVALIDO, reason="sesion_no_vigente")
-        except Exception:
-            pass
+        except Exception as exc:
+            # El socket puede haberse cerrado ya del lado del cliente.
+            logger.debug("ws_cierre_sesion_no_vigente_ignorado", error=str(exc))
 
 
 async def _ws_heartbeat_loop(app: FastAPI | None = None) -> None:
