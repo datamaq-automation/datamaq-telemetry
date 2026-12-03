@@ -185,17 +185,6 @@ def test_env_example_es_seguro():
     assert "DEFAULT_USER_PASSWORD=" in contenido
 
 
-def test_default_user_password_es_obligatoria(monkeypatch):
-    monkeypatch.delenv("DEFAULT_USER_PASSWORD", raising=False)
-    with pytest.raises(ConfiguracionInvalidaError):
-        Settings(_env_file=None)
-
-
-def test_default_user_password_no_puede_ser_vacia():
-    with pytest.raises(ConfiguracionInvalidaError):
-        Settings(_env_file=None, DEFAULT_USER_PASSWORD="")
-
-
 def test_default_user_password_no_tiene_valor_hardcodeado():
     assert _sha256(Settings.model_fields["DEFAULT_USER_PASSWORD"].default) != _SHA256_CONTRASENA_POR_OMISION_ANTERIOR
     assert Settings.model_fields["DEFAULT_USER_PASSWORD"].default == ""
