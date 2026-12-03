@@ -21132,6 +21132,22 @@
             "type": "string",
             "title": "Build Info Path",
             "default": "build_info.json"
+          },
+          "PRICING_CONFIG_PATH": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Config Path"
+          },
+          "DATAMAQ_INTERNAL_SERVICE_TOKEN": {
+            "type": "string",
+            "title": "Datamaq Internal Service Token",
+            "default": ""
           }
         },
         "type": "object",
