@@ -1,5 +1,6 @@
 """src/infrastructure/fastapi/routes/audit_router.py — Router de consulta de registros de auditoría."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated
 
@@ -19,6 +20,19 @@ from src.infrastructure.fastapi.dependencies import (
 router = APIRouter(prefix="/api/v1/audit", tags=["Auditoría"])
 
 
+@dataclass(frozen=True)
+class _FiltrosAuditLogsQuery:
+    categoria: CategoriaAuditType | None = None
+    accion: str | None = None
+    actor_usuario_id: str | None = None
+    recurso_tipo: str | None = None
+    recurso_id: str | None = None
+    desde: datetime | None = None
+    hasta: datetime | None = None
+    limite: Annotated[int, Query(ge=1, le=1000)] = 100
+    offset: Annotated[int, Query(ge=0)] = 0
+
+
 @router.get(
     "/logs",
     response_model=list[AuditLogDTO],
@@ -26,26 +40,18 @@ router = APIRouter(prefix="/api/v1/audit", tags=["Auditoría"])
 )
 def listar_audit_logs(
     use_case: Annotated[ConsultarAuditLogsUseCase, Depends(get_consultar_auditoria_use_case)],
-    categoria: CategoriaAuditType | None = None,
-    accion: str | None = None,
-    actor_usuario_id: str | None = None,
-    recurso_tipo: str | None = None,
-    recurso_id: str | None = None,
-    desde: datetime | None = None,
-    hasta: datetime | None = None,
-    limite: int = Query(100, ge=1, le=1000),
-    offset: int = Query(0, ge=0),
+    filtros: Annotated[_FiltrosAuditLogsQuery, Depends()],
 ) -> list[AuditLogDTO]:
     """Consulta de registros de auditoría inmutable para supervisión de seguridad y cumplimiento normativo."""
     query = ConsultarAuditLogsQueryDTO(
-        categoria=categoria,
-        accion=accion,
-        actor_usuario_id=actor_usuario_id,
-        recurso_tipo=recurso_tipo,
-        recurso_id=recurso_id,
-        desde=desde,
-        hasta=hasta,
-        limite=limite,
-        offset=offset,
+        categoria=filtros.categoria,
+        accion=filtros.accion,
+        actor_usuario_id=filtros.actor_usuario_id,
+        recurso_tipo=filtros.recurso_tipo,
+        recurso_id=filtros.recurso_id,
+        desde=filtros.desde,
+        hasta=filtros.hasta,
+        limite=filtros.limite,
+        offset=filtros.offset,
     )
     return use_case.ejecutar(query)
