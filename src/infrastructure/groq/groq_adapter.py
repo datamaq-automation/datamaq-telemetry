@@ -44,7 +44,7 @@ class GroqRespuestaAdapter(GeneradorRespuestaPort):
                 "stream": False,
             }
             req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310  # endpoint HTTPS fijo de Groq API
                 data = json.loads(resp.read().decode("utf-8"))
                 content = data["choices"][0]["message"]["content"]
                 yield content

@@ -66,7 +66,7 @@ def verificar_tesseract(idioma: str = IDIOMA_POR_DEFECTO, *, timeout_s: float = 
 def _listar_idiomas(timeout_s: float) -> str:
     """Ejecuta `tesseract --list-langs` y devuelve su salida (stdout y stderr juntos, ya decodificados)."""
     try:
-        resultado = subprocess.run(
+        resultado = subprocess.run(  # noqa: S603  # ejecutable fijo sin shell
             [TESSERACT_EJECUTABLE, "--list-langs"],
             capture_output=True,
             stdin=subprocess.DEVNULL,

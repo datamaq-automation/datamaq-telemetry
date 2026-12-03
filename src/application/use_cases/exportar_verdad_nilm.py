@@ -65,7 +65,8 @@ class ExportarVerdadNilmUseCase:
         periodos_offline: Sequence[tuple[datetime, datetime]],
     ) -> tuple[CargaVerdadDTO, dict[str, bool]]:
         canal = carga.canal_entrada
-        assert canal is not None
+        if canal is None:
+            raise ValueError(f"La carga '{carga.id}' no tiene canal de entrada asignado.")
         estado_prev = self.repo_estados.estado_previo(automate_device_id, canal, antes_de=desde)
         estados_ventana = self.repo_estados.listar_por_ventana(automate_device_id, canal, desde=desde, hasta=hasta)
 
