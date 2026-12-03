@@ -382,6 +382,10 @@ class LoggerPort(ABC):
     def error(self, evento: str, **kwargs: object) -> None:
         pass
 
+    def exception(self, evento: str, **kwargs: object) -> None:
+        """Registra un error incluyendo el traceback activo."""
+        self.error(evento, exc_info=True, **kwargs)
+
     @abstractmethod
     def debug(self, evento: str, **kwargs: object) -> None:
         pass

@@ -153,7 +153,7 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
             logger.info(f"{log_event}_enviado", destinatario=destinatario)
             return True
         except Exception as exc:
-            logger.error(f"{log_event}_fallido", error=str(exc), destinatario=destinatario)
+            logger.exception(f"{log_event}_fallido", error=str(exc), destinatario=destinatario)
             return False
 
     def notificar_alerta_critica(

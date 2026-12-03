@@ -276,7 +276,7 @@ class MQTTListener:
             raw_text = payload_bytes.decode("utf-8")
             payload = json.loads(raw_text) if raw_text else {}
         except Exception as e:
-            logger.error("mqtt_payload_invalido", topico=topic, error=str(e))
+            logger.exception("mqtt_payload_invalido", topico=topic, error=str(e))
             return
 
         if not isinstance(payload, (dict, list)):
@@ -430,7 +430,7 @@ class MQTTListener:
             logger.info("mqtt_comando_publicado", topico=topico, payload=payload)
             return True
         except Exception as e:
-            logger.error("mqtt_error_publicar_comando", topico=topico, error=str(e))
+            logger.exception("mqtt_error_publicar_comando", topico=topico, error=str(e))
             return False
 
     def activar_tiempo_real_dispositivo(self, device_uid: str, segundos: int = 120) -> bool:
@@ -473,7 +473,7 @@ class MQTTListener:
         try:
             self.client.loop_stop()
             self.client.disconnect()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("mqtt_desconexion_error", error=str(exc))
         self._executor.shutdown(wait=True)
         self._volcador_consumo.detener()

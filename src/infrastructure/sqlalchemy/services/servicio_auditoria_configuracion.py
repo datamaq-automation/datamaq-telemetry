@@ -6,6 +6,7 @@ import json
 from decimal import Decimal
 from typing import Any
 
+import structlog
 from sqlalchemy.orm import Session
 
 from src.application.services.repositorio_configuracion_dispositivo import (
@@ -16,6 +17,8 @@ from src.infrastructure.sqlalchemy.models import (
     DeviceModel,
     ahora_utc,
 )
+
+logger = structlog.get_logger(__name__)
 
 CAMPOS_CALIBRACION: tuple[str, ...] = (
     "orden_fases",
@@ -107,8 +110,12 @@ def actualizar_calibracion_dispositivo(
         try:
             repo_cache = RepositorioConfiguracionDispositivo.get_instancia_global()
             repo_cache.invalidar(dispositivo.device_uid, getattr(dispositivo, "medidor_id", 0))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "auditoria_config_invalidar_cache_fallo",
+                device_uid=dispositivo.device_uid,
+                error=str(exc),
+            )
 
         return dispositivo
     except Exception:

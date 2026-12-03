@@ -94,8 +94,8 @@ class AtribuirConsumoUseCase:
                             or n.uso_significativo
                         ):
                             return True
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("atribuir_consumo_consulta_unifilar_fallo", dispositivo_id=dispositivo_id, error=str(exc))
         return False
 
     @staticmethod
