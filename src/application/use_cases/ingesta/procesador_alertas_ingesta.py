@@ -6,6 +6,10 @@ from typing import Any, ClassVar
 import structlog
 
 from src.application.mappers.alerta_mapper import AlertaMapper
+from src.application.use_cases.ingesta.tipos_alertas_ingesta import (
+    AlertasEvaluadasIngesta,
+    ContextoAutoResolucionAlertas,
+)
 from src.domain.telemetria.entities import (
     AlertaDispositivo,
     Dispositivo,
@@ -370,22 +374,14 @@ class ProcesadorAlertasIngesta:
     @classmethod
     def _auto_resolver_todas_normalizadas(
         cls,
-        dispositivo_id: str,
-        mac_raw: str,
-        recorded_at: datetime,
-        tension_raw: AlertaDispositivo | None,
-        desbalance_raw: tuple[AlertaDispositivo | None, AlertaDispositivo | None],
-        ti_raw: tuple[
-            list[AlertaDispositivo], list[AlertaDispositivo], list[AlertaDispositivo], list[AlertaDispositivo]
-        ],
-        fp_raw: tuple[AlertaDispositivo | None, AlertaDispositivo | None],
-        thd_raw: list[AlertaDispositivo],
-        potencia_neg_raw: AlertaDispositivo | None,
-        repo: RepositorioTelemetriaPort,
-        pub: PublicadorEventosPort | None,
-        log: LoggerPort | None,
+        ctx: ContextoAutoResolucionAlertas,
+        alertas: AlertasEvaluadasIngesta,
         hay_anomalia_ti: bool = False,
     ) -> None:
+        dispositivo_id, mac_raw, recorded_at = ctx.dispositivo_id, ctx.mac_raw, ctx.recorded_at
+        repo, pub, log = ctx.repo, ctx.pub, ctx.log
+        tension_raw, desbalance_raw, ti_raw = alertas.tension, alertas.desbalance, alertas.ti
+        fp_raw, thd_raw, potencia_neg_raw = alertas.fp, alertas.thd, alertas.potencia_neg
         if tension_raw is None:
             cls._auto_resolver_alertas(
                 dispositivo_id, mac_raw, ["BAJA_TENSION", "SOBRETENSION", "FALTA_FASE"], recorded_at, repo, pub, log
@@ -471,18 +467,22 @@ class ProcesadorAlertasIngesta:
         )
 
         cls._auto_resolver_todas_normalizadas(
-            dispositivo.id,
-            mac_raw,
-            recorded_at,
-            t_raw,
-            d_raw,
-            ti_raw,
-            fp_raw,
-            thd_raw,
-            potencia_neg_raw,
-            repo_telemetria,
-            publicador,
-            logger,
+            ContextoAutoResolucionAlertas(
+                dispositivo_id=dispositivo.id,
+                mac_raw=mac_raw,
+                recorded_at=recorded_at,
+                repo=repo_telemetria,
+                pub=publicador,
+                log=logger,
+            ),
+            AlertasEvaluadasIngesta(
+                tension=t_raw,
+                desbalance=d_raw,
+                ti=ti_raw,
+                fp=fp_raw,
+                thd=thd_raw,
+                potencia_neg=potencia_neg_raw,
+            ),
             hay_anomalia_ti=hay_anomalia_ti,
         )
 

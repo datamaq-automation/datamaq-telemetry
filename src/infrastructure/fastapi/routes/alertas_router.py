@@ -1,5 +1,6 @@
 """src/infrastructure/fastapi/routes/alertas_router.py."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated
 
@@ -29,20 +30,27 @@ router = APIRouter(
 )
 
 
+@dataclass(frozen=True)
+class _FiltrosAlertasQuery:
+    device_id: Annotated[str | None, Query(description="Filtrar por UUID de dispositivo")] = None
+    solo_abiertas: Annotated[bool, Query(description="Filtrar solo alertas no resueltas")] = False
+    severidad: Annotated[str | None, Query(description="Filtrar por severidad (INFO, WARNING, CRITICAL)")] = None
+    limit: Annotated[int, Query(le=500, description="Límite de registros")] = 100
+    desde: Annotated[datetime | None, Query(description="Fecha de inicio ISO8601")] = None
+    hasta: Annotated[datetime | None, Query(description="Fecha de fin ISO8601")] = None
+    planta_id: Annotated[str | None, Query(description="Filtrar alertas por ID de planta")] = None
+
+
 @router.get("", response_model=list[AlertaResponseDTO])
 def list_alertas(
     use_case: Annotated[GestionarAlertasUseCase, Depends(get_alertas_use_case)],
     claims: Annotated[dict, Depends(get_usuario_actual)],
     acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
     repo_dispositivos: Annotated[RepositorioDispositivosPort, Depends(get_dispositivos_repository)],
-    device_id: str | None = Query(None, description="Filtrar por UUID de dispositivo"),
-    solo_abiertas: bool = Query(False, description="Filtrar solo alertas no resueltas"),
-    severidad: str | None = Query(None, description="Filtrar por severidad (INFO, WARNING, CRITICAL)"),
-    limit: int = Query(100, le=500, description="Límite de registros"),
-    desde: datetime | None = Query(None, description="Fecha de inicio ISO8601"),
-    hasta: datetime | None = Query(None, description="Fecha de fin ISO8601"),
-    planta_id: str | None = Query(None, description="Filtrar alertas por ID de planta"),
+    filtros: Annotated[_FiltrosAlertasQuery, Depends()],
 ):
+    device_id = filtros.device_id
+    planta_id = filtros.planta_id
     if planta_id is not None:
         resolver_planta_permitida(claims=claims, acceso_plantas=acceso_plantas, planta_id=planta_id)
 
@@ -76,11 +84,11 @@ def list_alertas(
 
     alertas = use_case.listar_alertas(
         dispositivo_id=device_id,
-        solo_abiertas=solo_abiertas,
-        severidad=severidad,
-        limite=limit,
-        desde=desde,
-        hasta=hasta,
+        solo_abiertas=filtros.solo_abiertas,
+        severidad=filtros.severidad,
+        limite=filtros.limit,
+        desde=filtros.desde,
+        hasta=filtros.hasta,
         organizacion_id=organizacion_id,
         planta_id=planta_id,
     )
