@@ -125,7 +125,7 @@ def _renderizar_pagina(pagina: pdfium.PdfPage, escala: float, dpi: int) -> Image
                 f"({pixeles / 1_000_000:.0f} megapíxeles; el máximo es {_MAX_PIXELES_POR_PAGINA // 1_000_000})."
             )
         # pypdfium2 documenta `scale (float)` pero no lo anota (`scale = 1`), así que pyright infiere int.
-        mapa_de_bits = pagina.render(scale=escala)  # type: ignore[arg-type]
+        mapa_de_bits = pagina.render(scale=escala)  # type: ignore[arg-type]  # stub de pypdfium2 infiere scale como int aunque acepta float
         try:
             return mapa_de_bits.to_pil()  # copia independiente del buffer de PDFium
         finally:

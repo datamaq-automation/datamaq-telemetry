@@ -191,7 +191,7 @@ def _reconocer_pagina(
             imagen,
             lang=idioma,
             output_type=pytesseract.Output.DICT,
-            timeout=timeout_s,  # type: ignore[arg-type]
+            timeout=timeout_s,  # type: ignore[arg-type]  # stub de pytesseract anota timeout como int aunque subprocess admite float
             **opciones,
         )
     except pytesseract.TesseractError as e:
