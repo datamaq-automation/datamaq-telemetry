@@ -95,7 +95,8 @@ async def bucle_recepcion_ws(
 
         try:
             payload = json.loads(data)
-        except Exception:
+        except (json.JSONDecodeError, TypeError):
+            # Mensaje WebSocket que no es JSON válido: se ignora sin cortar la conexión.
             continue
 
         if not isinstance(payload, dict):

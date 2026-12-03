@@ -55,7 +55,7 @@ def test_create_tables_if_needed_error(monkeypatch):
     monkeypatch.setattr(database_mod, "get_lifespan_engine", _boom)
 
     logs_error = []
-    monkeypatch.setattr(database_mod.logger, "error", lambda msg, **kw: logs_error.append((msg, kw)))
+    monkeypatch.setattr(database_mod.logger, "exception", lambda msg, **kw: logs_error.append((msg, kw)))
 
     # En entorno no productivo no arroja excepción no capturada y registra a nivel error (#411)
     create_tables_if_needed()
@@ -77,7 +77,7 @@ def test_error_conexion_base_datos_lifespan_registra_error(monkeypatch):
     monkeypatch.setattr(database_mod, "get_lifespan_engine", _falla)
 
     logs_error = []
-    monkeypatch.setattr(database_mod.logger, "error", lambda msg, **kw: logs_error.append((msg, kw)))
+    monkeypatch.setattr(database_mod.logger, "exception", lambda msg, **kw: logs_error.append((msg, kw)))
 
     inicializar_base_en_lifespan()
 

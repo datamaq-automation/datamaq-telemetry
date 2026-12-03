@@ -140,7 +140,7 @@ def _validar_coherencia_fasorial(
                     )
     except Exception as e:
         if logger:
-            logger.error("error_validar_coherencia", error=str(e))
+            logger.exception("error_validar_coherencia", error=str(e))
 
 
 def _monitorear_lag(

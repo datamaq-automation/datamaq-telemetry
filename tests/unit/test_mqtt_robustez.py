@@ -39,6 +39,10 @@ class _LoggerFake:
         self.eventos.append((evento, dict(kwargs)))
         self.errors.append((evento, dict(kwargs)))
 
+    def exception(self, evento: str, **kwargs: object) -> None:
+        self.eventos.append((evento, dict(kwargs)))
+        self.errors.append((evento, dict(kwargs)))
+
     def debug(self, evento: str, **kwargs: object) -> None:
         self.eventos.append((evento, dict(kwargs)))
         self.debugs.append((evento, dict(kwargs)))
