@@ -182,6 +182,61 @@ class MySQLEventosDisponibilidadRepository(RepositorioEventosDisponibilidadPort)
         self.db.refresh(model)
         return self._to_entity(model)
 
+    def reemplazar_ventana_nilm(
+        self,
+        maquina_id: str,
+        desde: datetime,
+        hasta: datetime,
+        eventos: list[EventoDisponibilidad],
+    ) -> tuple[int, int, int]:
+        """Reemplaza idempotentemente eventos NILM en [desde, hasta), preservando CORRECCION_HUMANA y REGLA."""
+        existentes_humanos = (
+            self.db.query(MachineAvailabilityEventModel.start_at, MachineAvailabilityEventModel.end_at)
+            .filter(
+                MachineAvailabilityEventModel.machine_id == maquina_id,
+                MachineAvailabilityEventModel.origin == OrigenClasificacion.CORRECCION_HUMANA.value,
+                MachineAvailabilityEventModel.start_at >= desde,
+                MachineAvailabilityEventModel.start_at < hasta,
+            )
+            .all()
+        )
+        ventanas_humanas = {(fila.start_at, fila.end_at) for fila in existentes_humanos}
+
+        eliminados = (
+            self.db.query(MachineAvailabilityEventModel)
+            .filter(
+                MachineAvailabilityEventModel.machine_id == maquina_id,
+                MachineAvailabilityEventModel.origin == OrigenClasificacion.NILM.value,
+                MachineAvailabilityEventModel.start_at >= desde,
+                MachineAvailabilityEventModel.start_at < hasta,
+            )
+            .delete(synchronize_session=False)
+        )
+
+        insertados = 0
+        omitidos_humanos = 0
+        for ev in eventos:
+            if (ev.inicio_at, ev.fin_at) in ventanas_humanas:
+                omitidos_humanos += 1
+                continue
+            model = MachineAvailabilityEventModel(
+                machine_id=maquina_id,
+                state=ev.estado.value,
+                stop_type=ev.tipo_parada.value if ev.tipo_parada else None,
+                start_at=ev.inicio_at,
+                end_at=ev.fin_at,
+                avg_power_w=Decimal(str(round(ev.potencia_promedio_w, 2)))
+                if ev.potencia_promedio_w is not None
+                else None,
+                origin=OrigenClasificacion.NILM.value,
+                notes=ev.comentario,
+            )
+            self.db.add(model)
+            insertados += 1
+
+        self.db.commit()
+        return int(eliminados), insertados, omitidos_humanos
+
 
 class MySQLParadasProgramadasRepository(RepositorioParadasProgramadasPort):
     def __init__(self, db: Session):
