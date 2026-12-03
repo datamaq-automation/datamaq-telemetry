@@ -19,6 +19,7 @@ class TipoParada(str, Enum):
 class OrigenClasificacion(str, Enum):
     REGLA = "REGLA"
     CORRECCION_HUMANA = "CORRECCION_HUMANA"
+    NILM = "NILM"
 
 
 class NaturalezaRegimen(str, Enum):
