@@ -51,6 +51,6 @@ class OAuthTokenPair:
 
     access_token: str
     refresh_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105  # tipo de token estándar RFC 6749, no es credencial
     expires_in: int = 86400
     scope: str = ""

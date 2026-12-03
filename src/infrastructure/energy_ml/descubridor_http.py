@@ -41,8 +41,11 @@ class EnergyMlHttpDescubridor(DescubridorCargasPort):
         query_string = urllib.parse.urlencode(params)
         url = f"{self.base_url}/api/v1/identify-loads?{query_string}"
 
+        if not url.startswith(("http://", "https://")):
+            raise ValueError(f"Esquema URL no permitido para energy-ml: {url}")
+
         try:
-            response = urllib.request.urlopen(url, timeout=self.timeout_s)
+            response = urllib.request.urlopen(url, timeout=self.timeout_s)  # noqa: S310  # esquema http(s) validado arriba
 
             if response.status != 200:
                 raise DescubridorNoDisponibleError(f"energy-ml respondió con status {response.status}")

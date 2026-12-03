@@ -259,7 +259,7 @@ class Settings(BaseSettings):
         if not self.DEBUG:
             if not self.AUTH_REQUIRED:
                 raise ValueError("AUTH_REQUIRED debe ser True en producción")
-            if not self.API_SECRET_KEY or self.API_SECRET_KEY == "dev-secret-key-datamaq":
+            if not self.API_SECRET_KEY or self.API_SECRET_KEY == "dev-secret-key-datamaq":  # noqa: S105  # valida rechazo de clave de desarrollo en producción
                 raise ValueError("API_SECRET_KEY debe ser una clave fuerte en producción")
             if len(self.API_SECRET_KEY) < 16:
                 raise ValueError("API_SECRET_KEY debe tener al menos 16 caracteres en producción")
