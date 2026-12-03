@@ -1,6 +1,6 @@
 """src/application/mappers/planta_estructura_mapper.py."""
 
-from typing import Any
+from typing import Any, Literal
 
 from src.application.dtos.planta_estructura_dto import (
     CoordenadasNodoUnifilarDTO,
@@ -35,12 +35,18 @@ from src.domain.telemetria.value_objects import (
 def _mapear_coordenadas(coordenadas: CoordenadasNodoUnifilar | None) -> CoordenadasNodoUnifilarDTO | None:
     if coordenadas is None:
         return None
-    orientacion = coordenadas.orientacion if coordenadas.orientacion in ("horizontal", "vertical") else None
+    orientacion: Literal["horizontal", "vertical"] | None = (
+        "horizontal"
+        if coordenadas.orientacion == "horizontal"
+        else "vertical"
+        if coordenadas.orientacion == "vertical"
+        else None
+    )
     return CoordenadasNodoUnifilarDTO(
         x=coordenadas.x,
         y=coordenadas.y,
         ancho=coordenadas.ancho,
-        orientacion=orientacion,  # type: ignore[arg-type]
+        orientacion=orientacion,
     )
 
 

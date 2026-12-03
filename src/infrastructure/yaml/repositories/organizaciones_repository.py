@@ -1,9 +1,9 @@
 # src/infrastructure/yaml/repositories/organizaciones_repository.py
-from typing import Any
+from typing import Any, cast
 
 import structlog
 
-from src.domain.sge.entities import FacturaDistribuidora
+from src.domain.sge.entities import FacturaDistribuidora, TipoDatoFactura
 from src.domain.telemetria.entities import (
     DispositivoLayout,
     InstalacionMedidor,
@@ -42,7 +42,7 @@ def _parsear_factura(f: dict) -> FacturaDistribuidora:
         planta_id=planta_id,
         periodo=periodo,
         proveedor=str(f.get("proveedor") or f.get("distribuidora", "")),
-        tipo_dato=tipo_dato,  # type: ignore[arg-type]
+        tipo_dato=cast(TipoDatoFactura, tipo_dato),
         numero_factura=str(f.get("numero_factura", "")),
         importe_total_ars=float(f.get("importe_total_ars", 0.0)),
         tarifa=f.get("tarifa"),

@@ -522,23 +522,27 @@ class CambioContraseniaValidacionModel(Base):
     usuario: Mapped["UserModel"] = relationship()
 
 
-from src.infrastructure.sqlalchemy.activos_unifilar_models import ActivoUnifilarModel  # noqa: E402, F401
-from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402, F401
+from src.infrastructure.sqlalchemy.activos_unifilar_models import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    ActivoUnifilarModel,
+)
+from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402, F401  # re-export tras definir Base (evita ciclo)
     AuditoriaChangeContraseniaModel,
     AuditoriaChangesTIModel,
     AuditoriaConfiguracionDispositivoModel,
 )
-from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401
+from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401  # re-export tras definir Base (evita ciclo)
     EstadoEntradaAutomateModel,
     ProduccionAutomateModel,
     TransicionConectividadAutomateModel,
 )
-from src.infrastructure.sqlalchemy.models_layout import (  # noqa: E402
+from src.infrastructure.sqlalchemy.models_layout import (  # noqa: E402  # re-export tras definir Base (evita ciclo)
     FacilityDeviceLayoutModel,
     FacilityZoneModel,
 )
-from src.infrastructure.sqlalchemy.models_tokens_mcp import TokenAccesoPersonalModel  # noqa: E402, F401
-from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401
+from src.infrastructure.sqlalchemy.models_tokens_mcp import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    TokenAccesoPersonalModel,
+)
+from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401  # re-export tras definir Base (evita ciclo)
     OAuthClientModel,
     OAuthCodeModel,
     OAuthRefreshTokenModel,

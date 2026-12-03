@@ -198,9 +198,9 @@ def update_dispositivo(
     dto: DispositivoUpdateDTO,
     use_case: Annotated[GestionarDispositivosUseCase, Depends(get_dispositivos_use_case)],
     acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
+    request: Request,
     claims: Annotated[dict | None, Depends(get_usuario_actual)] = None,
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
-    request: Request = None,  # type: ignore[assignment]
 ):
     # Mover el medidor a otra planta: la de destino también tiene que ser una planta permitida del usuario.
     if dto.planta_id is not None and not _es_superadmin_o_sin_auth(claims):
