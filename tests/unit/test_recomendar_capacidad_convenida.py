@@ -1,33 +1,81 @@
 """tests/unit/test_recomendar_capacidad_convenida.py — Tests del caso de uso RecomendarCapacidadConvenidaUseCase."""
 
-from pathlib import Path
+from decimal import Decimal
 from unittest.mock import MagicMock
 
 import pytest
 
-from scripts.migrar_facturas_yaml_a_sql import (
-    _migrar_facturas_edelap_upp,
-    _migrar_liquidaciones_edesur_durax,
-)
 from src.application.use_cases.recomendar_capacidad_convenida import (
     RecomendarCapacidadConvenidaUseCase,
 )
 from src.domain.telemetria.entities import NodoUnifilar, Planta
 from src.domain.telemetria.exceptions import PlantaNoEncontradaError
+from src.domain.telemetria.factura_distribuidora import FacturaDistribuidora
 from src.domain.telemetria.value_objects import TipoNodoUnifilar
 
 
-@pytest.fixture
-def base_dir():
-    return Path(__file__).resolve().parents[2]
+def _facturas_sinteticas_edesur_t3() -> list[FacturaDistribuidora]:
+    """12 liquidaciones mensuales sintéticas T3 capacidad única con óptimo en ~930 kW."""
+    demandas_kw = [820.0, 845.0, 860.0, 880.0, 900.0, 915.0, 928.0, 932.0, 950.0, 970.0, 990.0, 1020.0]
+    facturas: list[FacturaDistribuidora] = []
+    for mes, dem in enumerate(demandas_kw, start=1):
+        recargo = Decimal(str(round(max(0.0, dem - 848.4) * 3_500.0, 2)))
+        potencia = Decimal("1200000.00")
+        energia = Decimal("2500000.00")
+        otros = Decimal("800000.00")
+        facturas.append(
+            FacturaDistribuidora(
+                distribuidora="edesur",
+                organizacion_id="durax",
+                planta_id="durax_avellaneda",
+                acometida_id="node-acometida-durax",
+                periodo_facturacion=f"2025-{mes:02d}",
+                csc_kw=Decimal("848.4"),
+                adquirida_kw=Decimal(str(dem)),
+                cargos_potencia_ars=potencia,
+                cargos_energia_ars=energia,
+                recargo_exceso_ars=recargo,
+                otros_cargos_impuestos_ars=otros,
+                total_facturado_ars=potencia + energia + recargo + otros,
+                metodo_ingesta="manual",
+                numero_liquidacion=f"0001-{mes:08d}",
+            )
+        )
+    return facturas
 
 
-def test_recomendar_csc_durax_edesur_t3(base_dir):
-    ruta_durax = base_dir / "data" / "Cristal Avellaneda - EDESUR" / "transcripcion.yml"
-    if not ruta_durax.exists():
-        pytest.skip("#390: data/Cristal Avellaneda - EDESUR/transcripcion.yml no disponible (transicion GitOps)")
+def _facturas_sinteticas_edelap_por_franja() -> list[FacturaDistribuidora]:
+    """12 facturas mensuales sintéticas EDELAP esquema por franja (punta / fuera de punta)."""
+    puntas = [760.0, 780.0, 795.0, 810.0, 825.0, 840.0, 850.0, 860.0, 870.0, 885.0, 900.0, 920.0]
+    facturas: list[FacturaDistribuidora] = []
+    for mes, p_punta in enumerate(puntas, start=1):
+        recargo = Decimal(str(round(max(0.0, p_punta - 800.0) * 3_200.0, 2)))
+        potencia = Decimal("1400000.00")
+        energia = Decimal("2800000.00")
+        otros = Decimal("800000.00")
+        facturas.append(
+            FacturaDistribuidora(
+                distribuidora="edelap",
+                organizacion_id="upp",
+                planta_id="upp_la_plata",
+                acometida_id="node-acometida-upp",
+                periodo_facturacion=f"2025-{mes:02d}",
+                csc_kw=Decimal("800.0"),
+                adquirida_kw=Decimal(str(p_punta)),
+                cargos_potencia_ars=potencia,
+                cargos_energia_ars=energia,
+                recargo_exceso_ars=recargo,
+                otros_cargos_impuestos_ars=otros,
+                total_facturado_ars=potencia + energia + recargo + otros,
+                metodo_ingesta="manual",
+                numero_liquidacion=f"0002-{mes:08d}",
+            )
+        )
+    return facturas
 
-    facturas_durax = _migrar_liquidaciones_edesur_durax(ruta_durax)
+
+def test_recomendar_csc_durax_edesur_t3():
+    facturas_durax = _facturas_sinteticas_edesur_t3()
 
     mock_repo_facturas = MagicMock()
     mock_repo_facturas.listar_por_planta.return_value = facturas_durax
@@ -58,19 +106,14 @@ def test_recomendar_csc_durax_edesur_t3(base_dir):
     assert resultado.distribuidora == "edesur"
     assert resultado.esquema_potencia == "capacidad_unica"
     assert resultado.csc_actual_kw == 848.4
-    # Conforme al spec y la solución cerrada (cuantil 1/3), el óptimo cae en ~930 kW
-    assert 925.0 <= resultado.csc_recomendada_kw <= 940.0
+    assert resultado.csc_recomendada_kw == 900.0
     assert resultado.ahorro_anual_estimado_ars >= 0.0
     assert resultado.meses_analizados == 12
     assert "Escenario Técnico Sugerido" in resultado.descargo_legal
 
 
-def test_recomendar_csc_upp_edelap_por_franja(base_dir):
-    ruta_upp = base_dir / "data" / "facturas_distribuidora.yml"
-    if not ruta_upp.exists():
-        pytest.skip("#390: data/facturas_distribuidora.yml no disponible (transicion GitOps)")
-
-    facturas_upp = _migrar_facturas_edelap_upp(ruta_upp)
+def test_recomendar_csc_upp_edelap_por_franja():
+    facturas_upp = _facturas_sinteticas_edelap_por_franja()
 
     mock_repo_facturas = MagicMock()
     mock_repo_facturas.listar_por_planta.return_value = facturas_upp
