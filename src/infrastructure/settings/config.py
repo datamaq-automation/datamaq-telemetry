@@ -172,6 +172,10 @@ class Settings(BaseSettings):
     # Build info (#79)
     BUILD_INFO_PATH: str = "build_info.json"
 
+    # Pricing y Presupuestos WBS (#230 / D23)
+    PRICING_CONFIG_PATH: str | None = None
+    DATAMAQ_INTERNAL_SERVICE_TOKEN: str = ""
+
     model_config = SettingsConfigDict(
         env_file=os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), ".env"
