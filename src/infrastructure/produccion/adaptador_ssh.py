@@ -35,7 +35,7 @@ Ejecutor = Callable[[list[str], str, int], str]
 
 def _ejecutar_ssh(args: list[str], stdin: str, timeout: int) -> str:
     try:
-        resultado = subprocess.run(
+        resultado = subprocess.run(  # noqa: S603  # argumentos construidos como lista sin shell
             args,
             input=stdin,
             capture_output=True,

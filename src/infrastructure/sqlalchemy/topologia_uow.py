@@ -42,7 +42,8 @@ class MySQLUnitOfWork(UnitOfWorkPort):
 
     def __enter__(self) -> MySQLUnitOfWork:
         if self._session is None:
-            assert callable(self._session_or_factory)
+            if not callable(self._session_or_factory):
+                raise TypeError("Se esperaba una fábrica de sesiones invocable.")
             self._session = self._session_or_factory()
             self.organizaciones = MySQLOrganizacionesRepository(self._session)
             self.plantas = MySQLPlantasRepository(self._session)

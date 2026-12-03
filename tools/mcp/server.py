@@ -67,7 +67,8 @@ def _resolver_token(ctx: Context | None = None) -> str | None:
                         if auth_header.lower().startswith("bearer "):
                             return auth_header[7:].strip()
                         return auth_header.strip()
-        except Exception:
+        except (AttributeError, TypeError, KeyError):
+            # Contexto MCP sin request HTTP válido; continúa con fallback de entorno.
             pass
 
     token_env = os.getenv("DATAMAQ_AUTH_TOKEN")

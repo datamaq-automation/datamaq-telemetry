@@ -124,7 +124,7 @@ def registrar_cliente_dinamico_oauth(
         redirect_uris=list(cliente.redirect_uris),
         grant_types=dto.grant_types or ["authorization_code", "refresh_token"],
         response_types=dto.response_types or ["code"],
-        token_endpoint_auth_method="none",
+        token_endpoint_auth_method="none",  # noqa: S106  # método público RFC 7591, no es credencial
     )
 
 
