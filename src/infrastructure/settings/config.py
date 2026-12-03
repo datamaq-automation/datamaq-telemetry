@@ -151,6 +151,7 @@ class Settings(BaseSettings):
 
     # Notificaciones de Alertas Críticas por Email
     ALERTAS_EMAIL_HABILITADAS: bool = True
+    # Destinatarios internos de operaciones Datamaq para alertas críticas globales (nunca correos de clientes; A19/#477)
     ALERTAS_EMAIL_DESTINATARIOS: str = ""
     """Lista global de destinatarios de correo (separados por coma) para alertas críticas.
 
