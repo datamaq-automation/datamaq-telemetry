@@ -135,6 +135,7 @@ class FakeIntervalosRepo(RepositorioIntervalosActividadPort):
         desde: datetime,
         hasta: datetime,
         intervalos: list[IntervaloActividadCarga],
+        hasta_exclusivo: bool = False,
     ) -> int:
         protegidas = {
             (i.inicio_at, i.fin_at)

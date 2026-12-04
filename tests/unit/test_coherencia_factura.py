@@ -17,7 +17,7 @@ from src.infrastructure.pdfplumber.coherencia_factura import (
     advertir_incoherencias,
     detectar_incoherencias,
 )
-from tests.unit.test_parser_factura_distribuidora import (
+from tests.helpers.facturas import (
     LINEAS_EDELAP_202312,
     LINEAS_EDELAP_202402,
     LINEAS_EDELAP_202411,
