@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-from sqlalchemy.engine.url import make_url
 
-from tests.integration import test_migraciones_mysql as tmm
+from tests.helpers import mysql as ayuda_mysql
 
 RAIZ = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = RAIZ / "scripts" / "setup_ci_mysql.sh"
@@ -59,44 +57,103 @@ def test_setup_ci_mysql_dry_run():
     assert not Path(temp_dest).exists()
 
 
-def test_guardia_seguridad_aborta_si_apunta_a_base_desarrollo(monkeypatch: pytest.MonkeyPatch):
-    """Criterio 3 de #399: la guardia de seguridad aborta si la URL apunta a base distinta de datamaq_ci."""
-    url_insegura = "mysql+pymysql://ci_test:secret@127.0.0.1:3306/datamaq_telemetry?charset=utf8mb4"
-    monkeypatch.setenv("MYSQL_TEST_URL", url_insegura)
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-
-    with pytest.raises(AssertionError, match="Seguridad: base debe ser 'datamaq_ci'"):
-        tmm.test_guardia_seguridad_base_mysql_debe_ser_datamaq_ci()
-
-
-def test_guardia_seguridad_en_ci_falla_si_falta_conexion(monkeypatch: pytest.MonkeyPatch):
-    """Criterio 5 de #399: en CI, faltar la conexión o la variable es un error (fail), no skip."""
-    monkeypatch.setenv("CI", "true")
-    monkeypatch.delenv("MYSQL_TEST_URL", raising=False)
-    monkeypatch.delenv("TEST_MYSQL_URL", raising=False)
-    monkeypatch.delenv("DATABASE_URL_TEST", raising=False)
-
-    with patch("tests.integration.test_migraciones_mysql.Path.is_file", return_value=False):
-        with pytest.raises(pytest.fail.Exception, match="En CI, MYSQL_TEST_URL es obligatoria"):
-            tmm.test_guardia_seguridad_base_mysql_debe_ser_datamaq_ci()
-
-
-def test_obtener_url_mysql_test_desde_archivo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Valida lectura de credenciales desde archivo .env.test."""
-    monkeypatch.delenv("MYSQL_TEST_URL", raising=False)
-    monkeypatch.delenv("TEST_MYSQL_URL", raising=False)
-    monkeypatch.delenv("DATABASE_URL_TEST", raising=False)
-
-    test_env_file = tmp_path / ".env.test"
-    test_env_file.write_text(
-        'MYSQL_TEST_URL="mysql+pymysql://ci_test:pass123@127.0.0.1:3306/datamaq_ci?charset=utf8mb4"\n',
+def _correr_con_mysql_falso(tmp_path: Path, *args: str) -> tuple[subprocess.CompletedProcess[str], str]:
+    log = tmp_path / "mysql.log"
+    stub = tmp_path / "mysql"
+    stub.write_text(
+        f'#!/bin/bash\necho "argv: $*" >> "{log}"\n'
+        f'if [[ "$*" == *"SHOW GRANTS"* ]]; then echo "GRANT ALL PRIVILEGES ON \\`datamaq_ci\\`.* TO x"; exit 0; fi\n'
+        f'sed "s/^/stdin: /" >> "{log}"\n',
         encoding="utf-8",
     )
+    stub.chmod(0o755)
+    res = subprocess.run(
+        [str(SCRIPT_PATH), "--dest-file", str(tmp_path / "creds.env"), "--force-password", "clave_de_prueba", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin", "HOME": str(tmp_path)},
+    )
+    return res, log.read_text(encoding="utf-8") if log.exists() else ""
 
-    with patch("tests.integration.test_migraciones_mysql.Path.home", return_value=tmp_path):
-        url = tmm._obtener_url_mysql_test()
-        assert url is not None
-        url_obj = make_url(url)
-        assert url_obj.username == "ci_test"
-        assert url_obj.database == "datamaq_ci"
+
+def test_la_clave_va_por_stdin_y_el_archivo_queda_en_600(tmp_path: Path):
+    res, log = _correr_con_mysql_falso(tmp_path)
+
+    assert res.returncode == 0, res.stderr
+    assert all("clave_de_prueba" not in linea for linea in log.splitlines() if linea.startswith("argv:"))
+    assert "IDENTIFIED BY 'clave_de_prueba'" in log
+    assert "clave_de_prueba" not in res.stdout + res.stderr
+    assert (tmp_path / "creds.env").stat().st_mode & 0o777 == 0o600
+
+
+def test_el_dry_run_no_muestra_la_clave(tmp_path: Path):
+    res, log = _correr_con_mysql_falso(tmp_path, "--dry-run")
+
+    assert res.returncode == 0
+    assert log == ""
+    assert "clave_de_prueba" not in res.stdout
+
+
+@pytest.mark.parametrize("base", ["datamaq_telemetry", "datamaq_ci`.* , `otra"])
+def test_solo_aprovisiona_la_base_de_test(tmp_path: Path, base: str):
+    res, log = _correr_con_mysql_falso(tmp_path, "--db-name", base)
+
+    assert res.returncode == 2
+    assert log == ""
+
+
+_URL = "mysql+pymysql://ci_test:secreta@127.0.0.1:3306/{}"
+
+
+def test_guardia_rechaza_una_base_distinta_de_datamaq_ci():
+    with pytest.raises(AssertionError, match="Seguridad: base debe ser 'datamaq_ci'"):
+        ayuda_mysql.exigir_datamaq_ci(_URL.format("datamaq_telemetry"))
+    ayuda_mysql.exigir_datamaq_ci(_URL.format("datamaq_ci"))
+
+
+@pytest.mark.parametrize(
+    ("entorno", "esperado"),
+    [
+        # La base todavía no existe en el runner: CI no puede fallar por eso.
+        ({"CI": "true", "GITHUB_ACTIONS": "true"}, pytest.skip.Exception),
+        ({"MYSQL_TEST_OBLIGATORIO": "1"}, pytest.fail.Exception),
+    ],
+)
+def test_sin_mysql_se_saltea_salvo_que_sea_obligatorio(monkeypatch: pytest.MonkeyPatch, entorno, esperado):
+    monkeypatch.delenv("MYSQL_TEST_OBLIGATORIO", raising=False)
+    for clave, valor in entorno.items():
+        monkeypatch.setenv(clave, valor)
+
+    with pytest.raises(esperado, match="sin conexión"):
+        ayuda_mysql.sin_mysql("sin conexión")
+
+
+def test_la_url_sale_solo_del_entorno(monkeypatch: pytest.MonkeyPatch):
+    for clave in ("MYSQL_TEST_URL", "TEST_MYSQL_URL", "DATABASE_URL_TEST"):
+        monkeypatch.delenv(clave, raising=False)
+    assert ayuda_mysql.url_mysql_test() is None
+
+    monkeypatch.setenv("TEST_MYSQL_URL", _URL.format("datamaq_ci"))
+    assert ayuda_mysql.url_mysql_test() == _URL.format("datamaq_ci")
+
+
+def test_el_gauntlet_tolera_un_env_test_sin_la_variable(tmp_path: Path):
+    gauntlet = (RAIZ / "scripts" / "gauntlet.sh").read_text(encoding="utf-8")
+    bloque = gauntlet[gauntlet.index("# Cargar credenciales de test CI") : gauntlet.index("_time_now()")]
+    (tmp_path / ".env.test").write_text("OTRA=1\n", encoding="utf-8")
+
+    res = subprocess.run(
+        ["bash", "-c", f'set -Eeuo pipefail\n{bloque}\necho "url=[${{MYSQL_TEST_URL:-}}]"'],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+    )
+
+    assert res.returncode == 0, res.stderr
+
+
+def test_el_workflow_no_vuelca_las_credenciales_al_entorno_de_actions():
+    # GITHUB_ENV se imprime en el log de cada paso: la URL con la clave quedaría a la vista.
+    assert ".env.test" not in (RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

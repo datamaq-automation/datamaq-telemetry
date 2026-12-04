@@ -136,22 +136,6 @@ jobs:
           echo "$VENV_DIR/bin" >> "$GITHUB_PATH"
           echo "VIRTUAL_ENV=$VENV_DIR" >> "$GITHUB_ENV"
 
-      # ---- CARGAR CREDENCIALES DE TEST CI SI EXISTEN (#399) ----
-      - name: Cargar credenciales de test CI si existen
-        run: |
-          for f in "/home/gh-runner/.env.test" "$HOME/.env.test"; do
-            if [ -f "$f" ]; then
-              echo "✓ Cargando variables de test desde $f"
-              while IFS='=' read -r key value; do
-                [[ "$key" =~ ^#.*$ ]] && continue
-                [[ -z "$key" ]] && continue
-                val=$(echo "$value" | tr -d '"' | tr -d "'")
-                echo "$key=$val" >> "$GITHUB_ENV"
-              done < "$f"
-              break
-            fi
-          done
-
       # ---- GAUNTLET UNIFICADO (#378) ----
       - name: Gauntlet unificado (scripts/gauntlet.sh)
         run: bash scripts/gauntlet.sh

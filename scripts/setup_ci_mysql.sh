@@ -98,6 +98,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# La base va dentro del SQL de permisos: otro valor daría acceso a datos que no son de test.
+if [[ "$DB_NAME" != "datamaq_ci" ]]; then
+    echo "Error: solo se aprovisiona la base 'datamaq_ci' (recibido: '$DB_NAME')." >&2
+    exit 2
+fi
+
 echo "==> Aprovisionamiento de base MySQL de test para CI (#399)"
 echo "  Base de datos:  $DB_NAME"
 echo "  Usuario MySQL:  $DB_USER"
@@ -122,7 +128,7 @@ FLUSH PRIVILEGES;
 
 if [[ "$DRY_RUN" = true ]]; then
     echo "[DRY-RUN] Sentencias SQL a ejecutar:"
-    echo "$SQL_SCRIPT"
+    echo "${SQL_SCRIPT//$PASSWORD/<PASSWORD>}"
     echo "[DRY-RUN] Archivo a generar en: $DEST_FILE"
     echo "MYSQL_TEST_URL=\"mysql+pymysql://${DB_USER}:<PASSWORD>@${DB_HOST}:${DB_PORT}/${DB_NAME}?charset=utf8mb4\""
     echo "✓ [DRY-RUN] Simulación finalizada exitosamente."
@@ -131,9 +137,10 @@ fi
 
 # Ejecutar sentencias en MySQL (intentando auth_socket local o root)
 echo "→ Aplicando sentencias SQL en MySQL local..."
-if mysql -u root -e "$SQL_SCRIPT" 2>/dev/null; then
+# Por stdin: en los argumentos, la contraseña quedaría a la vista en la lista de procesos.
+if mysql -u root <<<"$SQL_SCRIPT" 2>/dev/null; then
     echo "✓ Sentencias SQL aplicadas vía root."
-elif sudo mysql -e "$SQL_SCRIPT" 2>/dev/null; then
+elif sudo mysql <<<"$SQL_SCRIPT" 2>/dev/null; then
     echo "✓ Sentencias SQL aplicadas vía sudo mysql."
 else
     echo "Error: No fue posible conectarse a MySQL como administrador para crear la base y usuario." >&2
@@ -162,6 +169,8 @@ echo "✓ Validación de seguridad superada: sin acceso a la base de desarrollo.
 # Escribir archivo de credenciales en modo 600
 echo "→ Escribiendo credenciales en $DEST_FILE..."
 mkdir -p "$(dirname "$DEST_FILE")"
+# Nace con modo 600 (install reemplaza el destino, también si era un enlace).
+install -m 600 /dev/null "$DEST_FILE"
 cat <<EOF > "$DEST_FILE"
 # Credenciales de test MySQL generadas por scripts/setup_ci_mysql.sh (#399)
 # Generado: $(date -u +"%Y-%m-%d %H:%M:%SZ")

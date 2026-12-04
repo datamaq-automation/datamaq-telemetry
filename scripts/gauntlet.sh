@@ -82,7 +82,7 @@ export APP_ENV="${APP_ENV:-test}"
 if [ -z "${MYSQL_TEST_URL:-}" ]; then
     for env_file in "/home/gh-runner/.env.test" "$HOME/.env.test"; do
         if [ -r "$env_file" ]; then
-            val=$(grep -E "^(MYSQL_TEST_URL|TEST_MYSQL_URL)=" "$env_file" | head -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'")
+            val=$(grep -E "^(MYSQL_TEST_URL|TEST_MYSQL_URL)=" "$env_file" | head -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'" || true)
             if [ -n "$val" ]; then
                 export MYSQL_TEST_URL="$val"
                 break
