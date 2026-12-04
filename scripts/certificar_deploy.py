@@ -6,7 +6,7 @@ Ejecuta comprobaciones no invasivas contra el servicio local en la VPS:
 2. Endpoint /health/build devuelve HTTP 200 con el commit esperado.
 3. Base de datos: la revisión actual de Alembic coincide con los heads (sin migraciones pendientes).
 4. Logs del servicio: journalctl de los últimos 2 minutos no contiene tracebacks ni errores graves.
-5. Ingesta fresca: comprobación opcional de telemetría reciente si no se pasa --rapido.
+5. MQTT conectado y lag de telemetría; sin --rapido espera la primera muestra dentro de los reintentos.
 
 Produce un informe JSON estructurado y sale con código 0 (éxito) o 1 (fallo).
 """
@@ -99,6 +99,8 @@ def verificar_health_ready(base_url: str, token: str | None = None) -> dict[str,
                 "status": status,
                 "database_conectada": db_ok,
                 "detalle": "Servicio listo (status='ready')",
+                # Solo llegan con token; los consumen las comprobaciones de MQTT y de lag.
+                **{k: datos[k] for k in ("mqtt_habilitado", "mqtt_conectado", "lag_telemetria") if k in datos},
             }
         return {
             "ok": False,
@@ -112,6 +114,43 @@ def verificar_health_ready(base_url: str, token: str | None = None) -> dict[str,
         "codigo_http": codigo,
         "detalle": f"Fallo al consultar /health/ready (código {codigo}): {datos}",
     }
+
+
+def verificar_mqtt(ready: dict[str, Any]) -> dict[str, Any]:
+    """MQTT según /health/ready. Deshabilitado por configuración o no informado no es un fallo."""
+    if ready.get("mqtt_habilitado") is False:
+        return {"ok": True, "omitido": True, "detalle": "MQTT deshabilitado en este entorno"}
+    if "mqtt_conectado" not in ready:
+        return {"ok": True, "omitido": True, "detalle": "/health/ready no informó el estado de MQTT"}
+    conectado = bool(ready["mqtt_conectado"])
+    detalle = "MQTT conectado" if conectado else "MQTT desconectado"
+    return {"ok": conectado, "conectado": conectado, "detalle": detalle}
+
+
+def verificar_lag(ready: dict[str, Any]) -> dict[str, Any]:
+    """Lag de telemetría según /health/ready.
+
+    Sin muestras no se puede afirmar nada y no falla. Falla solo si todos los equipos que reportan están atrasados:
+    uno solo con mala conectividad no es culpa del despliegue.
+    """
+    lag = ready.get("lag_telemetria") or {}
+    reportando = lag.get("dispositivos_reportando", 0)
+    if not reportando:
+        return {"ok": True, "omitido": True, "detalle": "Sin telemetría desde el reinicio"}
+    atrasados = lag.get("dispositivos_con_lag", 0)
+    resultado: dict[str, Any] = {
+        "ok": atrasados < reportando,
+        "lag_s": lag.get("lag_maximo_segundos"),
+        "detalle": f"{atrasados} de {reportando} equipo(s) con lag crítico",
+    }
+    if 0 < atrasados < reportando:
+        resultado["advertencia"] = True
+    return resultado
+
+
+def _falta_la_primera_muestra(ready: dict[str, Any]) -> bool:
+    lag = ready.get("lag_telemetria") or {}
+    return verificar_mqtt(ready).get("conectado") is True and lag.get("dispositivos_reportando") == 0
 
 
 def verificar_health_build(base_url: str, commit_esperado: str, token: str | None = None) -> dict[str, Any]:
@@ -312,7 +351,10 @@ def certificar_despliegue(
         ready_res = verificar_health_ready(base_url, token=token)
         build_res = verificar_health_build(base_url, commit, token=token)
         # Un "motivo" es un problema de token: esperar no lo arregla.
-        if (ready_res.get("ok") and build_res.get("ok")) or "motivo" in build_res or intento >= intentos:
+        listo = ready_res.get("ok") and build_res.get("ok") and verificar_mqtt(ready_res)["ok"]
+        if listo and not rapido:
+            listo = not _falta_la_primera_muestra(ready_res)
+        if listo or "motivo" in build_res or intento >= intentos:
             break
         time.sleep(intervalo)
 
@@ -336,19 +378,11 @@ def certificar_despliegue(
     if not logs_res.get("ok"):
         errores.append(logs_res.get("detalle", "Errores detectados en logs"))
 
-    # 5. Telemetría fresca
-    if rapido:
-        comprobaciones["telemetria"] = {
-            "ok": True,
-            "omitido": True,
-            "motivo": "Modo rapido activo (--rapido)",
-        }
-    else:
-        comprobaciones["telemetria"] = {
-            "ok": True,
-            "omitido": True,
-            "detalle": "Comprobación de telemetría viva conforme a ventana de ingesta",
-        }
+    # 5. MQTT y lag, de la última respuesta de /health/ready (si falló, ya está informado arriba).
+    for nombre, comprobacion in (("mqtt", verificar_mqtt(ready_res)), ("telemetria", verificar_lag(ready_res))):
+        comprobaciones[nombre] = comprobacion
+        if not comprobacion["ok"]:
+            errores.append(comprobacion["detalle"])
 
     duracion = round(time.time() - inicio, 3)
     resultado = "ok" if not errores else "fallido"
@@ -379,7 +413,9 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--host", default="127.0.0.1", help="Host local del servicio (por defecto 127.0.0.1)")
     parser.add_argument("--servicio", default=None, help="Nombre de unidad systemd")
     parser.add_argument("--salida", default=None, help="Ruta de archivo para guardar el informe JSON")
-    parser.add_argument("--rapido", action="store_true", help="Omitir comprobación de telemetría fresca")
+    parser.add_argument(
+        "--rapido", action="store_true", help="No esperar a que llegue la primera muestra de telemetría"
+    )
     parser.add_argument("--alembic-ini", default="alembic.ini", help="Ruta a alembic.ini")
     parser.add_argument(
         "--intentos",
