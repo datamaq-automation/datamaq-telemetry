@@ -304,3 +304,12 @@ def test_el_token_de_github_no_llega_a_los_pasos_posteriores_al_gate(local_deplo
     assert "dump token=fin" in registro
     assert "sudo token=fin" in registro
     assert "secreto" not in registro
+
+
+def test_el_dump_no_pide_tablespaces(local_deploy: _LocalDeployFixture):
+    # El usuario de BD no tiene el privilegio PROCESS: sin esta opción mysqldump falla y el deploy se revierte.
+    r = local_deploy.correr("v2026.11.28")
+
+    assert r.returncode == 0, r.stderr
+    registro = local_deploy.log.read_text(encoding="utf-8")
+    assert "--no-tablespaces" in next(linea for linea in registro.splitlines() if linea.startswith("mysqldump "))

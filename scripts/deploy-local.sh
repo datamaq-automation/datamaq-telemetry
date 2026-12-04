@@ -305,7 +305,8 @@ if [ -n "$MYCNF" ] && [ -n "$DB_NAME" ] && command -v mysqldump >/dev/null 2>&1;
     echo "==> Generando backup preventivo de base de datos..."
     # El dump nace 600: la redirección conserva el modo de un archivo que ya existe.
     install -m 600 /dev/null "$BACKUP_FILE"
-    if ! mysqldump --defaults-file="$MYCNF" --single-transaction --quick "$DB_NAME" | gzip > "$BACKUP_FILE"; then
+    # --no-tablespaces: el usuario de la aplicación no tiene PROCESS y no hace falta volcar tablespaces.
+    if ! mysqldump --defaults-file="$MYCNF" --single-transaction --quick --no-tablespaces "$DB_NAME" | gzip > "$BACKUP_FILE"; then
         ejecutar_rollback "Fallo al generar el backup de base de datos."
     fi
     BACKUP_EPOCH=$(date +%s)
