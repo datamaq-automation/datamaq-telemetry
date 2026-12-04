@@ -97,6 +97,52 @@ El directorio por defecto sigue siendo `<árbol>/backups`. Moverlo fuera del ár
 `/var/backups/datamaq-telemetry`) es recomendable, porque un `git clean -x` los borraría, pero requiere que DevOps cree
 antes ese directorio con el usuario de deploy como dueño y modo 750.
 
+### Primer deploy con el gate de CI (propuesta, sin ejecutar)
+
+Los árboles desplegados todavía no contienen `scripts/deploy-local.sh`, y `gh` no tiene sesión en la VPS.
+
+#### Credencial de `gh`: token por variable en cada deploy
+
+Token *fine-grained* limitado a este repositorio, de solo lectura (Contents, Pull requests y Actions), con vencimiento
+corto. Lo crea y guarda el dueño. Los permisos exactos y si la organización exige aprobarlo no están verificados.
+
+| Opción | A favor | En contra |
+|---|---|---|
+| **`GH_TOKEN` en cada deploy (recomendada)** | No queda ninguna credencial en el servidor | Un paso manual; los procesos hijos del script (`pip`, la app) heredan la variable |
+| `gh auth login` persistente | Sin pasos por deploy | Credencial en texto plano en el home de `datamaq`, el usuario que además correría la aplicación; el login por navegador otorga permisos amplios |
+| `--emergencia` sin credencial | Nada que configurar | Anula el gate: es solo para incidentes |
+
+#### Desde dónde ejecutarlo: una copia del script extraída del tag
+
+Se ejecuta una copia **fuera del árbol**. Así el script parte del commit que está desplegado y el rollback vuelve a él.
+
+No hacer `git checkout <tag>` antes de correrlo: el script tomaría el commit nuevo como "anterior" y el rollback no
+revertiría nada. `deploy-server.sh` desde la estación queda como alternativa, pero no ejercita el gate.
+
+#### Pasos (staging primero)
+
+Precondiciones, a confirmar por DevOps:
+
+- Directorio de staging: el script asume `/var/www/datamaq-telemetry-dev`; este runbook menciona
+  `/var/www/staging-datamaq-telemetry`. Si no es el primero, pasar `DEPLOY_REMOTE_DIR`.
+- El usuario que despliega puede hacer `sudo systemctl` sobre el servicio.
+- Existe un tag sobre un commit de `develop` (hoy no hay tags de release en `origin`).
+- `git status --porcelain --untracked-files=no` vacío: el script hace `checkout -f` y descarta cambios locales.
+
+```bash
+cd /var/www/datamaq-telemetry-dev
+git status --porcelain --untracked-files=no   # tiene que salir vacío
+git fetch --tags origin
+git show <tag>:scripts/deploy-local.sh > ~/deploy-local-<tag>.sh
+read -rs GH_TOKEN && export GH_TOKEN          # pegar el token; no queda en el historial
+bash ~/deploy-local-<tag>.sh <tag> --entorno staging
+unset GH_TOKEN
+```
+
+Producción va después, con la misma secuencia, una vez hecho el release `develop` → `main` y con un tag sobre `main`.
+
+Los dumps anteriores a este cambio conservan sus permisos: revisarlos una vez a mano.
+
 ## 5. Camino de Emergencia (`--emergencia`, DEV-8 / #406)
 
 Si el runner `datamaq-ci` está caído y existe una falla crítica en producción:
