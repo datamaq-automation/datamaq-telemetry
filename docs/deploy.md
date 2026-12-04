@@ -88,6 +88,15 @@ Actions: sin eso aborta, salvo `--emergencia`.
 **Antes de mergear un PR, su rama tiene que estar actualizada con la base** (y el CI en verde sobre ese head). Si la
 base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol difiere y el gate lo rechaza.
 
+### Permisos y ubicación de los backups
+
+El dump y el listado de dependencias nacen con modo 600, y el directorio de backups queda sin acceso para otros. El
+script fija `umask 022` para que el checkout quede legible aunque el operador tenga uno más cerrado.
+
+El directorio por defecto sigue siendo `<árbol>/backups`. Moverlo fuera del árbol (`DEPLOY_BACKUP_DIR`, por ejemplo
+`/var/backups/datamaq-telemetry`) es recomendable, porque un `git clean -x` los borraría, pero requiere que DevOps cree
+antes ese directorio con el usuario de deploy como dueño y modo 750.
+
 ## 5. Camino de Emergencia (`--emergencia`, DEV-8 / #406)
 
 Si el runner `datamaq-ci` está caído y existe una falla crítica en producción:
