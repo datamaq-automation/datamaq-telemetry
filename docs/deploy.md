@@ -110,6 +110,32 @@ base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol 
   volvió atrás (`null` si nada).
 - Un aborto previo a tener un dump válido no genera informe: el esquema exige `backup.tamano_bytes >= 1`.
 
+### Dependencias cuando no hay `pip-sync` (#384)
+
+`pip-tools` está solo en `requirements-dev.lock`, así que el venv de la VPS puede no tener `pip-sync`. En ese caso el
+script usa `pip install -r requirements.lock`, que **instala lo que falta y no desinstala lo que sobra**. Lo avisa en
+consola y lo deja en el informe: `sincronizacion_dependencias` (`pip-sync` o `pip-install`) y
+`paquetes_fuera_del_lock` (`null` si no se pudo comparar).
+
+| Opción | Evaluación |
+|---|---|
+| **Informar y no desinstalar (elegida)** | Sin cambios en la VPS ni sorpresas en el primer deploy; la limpieza queda a la vista |
+| Sumar `pip-tools` al lock de producción | Siempre sincroniza, pero mete herramientas de desarrollo en producción (contra #384) |
+| Desinstalar desde el script | Reimplementa `pip-sync`; puede borrar algo instalado a mano que otro proceso usa (el timer de NILM comparte el venv) |
+| Abortar sin `pip-sync` | Bloquea el primer deploy |
+
+Si el venv **ya tiene** `pip-sync`, el script lo usa y desinstala lo que sobra.
+
+**Limpieza, en ventana propia y con confirmación del dueño** (no es parte del deploy): revisar la lista del informe y
+correr `pip-sync` desde un venv descartable, sin instalarlo en el de la aplicación:
+
+```bash
+python3 -m venv /tmp/venv-piptools && /tmp/venv-piptools/bin/pip install pip-tools
+/tmp/venv-piptools/bin/pip-sync --dry-run --python-executable .venv/bin/python requirements.lock   # revisar
+/tmp/venv-piptools/bin/pip-sync --python-executable .venv/bin/python requirements.lock
+rm -rf /tmp/venv-piptools
+```
+
 ### Permisos y ubicación de los backups
 
 El dump y el listado de dependencias nacen con modo 600, y el directorio de backups queda sin acceso para otros. El

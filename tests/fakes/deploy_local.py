@@ -43,7 +43,7 @@ class DespliegueLocal:
         # Stubs del venv
         escribir_stub(
             self.venv / "pip",
-            'echo "pip $*" >> "$LOG"\n[[ -n "${DEPS_ROLLBACK_FALLAN:-}" && "$*" == *deps_freeze* ]] && exit 1\nexit 0',
+            'echo "pip $*" >> "$LOG"\n[[ "$1" == freeze && -n "${PIP_FREEZE_FALLA:-}" ]] && exit 1\n[[ "$1" == freeze ]] && printf "%b" "${PIP_FREEZE:-}"\n[[ -n "${DEPS_ROLLBACK_FALLAN:-}" && "$*" == *deps_freeze* ]] && exit 1\nexit 0',
         )
         escribir_stub(
             self.venv / "python",
