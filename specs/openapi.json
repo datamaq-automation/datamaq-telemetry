@@ -1386,6 +1386,66 @@
         }
       }
     },
+    "/api/v1/disponibilidad/nilm/ingestar": {
+      "post": {
+        "tags": [
+          "Disponibilidad de Máquina"
+        ],
+        "summary": "Ingestar intervalos nilm.intervalos.v1 de forma idempotente en machine_availability_events",
+        "description": "Punto de entrada interno (X-Service-Token) para ingesta diaria idempotente de datamaq-ml.",
+        "operationId": "ingestar_nilm_disponibilidad_api_v1_disponibilidad_nilm_ingestar_post",
+        "parameters": [
+          {
+            "name": "X-Service-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Service-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContratoIntervalosNilmDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoIngestaNilmDisponibilidadDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cargas": {
       "get": {
         "tags": [
@@ -13399,6 +13459,42 @@
         ],
         "title": "CargaCreateDTO"
       },
+      "CargaNilmDTO": {
+        "properties": {
+          "load_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Id"
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "intervalos": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloNilmDTO"
+            },
+            "type": "array",
+            "title": "Intervalos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "title": "CargaNilmDTO"
+      },
       "CargaResponseDTO": {
         "properties": {
           "nombre": {
@@ -13935,6 +14031,54 @@
           "horas"
         ],
         "title": "ConsumoMqttResponseDTO"
+      },
+      "ContratoIntervalosNilmDTO": {
+        "properties": {
+          "contrato": {
+            "type": "string",
+            "const": "nilm.intervalos.v1",
+            "title": "Contrato"
+          },
+          "generado_en_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generado En Utc"
+          },
+          "fecha_local": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha Local"
+          },
+          "zona_horaria": {
+            "type": "string",
+            "const": "America/Argentina/Buenos_Aires",
+            "title": "Zona Horaria"
+          },
+          "ventana_utc": {
+            "$ref": "#/components/schemas/VentanaNilmDTO"
+          },
+          "medidor": {
+            "$ref": "#/components/schemas/MedidorNilmDTO"
+          },
+          "cargas": {
+            "items": {
+              "$ref": "#/components/schemas/CargaNilmDTO"
+            },
+            "type": "array",
+            "title": "Cargas"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "contrato",
+          "generado_en_utc",
+          "fecha_local",
+          "zona_horaria",
+          "ventana_utc",
+          "medidor"
+        ],
+        "title": "ContratoIntervalosNilmDTO"
       },
       "CoordenadasNodoUnifilarDTO": {
         "properties": {
@@ -17035,6 +17179,69 @@
         ],
         "title": "IntervaloActividadResponseDTO"
       },
+      "IntervaloNilmDTO": {
+        "properties": {
+          "inicio_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Inicio Utc"
+          },
+          "fin_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fin Utc"
+          },
+          "horas": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Horas"
+          },
+          "energia_kwh_medida": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energia Kwh Medida"
+          },
+          "potencia_media_kw": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Potencia Media Kw"
+          },
+          "delta_reactiva_kvar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Reactiva Kvar"
+          },
+          "confianza": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confianza"
+          },
+          "origen": {
+            "type": "string",
+            "const": "INFERIDA",
+            "title": "Origen"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "inicio_utc",
+          "fin_utc",
+          "horas",
+          "energia_kwh_medida",
+          "potencia_media_kw",
+          "confianza",
+          "origen"
+        ],
+        "title": "IntervaloNilmDTO"
+      },
       "ItemAtribucionDTO": {
         "properties": {
           "carga_id": {
@@ -17958,6 +18165,41 @@
         },
         "type": "object",
         "title": "MedicionFaseDTO"
+      },
+      "MedidorNilmDTO": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Device Id"
+          },
+          "etiqueta_ml": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Etiqueta Ml"
+          },
+          "ultima_lectura_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Lectura Utc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "etiqueta_ml"
+        ],
+        "title": "MedidorNilmDTO"
       },
       "MetadatosPlacaDTO": {
         "properties": {
@@ -20602,6 +20844,124 @@
         ],
         "title": "ResultadoCalibracionDTO"
       },
+      "ResultadoIngestaNilmDisponibilidadDTO": {
+        "properties": {
+          "contrato": {
+            "type": "string",
+            "title": "Contrato"
+          },
+          "fecha_local": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha Local"
+          },
+          "dispositivo_id": {
+            "type": "string",
+            "title": "Dispositivo Id"
+          },
+          "maquinas_actualizadas": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Maquinas Actualizadas"
+          },
+          "eventos_eliminados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Eventos Eliminados"
+          },
+          "eventos_insertados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Eventos Insertados"
+          },
+          "cargas_sin_maquina": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cargas Sin Maquina"
+          },
+          "intervalos_omitidos_duplicados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Intervalos Omitidos Duplicados"
+          },
+          "intervalos_omitidos_correccion_humana": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Intervalos Omitidos Correccion Humana"
+          },
+          "resumen_por_maquina": {
+            "items": {
+              "$ref": "#/components/schemas/ResumenMaquinaNilmDTO"
+            },
+            "type": "array",
+            "title": "Resumen Por Maquina"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contrato",
+          "fecha_local",
+          "dispositivo_id",
+          "maquinas_actualizadas",
+          "eventos_eliminados",
+          "eventos_insertados",
+          "cargas_sin_maquina",
+          "intervalos_omitidos_duplicados",
+          "intervalos_omitidos_correccion_humana"
+        ],
+        "title": "ResultadoIngestaNilmDisponibilidadDTO",
+        "description": "Resultado consolidado de la ingesta idempotente NILM en machine_availability_events."
+      },
+      "ResumenMaquinaNilmDTO": {
+        "properties": {
+          "maquina_id": {
+            "type": "string",
+            "title": "Maquina Id"
+          },
+          "eventos_eliminados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Eventos Eliminados"
+          },
+          "eventos_insertados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Eventos Insertados"
+          },
+          "intervalos_omitidos_duplicados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Intervalos Omitidos Duplicados"
+          },
+          "intervalos_omitidos_correccion_humana": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Intervalos Omitidos Correccion Humana"
+          },
+          "energia_total_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energia Total Kwh"
+          },
+          "horas_marcha_totales": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Horas Marcha Totales"
+          }
+        },
+        "type": "object",
+        "required": [
+          "maquina_id",
+          "eventos_eliminados",
+          "eventos_insertados",
+          "intervalos_omitidos_duplicados",
+          "intervalos_omitidos_correccion_humana",
+          "energia_total_kwh",
+          "horas_marcha_totales"
+        ],
+        "title": "ResumenMaquinaNilmDTO",
+        "description": "Resumen de ingesta diaria por máquina."
+      },
       "ResumenNodoUnifilarDTO": {
         "properties": {
           "planta_id": {
@@ -21795,6 +22155,27 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VentanaNilmDTO": {
+        "properties": {
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Hasta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "desde",
+          "hasta"
+        ],
+        "title": "VentanaNilmDTO"
       },
       "Verificar2FARequestDTO": {
         "properties": {
