@@ -31,7 +31,7 @@ def _preparar_entorno_deploy(tmp_path: Path) -> tuple[Path, Path, Path, dict[str
     _escribir_stub(stubs / "sudo", 'echo "sudo $*" >> "$LOG"')
     _escribir_stub(stubs / "systemctl", 'echo "systemctl $*" >> "$LOG"')
     _escribir_stub(stubs / "mysqldump", 'echo "mysqldump $*" >> "$LOG"\necho "-- Dump completed"')
-    _escribir_stub(stubs / "mysql", 'echo "mysql $*" >> "$LOG"')
+    _escribir_stub(stubs / "mysql", 'echo "mysql $*" >> "$LOG"\ncat > /dev/null')
     escribir_stub_gh(stubs)
     _escribir_stub(venv / "pip", 'echo "pip $*" >> "$LOG"')
     _escribir_stub(venv / "pip-sync", 'echo "pip-sync $*" >> "$LOG"')

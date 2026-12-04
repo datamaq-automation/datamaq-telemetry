@@ -248,6 +248,7 @@ MIG_PENDIENTES=""
 MIG_APLICADAS_TODAS=false
 ALEMBIC_ESTADO=""
 CERT_SALIDA=""
+RESTAURACION_BASE="" # ok | fallida; vacío si no se intentó.
 DESTINO_REPORTE="${SALIDA_REPORTE:-$BACKUP_DIR/informe_deploy_${ENTORNO}_${TIMESTAMP}.json}"
 
 # Estado de las migraciones según la base. Falla si no se puede saber: no equivale a "nada pendiente".
@@ -264,7 +265,7 @@ emitir_informe() {
         INF_BACKUP="$BACKUP_FILE" INF_BACKUP_TAMANO="$BACKUP_TAMANO" \
         INF_MIG_PENDIENTES="$MIG_PENDIENTES" INF_MIG_TODAS="$MIG_APLICADAS_TODAS" INF_ALEMBIC="$ALEMBIC_ESTADO" \
         INF_CERT="$CERT_SALIDA" INF_CONFIRMADO_POR="$CONFIRMADO_POR" INF_INCIDENTE="$INCIDENTE" \
-        INF_MOTIVO_EMERGENCIA="$MOTIVO_EMERGENCIA" INF_INICIO="$INICIO_DEPLOY" INF_VENTANA="${4:-0}" \
+        INF_RESTAURACION="$RESTAURACION_BASE" INF_MOTIVO_EMERGENCIA="$MOTIVO_EMERGENCIA" INF_INICIO="$INICIO_DEPLOY" INF_VENTANA="${4:-0}" \
         python3 - "$DESTINO_REPORTE" <<'PY' || echo "ADVERTENCIA: no se pudo escribir el informe $DESTINO_REPORTE." >&2
 import datetime
 import json
@@ -326,6 +327,7 @@ informe = {
     "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     # Campos propios, fuera del contrato.
     "resultado": e["INF_RESULTADO"],
+    "restauracion_base": e["INF_RESTAURACION"] or None,
     "servicio": e["INF_SERVICIO"],
     "commit_anterior": e["INF_COMMIT_ANTERIOR"],
     "emergencia": emergencia,
@@ -372,11 +374,18 @@ ejecutar_rollback() {
     # 3. Rollback de base de datos (DEV-3/#402: nunca automático; solo si se solicitó --restaurar-dump)
     local tipo_rollback="codigo"
     local ventana_perdida_min=0
-    if [ "$MIGRACION_EJECUTADA" = true ] && [ "$RESTAURAR_DUMP" = true ] && [ -f "$BACKUP_FILE" ] && [ -n "$MYCNF" ]; then
-        tipo_rollback="dump"
+    if [ "$MIGRACION_EJECUTADA" = true ] && [ "$RESTAURAR_DUMP" = true ]; then
         ventana_perdida_min=$(( ($(date +%s) - BACKUP_EPOCH) / 60 ))
         echo "==> Restaurando dump de base de datos (--restaurar-dump explícito; ventana afectada ~${ventana_perdida_min} min)..." >&2
-        gunzip -c "$BACKUP_FILE" | mysql --defaults-file="$MYCNF" "$DB_NAME" 2>/dev/null || true
+        # pipefail: falla tanto si no se puede leer el dump como si mysql lo rechaza.
+        if gunzip -c "$BACKUP_FILE" | mysql --defaults-file="$MYCNF" "$DB_NAME"; then
+            RESTAURACION_BASE="ok"
+            tipo_rollback="dump"
+        else
+            RESTAURACION_BASE="fallida"
+            motivo="$motivo FALLÓ la restauración del dump $BACKUP_FILE: la base puede haber quedado a medio restaurar."
+            echo "❌ Falló la restauración del dump: revisar la base a mano. Dump: $BACKUP_FILE" >&2
+        fi
     fi
 
     # 4. Reinicio de servicio solo si fue detenido o reiniciado durante el deploy
@@ -390,6 +399,8 @@ ejecutar_rollback() {
     emitir_informe rollback "$tipo_informe" "$motivo" "$ventana_perdida_min"
 
     limpiar_mycnf
+    # 3: además del deploy, falló la restauración de la base y requiere intervención manual.
+    [ "$RESTAURACION_BASE" = "fallida" ] && exit 3
     exit 1
 }
 

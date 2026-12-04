@@ -96,7 +96,11 @@ base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol 
 - Si no se puede consultar el estado de las migraciones, revierte sin reiniciar el servicio.
 - El informe (`--salida`, o `<backups>/informe_deploy_<entorno>_<fecha>.json`) cumple
   `specs/schemas/deploy_informe.schema.json` (copia del contrato CON-2 del repo padre). `mqtt_conectado` y `lag_s`
-  van en `null`: la certificación todavía no los mide. Un aborto previo al backup no genera informe.
+  van en `null`: la certificación todavía no los mide.
+- Con `--restaurar-dump`, el informe lleva `restauracion_base` (`ok` o `fallida`). Si la restauración falla, el script
+  **sale con código 3** (los demás fallos salen con 1), `rollback.tipo` queda en `codigo` y la base puede haber quedado
+  a medio restaurar: revisarla a mano con el dump indicado en el motivo. El servicio se reinicia igual.
+- Un aborto previo a tener un dump válido no genera informe: el esquema exige `backup.tamano_bytes >= 1`.
 
 ### Permisos y ubicación de los backups
 
