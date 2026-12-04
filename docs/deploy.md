@@ -75,3 +75,38 @@ sudo systemctl restart datamaq-telemetry
 # 4. Verificar recuperación
 curl -fsS http://127.0.0.1:8885/health/ready
 ```
+
+---
+
+## 5. Camino de Emergencia (`--emergencia`, DEV-8 / #406)
+
+Si el runner `datamaq-ci` está caído y existe una falla crítica en producción:
+
+1. **Autorización explícita:** requiere aprobación escrita del dueño en `datamaq-vps`.
+2. **Rama y tag:** el tag debe apuntar a un hotfix desde `main`.
+3. **Gauntlet mínimo en venv descartable:**
+   ```bash
+   python3 -m venv /tmp/venv-emergencia
+   /tmp/venv-emergencia/bin/pip install -r requirements.lock -r requirements-dev.txt
+   APP_ENV=test /tmp/venv-emergencia/bin/pytest tests/unit/ tests/test_architecture.py
+   rm -rf /tmp/venv-emergencia
+   ```
+4. **Despliegue:**
+   ```bash
+   ./scripts/deploy-local.sh <tag> --entorno produccion --emergencia \
+     --autorizado-por "<nombre>" --motivo-emergencia "<incidente>"
+   ```
+5. **Post-emergencia obligatorio:** al recuperarse `datamaq-ci`, correr el CI completo y registrar el incidente en `incidentes/YYYY-MM-DD_slug.md` del repo padre.
+
+### Plantilla de incidente post-emergencia
+
+```markdown
+# Incidente YYYY-MM-DD — Deploy de emergencia <tag>
+
+- **Autorizado por:** <dueño>
+- **Motivo:** <falla crítica en producción>
+- **Tag / Commit:** <tag> (`<sha>`)
+- **Gauntlet mínimo en venv descartable:** <resultado>
+- **CI posterior en `datamaq-ci`:** <verde/rojo + link al run>
+- **Acciones correctivas:** <seguimiento>
+```

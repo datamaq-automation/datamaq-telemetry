@@ -15,6 +15,8 @@ ENTORNO="produccion"
 EMERGENCIA=false
 RESTAURAR_DUMP=false
 SALIDA_REPORTE=""
+AUTORIZADO_POR=""
+MOTIVO_EMERGENCIA=""
 
 # Procesar argumentos
 while [ $# -gt 0 ]; do
@@ -33,6 +35,14 @@ while [ $# -gt 0 ]; do
             ;;
         --salida)
             SALIDA_REPORTE="${2:-}"
+            shift 2
+            ;;
+        --autorizado-por)
+            AUTORIZADO_POR="${2:-}"
+            shift 2
+            ;;
+        --motivo-emergencia)
+            MOTIVO_EMERGENCIA="${2:-}"
             shift 2
             ;;
         -*)
@@ -158,7 +168,9 @@ MIGRACION_EJECUTADA=false
 SERVICIO_MODIFICADO=false
 
 limpiar_mycnf() {
-    [ -n "$MYCNF" ] && [ -f "$MYCNF" ] && rm -f "$MYCNF"
+    if [ -n "$MYCNF" ] && [ -f "$MYCNF" ]; then
+        rm -f "$MYCNF"
+    fi
 }
 
 ejecutar_rollback() {
@@ -303,6 +315,8 @@ chmod 644 "$DEPLOY_DIR/build_info.json" 2>/dev/null || true
 DURACION=$(( $(date +%s) - INICIO_DEPLOY ))
 
 # 13. Informe JSON persistente
+AUTORIZADO_POR_JSON="${AUTORIZADO_POR//\"/\\\"}"
+MOTIVO_EMERGENCIA_JSON="${MOTIVO_EMERGENCIA//\"/\\\"}"
 REPORTE_JSON=$(cat <<EOF
 {
   "resultado": "ok",
@@ -313,6 +327,8 @@ REPORTE_JSON=$(cat <<EOF
   "fecha": "$FECHA_ISO",
   "duracion_segundos": $DURACION,
   "emergencia": $EMERGENCIA,
+  "autorizado_por": "$AUTORIZADO_POR_JSON",
+  "motivo_emergencia": "$MOTIVO_EMERGENCIA_JSON",
   "migraciones_aplicadas": $PENDING_COUNT,
   "certificacion_ok": $CERTIFICACION_OK
 }
