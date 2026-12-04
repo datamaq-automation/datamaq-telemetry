@@ -3,13 +3,14 @@
 
 Genera un informe consolidado (Markdown y/o JSON) de los cambios comprendidos entre
 dos referencias git (<desde>..<hasta>), evaluando:
-1. Gate de CI: verifica que los commits del rango tengan runs de CI exitosos.
+1. Gate de CI: cada commit de la línea principal del rango tiene que venir de un PR cuyo head, con árbol
+   idéntico, tenga su último run de ci.yml en verde (mismo criterio que scripts/deploy-local.sh).
 2. Migraciones Alembic: revisiones agregadas, exclusividad DDL, contracciones y tablas grandes.
 3. Nuevas configuraciones: campos incorporados a Settings (src/infrastructure/settings/config.py).
 4. Infraestructura: cambios en systemd, mosquitto y lockfiles de dependencias.
 5. Contrato OpenAPI: cambios en specs/openapi.json.
 
-Sale con código 0 si todo está verificado, o código 1 si hay commits sin CI verde o fallas.
+Sale con código 0 si todo está verificado, 1 si hay commits sin CI verde y 2 si no se pudo verificar.
 """
 
 from __future__ import annotations
@@ -21,12 +22,19 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any
 
 
-def obtener_commits_en_rango(desde: str, hasta: str) -> list[dict[str, str]]:
+class ErrorVerificacionCI(RuntimeError):
+    """No se pudo consultar el CI: no equivale a que los commits estén verdes."""
+
+
+def obtener_commits_en_rango(desde: str, hasta: str, solo_primer_padre: bool = False) -> list[dict[str, str]]:
     """Obtiene la lista de commits entre desde y hasta con hash y título."""
     cmd = ["git", "log", f"{desde}..{hasta}", "--pretty=format:%H%x09%s"]
+    if solo_primer_padre:
+        cmd.append("--first-parent")
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(f"Error ejecutando git log {desde}..{hasta}: {res.stderr.strip()}")
@@ -43,55 +51,57 @@ def obtener_commits_en_rango(desde: str, hasta: str) -> list[dict[str, str]]:
     return commits
 
 
+def _gh_api(ruta: str) -> Any:
+    """GET a la API de GitHub vía gh, con tres intentos. Nunca devuelve un vacío ante una falla."""
+    detalle = ""
+    for intento in range(3):
+        try:
+            res = subprocess.run(["gh", "api", ruta], capture_output=True, text=True, timeout=20)
+            if res.returncode == 0:
+                return json.loads(res.stdout)
+            detalle = res.stderr.strip()
+        except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError) as exc:
+            detalle = str(exc)
+        if intento < 2:
+            time.sleep(2)
+    raise ErrorVerificacionCI(f"falló la consulta a GitHub ({ruta}): {detalle}")
+
+
+def _arbol_de(sha: str) -> str:
+    res = subprocess.run(["git", "rev-parse", f"{sha}^{{tree}}"], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise ErrorVerificacionCI(f"no se pudo leer el árbol de {sha}: {res.stderr.strip()}")
+    return res.stdout.strip()
+
+
+def _estado_ci(sha: str, repo: str) -> str:
+    """ci.yml corre solo en pull_request: el run está en el head del PR, no en el commit que quedó en la rama."""
+    prs = _gh_api(f"repos/{repo}/commits/{sha}/pulls")
+    head = next((pr["head"]["sha"] for pr in prs if pr["merge_commit_sha"] == sha and pr["merged_at"]), None)
+    if head is None:
+        return "sin_pr"
+    if _gh_api(f"repos/{repo}/git/commits/{head}")["tree"]["sha"] != _arbol_de(sha):
+        return "arbol_distinto"
+    runs = _gh_api(f"repos/{repo}/actions/runs?head_sha={head}&per_page=100")["workflow_runs"]
+    # La API devuelve el run más reciente primero.
+    for run in runs:
+        if run["path"] == ".github/workflows/ci.yml" and run["event"] == "pull_request":
+            return run["conclusion"] or "in_progress"
+    return "sin_run"
+
+
 def verificar_ci_commits(
     commits: list[dict[str, str]],
     repo: str = "datamaq-automation/datamaq-telemetry",
 ) -> tuple[list[str], dict[str, str]]:
-    """Verifica mediante gh cli si los commits tienen un run de CI exitoso."""
-    if not shutil.which("gh") or not commits:
+    """Devuelve los commits sin CI verde y el estado de cada uno. Si no puede consultar, lanza."""
+    if not commits:
         return [], {}
+    if not shutil.which("gh"):
+        raise ErrorVerificacionCI("gh no está disponible: no se puede verificar el CI.")
 
-    # Consultar ejecuciones de CI vía gh run list
-    cmd = [
-        "gh",
-        "run",
-        "list",
-        "-R",
-        repo,
-        "--limit",
-        "100",
-        "--json",
-        "headSha,conclusion,workflowName,status",
-    ]
-    try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
-        if res.returncode != 0:
-            return [], {}
-        runs = json.loads(res.stdout)
-    except Exception:
-        return [], {}
-
-    # Mapear estados de CI por commit SHA
-    ci_por_sha: dict[str, str] = {}
-    for run in runs:
-        sha = run.get("headSha")
-        conclusion = run.get("conclusion")
-        wf = run.get("workflowName", "")
-        if sha and ("CI" in wf or "Gauntlet" in wf):
-            # Si ya hay un éxito registrado para este sha, conservarlo
-            if ci_por_sha.get(sha) != "success":
-                ci_por_sha[sha] = str(conclusion or "in_progress")
-
-    sin_ci_verde: list[str] = []
-    estados_commits: dict[str, str] = {}
-    for c in commits:
-        sha = c["sha"]
-        estado = ci_por_sha.get(sha, "desconocido")
-        estados_commits[sha] = estado
-        if estado != "success":
-            sin_ci_verde.append(sha)
-
-    return sin_ci_verde, estados_commits
+    estados = {c["sha"]: _estado_ci(c["sha"], repo) for c in commits}
+    return [sha for sha, estado in estados.items() if estado != "success"], estados
 
 
 def detectar_migraciones(desde: str, hasta: str) -> list[dict[str, Any]]:
@@ -207,7 +217,8 @@ def generar_informe(
     sin_ci_verde: list[str] = []
     estados_ci: dict[str, str] = {}
     if not ignorar_ci:
-        sin_ci_verde, estados_ci = verificar_ci_commits(commits, repo=repo)
+        principales = obtener_commits_en_rango(desde, hasta, solo_primer_padre=True)
+        sin_ci_verde, estados_ci = verificar_ci_commits(principales, repo=repo)
 
     migraciones = detectar_migraciones(desde, hasta)
     nuevos_settings = detectar_cambios_settings(desde, hasta)
@@ -221,6 +232,7 @@ def generar_informe(
 
     return {
         "aprobado": aprobado,
+        "ci_verificado": not ignorar_ci,
         "desde": desde,
         "hasta": hasta,
         "total_commits": len(commits),
@@ -237,10 +249,13 @@ def generar_informe(
 
 def renderizar_markdown(informe: dict[str, Any]) -> str:
     """Renderiza el informe de release en formato Markdown para el PR."""
+    estado_gate = "✅ APROBADO" if informe["aprobado"] else "❌ RECHAZADO (commits sin CI verde)"
+    if not informe.get("ci_verificado", True):
+        estado_gate = "⚠️ NO VERIFICADO (se omitió con --ignorar-ci-rojo)"
     lineas = [
         f"# Informe Automático de Release: `{informe['desde']}..{informe['hasta']}`",
         "",
-        f"- **Estado de Gate CI:** {'✅ APROBADO' if informe['aprobado'] else '❌ RECHAZADO (commits sin CI verde)'}",
+        f"- **Estado de Gate CI:** {estado_gate}",
         f"- **Total de Commits:** {informe['total_commits']}",
         "",
     ]
