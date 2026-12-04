@@ -105,6 +105,7 @@ else
     PORT=8886
     RAMA_BASE="develop"
 fi
+PORT="${DEPLOY_PORT:-$PORT}"
 
 DEPLOY_DIR="${DEPLOY_REMOTE_DIR:-$DEFAULT_DIR}"
 SERVICE_NAME="${DEPLOY_SERVICE_NAME:-$DEFAULT_SERVICE}"
@@ -251,6 +252,9 @@ CERT_SALIDA=""
 RESTAURACION_BASE="" # ok | fallida; vacío si no se intentó.
 ROLLBACK_ERRORES="" # Un paso fallido de la vuelta atrás por línea.
 ROLLBACK_CODIGO_OK=true
+BUILD_INFO="$DEPLOY_DIR/build_info.json"
+BUILD_INFO_ANTERIOR="$BACKUP_DIR/build_info_pre_deploy.json"
+BUILD_INFO_MODIFICADO=false
 DESTINO_REPORTE="${SALIDA_REPORTE:-$BACKUP_DIR/informe_deploy_${ENTORNO}_${TIMESTAMP}.json}"
 
 # Estado de las migraciones según la base. Falla si no se puede saber: no equivale a "nada pendiente".
@@ -358,6 +362,25 @@ registrar_error_rollback() {
     echo "❌ $1" >&2
 }
 
+# Escritura atómica y legible por el usuario del servicio (mktemp crea con 600). $1: contenido JSON.
+escribir_build_info() {
+    local tmp
+    tmp=$(mktemp "$DEPLOY_DIR/.build_info.json.XXXXXX") || return 1
+    if printf '%s\n' "$1" >"$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$BUILD_INFO"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
+restaurar_build_info() {
+    if [ -f "$BUILD_INFO_ANTERIOR" ]; then
+        escribir_build_info "$(cat "$BUILD_INFO_ANTERIOR")"
+    else
+        escribir_build_info "$(printf '{"commit": "%s", "rama": "%s"}' "${PREVIOUS_COMMIT:0:7}" "$RAMA_BASE")"
+    fi
+}
+
 ejecutar_rollback() {
     local motivo="$1"
     echo "======================================================================" >&2
@@ -383,6 +406,11 @@ ejecutar_rollback() {
     elif [ -f "$DEPS_ANTERIORES" ]; then
         ./.venv/bin/pip install -r "$DEPS_ANTERIORES" ||
             registrar_error_rollback "Falló pip install: las dependencias no volvieron a la versión anterior."
+    fi
+
+    # Antes de reiniciar: /health/build tiene que informar la versión que quedó.
+    if [ "$BUILD_INFO_MODIFICADO" = true ] && ! restaurar_build_info; then
+        registrar_error_rollback "Falló la restauración de build_info.json: /health/build informa el commit del tag."
     fi
 
     # 3. Rollback de base de datos (DEV-3/#402: nunca automático; solo si se solicitó --restaurar-dump)
@@ -474,6 +502,15 @@ if ! ./.venv/bin/python -c "import src.main"; then
     ejecutar_rollback "La verificación de importación falló ('import src.main' devolvió error); el servicio no se reinició."
 fi
 
+# La aplicación lee build_info.json en cada pedido: se escribe antes de reiniciar y de certificar.
+rm -f "$BUILD_INFO_ANTERIOR"
+if [ -f "$BUILD_INFO" ]; then
+    install -m 600 "$BUILD_INFO" "$BUILD_INFO_ANTERIOR" || ejecutar_rollback "No se pudo guardar el build_info.json anterior."
+fi
+escribir_build_info "$(printf '{"commit": "%s", "rama": "%s", "tag": "%s"}' "${TAG_COMMIT:0:7}" "$RAMA_BASE" "$TAG")" ||
+    ejecutar_rollback "No se pudo escribir build_info.json."
+BUILD_INFO_MODIFICADO=true
+
 # 10. Evaluar y aplicar migraciones
 PENDING_COUNT=0
 REQUIRES_DDL=false
@@ -527,13 +564,9 @@ if [ -f "scripts/certificar_deploy.py" ]; then
     echo "✓ Certificación exitosa: servicio sano y verificado en 127.0.0.1:$PORT."
 fi
 
-# 12. Actualizar build_info.json
-printf '{"commit": "%s", "rama": "%s", "tag": "%s"}\n' "${TAG_COMMIT:0:7}" "$RAMA_BASE" "$TAG" > "$DEPLOY_DIR/build_info.json" 2>/dev/null || true
-chmod 644 "$DEPLOY_DIR/build_info.json" 2>/dev/null || true
-
 DURACION=$(( $(date +%s) - INICIO_DEPLOY ))
 
-# 13. Informe JSON persistente (CON-2)
+# 12. Informe JSON persistente (CON-2)
 emitir_informe ok
 
 limpiar_mycnf

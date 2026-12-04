@@ -101,6 +101,8 @@ base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol 
   `rollback.tipo` no incluye la base, que puede haber quedado a medio restaurar: revisarla a mano con el dump
   indicado en el motivo. El servicio se reinicia igual.
 - Si `systemctl start` o `restart` falla durante el deploy, revierte y emite el informe.
+- `build_info.json` se escribe antes de reiniciar y de certificar, y el rollback lo restaura.
+- La certificación reintenta `/health` 15 veces cada 2 s (`DEPLOY_CERT_INTENTOS`, `DEPLOY_CERT_INTERVALO`).
 - Una vuelta atrás incompleta (restauración, `git checkout`, dependencias o `systemctl restart` fallidos) **sale con
   código 3**;
   los demás fallos salen con 1. `rollback_errores` lista los pasos fallidos y `rollback.tipo` refleja solo lo que
