@@ -8,6 +8,11 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
+# Un hook (pre-push) exporta GIT_DIR y compañía: heredadas por un test, su `git init/config/commit` escribe en el
+# repo real y no en su temporal (#413). Desde la raíz, git vuelve a descubrir el repo sin ellas.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 # Flags de ejecución
 FORCE_FAST=false
 FORCE_FULL=false

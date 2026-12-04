@@ -1,6 +1,9 @@
 """tests/conftest.py — Aislamiento de la suite respecto del entorno local (#386).
 
-Tres barreras, en este orden:
+Cuatro barreras, en este orden:
+
+0. Sin las variables GIT_* que exporta un hook (#413): con GIT_DIR heredado, el `git init/config/commit` de un
+   test escribe en el repo real (core.bare, identidad de prueba, commits y tags espurios) y no en su temporal.
 
 1. Entorno de test fijo, antes de importar `src`: `APP_ENV=test` y `MQTT_HABILITADO=false`. Así ningún
    `TestClient(create_app())` arranca el listener MQTT contra el broker del `.env` o de la estación.
@@ -24,7 +27,12 @@ os.environ.setdefault("DEFAULT_USER_PASSWORD", "test-default-user-password-segur
 
 import pytest
 
+from scripts.verificar_politica_pr import VARIABLES_GIT_DE_HOOK
 from src.infrastructure.settings.config import Settings, get_settings
+
+# 0. Git aislado: antes de cualquier test que invoque git.
+for _variable in VARIABLES_GIT_DE_HOOK:
+    os.environ.pop(_variable, None)
 
 # 2. Sin `.env`: pydantic-settings lee `model_config["env_file"]` en cada instanciación.
 Settings.model_config["env_file"] = None
