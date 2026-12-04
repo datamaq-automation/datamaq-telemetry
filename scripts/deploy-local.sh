@@ -249,6 +249,8 @@ MIG_APLICADAS_TODAS=false
 ALEMBIC_ESTADO=""
 CERT_SALIDA=""
 RESTAURACION_BASE="" # ok | fallida; vacío si no se intentó.
+ROLLBACK_ERRORES="" # Un paso fallido de la vuelta atrás por línea.
+ROLLBACK_CODIGO_OK=true
 DESTINO_REPORTE="${SALIDA_REPORTE:-$BACKUP_DIR/informe_deploy_${ENTORNO}_${TIMESTAMP}.json}"
 
 # Estado de las migraciones según la base. Falla si no se puede saber: no equivale a "nada pendiente".
@@ -265,7 +267,7 @@ emitir_informe() {
         INF_BACKUP="$BACKUP_FILE" INF_BACKUP_TAMANO="$BACKUP_TAMANO" \
         INF_MIG_PENDIENTES="$MIG_PENDIENTES" INF_MIG_TODAS="$MIG_APLICADAS_TODAS" INF_ALEMBIC="$ALEMBIC_ESTADO" \
         INF_CERT="$CERT_SALIDA" INF_CONFIRMADO_POR="$CONFIRMADO_POR" INF_INCIDENTE="$INCIDENTE" \
-        INF_RESTAURACION="$RESTAURACION_BASE" INF_MOTIVO_EMERGENCIA="$MOTIVO_EMERGENCIA" INF_INICIO="$INICIO_DEPLOY" INF_VENTANA="${4:-0}" \
+        INF_RESTAURACION="$RESTAURACION_BASE" INF_ERRORES="$ROLLBACK_ERRORES" INF_MOTIVO_EMERGENCIA="$MOTIVO_EMERGENCIA" INF_INICIO="$INICIO_DEPLOY" INF_VENTANA="${4:-0}" \
         python3 - "$DESTINO_REPORTE" <<'PY' || echo "ADVERTENCIA: no se pudo escribir el informe $DESTINO_REPORTE." >&2
 import datetime
 import json
@@ -328,6 +330,7 @@ informe = {
     # Campos propios, fuera del contrato.
     "resultado": e["INF_RESULTADO"],
     "restauracion_base": e["INF_RESTAURACION"] or None,
+    "rollback_errores": e["INF_ERRORES"].splitlines(),
     "servicio": e["INF_SERVICIO"],
     "commit_anterior": e["INF_COMMIT_ANTERIOR"],
     "emergencia": emergencia,
@@ -335,7 +338,7 @@ informe = {
     "motivo_emergencia": e["INF_MOTIVO_EMERGENCIA"],
 }
 if es_rollback:
-    informe["tipo_rollback"] = "dump" if e["INF_ROLLBACK_TIPO"] == "ambos" else "codigo"
+    informe["tipo_rollback"] = {"ambos": "dump", "base": "dump", "codigo": "codigo"}.get(e["INF_ROLLBACK_TIPO"])
     informe["ventana_datos_perdidos_minutos"] = int(e["INF_VENTANA"])
 with open(sys.argv[1], "w", encoding="utf-8") as f:
     json.dump(informe, f, indent=2, ensure_ascii=False)
@@ -347,6 +350,12 @@ limpiar_mycnf() {
     if [ -n "$MYCNF" ] && [ -f "$MYCNF" ]; then
         rm -f "$MYCNF"
     fi
+}
+
+# Anota un paso fallido de la vuelta atrás; los pasos siguientes se intentan igual.
+registrar_error_rollback() {
+    ROLLBACK_ERRORES+="$1"$'\n'
+    echo "❌ $1" >&2
 }
 
 ejecutar_rollback() {
@@ -362,7 +371,10 @@ ejecutar_rollback() {
     fi
 
     # 1. Rollback de código
-    git checkout -f --detach "$PREVIOUS_COMMIT" 2>/dev/null || true
+    if ! git checkout -f --detach "$PREVIOUS_COMMIT"; then
+        ROLLBACK_CODIGO_OK=false
+        registrar_error_rollback "Falló git checkout a $PREVIOUS_COMMIT: el código no volvió a la versión anterior."
+    fi
 
     # 2. Rollback de dependencias
     if [ -x "./.venv/bin/pip-sync" ] && [ -f "requirements.lock" ]; then
@@ -391,16 +403,28 @@ ejecutar_rollback() {
     # 4. Reinicio de servicio solo si fue detenido o reiniciado durante el deploy
     if [ "$SERVICIO_MODIFICADO" = true ]; then
         echo "==> Reiniciando servicio para recuperar versión anterior..." >&2
-        sudo systemctl restart "$SERVICE_NAME" 2>/dev/null || true
+        sudo systemctl restart "$SERVICE_NAME" ||
+            registrar_error_rollback "Falló systemctl restart de $SERVICE_NAME: revisar el estado del servicio."
     fi
 
-    local tipo_informe="codigo"
-    [ "$tipo_rollback" = "dump" ] && tipo_informe="ambos"
+    # Tipo CON-2 según lo que efectivamente volvió atrás; vacío si nada.
+    local tipo_informe=""
+    if [ "$ROLLBACK_CODIGO_OK" = true ]; then
+        tipo_informe="codigo"
+        [ "$tipo_rollback" = "dump" ] && tipo_informe="ambos"
+    elif [ "$tipo_rollback" = "dump" ]; then
+        tipo_informe="base"
+    fi
+    if [ -n "$ROLLBACK_ERRORES" ]; then
+        motivo="$motivo ${ROLLBACK_ERRORES//$'\n'/ }"
+    fi
     emitir_informe rollback "$tipo_informe" "$motivo" "$ventana_perdida_min"
 
     limpiar_mycnf
-    # 3: además del deploy, falló la restauración de la base y requiere intervención manual.
-    [ "$RESTAURACION_BASE" = "fallida" ] && exit 3
+    # 3: la vuelta atrás quedó incompleta y requiere intervención manual.
+    if [ -n "$ROLLBACK_ERRORES" ] || [ "$RESTAURACION_BASE" = "fallida" ]; then
+        exit 3
+    fi
     exit 1
 }
 

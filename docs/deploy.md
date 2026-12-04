@@ -98,8 +98,11 @@ base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol 
   `specs/schemas/deploy_informe.schema.json` (copia del contrato CON-2 del repo padre). `mqtt_conectado` y `lag_s`
   van en `null`: la certificación todavía no los mide.
 - Con `--restaurar-dump`, el informe lleva `restauracion_base` (`ok` o `fallida`). Si la restauración falla, el script
-  **sale con código 3** (los demás fallos salen con 1), `rollback.tipo` queda en `codigo` y la base puede haber quedado
-  a medio restaurar: revisarla a mano con el dump indicado en el motivo. El servicio se reinicia igual.
+  `rollback.tipo` no incluye la base, que puede haber quedado a medio restaurar: revisarla a mano con el dump
+  indicado en el motivo. El servicio se reinicia igual.
+- Una vuelta atrás incompleta (restauración, `git checkout` o `systemctl restart` fallidos) **sale con código 3**;
+  los demás fallos salen con 1. `rollback_errores` lista los pasos fallidos y `rollback.tipo` refleja solo lo que
+  volvió atrás (`null` si nada).
 - Un aborto previo a tener un dump válido no genera informe: el esquema exige `backup.tamano_bytes >= 1`.
 
 ### Permisos y ubicación de los backups
