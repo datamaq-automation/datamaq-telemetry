@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from scripts.verificar_politica_pr import _entorno_sin_git_de_hook
+from tests.fakes.gh import escribir_stub_gh
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "deploy-local.sh"
 GIT_REAL = shutil.which("git") or "/usr/bin/git"
@@ -37,7 +38,7 @@ class _LocalDeployFixture:
         _escribir_stub(self.stubs / "systemctl", 'echo "systemctl $*" >> "$LOG"')
         _escribir_stub(self.stubs / "mysqldump", 'echo "mysqldump $*" >> "$LOG"')
         _escribir_stub(self.stubs / "mysql", 'echo "mysql $*" >> "$LOG"')
-        self.stub_gh()
+        escribir_stub_gh(self.stubs)
 
         # Stubs del venv
         _escribir_stub(self.venv / "pip", 'echo "pip $*" >> "$LOG"')
@@ -76,21 +77,6 @@ exit 0
         self._git("add", ".")
         self._git("commit", "-m", "init")
         self._git("tag", "v2026.11.28")
-
-    def stub_gh(self, pr_head: str = "cafe", arbol: str = "", conclusion: str = "success", salida: int = 0) -> None:
-        """gh falso: responde las tres consultas del gate. Sin `arbol`, devuelve el árbol real del HEAD."""
-        arbol_cmd = f'echo "{arbol}"' if arbol else f'"{GIT_REAL}" -C "{self.remoto}" rev-parse "HEAD^{{tree}}"'
-        _escribir_stub(
-            self.stubs / "gh",
-            f"""echo "gh $*" >> "$LOG"
-[ {salida} -eq 0 ] || exit {salida}
-case "$2" in
-    */pulls) echo "{pr_head}" ;;
-    */git/commits/*) {arbol_cmd} ;;
-    */actions/runs*) echo "{conclusion}" ;;
-    *) exit 1 ;;
-esac""",
-        )
 
     def _git(self, *args: str) -> str:
         """Ejecuta git en self.remoto. Si falla, el error incluye el stderr de git (antes se perdía)."""
@@ -151,13 +137,13 @@ def test_rechaza_tag_inexistente(local_deploy: _LocalDeployFixture):
     [
         ({"conclusion": "failure"}, "no es verde"),
         ({"conclusion": ""}, "no es verde"),
-        ({"pr_head": ""}, "ningún PR"),
+        ({"pr_head": "-"}, "ningún PR"),
         ({"arbol": "0" * 40}, "difiere del árbol"),
         ({"salida": 1}, "falló la consulta"),
     ],
 )
 def test_gate_de_ci_rechaza_lo_que_no_puede_verificar(local_deploy: _LocalDeployFixture, respuesta, motivo):
-    local_deploy.stub_gh(**respuesta)
+    escribir_stub_gh(local_deploy.stubs, **respuesta)
     r = local_deploy.correr("v2026.11.28")
     assert r.returncode == 1
     assert motivo in r.stderr
