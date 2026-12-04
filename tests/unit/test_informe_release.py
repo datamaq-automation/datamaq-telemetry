@@ -1,14 +1,18 @@
 """tests/unit/test_informe_release.py — Tests unitarios para scripts/informe_release.py (#404, DEV-5)."""
 
-import json
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from scripts.informe_release import (
+    ErrorVerificacionCI,
     detectar_cambios_infraestructura,
     detectar_cambios_openapi,
     detectar_cambios_settings,
     detectar_migraciones,
+    generar_informe,
     main,
     obtener_commits_en_rango,
     renderizar_markdown,
@@ -27,27 +31,110 @@ def test_obtener_commits_en_rango_parsea_salida_git():
         assert commits[0]["mensaje"] == "feat: nueva funcionalidad"
 
 
-def test_verificar_ci_commits_detecta_exitos_y_fallos():
-    commits = [
-        {"sha": "sha_verde_123456", "sha_corto": "sha_ver", "mensaje": "commit 1"},
-        {"sha": "sha_rojo_1234567", "sha_corto": "sha_roj", "mensaje": "commit 2"},
-    ]
-    runs_falsos = json.dumps(
-        [
-            {"headSha": "sha_verde_123456", "conclusion": "success", "workflowName": "CI"},
-            {"headSha": "sha_rojo_1234567", "conclusion": "failure", "workflowName": "CI"},
-        ]
-    )
+COMMIT = {"sha": "merge01", "sha_corto": "merge01", "mensaje": "feat: x (#1)"}
+CI_YML = ".github/workflows/ci.yml"
+
+
+def _gh_falso(*, merge="merge01", arbol="arbol01", runs=None):
+    """Responde las tres consultas del gate; por defecto, un PR mergeado con CI verde y árbol idéntico."""
+    if runs is None:
+        runs = [{"path": CI_YML, "event": "pull_request", "conclusion": "success"}]
+
+    def responder(ruta: str):
+        if ruta.endswith("/pulls"):
+            return [{"merge_commit_sha": merge, "merged_at": "2026-12-01T00:00:00Z", "head": {"sha": "head01"}}]
+        if "/git/commits/" in ruta:
+            return {"tree": {"sha": arbol}}
+        return {"workflow_runs": runs}
+
+    return responder
+
+
+@pytest.mark.parametrize(
+    ("respuestas", "estado"),
+    [
+        ({}, "success"),
+        ({"merge": "otro"}, "sin_pr"),
+        ({"arbol": "otro"}, "arbol_distinto"),
+        ({"runs": []}, "sin_run"),
+        ({"runs": [{"path": CI_YML, "event": "pull_request", "conclusion": "failure"}]}, "failure"),
+        ({"runs": [{"path": CI_YML, "event": "pull_request", "conclusion": None}]}, "in_progress"),
+        # Un run verde de otro workflow (p. ej. el Nightly) no cuenta.
+        (
+            {"runs": [{"path": ".github/workflows/ci-nightly.yml", "event": "schedule", "conclusion": "success"}]},
+            "sin_run",
+        ),
+    ],
+)
+def test_verificar_ci_commits_usa_el_run_del_head_del_pr(respuestas, estado):
+    with (
+        patch("scripts.informe_release._gh_api", side_effect=_gh_falso(**respuestas)),
+        patch("scripts.informe_release._arbol_de", return_value="arbol01"),
+    ):
+        sin_ci, estados = verificar_ci_commits([COMMIT])
+
+    assert estados == {"merge01": estado}
+    assert sin_ci == ([] if estado == "success" else ["merge01"])
+
+
+def test_sin_gh_falla_en_vez_de_aprobar():
+    with patch("shutil.which", return_value=None), pytest.raises(ErrorVerificacionCI, match="gh no está disponible"):
+        verificar_ci_commits([COMMIT])
+
+
+@pytest.mark.parametrize(
+    "resultado",
+    [
+        {"return_value": MagicMock(returncode=1, stdout="", stderr="dial tcp: i/o timeout")},
+        {"return_value": MagicMock(returncode=0, stdout="no es json", stderr="")},
+        {"side_effect": subprocess.TimeoutExpired(cmd="gh", timeout=20)},
+    ],
+)
+def test_consulta_fallida_falla_tras_tres_intentos(resultado):
     with (
         patch("shutil.which", return_value="/bin/gh"),
-        patch("subprocess.run") as mock_run,
+        patch("time.sleep"),
+        patch("subprocess.run", **resultado) as mock_run,
+        pytest.raises(ErrorVerificacionCI, match="falló la consulta"),
     ):
-        mock_run.return_value = MagicMock(returncode=0, stdout=runs_falsos, stderr="")
-        sin_ci, estados = verificar_ci_commits(commits)
-        assert "sha_rojo_1234567" in sin_ci
-        assert "sha_verde_123456" not in sin_ci
-        assert estados["sha_verde_123456"] == "success"
-        assert estados["sha_rojo_1234567"] == "failure"
+        verificar_ci_commits([COMMIT])
+
+    assert mock_run.call_count == 3
+
+
+def test_main_sale_con_codigo_2_si_no_puede_verificar(capsys):
+    with (
+        patch("sys.argv", ["informe_release.py", "a", "b"]),
+        patch("scripts.informe_release.obtener_commits_en_rango", return_value=[COMMIT]),
+        patch("shutil.which", return_value=None),
+    ):
+        assert main() == 2
+
+    salida = capsys.readouterr()
+    assert "gh no está disponible" in salida.err
+    assert "APROBADO" not in salida.out
+
+
+def test_el_gate_mira_solo_la_linea_principal():
+    with patch("subprocess.run", return_value=MagicMock(returncode=0, stdout="", stderr="")) as mock_run:
+        obtener_commits_en_rango("a", "b", solo_primer_padre=True)
+
+    assert "--first-parent" in mock_run.call_args.args[0]
+
+
+def test_ignorar_ci_no_se_muestra_como_aprobado():
+    with (
+        patch("scripts.informe_release.obtener_commits_en_rango", return_value=[]),
+        patch("scripts.informe_release.detectar_migraciones", return_value=[]),
+        patch("scripts.informe_release.detectar_cambios_settings", return_value=[]),
+        patch("scripts.informe_release.detectar_cambios_infraestructura", return_value=[]),
+        patch("scripts.informe_release.detectar_cambios_openapi", return_value=False),
+    ):
+        informe = generar_informe("a", "b", ignorar_ci=True)
+
+    md = renderizar_markdown(informe)
+    assert "NO VERIFICADO" in md
+    assert "APROBADO" not in md
 
 
 def test_detectar_migraciones_atributos():
