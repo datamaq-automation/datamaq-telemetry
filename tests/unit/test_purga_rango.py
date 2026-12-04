@@ -8,7 +8,7 @@ from scripts import purge_telemetry as pt
 from src.application.dtos.purga_dto import PurgaRequestDTO
 from src.application.use_cases.purgar_telemetria import PurgarTelemetriaExpiradaUseCase
 from src.domain.telemetria.exceptions import DominioTelemetriaException
-from tests.unit.test_optimizacion_db import MockTelemetriaRepo
+from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 
 class SpyTelemetriaRepo(MockTelemetriaRepo):

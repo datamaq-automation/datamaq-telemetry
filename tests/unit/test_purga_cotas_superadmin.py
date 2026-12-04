@@ -6,7 +6,6 @@ usado por scripts/purge_telemetry.py y por el timer no cambia.
 """
 
 from datetime import datetime, timedelta, timezone
-from typing import ClassVar
 
 import pytest
 
@@ -20,47 +19,9 @@ from src.application.use_cases.purgar_telemetria import (
     validar_cotas_purga,
 )
 from src.domain.telemetria.exceptions import DominioTelemetriaException
-from tests.unit.test_optimizacion_db import MockTelemetriaRepo
+from tests.fakes.telemetria import SpyPurgaTelemetriaRepo as SpyRepo
 
 AHORA = datetime(2026, 10, 31, 12, 0, tzinfo=timezone.utc)
-
-
-class SpyRepo(MockTelemetriaRepo):
-    """Cuenta lo que la simulación contaría y registra cualquier borrado."""
-
-    CONTEOS: ClassVar[dict[str, int]] = {"inst": 7, "energia": 3, "logs": 2, "alertas": 1}
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.borrados: list[str] = []
-
-    def contar_instantaneas_anteriores_a(self, fecha_limite: datetime) -> int:
-        return self.CONTEOS["inst"]
-
-    def contar_energias_anteriores_a(self, fecha_limite: datetime) -> int:
-        return self.CONTEOS["energia"]
-
-    def contar_status_logs_anteriores_a(self, fecha_limite: datetime) -> int:
-        return self.CONTEOS["logs"]
-
-    def contar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime) -> int:
-        return self.CONTEOS["alertas"]
-
-    def purgar_instantaneas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        self.borrados.append("inst")
-        return 0
-
-    def purgar_energias_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        self.borrados.append("energia")
-        return 0
-
-    def purgar_status_logs_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        self.borrados.append("logs")
-        return 0
-
-    def purgar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        self.borrados.append("alertas")
-        return 0
 
 
 # --- Simulación: cuenta y no borra -------------------------------------------------------------

@@ -13,7 +13,8 @@ from src.domain.telemetria.exceptions import (
 )
 from src.domain.telemetria.services import AgregacionEnergiaService
 from src.domain.telemetria.value_objects import EnergiaActiva, GranularidadEnergia, MacAddress
-from tests.unit.test_use_cases import MockDispositivosRepo, MockTelemetriaRepo
+from tests.fakes.telemetria import FakeDispositivosRepo as MockDispositivosRepo
+from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 ARG = ZoneInfo("America/Argentina/Buenos_Aires")
 
