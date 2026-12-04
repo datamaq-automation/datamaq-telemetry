@@ -43,7 +43,10 @@ class _LocalDeployFixture:
         escribir_stub_gh(self.stubs)
 
         # Stubs del venv
-        _escribir_stub(self.venv / "pip", 'echo "pip $*" >> "$LOG"')
+        _escribir_stub(
+            self.venv / "pip",
+            'echo "pip $*" >> "$LOG"\n[[ -n "${DEPS_ROLLBACK_FALLAN:-}" && "$*" == *deps_freeze* ]] && exit 1\nexit 0',
+        )
         _escribir_stub(
             self.venv / "python",
             """
@@ -54,7 +57,7 @@ fi
 if [[ "$*" == *check_pending_migrations* ]]; then
     [ -n "${MIG_CHECK_FALLA:-}" ] && exit 2
     if [ -n "${CON_MIGRACIONES:-}" ] && [ ! -f "$LOG.migrado" ]; then
-        echo '{"current_revision": "aaa", "head_revisions": ["ccc"], "pending_count": 2, "requires_exclusive_ddl": false, "pending_revisions": [{"revision": "ccc"}, {"revision": "bbb"}]}'
+        echo '{"current_revision": "aaa", "head_revisions": ["ccc"], "pending_count": 2, "requires_exclusive_ddl": '"${DDL_EXCLUSIVA:-false}"', "pending_revisions": [{"revision": "ccc"}, {"revision": "bbb"}]}'
     else
         echo '{"current_revision": "ccc", "head_revisions": ["ccc"], "pending_count": 0, "requires_exclusive_ddl": false, "pending_revisions": []}'
     fi
@@ -506,3 +509,69 @@ def test_un_rollback_incompleto_queda_en_el_informe_y_en_la_salida(
         assert registrado in r.stderr
     # Un paso fallido no corta los siguientes.
     assert local_deploy.log.read_text(encoding="utf-8").count("systemctl restart") == 2
+
+
+@pytest.mark.parametrize(
+    ("entorno", "orden", "aplicadas"),
+    [
+        ({}, "restart", []),
+        ({"CON_MIGRACIONES": "1"}, "restart", ["bbb", "ccc"]),
+        ({"CON_MIGRACIONES": "1", "DDL_EXCLUSIVA": "true"}, "start", ["bbb", "ccc"]),
+    ],
+)
+def test_un_arranque_fallido_del_deploy_revierte_e_informa(
+    local_deploy: _LocalDeployFixture, tmp_path: Path, entorno, orden, aplicadas
+):
+    # Falla solo el arranque del deploy; el reinicio del rollback funciona.
+    _escribir_stub(
+        local_deploy.stubs / "sudo",
+        'echo "sudo $*" >> "$LOG"\n'
+        '[[ "$2" == start || "$2" == restart ]] && [ ! -f "$LOG.fallo" ] && touch "$LOG.fallo" && exit 1\n'
+        "exit 0",
+    )
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", "--salida", str(destino), **entorno)
+
+    assert r.returncode == 1, r.stderr
+    informe = _informe_valido(destino)
+    assert informe["resultado"] == "rollback"
+    assert f"systemctl {orden}" in informe["rollback"]["motivo"]
+    assert informe["rollback_errores"] == []
+    assert informe["migraciones_aplicadas"] == aplicadas
+    llamadas = local_deploy.log.read_text(encoding="utf-8").splitlines()
+    assert [linea.split()[2] for linea in llamadas if linea.startswith("sudo ")][-2:] == [orden, "restart"]
+
+
+def test_dependencias_no_restauradas_con_pip_quedan_en_el_informe(local_deploy: _LocalDeployFixture, tmp_path: Path):
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", "--salida", str(destino), CERT_FALLA="1", DEPS_ROLLBACK_FALLAN="1")
+
+    _verificar_dependencias_no_restauradas(local_deploy, r, destino, "pip install")
+
+
+def test_dependencias_no_restauradas_con_pip_sync_quedan_en_el_informe(
+    local_deploy: _LocalDeployFixture, tmp_path: Path
+):
+    # La primera sincronización es la del deploy; la segunda, la del rollback.
+    _escribir_stub(
+        local_deploy.venv / "pip-sync", 'echo "pip-sync $*" >> "$LOG"\n[ "$(grep -c "^pip-sync" "$LOG")" -lt 2 ]'
+    )
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", "--salida", str(destino), CERT_FALLA="1")
+
+    _verificar_dependencias_no_restauradas(local_deploy, r, destino, "pip-sync")
+
+
+def _verificar_dependencias_no_restauradas(fixture, r, destino: Path, herramienta: str):
+    assert r.returncode == 3, r.stderr
+    informe = _informe_valido(destino)
+    [error] = informe["rollback_errores"]
+    assert "dependencias" in error
+    assert herramienta in error
+    assert error in informe["rollback"]["motivo"]
+    assert informe["rollback"]["tipo"] == "codigo"
+    # El servicio se reinicia igual.
+    assert fixture.log.read_text(encoding="utf-8").count("systemctl restart") == 2
