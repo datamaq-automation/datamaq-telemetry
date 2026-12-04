@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datamaq.com.ar/schemas/deploy-informe.v1.schema.json",
+  "title": "DeployInformeCertificacionV1",
+  "description": "Esquema JSON del informe de deploy y certificación de infraestructura para agentes (CON-2 #215 / DEV-2).",
+  "type": "object",
+  "required": [
+    "repo",
+    "entorno",
+    "commit",
+    "modo",
+    "ci_verde",
+    "backup",
+    "migraciones_aplicadas",
+    "alembic_current",
+    "alembic_head",
+    "health_ready",
+    "rollback",
+    "duracion_s",
+    "confirmado_por",
+    "timestamp_utc"
+  ],
+  "properties": {
+    "repo": {
+      "type": "string",
+      "description": "Identificador del repositorio (ej: 'www-datamaq', 'datamaq-telemetry')."
+    },
+    "entorno": {
+      "type": "string",
+      "enum": ["staging", "produccion"],
+      "description": "Entorno destino del despliegue."
+    },
+    "tag": {
+      "type": ["string", "null"],
+      "description": "Tag de Git asociado al release desplegado (ej: 'v2.4.0')."
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$",
+      "description": "Hash SHA (corto o completo) del commit desplegado."
+    },
+    "modo": {
+      "type": "string",
+      "enum": ["normal", "emergencia"],
+      "description": "Modo de ejecución del despliegue."
+    },
+    "ci_verde": {
+      "type": "boolean",
+      "description": "Indica si el commit/tag contaba con checks de CI aprobados previo al deploy."
+    },
+    "backup": {
+      "type": "object",
+      "required": ["ruta", "tamano_bytes", "integro"],
+      "properties": {
+        "ruta": {
+          "type": "string",
+          "description": "Ruta absoluta del dump preventivo en el servidor."
+        },
+        "tamano_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Tamaño del archivo de respaldo en bytes."
+        },
+        "integro": {
+          "type": "boolean",
+          "description": "Indica si la integridad (gzip -t o sha256) fue validada con éxito."
+        }
+      }
+    },
+    "migraciones_aplicadas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Lista de identificadores de migraciones ejecutadas durante el deploy."
+    },
+    "alembic_current": {
+      "type": "string",
+      "description": "Revisión actual de Alembic en la base de datos tras la migración."
+    },
+    "alembic_head": {
+      "type": "string",
+      "description": "Revisión HEAD esperada en el código fuente."
+    },
+    "health_ready": {
+      "type": "boolean",
+      "description": "Indica si el endpoint /ready o /health/ready respondió HTTP 200 tras el despliegue."
+    },
+    "health_build_commit": {
+      "type": ["string", "null"],
+      "description": "Commit reportado en cabecera x-commit-sha o cuerpo de /health/build."
+    },
+    "mqtt_conectado": {
+      "type": ["boolean", "null"],
+      "description": "Estado de conexión al broker MQTT (aplica a servicios con ingesta en tiempo real)."
+    },
+    "lag_s": {
+      "type": ["number", "null"],
+      "minimum": 0.0,
+      "description": "Lag máximo de telemetría medido en segundos tras el despliegue."
+    },
+    "rollback": {
+      "type": "object",
+      "required": ["ejecutado"],
+      "properties": {
+        "ejecutado": {
+          "type": "boolean",
+          "description": "Indica si se debió ejecutar un procedimiento de rollback."
+        },
+        "tipo": {
+          "type": ["string", "null"],
+          "enum": ["codigo", "base", "ambos", null],
+          "description": "Tipo de rollback ejecutado."
+        },
+        "motivo": {
+          "type": ["string", "null"],
+          "description": "Descripción de la falla que motivó el rollback."
+        }
+      }
+    },
+    "duracion_s": {
+      "type": "number",
+      "minimum": 0.0,
+      "description": "Duración total del proceso de deploy en segundos."
+    },
+    "confirmado_por": {
+      "type": "string",
+      "description": "Identidad del operador o autorización que confirmó el despliegue (ej: 'dueño', 'claude-ops')."
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Marca temporal ISO 8601 UTC de finalización de la certificación."
+    }
+  }
+}

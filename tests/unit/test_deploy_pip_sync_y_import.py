@@ -78,7 +78,17 @@ def test_deploy_usa_pip_sync_en_deploy_y_en_rollback_si_falla_import(tmp_path):
     )
 
     res = subprocess.run(
-        ["bash", str(SCRIPT), "v2026.12.01", "--entorno", "staging"],
+        [
+            "bash",
+            str(SCRIPT),
+            "v2026.12.01",
+            "--confirmado-por",
+            "dueño",
+            "--entorno",
+            "staging",
+            "--confirmado-por",
+            "dueño",
+        ],
         cwd=remoto,
         env=env,
         capture_output=True,
@@ -101,7 +111,17 @@ def test_deploy_exitoso_sincroniza_con_pip_sync_antes_de_import_y_reinicio(tmp_p
     )
 
     res = subprocess.run(
-        ["bash", str(SCRIPT), "v2026.12.01", "--entorno", "staging"],
+        [
+            "bash",
+            str(SCRIPT),
+            "v2026.12.01",
+            "--confirmado-por",
+            "dueño",
+            "--entorno",
+            "staging",
+            "--confirmado-por",
+            "dueño",
+        ],
         cwd=remoto,
         env=env,
         capture_output=True,
