@@ -85,6 +85,9 @@ exige que el tag sea el resultado del merge de un PR, que el head de ese PR teng
 último run de `ci.yml` esté en verde. Requiere `gh` instalado y autenticado en la VPS con lectura de pull requests y
 Actions: sin eso aborta, salvo `--emergencia`.
 
+**Antes de mergear un PR, su rama tiene que estar actualizada con la base** (y el CI en verde sobre ese head). Si la
+base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol difiere y el gate lo rechaza.
+
 ## 5. Camino de Emergencia (`--emergencia`, DEV-8 / #406)
 
 Si el runner `datamaq-ci` está caído y existe una falla crítica en producción:
