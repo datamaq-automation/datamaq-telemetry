@@ -321,8 +321,8 @@ informe = {
     "alembic_head": ",".join(despues.get("head_revisions", [])) or "desconocida",
     "health_ready": bool(comprobaciones.get("health_ready", {}).get("ok")),
     "health_build_commit": comprobaciones.get("health_build", {}).get("commit"),
-    "mqtt_conectado": None,  # La certificación todavía no los mide.
-    "lag_s": None,
+    "mqtt_conectado": comprobaciones.get("mqtt", {}).get("conectado"),
+    "lag_s": comprobaciones.get("telemetria", {}).get("lag_s"),
     "rollback": {
         "ejecutado": es_rollback,
         "tipo": e["INF_ROLLBACK_TIPO"] or None,
@@ -557,7 +557,7 @@ if [ -f "scripts/certificar_deploy.py" ]; then
         OBSERVABILITY_TOKEN=$(grep -E '^OBSERVABILITY_TOKEN=' .env | cut -d= -f2- | tr -d ' "\r' || echo "")
         export OBSERVABILITY_TOKEN
     fi
-    if ! ./.venv/bin/python scripts/certificar_deploy.py --entorno "$ENTORNO" --commit "$TAG_COMMIT" --puerto "$PORT" --servicio "$SERVICE_NAME" --rapido --salida "$CERT_SALIDA"; then
+    if ! ./.venv/bin/python scripts/certificar_deploy.py --entorno "$ENTORNO" --commit "$TAG_COMMIT" --puerto "$PORT" --servicio "$SERVICE_NAME" --salida "$CERT_SALIDA"; then
         CERTIFICACION_OK=false
         ejecutar_rollback "La certificación post-deploy falló (/health o consistencia no validada)."
     fi

@@ -171,6 +171,7 @@ def readiness_check(
         "commit": commit,
         "database_conectada": db_ok,
         "migraciones": migraciones,
+        "mqtt_habilitado": settings.MQTT_HABILITADO,
         "mqtt_conectado": listener.esta_conectado() if listener else False,
         "mcp_activo": mcp_ok,
         "datamaq_data": data_ok,
