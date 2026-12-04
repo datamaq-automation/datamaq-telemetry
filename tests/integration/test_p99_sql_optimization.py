@@ -2,9 +2,9 @@
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from src.infrastructure.sqlalchemy.models import DeviceModel, TelemetryInstantaneousModel
 from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
 
 
@@ -25,37 +25,33 @@ def test_obtener_potencia_bucketizada_valores(db_session: Session):
     repo = MySQLTelemetriaRepository(db_session)
     t0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
 
-    db_session.execute(
-        text(
-            "INSERT INTO devices (id, device_uid, nombre, creado_en, actualizado_en) "
-            "VALUES ('dev-p99-1', 'AA:BB:CC:DD:EE:01', 'P99Test1', :now, :now)"
-        ),
-        {"now": t0},
-    )
+    db_session.add(DeviceModel(id="dev-p99-1", device_uid="AA:BB:CC:DD:EE:01", name="P99Test1"))
     db_session.commit()
 
     bucket_1 = t0
     bucket_2 = t0 + timedelta(minutes=5)
 
     for i in range(3):
-        db_session.execute(
-            text(
-                "INSERT INTO telemetry_instantaneous "
-                "(device_id, recorded_at, total_active_power, es_dato_confiable) "
-                "VALUES ('dev-p99-1', :ts, :power, 1)"
-            ),
-            {"ts": bucket_1 + timedelta(seconds=i * 30), "power": 1000.0 + i * 100},
+        db_session.add(
+            TelemetryInstantaneousModel(
+                id=i + 1,
+                device_id="dev-p99-1",
+                recorded_at=bucket_1 + timedelta(seconds=i * 30),
+                total_active_power=1000.0 + i * 100,
+                es_dato_confiable=True,
+            )
         )
     db_session.commit()
 
     for i in range(2):
-        db_session.execute(
-            text(
-                "INSERT INTO telemetry_instantaneous "
-                "(device_id, recorded_at, total_active_power, es_dato_confiable) "
-                "VALUES ('dev-p99-1', :ts, :power, 1)"
-            ),
-            {"ts": bucket_2 + timedelta(seconds=i * 30), "power": 2000.0 + i * 100},
+        db_session.add(
+            TelemetryInstantaneousModel(
+                id=10 + i,
+                device_id="dev-p99-1",
+                recorded_at=bucket_2 + timedelta(seconds=i * 30),
+                total_active_power=2000.0 + i * 100,
+                es_dato_confiable=True,
+            )
         )
     db_session.commit()
 
@@ -77,25 +73,20 @@ def test_p99_sql_vs_python_dan_mismo_resultado(db_session: Session):
     t0 = datetime(2026, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
     hace_7d = t0 - timedelta(days=7)
 
-    db_session.execute(
-        text(
-            "INSERT INTO devices (id, device_uid, nombre, creado_en, actualizado_en) "
-            "VALUES ('dev-p99-comp', 'AA:BB:CC:DD:EE:02', 'P99Comp', :now, :now)"
-        ),
-        {"now": t0},
-    )
+    db_session.add(DeviceModel(id="dev-p99-comp", device_uid="AA:BB:CC:DD:EE:02", name="P99Comp"))
     db_session.commit()
 
-    for h in range(0, 168, 3):
+    for idx, h in enumerate(range(0, 168, 3), start=100):
         ts = hace_7d + timedelta(hours=h)
         power = 1000 + (h * 50) % 500
-        db_session.execute(
-            text(
-                "INSERT INTO telemetry_instantaneous "
-                "(device_id, recorded_at, total_active_power, es_dato_confiable) "
-                "VALUES ('dev-p99-comp', :ts, :power, 1)"
-            ),
-            {"ts": ts, "power": power},
+        db_session.add(
+            TelemetryInstantaneousModel(
+                id=idx,
+                device_id="dev-p99-comp",
+                recorded_at=ts,
+                total_active_power=power,
+                es_dato_confiable=True,
+            )
         )
     db_session.commit()
 

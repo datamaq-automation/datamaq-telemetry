@@ -109,21 +109,14 @@ def test_validacion_coherencia_no_detecta_normal(db_session: Session, lectura_co
 
 def test_anomalias_indexadas(db_session: Session):
     """Verifica que las anomalías se pueden recuperar eficientemente."""
-    from sqlalchemy import text
-
+    from src.infrastructure.sqlalchemy.models import DeviceModel
     from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
 
     repo = MySQLTelemetriaRepository(db_session)
     ahora = datetime.now(timezone.utc)
     hace_1h = ahora - timedelta(hours=1)
 
-    db_session.execute(
-        text(
-            "INSERT INTO devices (id, device_uid, nombre, creado_en, actualizado_en) "
-            "VALUES ('dev-002', 'BB:CC:DD:EE:FF:00', 'Test2', :now, :now)"
-        ),
-        {"now": ahora},
-    )
+    db_session.add(DeviceModel(id="dev-002", device_uid="BB:CC:DD:EE:FF:00", name="Test2"))
     db_session.commit()
 
     repo.guardar_anomalia("dev-001", 20.0, ahora)
