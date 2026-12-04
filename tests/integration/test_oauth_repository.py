@@ -20,7 +20,7 @@ from src.infrastructure.sqlalchemy.repositories.oauth_repository import (
     MySQLOAuthRepository,
     sembrar_clientes_oauth,
 )
-from tests.unit.test_oauth_use_cases import InMemoryOAuthRepository
+from tests.fakes.oauth import InMemoryOAuthRepository
 
 CLIENT_ID = "claude-ai"
 AHORA = datetime.now(timezone.utc)
