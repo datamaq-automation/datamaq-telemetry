@@ -39,7 +39,7 @@ class _LocalDeployFixture:
         _escribir_stub(self.stubs / "sudo", 'echo "sudo $*" >> "$LOG"')
         _escribir_stub(self.stubs / "systemctl", 'echo "systemctl $*" >> "$LOG"')
         _escribir_stub(self.stubs / "mysqldump", 'echo "mysqldump $*" >> "$LOG"\necho "-- Dump completed"')
-        _escribir_stub(self.stubs / "mysql", 'echo "mysql $*" >> "$LOG"')
+        _escribir_stub(self.stubs / "mysql", 'echo "mysql $*" >> "$LOG"\ncat > /dev/null')
         escribir_stub_gh(self.stubs)
 
         # Stubs del venv
@@ -423,6 +423,7 @@ def test_informe_de_rollback_cumple_el_esquema_con2(local_deploy: _LocalDeployFi
     assert informe["rollback"]["tipo"] == tipo
     assert "certificación" in informe["rollback"]["motivo"]
     assert informe["resultado"] == "rollback"
+    assert informe["restauracion_base"] == ("ok" if extra else None)
 
 
 def test_el_informe_escapa_texto_libre(local_deploy: _LocalDeployFixture, tmp_path: Path):
@@ -433,3 +434,28 @@ def test_el_informe_escapa_texto_libre(local_deploy: _LocalDeployFixture, tmp_pa
 
     assert r.returncode == 0, r.stderr
     assert _informe_valido(destino)["motivo_emergencia"] == motivo
+
+
+@pytest.mark.parametrize(("stub", "cuerpo"), [("mysql", "cat > /dev/null\nexit 1"), ("gunzip", "exit 1")])
+def test_una_restauracion_fallida_queda_en_el_informe_y_en_la_salida(
+    local_deploy: _LocalDeployFixture, tmp_path: Path, stub, cuerpo
+):
+    _escribir_stub(local_deploy.stubs / stub, cuerpo)
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr(
+        "v2026.11.28", "--restaurar-dump", "--salida", str(destino), CON_MIGRACIONES="1", CERT_FALLA="1"
+    )
+
+    assert r.returncode == 3, r.stderr
+    assert "restauración" in r.stderr
+    informe = _informe_valido(destino)
+    assert (informe["restauracion_base"], informe["rollback"]["tipo"], informe["tipo_rollback"]) == (
+        "fallida",
+        "codigo",
+        "codigo",
+    )
+    assert "certificación" in informe["rollback"]["motivo"]
+    assert "a medio restaurar" in informe["rollback"]["motivo"]
+    # El resto de la vuelta atrás se completa igual.
+    assert local_deploy.log.read_text(encoding="utf-8").count("systemctl restart") == 2
