@@ -78,6 +78,13 @@ curl -fsS http://127.0.0.1:8885/health/ready
 
 ---
 
+### Gate de CI de `deploy-local.sh`
+
+`ci.yml` corre solo en `pull_request`, así que el commit que queda en `develop` o `main` no tiene run propio. El script
+exige que el tag sea el resultado del merge de un PR, que el head de ese PR tenga el **mismo árbol** que el tag y que su
+último run de `ci.yml` esté en verde. Requiere `gh` instalado y autenticado en la VPS con lectura de pull requests y
+Actions: sin eso aborta, salvo `--emergencia`.
+
 ## 5. Camino de Emergencia (`--emergencia`, DEV-8 / #406)
 
 Si el runner `datamaq-ci` está caído y existe una falla crítica en producción:
