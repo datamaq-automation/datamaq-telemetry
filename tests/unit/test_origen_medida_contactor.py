@@ -6,6 +6,7 @@ Solo se define el valor. No hay transición automática: CONFIRMADA sigue signif
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import partial
 
 import pytest
 from sqlalchemy import create_engine
@@ -21,7 +22,9 @@ from src.domain.cargas.value_objects import CargaCandidata, FirmaCarga, OrigenFi
 from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.models_cargas import LoadModel
 from src.infrastructure.sqlalchemy.repositories.cargas_repository import MySQLCargasRepository
-from tests.unit.test_loads_contactores_dominio import RepositorioCargasEnMemoria
+from tests.fakes.cargas import FakeCargasRepo
+
+RepositorioCargasEnMemoria = partial(FakeCargasRepo, copiar=True)
 
 MEDIDOR = "medidor"
 AHORA = datetime(2026, 11, 22, 12, 0, tzinfo=timezone.utc)
