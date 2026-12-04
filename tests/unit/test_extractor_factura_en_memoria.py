@@ -10,7 +10,7 @@ from src.domain.telemetria.exceptions import (
 )
 from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.pdfplumber import extractor_factura_en_memoria as modulo
-from tests.unit.test_parser_factura_distribuidora import LINEAS_EDELAP_202411
+from tests.helpers.facturas import LINEAS_EDELAP_202411
 
 # Textos de al menos 50 caracteres: con menos, el extractor los trataría como texto nativo insuficiente y
 # recurriría al OCR, que no es lo que estos tests quieren probar.

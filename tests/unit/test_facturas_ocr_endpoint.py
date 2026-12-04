@@ -32,7 +32,7 @@ from src.infrastructure.ocr import texto_pdf_escaneado, verificador_tesseract
 from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.pdfplumber import extractor_factura_en_memoria as extractor
 from src.infrastructure.settings.config import get_settings
-from tests.unit.test_extractor_factura_en_memoria import ENERGIA_SIMULADA, TEXTO_FACTURA_EDELAP
+from tests.helpers.facturas import ENERGIA_SIMULADA, TEXTO_FACTURA_EDELAP
 
 RUTA = "/api/v1/facturas/parsear-pdf"
 ESPERA_MAXIMA_S = 5
