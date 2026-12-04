@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from src.application.dtos.purga_dto import PurgaRequestDTO
 from src.application.use_cases.purgar_telemetria import PurgarTelemetriaExpiradaUseCase
-from tests.unit.test_optimizacion_db import MockTelemetriaRepo
+from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 
 class SpyRepoTelemetria(MockTelemetriaRepo):
