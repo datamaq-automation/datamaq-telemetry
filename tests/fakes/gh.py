@@ -1,4 +1,4 @@
-"""gh falso para deploy-local.sh: responde las tres consultas del gate de CI (#216)."""
+"""tests/fakes/gh.py — gh falso para deploy-local.sh: responde las tres consultas del gate de CI (#216)."""
 
 import shutil
 from pathlib import Path
