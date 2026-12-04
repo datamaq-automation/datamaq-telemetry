@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/deploy-local.sh — Deploy manual en la VPS por DevOps (#400, DEV-1).
-# Uso: ./scripts/deploy-local.sh <tag> --entorno <staging|produccion> [--emergencia --incidente <id>] [--restaurar-dump] [--salida <path>]
+# Uso: ./scripts/deploy-local.sh <tag> --entorno <staging|produccion> --confirmado-por <quién> [--emergencia --incidente <id>] [--restaurar-dump] [--salida <path>]
 
 set -euo pipefail
 # El código que escribe git tiene que quedar legible por el usuario del servicio: con un umask 077 heredado del
@@ -18,7 +18,7 @@ ENTORNO="produccion"
 EMERGENCIA=false
 RESTAURAR_DUMP=false
 SALIDA_REPORTE=""
-AUTORIZADO_POR=""
+CONFIRMADO_POR=""
 MOTIVO_EMERGENCIA=""
 INCIDENTE=""
 
@@ -41,8 +41,8 @@ while [ $# -gt 0 ]; do
             SALIDA_REPORTE="${2:-}"
             shift 2
             ;;
-        --autorizado-por)
-            AUTORIZADO_POR="${2:-}"
+        --confirmado-por | --autorizado-por) # --autorizado-por: alias anterior
+            CONFIRMADO_POR="${2:-}"
             shift 2
             ;;
         --incidente)
@@ -74,7 +74,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$TAG" ]; then
-    echo "Uso: $0 <tag> --entorno <staging|produccion> [--emergencia --incidente <id>] [--restaurar-dump] [--salida <path>]" >&2
+    echo "Uso: $0 <tag> --entorno <staging|produccion> --confirmado-por <quién> [--emergencia --incidente <id>] [--restaurar-dump] [--salida <path>]" >&2
     exit 1
 fi
 
@@ -85,6 +85,11 @@ fi
 
 if [ "$EMERGENCIA" = true ] && [ -z "$INCIDENTE" ]; then
     echo "ERROR: --emergencia exige --incidente <id o archivo de incidentes/>." >&2
+    exit 1
+fi
+
+if [ -z "$CONFIRMADO_POR" ] || [[ "$CONFIRMADO_POR" == -* ]]; then
+    echo "ERROR: falta --confirmado-por <quién confirmó el despliegue>." >&2
     exit 1
 fi
 
@@ -198,9 +203,11 @@ verificar_ci() {
     echo "✓ CI verificado: run verde de ci.yml en el head $head_pr, con árbol idéntico al del tag."
 }
 
+CI_VERDE=false
 if [ "$EMERGENCIA" = false ]; then
     echo "==> Verificando estado de CI en GitHub para el commit $TAG_COMMIT..."
     verificar_ci
+    CI_VERDE=true
 else
     echo "⚠️ MODO EMERGENCIA ACTIVO: Omitiendo gate de CI bajo responsabilidad del operador."
 fi
@@ -236,6 +243,103 @@ BACKUP_FILE="$BACKUP_DIR/pre_deploy_${ENTORNO}_${TIMESTAMP}.sql.gz"
 BACKUP_EPOCH="$INICIO_DEPLOY"
 MIGRACION_EJECUTADA=false
 SERVICIO_MODIFICADO=false
+BACKUP_TAMANO=0
+MIG_PENDIENTES=""
+MIG_APLICADAS_TODAS=false
+ALEMBIC_ESTADO=""
+CERT_SALIDA=""
+DESTINO_REPORTE="${SALIDA_REPORTE:-$BACKUP_DIR/informe_deploy_${ENTORNO}_${TIMESTAMP}.json}"
+
+# Estado de las migraciones según la base. Falla si no se puede saber: no equivale a "nada pendiente".
+consultar_migraciones() {
+    ./.venv/bin/python scripts/check_pending_migrations.py 2>/dev/null
+}
+
+# Informe persistente CON-2 (specs/schemas/deploy_informe.schema.json). El generador va dentro del script porque en un
+# rollback el árbol vuelve a un commit que puede no traerlo. $1: ok|rollback; $2: tipo de rollback; $3: motivo.
+emitir_informe() {
+    INF_RESULTADO="$1" INF_ROLLBACK_TIPO="${2:-}" INF_ROLLBACK_MOTIVO="${3:-}" \
+        INF_ENTORNO="$ENTORNO" INF_TAG="$TAG" INF_COMMIT="$TAG_COMMIT" INF_COMMIT_ANTERIOR="$PREVIOUS_COMMIT" \
+        INF_SERVICIO="$SERVICE_NAME" INF_EMERGENCIA="$EMERGENCIA" INF_CI_VERDE="$CI_VERDE" \
+        INF_BACKUP="$BACKUP_FILE" INF_BACKUP_TAMANO="$BACKUP_TAMANO" \
+        INF_MIG_PENDIENTES="$MIG_PENDIENTES" INF_MIG_TODAS="$MIG_APLICADAS_TODAS" INF_ALEMBIC="$ALEMBIC_ESTADO" \
+        INF_CERT="$CERT_SALIDA" INF_CONFIRMADO_POR="$CONFIRMADO_POR" INF_INCIDENTE="$INCIDENTE" \
+        INF_MOTIVO_EMERGENCIA="$MOTIVO_EMERGENCIA" INF_INICIO="$INICIO_DEPLOY" INF_VENTANA="${4:-0}" \
+        python3 - "$DESTINO_REPORTE" <<'PY' || echo "ADVERTENCIA: no se pudo escribir el informe $DESTINO_REPORTE." >&2
+import datetime
+import json
+import os
+import sys
+import time
+
+e = os.environ
+
+
+def leer(texto):
+    try:
+        return json.loads(texto)
+    except ValueError:
+        return {}
+
+
+def revisiones(estado):
+    return [r["revision"] for r in estado.get("pending_revisions", [])]
+
+
+antes, despues = leer(e["INF_MIG_PENDIENTES"]), leer(e["INF_ALEMBIC"])
+pendientes = list(reversed(revisiones(antes)))  # Alembic las lista de la más nueva a la más vieja.
+if e["INF_MIG_TODAS"] == "true":
+    aplicadas = pendientes
+elif despues:
+    aplicadas = [r for r in pendientes if r not in revisiones(despues)]
+else:
+    aplicadas = []
+try:
+    with open(e["INF_CERT"], encoding="utf-8") as f:
+        comprobaciones = json.load(f).get("comprobaciones", {})
+except (OSError, ValueError):
+    comprobaciones = {}
+es_rollback = e["INF_RESULTADO"] == "rollback"
+emergencia = e["INF_EMERGENCIA"] == "true"
+informe = {
+    "repo": "datamaq-telemetry",
+    "entorno": e["INF_ENTORNO"],
+    "tag": e["INF_TAG"],
+    "commit": e["INF_COMMIT"],
+    "modo": "emergencia" if emergencia else "normal",
+    "ci_verde": e["INF_CI_VERDE"] == "true",
+    "backup": {"ruta": os.path.abspath(e["INF_BACKUP"]), "tamano_bytes": int(e["INF_BACKUP_TAMANO"]), "integro": True},
+    "migraciones_aplicadas": aplicadas,
+    "alembic_current": despues.get("current_revision") or "desconocida",
+    "alembic_head": ",".join(despues.get("head_revisions", [])) or "desconocida",
+    "health_ready": bool(comprobaciones.get("health_ready", {}).get("ok")),
+    "health_build_commit": comprobaciones.get("health_build", {}).get("commit"),
+    "mqtt_conectado": None,  # La certificación todavía no los mide.
+    "lag_s": None,
+    "rollback": {
+        "ejecutado": es_rollback,
+        "tipo": e["INF_ROLLBACK_TIPO"] or None,
+        "motivo": e["INF_ROLLBACK_MOTIVO"] or None,
+    },
+    "duracion_s": max(0, int(time.time()) - int(e["INF_INICIO"])),
+    "confirmado_por": e["INF_CONFIRMADO_POR"],
+    "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    # Campos propios, fuera del contrato.
+    "resultado": e["INF_RESULTADO"],
+    "servicio": e["INF_SERVICIO"],
+    "commit_anterior": e["INF_COMMIT_ANTERIOR"],
+    "emergencia": emergencia,
+    "incidente": e["INF_INCIDENTE"],
+    "motivo_emergencia": e["INF_MOTIVO_EMERGENCIA"],
+}
+if es_rollback:
+    informe["tipo_rollback"] = "dump" if e["INF_ROLLBACK_TIPO"] == "ambos" else "codigo"
+    informe["ventana_datos_perdidos_minutos"] = int(e["INF_VENTANA"])
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    json.dump(informe, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY
+}
 
 limpiar_mycnf() {
     if [ -n "$MYCNF" ] && [ -f "$MYCNF" ]; then
@@ -249,6 +353,11 @@ ejecutar_rollback() {
     echo "❌ ERROR EN DESPLIEGUE: $motivo" >&2
     echo "Iniciando rollback..." >&2
     echo "======================================================================" >&2
+
+    # Antes de volver atrás, mientras el árbol todavía conoce las migraciones del tag.
+    if [ -z "$ALEMBIC_ESTADO" ] && [ -f "scripts/check_pending_migrations.py" ]; then
+        ALEMBIC_ESTADO=$(consultar_migraciones || echo "")
+    fi
 
     # 1. Rollback de código
     git checkout -f --detach "$PREVIOUS_COMMIT" 2>/dev/null || true
@@ -276,41 +385,37 @@ ejecutar_rollback() {
         sudo systemctl restart "$SERVICE_NAME" 2>/dev/null || true
     fi
 
-    local duracion_rb=$(( $(date +%s) - INICIO_DEPLOY ))
-    local destino_rb="${SALIDA_REPORTE:-$BACKUP_DIR/informe_deploy_${ENTORNO}_${TIMESTAMP}.json}"
-    local motivo_escapado="${motivo//\"/\\\"}"
-    cat <<EOF > "$destino_rb" 2>/dev/null || true
-{
-  "resultado": "rollback",
-  "tipo_rollback": "$tipo_rollback",
-  "ventana_datos_perdidos_minutos": $ventana_perdida_min,
-  "motivo": "$motivo_escapado",
-  "tag": "$TAG",
-  "commit_anterior": "$PREVIOUS_COMMIT",
-  "entorno": "$ENTORNO",
-  "servicio": "$SERVICE_NAME",
-  "fecha": "$FECHA_ISO",
-  "duracion_segundos": $duracion_rb,
-  "emergencia": $EMERGENCIA,
-  "incidente": "${INCIDENTE//\"/\\\"}"
-}
-EOF
+    local tipo_informe="codigo"
+    [ "$tipo_rollback" = "dump" ] && tipo_informe="ambos"
+    emitir_informe rollback "$tipo_informe" "$motivo" "$ventana_perdida_min"
 
     limpiar_mycnf
     exit 1
 }
 
-# 6. Backup de base de datos
-if [ -n "$MYCNF" ] && [ -n "$DB_NAME" ] && command -v mysqldump >/dev/null 2>&1; then
-    echo "==> Generando backup preventivo de base de datos..."
-    # El dump nace 600: la redirección conserva el modo de un archivo que ya existe.
-    install -m 600 /dev/null "$BACKUP_FILE"
-    # --no-tablespaces: el usuario de la aplicación no tiene PROCESS y no hace falta volcar tablespaces.
-    if ! mysqldump --defaults-file="$MYCNF" --single-transaction --quick --no-tablespaces "$DB_NAME" | gzip > "$BACKUP_FILE"; then
-        ejecutar_rollback "Fallo al generar el backup de base de datos."
-    fi
-    BACKUP_EPOCH=$(date +%s)
+# 6. Backup de base de datos. Sin un dump válido no se despliega: se aborta antes de tocar el código o el servicio.
+abortar_sin_backup() {
+    echo "ERROR: $1 No se modificó nada." >&2
+    rm -f "$BACKUP_FILE"
+    limpiar_mycnf
+    exit 1
+}
+
+if [ -z "$MYCNF" ] || ! command -v mysqldump >/dev/null 2>&1; then
+    abortar_sin_backup "No se puede generar el backup: faltan las credenciales DB_* en .env o mysqldump."
 fi
+echo "==> Generando backup preventivo de base de datos..."
+# El dump nace 600: la redirección conserva el modo de un archivo que ya existe.
+install -m 600 /dev/null "$BACKUP_FILE"
+# --no-tablespaces: el usuario de la aplicación no tiene PROCESS y no hace falta volcar tablespaces.
+if ! mysqldump --defaults-file="$MYCNF" --single-transaction --quick --no-tablespaces "$DB_NAME" | gzip > "$BACKUP_FILE"; then
+    abortar_sin_backup "Fallo al generar el backup de base de datos."
+fi
+gzip -t "$BACKUP_FILE" || abortar_sin_backup "El backup está corrupto (gzip -t)."
+# Un gzip sin contenido pesa unos bytes: se mide el volcado descomprimido.
+[ "$(gzip -dc "$BACKUP_FILE" 2>/dev/null | head -c 1 | wc -c)" -gt 0 ] || abortar_sin_backup "El backup está vacío."
+BACKUP_TAMANO=$(stat -c %s "$BACKUP_FILE")
+BACKUP_EPOCH=$(date +%s)
 
 # 7. Cambiar código al tag
 echo "==> Pasando código al tag $TAG ($TAG_COMMIT)..."
@@ -336,11 +441,10 @@ fi
 PENDING_COUNT=0
 REQUIRES_DDL=false
 if [ -f "scripts/check_pending_migrations.py" ]; then
-    MIG_INFO=$(./.venv/bin/python scripts/check_pending_migrations.py 2>/dev/null || echo "")
-    if [ -n "$MIG_INFO" ]; then
-        PENDING_COUNT=$(python3 -c "import json, sys; print(json.loads(sys.argv[1]).get('pending_count', 0))" "$MIG_INFO" 2>/dev/null || echo 0)
-        REQUIRES_DDL=$(python3 -c "import json, sys; print(str(json.loads(sys.argv[1]).get('requires_exclusive_ddl', False)).lower())" "$MIG_INFO" 2>/dev/null || echo "false")
-    fi
+    MIG_PENDIENTES=$(consultar_migraciones) || ejecutar_rollback "No se pudo consultar el estado de las migraciones."
+    MIG_DATOS=$(python3 -c "import json, sys; d = json.loads(sys.argv[1]); print(d['pending_count'], str(d['requires_exclusive_ddl']).lower())" "$MIG_PENDIENTES") ||
+        ejecutar_rollback "La consulta de migraciones devolvió una respuesta ilegible."
+    read -r PENDING_COUNT REQUIRES_DDL <<<"$MIG_DATOS"
 fi
 
 if [ "$PENDING_COUNT" -gt 0 ]; then
@@ -362,6 +466,11 @@ else
     echo "==> Sin migraciones pendientes. Reiniciando servicio de manera atómica..."
     SERVICIO_MODIFICADO=true
     sudo systemctl restart "$SERVICE_NAME"
+fi
+
+MIG_APLICADAS_TODAS=true
+if [ -f "scripts/check_pending_migrations.py" ]; then
+    ALEMBIC_ESTADO=$(consultar_migraciones || echo "")
 fi
 
 # 11. Certificación post-deploy (DEV-2)
@@ -387,31 +496,8 @@ chmod 644 "$DEPLOY_DIR/build_info.json" 2>/dev/null || true
 
 DURACION=$(( $(date +%s) - INICIO_DEPLOY ))
 
-# 13. Informe JSON persistente
-AUTORIZADO_POR_JSON="${AUTORIZADO_POR//\"/\\\"}"
-MOTIVO_EMERGENCIA_JSON="${MOTIVO_EMERGENCIA//\"/\\\"}"
-INCIDENTE_JSON="${INCIDENTE//\"/\\\"}"
-REPORTE_JSON=$(cat <<EOF
-{
-  "resultado": "ok",
-  "tag": "$TAG",
-  "commit": "$TAG_COMMIT",
-  "entorno": "$ENTORNO",
-  "servicio": "$SERVICE_NAME",
-  "fecha": "$FECHA_ISO",
-  "duracion_segundos": $DURACION,
-  "emergencia": $EMERGENCIA,
-  "autorizado_por": "$AUTORIZADO_POR_JSON",
-  "motivo_emergencia": "$MOTIVO_EMERGENCIA_JSON",
-  "incidente": "$INCIDENTE_JSON",
-  "migraciones_aplicadas": $PENDING_COUNT,
-  "certificacion_ok": $CERTIFICACION_OK
-}
-EOF
-)
-
-DESTINO_REPORTE="${SALIDA_REPORTE:-$BACKUP_DIR/informe_deploy_${ENTORNO}_${TIMESTAMP}.json}"
-echo "$REPORTE_JSON" > "$DESTINO_REPORTE" 2>/dev/null || true
+# 13. Informe JSON persistente (CON-2)
+emitir_informe ok
 
 limpiar_mycnf
 

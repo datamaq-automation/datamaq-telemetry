@@ -53,7 +53,7 @@ def test_emergencia_registra_autorizacion_y_motivo_en_informe(tmp_path):
     git("config", "user.name", "Test")
     git("config", "user.email", "test@test.local")
     (remoto / "requirements.lock").write_text("pkg==1.0\n", encoding="utf-8")
-    (remoto / ".env").write_text("DB_HOST=127.0.0.1\n", encoding="utf-8")
+    (remoto / ".env").write_text("DB_HOST=127.0.0.1\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-m", "hotfix")
     git("tag", "v2026.12.03-hotfix1")
@@ -86,7 +86,7 @@ def test_emergencia_registra_autorizacion_y_motivo_en_informe(tmp_path):
     data = json.loads(reporte.read_text(encoding="utf-8"))
     assert data["emergencia"] is True
     assert data["incidente"] == "2026-12-03_mqtt-caido"
-    assert data["autorizado_por"] == "Agustin"
+    assert data["confirmado_por"] == "Agustin"
     assert data["motivo_emergencia"] == "MQTT caido en produccion"
 
 

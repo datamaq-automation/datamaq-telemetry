@@ -96,6 +96,8 @@ def test_rollback_sin_restaurar_dump_emite_informe_tipo_codigo(tmp_path):
             "bash",
             str(SCRIPT),
             "v2026.12.01",
+            "--confirmado-por",
+            "dueño",
             "--entorno",
             "staging",
             "--salida",
@@ -121,5 +123,5 @@ def test_deploy_local_exige_flag_explicito_para_restaurar_dump():
     """DEV-3 (#402): deploy-local.sh solo restaura dump si se pasa --restaurar-dump."""
     contenido = SCRIPT.read_text(encoding="utf-8")
     assert '"$RESTAURAR_DUMP" = true' in contenido
-    assert '"tipo_rollback": "$tipo_rollback"' in contenido
-    assert '"ventana_datos_perdidos_minutos": $ventana_perdida_min' in contenido
+    assert 'informe["tipo_rollback"]' in contenido
+    assert 'informe["ventana_datos_perdidos_minutos"]' in contenido
