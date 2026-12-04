@@ -372,3 +372,74 @@ def test_la_cli_espera_por_defecto_treinta_segundos_y_admite_override(monkeypatc
     monkeypatch.setenv("DEPLOY_CERT_INTERVALO", "0.5")
     args = parse_args(["--commit", "abc"])
     assert (args.intentos, args.intervalo) == (4, 0.5)
+
+
+def _certificar_con_ready(monkeypatch, ready: list[dict], **kwargs):
+    """Certifica con respuestas sucesivas de /health/ready (la última se repite) y el resto en verde."""
+    respuestas = list(ready)
+    esperas: list[float] = []
+
+    def consultar(url, **_k):
+        if url.endswith("/health/build"):
+            return 200, {"commit": "abcdef0", "rama": "develop"}
+        datos = respuestas.pop(0) if len(respuestas) > 1 else respuestas[0]
+        return 200, {"status": "ready", "database_conectada": True, **datos}
+
+    modulo = "scripts.certificar_deploy"
+    monkeypatch.setattr(f"{modulo}.consultar_endpoint_json", consultar)
+    monkeypatch.setattr(f"{modulo}.verificar_alembic_heads", lambda **_k: {"ok": True})
+    monkeypatch.setattr(f"{modulo}.verificar_logs_recientes", lambda **_k: {"ok": True})
+    monkeypatch.setattr(f"{modulo}.time.sleep", esperas.append)
+    reporte = certificar_despliegue(entorno="staging", commit="abcdef0123", intentos=4, intervalo=1.0, **kwargs)
+    return reporte, len(esperas)
+
+
+def _lag(reportando: int, con_lag: int = 0, maximo: float = 0.0) -> dict:
+    return {"dispositivos_reportando": reportando, "dispositivos_con_lag": con_lag, "lag_maximo_segundos": maximo}
+
+
+@pytest.mark.parametrize(
+    ("ready", "resultado", "conectado", "omitido", "esperas"),
+    [
+        ([{"mqtt_conectado": True, "lag_telemetria": _lag(1)}], "ok", True, False, 0),
+        # MQTT conecta de forma asíncrona: se reintenta.
+        ([{"mqtt_conectado": False}, {"mqtt_conectado": True, "lag_telemetria": _lag(1)}], "ok", True, False, 1),
+        ([{"mqtt_habilitado": True, "mqtt_conectado": False}], "fallido", False, False, 3),
+        ([{"mqtt_habilitado": False, "mqtt_conectado": False}], "ok", None, True, 0),
+        ([{}], "ok", None, True, 0),
+    ],
+)
+def test_certificacion_comprueba_mqtt(monkeypatch, ready, resultado, conectado, omitido, esperas):
+    reporte, hechas = _certificar_con_ready(monkeypatch, ready)
+
+    mqtt = reporte["comprobaciones"]["mqtt"]
+    assert (reporte["resultado"], mqtt.get("conectado"), mqtt.get("omitido", False)) == (resultado, conectado, omitido)
+    assert hechas == esperas
+
+
+@pytest.mark.parametrize(
+    ("lag", "resultado", "lag_s", "marca"),
+    [
+        (_lag(0), "ok", None, "omitido"),
+        (_lag(2, 0, 12.5), "ok", 12.5, None),
+        (_lag(2, 1, 1500.0), "ok", 1500.0, "advertencia"),
+        (_lag(2, 2, 1500.0), "fallido", 1500.0, None),
+    ],
+)
+def test_certificacion_comprueba_el_lag(monkeypatch, lag, resultado, lag_s, marca):
+    reporte, _ = _certificar_con_ready(monkeypatch, [{"mqtt_conectado": True, "lag_telemetria": lag}])
+
+    telemetria = reporte["comprobaciones"]["telemetria"]
+    assert (reporte["resultado"], telemetria.get("lag_s")) == (resultado, lag_s)
+    assert [m for m in ("omitido", "advertencia") if telemetria.get(m)] == ([marca] if marca else [])
+
+
+@pytest.mark.parametrize(("rapido", "esperas", "lag_s"), [(False, 2, 3.0), (True, 0, None)])
+def test_certificacion_espera_la_primera_muestra_salvo_en_modo_rapido(monkeypatch, rapido, esperas, lag_s):
+    sin_muestra = {"mqtt_conectado": True, "lag_telemetria": _lag(0)}
+    ready = [sin_muestra, sin_muestra, {"mqtt_conectado": True, "lag_telemetria": _lag(1, 0, 3.0)}]
+
+    reporte, hechas = _certificar_con_ready(monkeypatch, ready, rapido=rapido)
+
+    assert (reporte["resultado"], hechas) == ("ok", esperas)
+    assert reporte["comprobaciones"]["telemetria"].get("lag_s") == lag_s

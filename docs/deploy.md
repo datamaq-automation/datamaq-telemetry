@@ -96,16 +96,17 @@ base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol 
 - Si no se puede consultar el estado de las migraciones, revierte sin reiniciar el servicio.
 - El informe (`--salida`, o `<backups>/informe_deploy_<entorno>_<fecha>.json`) cumple
   `specs/schemas/deploy_informe.schema.json` (copia del contrato CON-2 del repo padre). `mqtt_conectado` y `lag_s`
-  van en `null`: la certificación todavía no los mide.
-- Con `--restaurar-dump`, el informe lleva `restauracion_base` (`ok` o `fallida`). Si la restauración falla, el script
+  van en `null` cuando no se pueden medir.
+- MQTT desconectado revierte, salvo que `MQTT_HABILITADO=false`. Sin telemetría desde el reinicio no revierte. El lag
+  revierte solo si **todos** los equipos que reportan superan el umbral (900 s); si son algunos, queda como advertencia.
+- Con `--restaurar-dump`, el informe lleva `restauracion_base` (`ok` o `fallida`). Si la restauración falla,
   `rollback.tipo` no incluye la base, que puede haber quedado a medio restaurar: revisarla a mano con el dump
   indicado en el motivo. El servicio se reinicia igual.
 - Si `systemctl start` o `restart` falla durante el deploy, revierte y emite el informe.
 - `build_info.json` se escribe antes de reiniciar y de certificar, y el rollback lo restaura.
 - La certificación reintenta `/health` 15 veces cada 2 s (`DEPLOY_CERT_INTENTOS`, `DEPLOY_CERT_INTERVALO`).
 - Una vuelta atrás incompleta (restauración, `git checkout`, dependencias o `systemctl restart` fallidos) **sale con
-  código 3**;
-  los demás fallos salen con 1. `rollback_errores` lista los pasos fallidos y `rollback.tipo` refleja solo lo que
+  código 3**; los demás fallos salen con 1. `rollback_errores` lista los pasos fallidos y `rollback.tipo` refleja solo lo que
   volvió atrás (`null` si nada).
 - Un aborto previo a tener un dump válido no genera informe: el esquema exige `backup.tamano_bytes >= 1`.
 

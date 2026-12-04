@@ -39,11 +39,15 @@ class _Manejador(BaseHTTPRequestHandler):
             self.server.arrancando -= 1
             self._responder(503, {"status": "starting"})
         elif self.path == "/health/ready":
-            self._responder(200, {"status": "ready", "database_conectada": True})
+            lag = {"dispositivos_reportando": 1, "dispositivos_con_lag": 0, "lag_maximo_segundos": 4.5}
+            datos = {"mqtt_conectado": True, "lag_telemetria": lag} if self._autorizado() else {}
+            self._responder(200, {"status": "ready", "database_conectada": True, **datos})
         else:
-            autorizado = self.headers.get("X-Observability-Token") == TOKEN
-            datos = _leer_build_info(str(self.server.build_info)) if autorizado else {}
+            datos = _leer_build_info(str(self.server.build_info)) if self._autorizado() else {}
             self._responder(200, {"status": "ok", **datos})
+
+    def _autorizado(self) -> bool:
+        return self.headers.get("X-Observability-Token") == TOKEN
 
     def _responder(self, codigo: int, cuerpo: dict) -> None:
         self.send_response(codigo)
@@ -99,6 +103,7 @@ def test_certifica_el_commit_nuevo_aunque_el_servicio_tarde_en_levantar(entorno,
     commit = deploy._git("rev-parse", "v2026.11.28").strip()[:7]
     datos = _informe_valido(informe)
     assert (datos["health_ready"], datos["health_build_commit"]) == (True, commit)
+    assert (datos["mqtt_conectado"], datos["lag_s"]) == (True, 4.5)
     build_info = deploy.remoto / "build_info.json"
     assert json.loads(build_info.read_text(encoding="utf-8")) == {
         "commit": commit,
