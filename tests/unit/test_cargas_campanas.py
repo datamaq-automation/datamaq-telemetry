@@ -14,7 +14,7 @@ from src.domain.cargas.exceptions import (
     CampanaYaCerradaError,
     CargaNoEncontradaError,
 )
-from src.domain.cargas.ports import ComandoRafagaPort, RepositorioCampanasPort
+from src.domain.cargas.ports import ComandoRafagaPort
 from src.domain.cargas.value_objects import (
     EstadoCampana,
     MotivoDescarte,
@@ -26,49 +26,12 @@ from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.exceptions import DispositivoNoEncontradoError
 from src.domain.telemetria.ports import RepositorioDispositivosPort
 from src.domain.telemetria.value_objects import MacAddress
-from tests.unit.test_cargas_catalogo import MEDIDOR_CASA, MockCargasRepo
+from tests.fakes.cargas import FakeCampanasRepo as MockCampanasRepo
+from tests.fakes.cargas import FakeCargasRepo as MockCargasRepo
+from tests.helpers.automate import MEDIDOR_CASA
 
 UID = "D48C49F03564"
 AHORA = datetime(2026, 9, 4, 15, 0, tzinfo=timezone.utc)
-
-
-class MockCampanasRepo(RepositorioCampanasPort):
-    def __init__(self):
-        self.campanas: dict[str, CampanaCaracterizacion] = {}
-        self.muestras: dict[str, list[MuestraCampana]] = {}
-
-    def obtener_por_id(self, campana_id):
-        return self.campanas.get(campana_id)
-
-    def obtener_en_curso_por_dispositivo(self, dispositivo_id):
-        return next(
-            (
-                c
-                for c in self.campanas.values()
-                if c.dispositivo_id == dispositivo_id and c.estado == EstadoCampana.EN_CURSO
-            ),
-            None,
-        )
-
-    def listar_en_curso(self):
-        return [c for c in self.campanas.values() if c.estado == EstadoCampana.EN_CURSO]
-
-    def listar_por_carga(self, carga_id):
-        return [c for c in self.campanas.values() if c.carga_id == carga_id]
-
-    def guardar(self, campana):
-        self.campanas[campana.id] = campana
-        return campana
-
-    def agregar_muestra(self, campana_id, muestra):
-        existentes = self.muestras.setdefault(campana_id, [])
-        if any(m.momento == muestra.momento for m in existentes):
-            return False
-        existentes.append(muestra)
-        return True
-
-    def listar_muestras(self, campana_id):
-        return sorted(self.muestras.get(campana_id, []), key=lambda m: m.momento)
 
 
 class MockDispositivosRepo(RepositorioDispositivosPort):
