@@ -122,19 +122,51 @@ if ! git merge-base --is-ancestor "$TAG_COMMIT" "$OBJETIVO_RAMA" 2>/dev/null; th
 fi
 
 # 5. Gate de CI (DEV-5) — salvo camino de emergencia (DEV-8)
+# El CI (ci.yml) corre solo en pull_request: el commit que queda en develop o main no tiene run propio. Se exige
+# el run verde del head del PR que lo generó, y que su árbol sea idéntico al del tag (se probó ese contenido).
+# Todo lo que no se pueda comprobar aborta el despliegue.
+REPO_GH="datamaq-automation/datamaq-telemetry"
+GH_BIN="${DEPLOY_GH_BIN:-gh}"
+
+# Tres intentos: un timeout aislado contra api.github.com no debe empujar a usar --emergencia.
+consultar_gh() {
+    local intento respuesta
+    for intento in 1 2 3; do
+        if respuesta=$("$GH_BIN" api "repos/$REPO_GH/$1" -q "$2" 2>/dev/null); then
+            echo "$respuesta"
+            return 0
+        fi
+        [ "$intento" -eq 3 ] || sleep 2
+    done
+    return 1
+}
+
+abortar_gate() {
+    echo "ERROR: CI no verificado para el tag '$TAG' ($TAG_COMMIT): $1" >&2
+    echo "Use --emergencia únicamente ante incidentes críticos con autorización del dueño." >&2
+    exit 1
+}
+
+verificar_ci() {
+    local head_pr arbol_head arbol_tag conclusion
+    command -v "$GH_BIN" >/dev/null 2>&1 || abortar_gate "gh no está disponible."
+    head_pr=$(consultar_gh "commits/$TAG_COMMIT/pulls" \
+        "[.[] | select(.merge_commit_sha == \"$TAG_COMMIT\" and .merged_at != null)] | .[0].head.sha // \"\"") ||
+        abortar_gate "falló la consulta del PR a GitHub."
+    [ -n "$head_pr" ] || abortar_gate "el commit no es el resultado del merge de ningún PR."
+    arbol_head=$(consultar_gh "git/commits/$head_pr" ".tree.sha") || abortar_gate "falló la consulta del árbol del PR."
+    arbol_tag=$(git rev-parse "$TAG_COMMIT^{tree}")
+    [ "$arbol_head" = "$arbol_tag" ] || abortar_gate "el árbol del head del PR ($head_pr) difiere del árbol del tag."
+    conclusion=$(consultar_gh "actions/runs?head_sha=$head_pr&per_page=100" \
+        '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml" and .event == "pull_request")] | .[0].conclusion // ""') ||
+        abortar_gate "falló la consulta de los runs de CI."
+    [ "$conclusion" = "success" ] || abortar_gate "el último run de ci.yml del head $head_pr no es verde (estado: '$conclusion')."
+    echo "✓ CI verificado: run verde de ci.yml en el head $head_pr, con árbol idéntico al del tag."
+}
+
 if [ "$EMERGENCIA" = false ]; then
     echo "==> Verificando estado de CI en GitHub para el commit $TAG_COMMIT..."
-    if command -v gh >/dev/null 2>&1; then
-        CI_STATUS=$(gh run list -R datamaq-automation/datamaq-telemetry --commit "$TAG_COMMIT" --json conclusion -q '.[0].conclusion' 2>/dev/null || echo "")
-        if [ "$CI_STATUS" != "success" ]; then
-            echo "ERROR: El commit '$TAG_COMMIT' del tag '$TAG' no posee CI verde (estado: '$CI_STATUS')." >&2
-            echo "Use --emergencia únicamente ante incidentes críticos con autorización del dueño." >&2
-            exit 1
-        fi
-        echo "✓ CI verificado: run exitoso confirmado."
-    else
-        echo "ADVERTENCIA: gh cli no disponible para consultar estado de CI en la VPS."
-    fi
+    verificar_ci
 else
     echo "⚠️ MODO EMERGENCIA ACTIVO: Omitiendo gate de CI bajo responsabilidad del operador."
 fi
