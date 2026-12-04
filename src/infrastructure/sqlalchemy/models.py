@@ -314,7 +314,7 @@ class MachineAvailabilityEventModel(Base):
     __tablename__ = "machine_availability_events"
     __table_args__ = (Index("idx_machine_availability_machine_open", "machine_id", "end_at"),)
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
     machine_id: Mapped[str] = mapped_column(String(36), ForeignKey("machines.id", ondelete="CASCADE"), nullable=False)
     state: Mapped[str] = mapped_column(String(10), nullable=False)
     stop_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
