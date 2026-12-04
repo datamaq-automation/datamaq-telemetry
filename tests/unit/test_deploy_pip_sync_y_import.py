@@ -32,7 +32,7 @@ def _preparar_repo_pip_sync(
     _escribir_stub(stubs / "sudo", 'echo "sudo $*" >> "$LOG"')
     _escribir_stub(stubs / "systemctl", 'echo "systemctl $*" >> "$LOG"')
     _escribir_stub(stubs / "mysqldump", 'echo "mysqldump $*" >> "$LOG"\necho "-- Dump completed"')
-    _escribir_stub(stubs / "mysql", 'echo "mysql $*" >> "$LOG"')
+    _escribir_stub(stubs / "mysql", 'echo "mysql $*" >> "$LOG"\ncat > /dev/null')
     escribir_stub_gh(stubs)
     _escribir_stub(venv / "pip-sync", pip_sync_cuerpo)
     _escribir_stub(venv / "python", python_cuerpo)
