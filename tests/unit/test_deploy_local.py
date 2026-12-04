@@ -424,6 +424,7 @@ def test_informe_de_rollback_cumple_el_esquema_con2(local_deploy: _LocalDeployFi
     assert "certificación" in informe["rollback"]["motivo"]
     assert informe["resultado"] == "rollback"
     assert informe["restauracion_base"] == ("ok" if extra else None)
+    assert informe["rollback_errores"] == []
 
 
 def test_el_informe_escapa_texto_libre(local_deploy: _LocalDeployFixture, tmp_path: Path):
@@ -458,4 +459,50 @@ def test_una_restauracion_fallida_queda_en_el_informe_y_en_la_salida(
     assert "certificación" in informe["rollback"]["motivo"]
     assert "a medio restaurar" in informe["rollback"]["motivo"]
     # El resto de la vuelta atrás se completa igual.
+    assert local_deploy.log.read_text(encoding="utf-8").count("systemctl restart") == 2
+
+
+# El checkout hacia adelante usa el tag; el del rollback, el hash del commit anterior.
+_GIT_SIN_VUELTA_ATRAS = (
+    'if [ "$1" = checkout ] && [[ "${@: -1}" =~ ^[0-9a-f]{40}$ ]]; then echo "no se pudo" >&2; exit 1; fi\n'
+    'exec /usr/bin/git "$@"'
+)
+# El primer reinicio es el del deploy; el segundo, el del rollback.
+_SUDO_SIN_SEGUNDO_REINICIO = 'echo "sudo $*" >> "$LOG"\n[ "$(grep -c "systemctl restart" "$LOG")" -lt 2 ]'
+
+
+@pytest.mark.parametrize(
+    ("stubs", "extra", "tipo", "tipo_anterior", "errores"),
+    [
+        ({"git": _GIT_SIN_VUELTA_ATRAS}, (), None, None, ["git checkout"]),
+        ({"git": _GIT_SIN_VUELTA_ATRAS}, ("--restaurar-dump",), "base", "dump", ["git checkout"]),
+        ({"sudo": _SUDO_SIN_SEGUNDO_REINICIO}, (), "codigo", "codigo", ["systemctl restart"]),
+        (
+            {"git": _GIT_SIN_VUELTA_ATRAS, "sudo": _SUDO_SIN_SEGUNDO_REINICIO},
+            (),
+            None,
+            None,
+            ["git checkout", "systemctl restart"],
+        ),
+    ],
+)
+def test_un_rollback_incompleto_queda_en_el_informe_y_en_la_salida(
+    local_deploy: _LocalDeployFixture, tmp_path: Path, stubs, extra, tipo, tipo_anterior, errores
+):
+    for nombre, cuerpo in stubs.items():
+        _escribir_stub(local_deploy.stubs / nombre, cuerpo)
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", *extra, "--salida", str(destino), CON_MIGRACIONES="1", CERT_FALLA="1")
+
+    assert r.returncode == 3, r.stderr
+    informe = _informe_valido(destino)
+    assert informe["rollback"]["ejecutado"] is True
+    assert (informe["rollback"]["tipo"], informe["tipo_rollback"]) == (tipo, tipo_anterior)
+    assert len(informe["rollback_errores"]) == len(errores)
+    for esperado, registrado in zip(errores, informe["rollback_errores"], strict=True):
+        assert esperado in registrado
+        assert registrado in informe["rollback"]["motivo"]
+        assert registrado in r.stderr
+    # Un paso fallido no corta los siguientes.
     assert local_deploy.log.read_text(encoding="utf-8").count("systemctl restart") == 2
