@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from scripts.verificar_politica_pr import _entorno_sin_git_de_hook
+from tests.fakes.gh import escribir_stub_gh
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "deploy-local.sh"
 GIT_REAL = shutil.which("git") or "/usr/bin/git"
@@ -37,7 +38,7 @@ class _LocalDeployFixture:
         _escribir_stub(self.stubs / "systemctl", 'echo "systemctl $*" >> "$LOG"')
         _escribir_stub(self.stubs / "mysqldump", 'echo "mysqldump $*" >> "$LOG"')
         _escribir_stub(self.stubs / "mysql", 'echo "mysql $*" >> "$LOG"')
-        _escribir_stub(self.stubs / "gh", 'echo "gh $*" >> "$LOG"\necho "success"')
+        escribir_stub_gh(self.stubs)
 
         # Stubs del venv
         _escribir_stub(self.venv / "pip", 'echo "pip $*" >> "$LOG"')
@@ -131,18 +132,40 @@ def test_rechaza_tag_inexistente(local_deploy: _LocalDeployFixture):
     assert "no existe" in r.stderr
 
 
-def test_rechaza_commit_sin_ci_verde(local_deploy: _LocalDeployFixture):
-    _escribir_stub(local_deploy.stubs / "gh", 'echo "failure"')
+@pytest.mark.parametrize(
+    ("respuesta", "motivo"),
+    [
+        ({"conclusion": "failure"}, "no es verde"),
+        ({"conclusion": ""}, "no es verde"),
+        ({"pr_head": "-"}, "ningún PR"),
+        ({"arbol": "0" * 40}, "difiere del árbol"),
+        ({"salida": 1}, "falló la consulta"),
+    ],
+)
+def test_gate_de_ci_rechaza_lo_que_no_puede_verificar(local_deploy: _LocalDeployFixture, respuesta, motivo):
+    escribir_stub_gh(local_deploy.stubs, **respuesta)
     r = local_deploy.correr("v2026.11.28")
-    assert r.returncode != 0
-    assert "no posee CI verde" in r.stderr
+    assert r.returncode == 1
+    assert motivo in r.stderr
+    assert "systemctl" not in local_deploy.log.read_text(encoding="utf-8")
+
+
+def test_sin_gh_aborta_el_despliegue(local_deploy: _LocalDeployFixture):
+    r = local_deploy.correr("v2026.11.28", DEPLOY_GH_BIN="gh-inexistente")
+    assert r.returncode == 1
+    assert "gh no está disponible" in r.stderr
+    assert "systemctl" not in local_deploy.log.read_text(encoding="utf-8")
+
+
+def test_gate_de_ci_acepta_run_verde_del_head_del_pr(local_deploy: _LocalDeployFixture):
+    r = local_deploy.correr("v2026.11.28")
+    assert "CI verificado" in r.stdout, r.stderr
 
 
 def test_emergencia_omite_gate_de_ci(local_deploy: _LocalDeployFixture):
-    _escribir_stub(local_deploy.stubs / "gh", 'echo "failure"')
-    r = local_deploy.correr("v2026.11.28", "--emergencia")
-    assert r.returncode == 0
+    r = local_deploy.correr("v2026.11.28", "--emergencia", DEPLOY_GH_BIN="gh-inexistente")
     assert "MODO EMERGENCIA ACTIVO" in r.stdout
+    assert "gh no está disponible" not in r.stderr
 
 
 def test_fallo_de_import_aborta_y_no_reinicia(local_deploy: _LocalDeployFixture):

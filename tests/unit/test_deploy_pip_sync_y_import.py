@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from scripts.verificar_politica_pr import _entorno_sin_git_de_hook
+from tests.fakes.gh import escribir_stub_gh
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "deploy-local.sh"
@@ -32,7 +33,7 @@ def _preparar_repo_pip_sync(
     _escribir_stub(stubs / "systemctl", 'echo "systemctl $*" >> "$LOG"')
     _escribir_stub(stubs / "mysqldump", 'echo "mysqldump $*" >> "$LOG"\necho "-- Dump completed"')
     _escribir_stub(stubs / "mysql", 'echo "mysql $*" >> "$LOG"')
-    _escribir_stub(stubs / "gh", 'echo "gh $*" >> "$LOG"\necho "success"')
+    escribir_stub_gh(stubs)
     _escribir_stub(venv / "pip-sync", pip_sync_cuerpo)
     _escribir_stub(venv / "python", python_cuerpo)
     _escribir_stub(venv / "alembic", 'echo "alembic $*" >> "$LOG"')
