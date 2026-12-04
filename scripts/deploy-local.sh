@@ -378,9 +378,11 @@ ejecutar_rollback() {
 
     # 2. Rollback de dependencias
     if [ -x "./.venv/bin/pip-sync" ] && [ -f "requirements.lock" ]; then
-        ./.venv/bin/pip-sync requirements.lock 2>/dev/null || true
+        ./.venv/bin/pip-sync requirements.lock ||
+            registrar_error_rollback "Falló pip-sync: las dependencias no volvieron a la versión anterior."
     elif [ -f "$DEPS_ANTERIORES" ]; then
-        ./.venv/bin/pip install -r "$DEPS_ANTERIORES" 2>/dev/null || true
+        ./.venv/bin/pip install -r "$DEPS_ANTERIORES" ||
+            registrar_error_rollback "Falló pip install: las dependencias no volvieron a la versión anterior."
     fi
 
     # 3. Rollback de base de datos (DEV-3/#402: nunca automático; solo si se solicitó --restaurar-dump)
@@ -490,17 +492,17 @@ if [ "$PENDING_COUNT" -gt 0 ]; then
         SERVICIO_MODIFICADO=true
         sudo systemctl stop "$SERVICE_NAME" || true
         ./.venv/bin/alembic upgrade head || ejecutar_rollback "La migración Alembic DDL falló."
-        sudo systemctl start "$SERVICE_NAME"
+        sudo systemctl start "$SERVICE_NAME" || ejecutar_rollback "Falló systemctl start tras la migración DDL."
     else
         ./.venv/bin/alembic upgrade head || ejecutar_rollback "La migración Alembic en caliente falló."
         echo "==> Reiniciando servicio tras migración en caliente..."
         SERVICIO_MODIFICADO=true
-        sudo systemctl restart "$SERVICE_NAME"
+        sudo systemctl restart "$SERVICE_NAME" || ejecutar_rollback "Falló systemctl restart tras la migración."
     fi
 else
     echo "==> Sin migraciones pendientes. Reiniciando servicio de manera atómica..."
     SERVICIO_MODIFICADO=true
-    sudo systemctl restart "$SERVICE_NAME"
+    sudo systemctl restart "$SERVICE_NAME" || ejecutar_rollback "Falló systemctl restart del servicio."
 fi
 
 MIG_APLICADAS_TODAS=true

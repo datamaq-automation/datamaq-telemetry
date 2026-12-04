@@ -100,7 +100,9 @@ base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol 
 - Con `--restaurar-dump`, el informe lleva `restauracion_base` (`ok` o `fallida`). Si la restauración falla, el script
   `rollback.tipo` no incluye la base, que puede haber quedado a medio restaurar: revisarla a mano con el dump
   indicado en el motivo. El servicio se reinicia igual.
-- Una vuelta atrás incompleta (restauración, `git checkout` o `systemctl restart` fallidos) **sale con código 3**;
+- Si `systemctl start` o `restart` falla durante el deploy, revierte y emite el informe.
+- Una vuelta atrás incompleta (restauración, `git checkout`, dependencias o `systemctl restart` fallidos) **sale con
+  código 3**;
   los demás fallos salen con 1. `rollback_errores` lista los pasos fallidos y `rollback.tipo` refleja solo lo que
   volvió atrás (`null` si nada).
 - Un aborto previo a tener un dump válido no genera informe: el esquema exige `backup.tamano_bytes >= 1`.
