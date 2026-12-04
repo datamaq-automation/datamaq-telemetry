@@ -4,12 +4,15 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from scripts.certificar_deploy import (
     _sanitizar_linea,
     certificar_despliegue,
     consultar_endpoint_json,
     leer_token_observabilidad,
     main,
+    parse_args,
     verificar_health_build,
     verificar_health_ready,
     verificar_logs_recientes,
@@ -331,3 +334,41 @@ def test_certificar_despliegue_sin_token_falla_con_el_motivo_claro(monkeypatch):
     assert reporte["resultado"] != "ok"
     assert any("OBSERVABILITY_TOKEN" in e for e in reporte["errores"])
     assert not any("Discrepancia" in e for e in reporte["errores"])
+
+
+@pytest.mark.parametrize(
+    ("respuestas_build", "llamadas"),
+    [
+        ([{"ok": False}, {"ok": False}, {"ok": True}], 3),
+        # Un problema de token no se arregla esperando.
+        ([{"ok": False, "motivo": "token_ausente"}], 1),
+        ([{"ok": False}] * 5, 5),
+    ],
+)
+def test_certificar_despliegue_reintenta_hasta_que_el_servicio_responde(monkeypatch, respuestas_build, llamadas):
+    pendientes = list(respuestas_build)
+    esperas: list[float] = []
+    modulo = "scripts.certificar_deploy"
+    monkeypatch.setattr(f"{modulo}.verificar_health_ready", lambda *_a, **_k: {"ok": True})
+    monkeypatch.setattr(f"{modulo}.verificar_health_build", lambda *_a, **_k: pendientes.pop(0))
+    monkeypatch.setattr(f"{modulo}.verificar_alembic_heads", lambda **_k: {"ok": True})
+    monkeypatch.setattr(f"{modulo}.verificar_logs_recientes", lambda **_k: {"ok": True})
+    monkeypatch.setattr(f"{modulo}.time.sleep", esperas.append)
+
+    reporte = certificar_despliegue(entorno="staging", commit="abcdef0123", rapido=True, intentos=5, intervalo=2.0)
+
+    assert pendientes == []
+    assert esperas == [2.0] * (llamadas - 1)
+    assert reporte["resultado"] == ("ok" if respuestas_build[-1]["ok"] else "fallido")
+
+
+def test_la_cli_espera_por_defecto_treinta_segundos_y_admite_override(monkeypatch):
+    monkeypatch.delenv("DEPLOY_CERT_INTENTOS", raising=False)
+    monkeypatch.delenv("DEPLOY_CERT_INTERVALO", raising=False)
+    args = parse_args(["--commit", "abc"])
+    assert (args.intentos, args.intervalo) == (15, 2.0)
+
+    monkeypatch.setenv("DEPLOY_CERT_INTENTOS", "4")
+    monkeypatch.setenv("DEPLOY_CERT_INTERVALO", "0.5")
+    args = parse_args(["--commit", "abc"])
+    assert (args.intentos, args.intervalo) == (4, 0.5)

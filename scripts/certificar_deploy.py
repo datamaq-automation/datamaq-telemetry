@@ -293,6 +293,8 @@ def certificar_despliegue(
     servicio: str | None = None,
     rapido: bool = False,
     alembic_ini: str = "alembic.ini",
+    intentos: int = 1,
+    intervalo: float = 2.0,
 ) -> dict[str, Any]:
     """Ejecuta la certificación post-deploy de solo lectura y devuelve el reporte consolidado."""
     inicio = time.time()
@@ -305,14 +307,19 @@ def certificar_despliegue(
 
     token = leer_token_observabilidad()
 
-    # 1. Health Ready
-    ready_res = verificar_health_ready(base_url, token=token)
+    # 1 y 2. Health: recién reiniciado el servicio puede no estar escuchando, así que se reintenta con espera.
+    for intento in range(1, max(1, intentos) + 1):
+        ready_res = verificar_health_ready(base_url, token=token)
+        build_res = verificar_health_build(base_url, commit, token=token)
+        # Un "motivo" es un problema de token: esperar no lo arregla.
+        if (ready_res.get("ok") and build_res.get("ok")) or "motivo" in build_res or intento >= intentos:
+            break
+        time.sleep(intervalo)
+
     comprobaciones["health_ready"] = ready_res
     if not ready_res.get("ok"):
         errores.append(ready_res.get("detalle", "Fallo /health/ready"))
 
-    # 2. Health Build
-    build_res = verificar_health_build(base_url, commit, token=token)
     comprobaciones["health_build"] = build_res
     if not build_res.get("ok"):
         errores.append(build_res.get("detalle", "Fallo /health/build"))
@@ -374,6 +381,18 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--salida", default=None, help="Ruta de archivo para guardar el informe JSON")
     parser.add_argument("--rapido", action="store_true", help="Omitir comprobación de telemetría fresca")
     parser.add_argument("--alembic-ini", default="alembic.ini", help="Ruta a alembic.ini")
+    parser.add_argument(
+        "--intentos",
+        type=int,
+        default=int(os.environ.get("DEPLOY_CERT_INTENTOS", "15")),
+        help="Intentos de las comprobaciones de /health (o DEPLOY_CERT_INTENTOS)",
+    )
+    parser.add_argument(
+        "--intervalo",
+        type=float,
+        default=float(os.environ.get("DEPLOY_CERT_INTERVALO", "2")),
+        help="Segundos entre intentos (o DEPLOY_CERT_INTERVALO)",
+    )
     return parser.parse_args(args)
 
 
@@ -387,6 +406,8 @@ def main() -> int:
         servicio=args.servicio,
         rapido=args.rapido,
         alembic_ini=args.alembic_ini,
+        intentos=args.intentos,
+        intervalo=args.intervalo,
     )
 
     salida_json = json.dumps(reporte, indent=2)
