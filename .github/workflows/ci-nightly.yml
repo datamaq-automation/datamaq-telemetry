@@ -74,3 +74,30 @@ jobs:
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "text=${MSG}" \
             -o /dev/null
+
+  # Fuera del gate porque la latencia depende de la carga (decisión 2026-11-29): informa y no bloquea (#459).
+  benchmark-latencia:
+    name: Benchmark de latencia del filtro de logs (no bloquea)
+    needs: test-fresh-deps
+    if: always()
+    continue-on-error: true
+    runs-on: [self-hosted, linux, datamaq-ci]
+    timeout-minutes: 10
+    env:
+      APP_ENV: test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: "Higiene runner: limpiar archivos no versionados de runs anteriores (#397)"
+        run: git clean -ffdx -e .venv -e data
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar desde los lockfiles
+        run: python -m pip install --break-system-packages -r requirements.lock -r requirements-dev.lock
+
+      - name: Correr el benchmark (registra la mediana en el resumen)
+        run: python -m pytest tests/benchmarks -q -s -p no:randomly --no-cov

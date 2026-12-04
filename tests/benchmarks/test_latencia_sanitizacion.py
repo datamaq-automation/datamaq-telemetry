@@ -10,6 +10,7 @@ Se corre a mano o en el nightly, en una máquina en reposo:
 """
 
 import logging
+import os
 import statistics
 import time
 
@@ -41,4 +42,10 @@ def test_rendimiento_filtro_menor_a_0_1_ms_por_registro():
         promedios_ms.append(((time.perf_counter() - t0) / 500) * 1000)
 
     mediana_ms = statistics.median(promedios_ms)
+    # Queda registrada también cuando pasa, para seguir la tendencia (#459).
+    linea = f"Latencia del filtro de sanitización: mediana {mediana_ms:.4f} ms (límite 0.1 ms)"
+    print(linea)
+    if resumen := os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(resumen, "a", encoding="utf-8") as f:
+            f.write(linea + "\n")
     assert mediana_ms < 0.1, f"Latencia excedida: mediana {mediana_ms:.4f} ms (rondas: {promedios_ms})"
