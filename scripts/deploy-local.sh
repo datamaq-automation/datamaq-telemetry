@@ -249,6 +249,9 @@ MIG_PENDIENTES=""
 MIG_APLICADAS_TODAS=false
 ALEMBIC_ESTADO=""
 CERT_SALIDA=""
+METODO_DEPS=""
+SOBRANTES=""
+SOBRANTES_CONOCIDOS=false
 RESTAURACION_BASE="" # ok | fallida; vacío si no se intentó.
 ROLLBACK_ERRORES="" # Un paso fallido de la vuelta atrás por línea.
 ROLLBACK_CODIGO_OK=true
@@ -271,7 +274,8 @@ emitir_informe() {
         INF_BACKUP="$BACKUP_FILE" INF_BACKUP_TAMANO="$BACKUP_TAMANO" \
         INF_MIG_PENDIENTES="$MIG_PENDIENTES" INF_MIG_TODAS="$MIG_APLICADAS_TODAS" INF_ALEMBIC="$ALEMBIC_ESTADO" \
         INF_CERT="$CERT_SALIDA" INF_CONFIRMADO_POR="$CONFIRMADO_POR" INF_INCIDENTE="$INCIDENTE" \
-        INF_RESTAURACION="$RESTAURACION_BASE" INF_ERRORES="$ROLLBACK_ERRORES" INF_MOTIVO_EMERGENCIA="$MOTIVO_EMERGENCIA" INF_INICIO="$INICIO_DEPLOY" INF_VENTANA="${4:-0}" \
+        INF_RESTAURACION="$RESTAURACION_BASE" INF_METODO_DEPS="$METODO_DEPS" INF_SOBRANTES="$SOBRANTES" \
+        INF_SOBRANTES_CONOCIDOS="$SOBRANTES_CONOCIDOS" INF_ERRORES="$ROLLBACK_ERRORES" INF_MOTIVO_EMERGENCIA="$MOTIVO_EMERGENCIA" INF_INICIO="$INICIO_DEPLOY" INF_VENTANA="${4:-0}" \
         python3 - "$DESTINO_REPORTE" <<'PY' || echo "ADVERTENCIA: no se pudo escribir el informe $DESTINO_REPORTE." >&2
 import datetime
 import json
@@ -334,6 +338,9 @@ informe = {
     # Campos propios, fuera del contrato.
     "resultado": e["INF_RESULTADO"],
     "restauracion_base": e["INF_RESTAURACION"] or None,
+    "sincronizacion_dependencias": e["INF_METODO_DEPS"] or None,
+    # null: no se pudo comparar (no equivale a "no sobra nada").
+    "paquetes_fuera_del_lock": e["INF_SOBRANTES"].split() if e["INF_SOBRANTES_CONOCIDOS"] == "true" else None,
     "rollback_errores": e["INF_ERRORES"].splitlines(),
     "servicio": e["INF_SERVICIO"],
     "commit_anterior": e["INF_COMMIT_ANTERIOR"],
@@ -347,6 +354,27 @@ if es_rollback:
 with open(sys.argv[1], "w", encoding="utf-8") as f:
     json.dump(informe, f, indent=2, ensure_ascii=False)
     f.write("\n")
+PY
+}
+
+# Paquetes instalados que requirements.lock no pide. pip install no desinstala: se informan, no se borran.
+paquetes_fuera_del_lock() {
+    local instalados
+    instalados=$(./.venv/bin/pip freeze 2>/dev/null) || return 1
+    INSTALADOS="$instalados" python3 - requirements.lock <<'PY'
+import os
+import re
+import sys
+
+
+def nombres(texto):
+    encontrados = re.findall(r"^([A-Za-z0-9][A-Za-z0-9._-]*)[ \t]*(?:\[[^\]]*\])?[ \t]*(?:==|@)", texto, re.M)
+    return {re.sub(r"[-_.]+", "-", n).lower() for n in encontrados}
+
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    pedidos = nombres(f.read())
+print(" ".join(sorted(nombres(os.environ["INSTALADOS"]) - pedidos - {"pip", "setuptools", "wheel"})))
 PY
 }
 
@@ -491,9 +519,19 @@ fi
 # 8. Sincronizar dependencias (DEV-4)
 echo "==> Sincronizando dependencias del entorno virtual..."
 if [ -x "./.venv/bin/pip-sync" ] && [ -f "requirements.lock" ]; then
+    METODO_DEPS="pip-sync"
     ./.venv/bin/pip-sync requirements.lock || ejecutar_rollback "Fallo al sincronizar dependencias con pip-sync."
+    SOBRANTES_CONOCIDOS=true
 else
+    METODO_DEPS="pip-install"
     ./.venv/bin/pip install -r requirements.lock || ejecutar_rollback "Fallo al instalar dependencias con pip."
+    if SOBRANTES=$(paquetes_fuera_del_lock); then
+        SOBRANTES_CONOCIDOS=true
+        [ -z "$SOBRANTES" ] ||
+            echo "⚠️ Sin pip-sync no se desinstala nada. Instalado fuera de requirements.lock: $SOBRANTES" >&2
+    else
+        echo "⚠️ No se pudo comparar el venv con requirements.lock." >&2
+    fi
 fi
 
 # 9. Verificación de importación pre-reinicio (DEV-4)

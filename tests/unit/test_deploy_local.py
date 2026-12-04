@@ -448,3 +448,41 @@ def _verificar_dependencias_no_restauradas(fixture, r, destino: Path, herramient
     assert informe["rollback"]["tipo"] == "codigo"
     # El servicio se reinicia igual.
     assert fixture.log.read_text(encoding="utf-8").count("systemctl restart") == 2
+
+
+# El lock del fixture solo tiene "pkg".
+_FREEZE = "Pkg==1.0\\nsobrante-uno==2.0\\nSobrante_Dos @ file:///tmp/x\\npip==26.0\\nsetuptools==80.0\\nwheel==0.4\\n"
+
+
+def test_sin_pip_sync_informa_lo_que_sobra_y_no_desinstala(local_deploy: _LocalDeployFixture, tmp_path: Path):
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", "--salida", str(destino), PIP_FREEZE=_FREEZE)
+
+    assert r.returncode == 0, r.stderr
+    informe = _informe_valido(destino)
+    assert informe["sincronizacion_dependencias"] == "pip-install"
+    assert informe["paquetes_fuera_del_lock"] == ["sobrante-dos", "sobrante-uno"]
+    assert "sobrante-dos sobrante-uno" in r.stderr
+    assert "uninstall" not in local_deploy.log.read_text(encoding="utf-8")
+
+
+def test_con_pip_sync_no_queda_nada_fuera_del_lock(local_deploy: _LocalDeployFixture, tmp_path: Path):
+    _escribir_stub(local_deploy.venv / "pip-sync", 'echo "pip-sync $*" >> "$LOG"')
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", "--salida", str(destino), PIP_FREEZE=_FREEZE)
+
+    assert r.returncode == 0, r.stderr
+    informe = _informe_valido(destino)
+    assert (informe["sincronizacion_dependencias"], informe["paquetes_fuera_del_lock"]) == ("pip-sync", [])
+    assert "sobrante" not in r.stderr
+
+
+def test_si_no_puede_comparar_no_lo_da_por_limpio(local_deploy: _LocalDeployFixture, tmp_path: Path):
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", "--salida", str(destino), PIP_FREEZE_FALLA="1")
+
+    assert r.returncode == 0, r.stderr
+    assert _informe_valido(destino)["paquetes_fuera_del_lock"] is None
