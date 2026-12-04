@@ -15,7 +15,7 @@ from src.infrastructure.fastapi.dependencies import (
     get_usuario_actual,
 )
 from src.infrastructure.fastapi.server import create_app
-from tests.unit.test_purga_cotas_superadmin import SpyRepo
+from tests.fakes.telemetria import SpyPurgaTelemetriaRepo as SpyRepo
 
 AHORA_TEST = datetime.now(timezone.utc)
 

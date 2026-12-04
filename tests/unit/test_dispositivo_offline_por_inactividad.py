@@ -11,7 +11,8 @@ from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorD
 from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
 from src.application.use_cases.monitorear_salud_dispositivos import MonitorearSaludDispositivosUseCase
 from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress, ReglaAlertaConectividad
-from tests.unit.test_optimizacion_db import MockDispositivosRepo, MockTelemetriaRepo
+from tests.fakes.telemetria import FakeDispositivosRepo as MockDispositivosRepo
+from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 MAC = "D48C49F03564"
 REGLA_900 = ReglaAlertaConectividad(timeout_segundos=900)

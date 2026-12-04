@@ -24,7 +24,8 @@ from src.domain.telemetria.value_objects import (
     PotenciaActiva,
     Tension,
 )
-from tests.unit.test_use_cases import MockDispositivosRepo, MockTelemetriaRepo
+from tests.fakes.telemetria import FakeDispositivosRepo as MockDispositivosRepo
+from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 AHORA = datetime(2026, 9, 13, 12, 0, tzinfo=timezone.utc)
 
