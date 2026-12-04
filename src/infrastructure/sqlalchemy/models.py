@@ -470,7 +470,7 @@ class TelemetriaAnomaliaModel(Base):
         Index("idx_anomalias_estado", "estado"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     error_s: Mapped[float] = mapped_column(nullable=False, comment="Error % entre S medida y S teórica")
