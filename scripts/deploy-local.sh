@@ -3,6 +3,9 @@
 # Uso: ./scripts/deploy-local.sh <tag> --entorno <staging|produccion> [--emergencia] [--restaurar-dump] [--salida <path>]
 
 set -euo pipefail
+# El código que escribe git tiene que quedar legible por el usuario del servicio: con un umask 077 heredado del
+# operador el servicio no arranca (#15). Lo sensible se protege archivo por archivo (install -m 600), no con umask.
+umask 022
 
 # 1. Guardia de usuario: nunca ejecutar como root (ISO/IEC 27001 A.8.32, principio de mínimo privilegio)
 if [ "$(id -u)" -eq 0 ]; then
@@ -93,7 +96,14 @@ cd "$DEPLOY_DIR"
 
 INICIO_DEPLOY=$(date +%s)
 FECHA_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-mkdir -p "$BACKUP_DIR"
+# Los backups no son para otros. Un directorio nuevo nace 750; a uno que ya existe solo se le quita "otros", para no
+# cambiar el acceso de grupo que haya configurado DevOps.
+if [ -d "$BACKUP_DIR" ]; then
+    chmod o-rwx "$BACKUP_DIR" || echo "ADVERTENCIA: no se pudo quitar el acceso de otros a $BACKUP_DIR." >&2
+else
+    mkdir -p "$(dirname "$BACKUP_DIR")"
+    mkdir -m 750 "$BACKUP_DIR"
+fi
 
 echo "======================================================================"
 echo "🚀 Despliegue Local Datamaq Telemetry — Entorno: $ENTORNO"
@@ -175,6 +185,7 @@ fi
 PREVIOUS_COMMIT=$(git rev-parse HEAD)
 PREVIOUS_TAG=$(git describe --tags --exact-match 2>/dev/null || echo "$PREVIOUS_COMMIT")
 DEPS_ANTERIORES="$BACKUP_DIR/deps_freeze_pre_deploy.txt"
+install -m 600 /dev/null "$DEPS_ANTERIORES"
 ./.venv/bin/pip freeze > "$DEPS_ANTERIORES" 2>/dev/null || true
 
 # Configurar credenciales DB desde .env si existe
@@ -264,10 +275,11 @@ EOF
 # 6. Backup de base de datos
 if [ -n "$MYCNF" ] && [ -n "$DB_NAME" ] && command -v mysqldump >/dev/null 2>&1; then
     echo "==> Generando backup preventivo de base de datos..."
+    # El dump nace 600: la redirección conserva el modo de un archivo que ya existe.
+    install -m 600 /dev/null "$BACKUP_FILE"
     if ! mysqldump --defaults-file="$MYCNF" --single-transaction --quick "$DB_NAME" | gzip > "$BACKUP_FILE"; then
         ejecutar_rollback "Fallo al generar el backup de base de datos."
     fi
-    chmod 600 "$BACKUP_FILE" 2>/dev/null || true
     BACKUP_EPOCH=$(date +%s)
 fi
 

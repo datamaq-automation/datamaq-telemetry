@@ -95,7 +95,7 @@ exit 0
             )
         return r.stdout
 
-    def correr(self, *args: str, **env_vars: str) -> subprocess.CompletedProcess[str]:
+    def correr(self, *args: str, umask: int = -1, **env_vars: str) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": f"{self.stubs}:{self.venv}:/usr/bin:/bin",
             "LOG": str(self.log),
@@ -105,7 +105,7 @@ exit 0
         }
         env.update(env_vars)
         cmd = ["bash", str(SCRIPT), *list(args)]
-        return subprocess.run(cmd, cwd=self.remoto, env=env, capture_output=True, text=True)
+        return subprocess.run(cmd, cwd=self.remoto, env=env, capture_output=True, text=True, umask=umask)
 
     @property
     def llamadas(self) -> list[str]:
@@ -185,3 +185,47 @@ def test_deploy_exitoso_genera_informe_json(local_deploy: _LocalDeployFixture, t
     assert datos["resultado"] == "ok"
     assert datos["tag"] == "v2026.11.28"
     assert datos["entorno"] == "produccion"
+
+
+def _modo(ruta: Path) -> int:
+    return ruta.stat().st_mode & 0o777
+
+
+def test_el_dump_nace_sin_permisos_para_otros(local_deploy: _LocalDeployFixture):
+    # El stub de mysqldump anota el modo del dump mientras todavía se está escribiendo.
+    _escribir_stub(
+        local_deploy.stubs / "mysqldump",
+        f'stat -c "modo_dump %a" "{local_deploy.backups}"/*.sql.gz >> "$LOG"',
+    )
+
+    r = local_deploy.correr("v2026.11.28", umask=0o022)
+
+    assert r.returncode == 0, r.stderr
+    assert "modo_dump 600" in local_deploy.log.read_text(encoding="utf-8")
+    assert _modo(local_deploy.backups / "deps_freeze_pre_deploy.txt") == 0o600
+
+
+@pytest.mark.parametrize(("previo", "final"), [(None, 0o750), (0o775, 0o770)])
+def test_el_directorio_de_backups_queda_sin_permisos_para_otros(local_deploy: _LocalDeployFixture, previo, final):
+    local_deploy.backups.rmdir()
+    if previo is not None:
+        local_deploy.backups.mkdir()
+        local_deploy.backups.chmod(previo)
+
+    r = local_deploy.correr("v2026.11.28", umask=0o022)
+
+    assert r.returncode == 0, r.stderr
+    assert _modo(local_deploy.backups) == final
+
+
+def test_un_umask_077_heredado_no_deja_ilegible_el_checkout(local_deploy: _LocalDeployFixture):
+    (local_deploy.remoto / "nuevo.py").write_text("x = 1\n", encoding="utf-8")
+    local_deploy._git("add", "nuevo.py")
+    local_deploy._git("commit", "-m", "nuevo")
+    local_deploy._git("tag", "v2026.11.29")
+    local_deploy._git("checkout", "--detach", "v2026.11.28")
+
+    r = local_deploy.correr("v2026.11.29", umask=0o077)
+
+    assert r.returncode == 0, r.stderr
+    assert _modo(local_deploy.remoto / "nuevo.py") == 0o644
