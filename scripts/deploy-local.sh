@@ -236,9 +236,9 @@ fi
 # 8. Sincronizar dependencias (DEV-4)
 echo "==> Sincronizando dependencias del entorno virtual..."
 if [ -x "./.venv/bin/pip-sync" ] && [ -f "requirements.lock" ]; then
-    ./.venv/bin/pip-sync requirements.lock
+    ./.venv/bin/pip-sync requirements.lock || ejecutar_rollback "Fallo al sincronizar dependencias con pip-sync."
 else
-    ./.venv/bin/pip install -r requirements.lock
+    ./.venv/bin/pip install -r requirements.lock || ejecutar_rollback "Fallo al instalar dependencias con pip."
 fi
 
 # 9. Verificación de importación pre-reinicio (DEV-4)
