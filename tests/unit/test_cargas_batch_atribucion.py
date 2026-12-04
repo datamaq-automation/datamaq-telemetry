@@ -6,14 +6,10 @@ import pytest
 
 from src.application.dtos.carga_dto import CorregirIntervaloRequestDTO
 from src.application.use_cases.atribuir_consumo import AtribuirConsumoUseCase
-from src.domain.cargas.entities import Carga, IntervaloActividadCarga
+from src.domain.cargas.entities import Carga
 from src.domain.cargas.exceptions import (
     CargaNoEncontradaError,
     IntervaloActividadNoEncontradoError,
-)
-from src.domain.cargas.ports import (
-    RepositorioIntervalosActividadPort,
-    RepositorioSeriePotenciaPort,
 )
 from src.domain.cargas.value_objects import (
     FirmaCarga,
@@ -22,66 +18,19 @@ from src.domain.cargas.value_objects import (
     OrigenFirma,
 )
 from src.domain.telemetria.value_objects import LecturaPotenciaTemporal
-from tests.unit.test_cargas_catalogo import MockCargasRepo
+from tests.fakes.cargas import (
+    FakeCargasRepo as MockCargasRepo,
+)
+from tests.fakes.cargas import (
+    FakeIntervalosRepo as MockIntervalosRepo,
+)
+from tests.fakes.cargas import (
+    FakeSeriePotenciaRepo as MockSerieRepo,
+)
 
 MEDIDOR = "dev-casa"
 INICIO = datetime(2026, 9, 1, 0, 0, tzinfo=timezone.utc)
 HASTA = INICIO + timedelta(days=1)
-
-
-class MockSerieRepo(RepositorioSeriePotenciaPort):
-    def __init__(self, lecturas=None, energia_kwh=None):
-        self.lecturas = lecturas or []
-        self.energia_kwh = energia_kwh
-
-    def listar_serie_potencia(self, dispositivo_id, desde, hasta=None, limite=None):
-        return self.lecturas
-
-    def obtener_energia_consumida_kwh(self, dispositivo_id, desde, hasta):
-        return self.energia_kwh
-
-
-class MockIntervalosRepo(RepositorioIntervalosActividadPort):
-    def __init__(self):
-        self.intervalos: list[IntervaloActividadCarga] = []
-        self._siguiente_id = 1
-
-    def obtener_por_id(self, intervalo_id):
-        return next((i for i in self.intervalos if i.id == intervalo_id), None)
-
-    def listar_por_dispositivo(self, dispositivo_id, desde, hasta):
-        return [i for i in self.intervalos if i.dispositivo_id == dispositivo_id and desde <= i.inicio_at <= hasta]
-
-    def listar_por_carga(self, carga_id, limite=100):
-        return [i for i in self.intervalos if i.carga_id == carga_id][:limite]
-
-    def guardar(self, intervalo):
-        if intervalo.id is None:
-            intervalo.id = self._siguiente_id
-            self._siguiente_id += 1
-            self.intervalos.append(intervalo)
-        return intervalo
-
-    def reemplazar_ventana(self, dispositivo_id, desde, hasta, intervalos):
-        protegidas = {
-            (i.inicio_at, i.fin_at)
-            for i in self.intervalos
-            if i.dispositivo_id == dispositivo_id and i.es_correccion_humana
-        }
-        self.intervalos = [
-            i
-            for i in self.intervalos
-            if i.dispositivo_id != dispositivo_id
-            or not (desde <= i.inicio_at <= hasta)
-            or (i.inicio_at, i.fin_at) in protegidas
-        ]
-        escritos = 0
-        for intervalo in intervalos:
-            if (intervalo.inicio_at, intervalo.fin_at) in protegidas:
-                continue
-            self.guardar(intervalo)
-            escritos += 1
-        return escritos
 
 
 def _serie_con_termotanque(ciclos: int = 2) -> list[LecturaPotenciaTemporal]:

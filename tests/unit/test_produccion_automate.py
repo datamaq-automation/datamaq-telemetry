@@ -18,7 +18,9 @@ from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.models_automate import ProduccionAutomateModel
 from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import MySQLProduccionAutomateRepository
-from tests.unit.test_ingestar_automate_flancos import CargasEnMemoria, _contactor, _t
+from tests.fakes.cargas import FakeCargasRepo as CargasEnMemoria
+from tests.helpers.automate import contactor_de_prueba as _contactor
+from tests.helpers.automate import instante_automate as _t
 
 MAC = "AABBCCDDEEFF"
 DISPOSITIVO = "auto-uuid-1"

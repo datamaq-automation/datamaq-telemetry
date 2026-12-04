@@ -13,7 +13,7 @@ from src.domain.telemetria.value_objects import (
     PotenciaReactiva,
     Tension,
 )
-from tests.unit.test_cargas_campanas import MockCampanasRepo
+from tests.fakes.cargas import FakeCampanasRepo as MockCampanasRepo
 
 MEDIDOR = "dev-casa"
 AHORA = datetime(2026, 9, 4, 15, 0, tzinfo=timezone.utc)

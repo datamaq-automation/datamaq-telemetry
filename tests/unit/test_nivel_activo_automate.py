@@ -24,7 +24,9 @@ from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.cargas_repository import MySQLCargasRepository
-from tests.unit.test_ingestar_automate_flancos import CargasEnMemoria, EstadosEnMemoria, _t
+from tests.fakes.automate import FakeEstadosEntradaAutomateRepo as EstadosEnMemoria
+from tests.fakes.cargas import FakeCargasRepo as CargasEnMemoria
+from tests.helpers.automate import instante_automate as _t
 
 RAIZ = Path(__file__).resolve().parents[2]
 AUTOMATE = "auto-uuid-1"
