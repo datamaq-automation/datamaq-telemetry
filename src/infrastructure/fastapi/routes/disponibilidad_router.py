@@ -13,6 +13,7 @@ from src.application.dtos.disponibilidad_dto import (
     ParadaProgramadaCreateDTO,
     ParadaProgramadaResponseDTO,
 )
+from src.application.dtos.intervalos_nilm_dto import ContratoIntervalosNilmDTO
 from src.application.dtos.maquina_dto import (
     HistogramaPotenciaResponseDTO,
     MaquinaCreateDTO,
@@ -24,12 +25,17 @@ from src.application.use_cases.exportar_disponibilidad import (
 )
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
 from src.application.use_cases.gestionar_maquinas import GestionarMaquinasUseCase
+from src.application.use_cases.ingestar_nilm_disponibilidad import (
+    IngestarNilmDisponibilidadUseCase,
+    ResultadoIngestaNilmDisponibilidadDTO,
+)
 from src.domain.auth.services import roles_de_acceso_global
 from src.domain.telemetria.ports import RepositorioDispositivosPort
 from src.infrastructure.fastapi.dependencies import (
     get_disponibilidad_use_case,
     get_dispositivos_repository,
     get_exportar_disponibilidad_use_case,
+    get_ingestar_nilm_disponibilidad_use_case,
     get_maquinas_use_case,
     get_usuario_actual,
     requiere_rol_escritura,
@@ -39,12 +45,18 @@ from src.infrastructure.fastapi.device_ownership import (
     verificar_propiedad_maquina,
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
+from src.infrastructure.fastapi.routes.presupuestos_router import verificar_service_token
 from src.infrastructure.settings.config import get_settings
 
 router = APIRouter(
     prefix="/api/v1/disponibilidad",
     tags=["Disponibilidad de Máquina"],
     dependencies=[Depends(get_usuario_actual)],
+)
+
+internal_router = APIRouter(
+    prefix="/api/v1/disponibilidad",
+    tags=["Disponibilidad de Máquina"],
 )
 
 
@@ -253,5 +265,22 @@ def exportar_disponibilidad_csv(
         filename = f"disponibilidad_{maquina_id}_{ts}.csv"
         headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
         return StreamingResponse(stream, media_type="text/csv; charset=utf-8", headers=headers)
+    except Exception as e:
+        manejar_error_http(e)
+
+
+@internal_router.post(
+    "/nilm/ingestar",
+    response_model=ResultadoIngestaNilmDisponibilidadDTO,
+    summary="Ingestar intervalos nilm.intervalos.v1 de forma idempotente en machine_availability_events",
+)
+def ingestar_nilm_disponibilidad(
+    contrato: ContratoIntervalosNilmDTO,
+    _token: Annotated[str, Depends(verificar_service_token)],
+    use_case: Annotated[IngestarNilmDisponibilidadUseCase, Depends(get_ingestar_nilm_disponibilidad_use_case)],
+) -> ResultadoIngestaNilmDisponibilidadDTO:
+    """Punto de entrada interno (X-Service-Token) para ingesta diaria idempotente de datamaq-ml."""
+    try:
+        return use_case.ejecutar(contrato)
     except Exception as e:
         manejar_error_http(e)
