@@ -93,9 +93,11 @@ base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol 
 El dump y el listado de dependencias nacen con modo 600, y el directorio de backups queda sin acceso para otros. El
 script fija `umask 022` para que el checkout quede legible aunque el operador tenga uno más cerrado.
 
-El directorio por defecto sigue siendo `<árbol>/backups`. Moverlo fuera del árbol (`DEPLOY_BACKUP_DIR`, por ejemplo
-`/var/backups/datamaq-telemetry`) es recomendable, porque un `git clean -x` los borraría, pero requiere que DevOps cree
-antes ese directorio con el usuario de deploy como dueño y modo 750.
+El directorio por defecto sigue siendo `<árbol>/backups`. En la VPS conviene sacarlo del árbol, porque un
+`git clean -x` borraría los backups. `/var/backups` no sirve (es 700 de `root`). Ubicación recomendada, pasada en
+`DEPLOY_BACKUP_DIR`: `/var/lib/datamaq-telemetry-backups/<entorno>`. El directorio padre
+`/var/lib/datamaq-telemetry-backups` lo crea el dueño en la VPS, con dueño `datamaq` y modo 750; el script crea el
+subdirectorio. Sin el padre creado, no pasar la variable.
 
 ### Primer deploy con el gate de CI (propuesta, sin ejecutar)
 
@@ -119,12 +121,29 @@ Se ejecuta una copia **fuera del árbol**. Así el script parte del commit que e
 No hacer `git checkout <tag>` antes de correrlo: el script tomaría el commit nuevo como "anterior" y el rollback no
 revertiría nada. `deploy-server.sh` desde la estación queda como alternativa, pero no ejercita el gate.
 
+#### Tag de release
+
+El script despliega un tag que ya exista en `origin`. Hoy solo hay tags `archivo/*`.
+
+`[POR CONFIRMAR]` Ninguna decisión fija el formato ni quién lo crea. Propuesta: `vAAAA.MM.DD` (con `-2`, `-3` si hay
+más de uno en el día), tag anotado, creado por quien prepara el release, con autorización del dueño, sobre un commit
+que sea el resultado de un PR mergeado:
+
+```bash
+git fetch origin
+git tag -a vAAAA.MM.DD origin/develop -m "Release de staging vAAAA.MM.DD"   # producción: origin/main
+git push origin refs/tags/vAAAA.MM.DD
+```
+
+Subir **ese** tag, nunca `git push --tags`: publicaría también tags locales que no son releases.
+
 #### Pasos (staging primero)
 
 Precondiciones, a confirmar por DevOps:
 
 - El usuario que despliega puede hacer `sudo systemctl` sobre el servicio.
-- Existe un tag sobre un commit de `develop` (hoy no hay tags de release en `origin`).
+- Existe un tag sobre un commit de `develop` (ver "Tag de release").
+- El dueño creó `/var/lib/datamaq-telemetry-backups`; si no, quitar `DEPLOY_BACKUP_DIR` del comando.
 - `git status --porcelain --untracked-files=no` vacío. El script aborta si hay cambios locales, o archivos sin
   seguimiento que el tag pisaría, también con `--emergencia`.
 
@@ -134,7 +153,8 @@ git status --porcelain --untracked-files=no   # tiene que salir vacío
 git fetch --tags origin
 git show <tag>:scripts/deploy-local.sh > ~/deploy-local-<tag>.sh
 read -rs GH_TOKEN && export GH_TOKEN          # pegar el token; no queda en el historial
-bash ~/deploy-local-<tag>.sh <tag> --entorno staging
+DEPLOY_BACKUP_DIR=/var/lib/datamaq-telemetry-backups/staging \
+  bash ~/deploy-local-<tag>.sh <tag> --entorno staging
 unset GH_TOKEN
 ```
 
