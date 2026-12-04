@@ -12,6 +12,7 @@ from tests.fakes.gh import escribir_stub_gh
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "deploy-local.sh"
 GIT_REAL = shutil.which("git") or "/usr/bin/git"
+EMERGENCIA = ("--emergencia", "--incidente", "INC-1")
 
 
 def _escribir_stub(ruta: Path, cuerpo: str) -> None:
@@ -163,13 +164,13 @@ def test_gate_de_ci_acepta_run_verde_del_head_del_pr(local_deploy: _LocalDeployF
 
 
 def test_emergencia_omite_gate_de_ci(local_deploy: _LocalDeployFixture):
-    r = local_deploy.correr("v2026.11.28", "--emergencia", DEPLOY_GH_BIN="gh-inexistente")
+    r = local_deploy.correr("v2026.11.28", *EMERGENCIA, DEPLOY_GH_BIN="gh-inexistente")
     assert "MODO EMERGENCIA ACTIVO" in r.stdout
     assert "gh no está disponible" not in r.stderr
 
 
 def test_fallo_de_import_aborta_y_no_reinicia(local_deploy: _LocalDeployFixture):
-    r = local_deploy.correr("v2026.11.28", "--emergencia", IMPORT_FALLA="1")
+    r = local_deploy.correr("v2026.11.28", *EMERGENCIA, IMPORT_FALLA="1")
     assert r.returncode != 0
     assert "verificación de importación falló" in r.stderr
     assert "sudo systemctl restart svc-test" not in local_deploy.llamadas
@@ -177,7 +178,7 @@ def test_fallo_de_import_aborta_y_no_reinicia(local_deploy: _LocalDeployFixture)
 
 def test_deploy_exitoso_genera_informe_json(local_deploy: _LocalDeployFixture, tmp_path: Path):
     archivo_informe = tmp_path / "informe.json"
-    r = local_deploy.correr("v2026.11.28", "--emergencia", "--salida", str(archivo_informe))
+    r = local_deploy.correr("v2026.11.28", *EMERGENCIA, "--salida", str(archivo_informe))
     assert r.returncode == 0
     assert "Despliegue de v2026.11.28 en produccion completado exitosamente" in r.stdout
     assert archivo_informe.exists()
@@ -229,3 +230,77 @@ def test_un_umask_077_heredado_no_deja_ilegible_el_checkout(local_deploy: _Local
 
     assert r.returncode == 0, r.stderr
     assert _modo(local_deploy.remoto / "nuevo.py") == 0o644
+
+
+def _preparar_tag_nuevo(fixture: _LocalDeployFixture) -> None:
+    """Publica v2026.11.29 (agrega nuevo.py) y deja desplegado v2026.11.28."""
+    (fixture.remoto / "nuevo.py").write_text("x = 1\n", encoding="utf-8")
+    fixture._git("add", "nuevo.py")
+    fixture._git("commit", "-m", "nuevo")
+    fixture._git("tag", "v2026.11.29")
+    fixture._git("checkout", "--detach", "v2026.11.28")
+
+
+@pytest.mark.parametrize(
+    ("archivo", "preparar"),
+    [
+        ("version.txt", ()),  # modificado sin agregar
+        ("version.txt", ("add", "version.txt")),  # en el índice
+        ("nuevo.py", ()),  # sin seguimiento, y el tag trae un archivo con esa ruta
+    ],
+)
+@pytest.mark.parametrize("extra", [(), EMERGENCIA])
+def test_con_el_arbol_sucio_aborta_sin_descartar_nada(local_deploy: _LocalDeployFixture, archivo, preparar, extra):
+    _preparar_tag_nuevo(local_deploy)
+    (local_deploy.remoto / archivo).write_text("cambio local\n", encoding="utf-8")
+    if preparar:
+        local_deploy._git(*preparar)
+
+    r = local_deploy.correr("v2026.11.29", *extra)
+
+    assert r.returncode == 1
+    assert archivo in r.stderr
+    assert (local_deploy.remoto / archivo).read_text(encoding="utf-8") == "cambio local\n"
+    assert "systemctl" not in local_deploy.log.read_text(encoding="utf-8")
+
+
+def test_un_archivo_sin_seguimiento_que_no_choca_no_bloquea(local_deploy: _LocalDeployFixture):
+    (local_deploy.remoto / "nota-operativa.txt").write_text("x\n", encoding="utf-8")
+
+    r = local_deploy.correr("v2026.11.28")
+
+    assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.parametrize(
+    "args", [("--emergencia",), ("--emergencia", "--incidente"), ("--emergencia", "--incidente", "--restaurar-dump")]
+)
+def test_emergencia_sin_incidente_aborta(local_deploy: _LocalDeployFixture, args):
+    r = local_deploy.correr("v2026.11.28", *args)
+
+    assert r.returncode == 1
+    assert "--incidente" in r.stderr
+    assert "systemctl" not in local_deploy.log.read_text(encoding="utf-8")
+
+
+def test_el_incidente_queda_en_el_informe(local_deploy: _LocalDeployFixture, tmp_path: Path):
+    informe = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", *EMERGENCIA, "--salida", str(informe))
+
+    assert r.returncode == 0, r.stderr
+    assert json.loads(informe.read_text(encoding="utf-8"))["incidente"] == "INC-1"
+
+
+@pytest.mark.parametrize("extra", [(), EMERGENCIA])
+def test_el_token_de_github_no_llega_a_los_pasos_posteriores_al_gate(local_deploy: _LocalDeployFixture, extra):
+    _escribir_stub(local_deploy.stubs / "mysqldump", 'echo "dump token=${GH_TOKEN:-}${GITHUB_TOKEN:-}fin" >> "$LOG"')
+    _escribir_stub(local_deploy.stubs / "sudo", 'echo "sudo token=${GH_TOKEN:-}${GITHUB_TOKEN:-}fin" >> "$LOG"')
+
+    r = local_deploy.correr("v2026.11.28", *extra, GH_TOKEN="secreto-1", GITHUB_TOKEN="secreto-2")
+
+    assert r.returncode == 0, r.stderr
+    registro = local_deploy.log.read_text(encoding="utf-8")
+    assert "dump token=fin" in registro
+    assert "sudo token=fin" in registro
+    assert "secreto" not in registro

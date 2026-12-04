@@ -14,7 +14,7 @@ Este documento describe el procedimiento formal de despliegue a producción y st
 
 ## 2. Requisitos Previos en el Servidor (VPS)
 
-1. Repositorio clonado en el directorio de servicio (`/var/www/datamaq-telemetry/` en producción, `/var/www/staging-datamaq-telemetry/` en staging).
+1. Repositorio clonado en el directorio de servicio (`/var/www/datamaq-telemetry/` en producción, `/var/www/datamaq-telemetry-dev/` en staging).
 2. Entorno virtual Python 3.12 (`.venv/`) con dependencias sincronizadas desde `requirements.lock`.
 3. Servicio systemd configurado (`datamaq-telemetry.service`).
 4. Archivo de variables de entorno `.env` local no versionado.
@@ -108,7 +108,7 @@ corto. Lo crea y guarda el dueño. Los permisos exactos y si la organización ex
 
 | Opción | A favor | En contra |
 |---|---|---|
-| **`GH_TOKEN` en cada deploy (recomendada)** | No queda ninguna credencial en el servidor | Un paso manual; los procesos hijos del script (`pip`, la app) heredan la variable |
+| **`GH_TOKEN` en cada deploy (recomendada)** | No queda ninguna credencial en el servidor | Un paso manual; el token queda en la shell hasta el `unset` (el script lo quita de su entorno después del gate) |
 | `gh auth login` persistente | Sin pasos por deploy | Credencial en texto plano en el home de `datamaq`, el usuario que además correría la aplicación; el login por navegador otorga permisos amplios |
 | `--emergencia` sin credencial | Nada que configurar | Anula el gate: es solo para incidentes |
 
@@ -123,11 +123,10 @@ revertiría nada. `deploy-server.sh` desde la estación queda como alternativa, 
 
 Precondiciones, a confirmar por DevOps:
 
-- Directorio de staging: el script asume `/var/www/datamaq-telemetry-dev`; este runbook menciona
-  `/var/www/staging-datamaq-telemetry`. Si no es el primero, pasar `DEPLOY_REMOTE_DIR`.
 - El usuario que despliega puede hacer `sudo systemctl` sobre el servicio.
 - Existe un tag sobre un commit de `develop` (hoy no hay tags de release en `origin`).
-- `git status --porcelain --untracked-files=no` vacío: el script hace `checkout -f` y descarta cambios locales.
+- `git status --porcelain --untracked-files=no` vacío. El script aborta si hay cambios locales, o archivos sin
+  seguimiento que el tag pisaría, también con `--emergencia`.
 
 ```bash
 cd /var/www/datamaq-telemetry-dev
@@ -159,7 +158,7 @@ Si el runner `datamaq-ci` está caído y existe una falla crítica en producció
 4. **Despliegue:**
    ```bash
    ./scripts/deploy-local.sh <tag> --entorno produccion --emergencia \
-     --autorizado-por "<nombre>" --motivo-emergencia "<incidente>"
+     --incidente "YYYY-MM-DD_slug" --autorizado-por "<nombre>" --motivo-emergencia "<incidente>"
    ```
 5. **Post-emergencia obligatorio:** al recuperarse `datamaq-ci`, correr el CI completo y registrar el incidente en `incidentes/YYYY-MM-DD_slug.md` del repo padre.
 
