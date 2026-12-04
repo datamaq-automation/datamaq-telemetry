@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from scripts.verificar_politica_pr import _entorno_sin_git_de_hook
 from tests.fakes.gh import escribir_stub_gh
@@ -37,7 +38,7 @@ class _LocalDeployFixture:
         # Stubs básicos
         _escribir_stub(self.stubs / "sudo", 'echo "sudo $*" >> "$LOG"')
         _escribir_stub(self.stubs / "systemctl", 'echo "systemctl $*" >> "$LOG"')
-        _escribir_stub(self.stubs / "mysqldump", 'echo "mysqldump $*" >> "$LOG"')
+        _escribir_stub(self.stubs / "mysqldump", 'echo "mysqldump $*" >> "$LOG"\necho "-- Dump completed"')
         _escribir_stub(self.stubs / "mysql", 'echo "mysql $*" >> "$LOG"')
         escribir_stub_gh(self.stubs)
 
@@ -51,17 +52,24 @@ if [[ "$*" == *import*src.main* ]]; then
     exit 0
 fi
 if [[ "$*" == *check_pending_migrations* ]]; then
-    echo '{"pending_count": 0, "requires_exclusive_ddl": false}'
+    [ -n "${MIG_CHECK_FALLA:-}" ] && exit 2
+    if [ -n "${CON_MIGRACIONES:-}" ] && [ ! -f "$LOG.migrado" ]; then
+        echo '{"current_revision": "aaa", "head_revisions": ["ccc"], "pending_count": 2, "requires_exclusive_ddl": false, "pending_revisions": [{"revision": "ccc"}, {"revision": "bbb"}]}'
+    else
+        echo '{"current_revision": "ccc", "head_revisions": ["ccc"], "pending_count": 0, "requires_exclusive_ddl": false, "pending_revisions": []}'
+    fi
     exit 0
 fi
 if [[ "$*" == *certificar_deploy* ]]; then
+    salida="${@: -1}"
+    echo '{"comprobaciones": {"health_ready": {"ok": true}, "health_build": {"ok": true, "commit": "abc1234"}}}' > "$salida"
     [ -n "${CERT_FALLA:-}" ] && exit 1
     exit 0
 fi
 exit 0
 """,
         )
-        _escribir_stub(self.venv / "alembic", 'echo "alembic $*" >> "$LOG"')
+        _escribir_stub(self.venv / "alembic", 'echo "alembic $*" >> "$LOG"\ntouch "$LOG.migrado"')
 
         # Repo git real en self.remoto. Cada llamada usa cwd=self.remoto y levanta el stderr si falla (#400).
         self._git("init", "-b", "main")
@@ -72,6 +80,9 @@ exit 0
         self._git("config", "user.email", "test@test.local")
 
         (self.remoto / "version.txt").write_text("v1", encoding="utf-8")
+        (self.remoto / "scripts").mkdir()
+        for nombre in ("check_pending_migrations.py", "certificar_deploy.py"):
+            (self.remoto / "scripts" / nombre).write_text("# stub\n", encoding="utf-8")
         (self.remoto / "requirements.lock").write_text("pkg==1.0", encoding="utf-8")
         (self.remoto / ".env").write_text("DB_HOST=127.0.0.1\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\n", encoding="utf-8")
 
@@ -96,7 +107,9 @@ exit 0
             )
         return r.stdout
 
-    def correr(self, *args: str, umask: int = -1, **env_vars: str) -> subprocess.CompletedProcess[str]:
+    def correr(
+        self, *args: str, umask: int = -1, confirmado: bool = True, **env_vars: str
+    ) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": f"{self.stubs}:{self.venv}:/usr/bin:/bin",
             "LOG": str(self.log),
@@ -106,6 +119,8 @@ exit 0
         }
         env.update(env_vars)
         cmd = ["bash", str(SCRIPT), *list(args)]
+        if confirmado:
+            cmd[2:2] = ["--confirmado-por", "dueño"]
         return subprocess.run(cmd, cwd=self.remoto, env=env, capture_output=True, text=True, umask=umask)
 
     @property
@@ -196,7 +211,7 @@ def test_el_dump_nace_sin_permisos_para_otros(local_deploy: _LocalDeployFixture)
     # El stub de mysqldump anota el modo del dump mientras todavía se está escribiendo.
     _escribir_stub(
         local_deploy.stubs / "mysqldump",
-        f'stat -c "modo_dump %a" "{local_deploy.backups}"/*.sql.gz >> "$LOG"',
+        f'stat -c "modo_dump %a" "{local_deploy.backups}"/*.sql.gz >> "$LOG"\necho "-- Dump"',
     )
 
     r = local_deploy.correr("v2026.11.28", umask=0o022)
@@ -294,7 +309,10 @@ def test_el_incidente_queda_en_el_informe(local_deploy: _LocalDeployFixture, tmp
 
 @pytest.mark.parametrize("extra", [(), EMERGENCIA])
 def test_el_token_de_github_no_llega_a_los_pasos_posteriores_al_gate(local_deploy: _LocalDeployFixture, extra):
-    _escribir_stub(local_deploy.stubs / "mysqldump", 'echo "dump token=${GH_TOKEN:-}${GITHUB_TOKEN:-}fin" >> "$LOG"')
+    _escribir_stub(
+        local_deploy.stubs / "mysqldump",
+        'echo "dump token=${GH_TOKEN:-}${GITHUB_TOKEN:-}fin" >> "$LOG"\necho "-- Dump"',
+    )
     _escribir_stub(local_deploy.stubs / "sudo", 'echo "sudo token=${GH_TOKEN:-}${GITHUB_TOKEN:-}fin" >> "$LOG"')
 
     r = local_deploy.correr("v2026.11.28", *extra, GH_TOKEN="secreto-1", GITHUB_TOKEN="secreto-2")
@@ -313,3 +331,105 @@ def test_el_dump_no_pide_tablespaces(local_deploy: _LocalDeployFixture):
     assert r.returncode == 0, r.stderr
     registro = local_deploy.log.read_text(encoding="utf-8")
     assert "--no-tablespaces" in next(linea for linea in registro.splitlines() if linea.startswith("mysqldump "))
+
+
+def _sin_cambios_en_el_servicio(fixture: _LocalDeployFixture) -> None:
+    registro = fixture.log.read_text(encoding="utf-8")
+    assert "systemctl" not in registro
+    assert "pip install" not in registro
+
+
+@pytest.mark.parametrize(
+    ("stub", "cuerpo", "motivo"),
+    [
+        ("mysqldump", "exit 0", "vacío"),
+        ("mysqldump", "exit 3", "Fallo al generar el backup"),
+        ("gzip", '[ "$1" = "-t" ] && exit 1\nexec /usr/bin/gzip "$@"', "corrupto"),
+    ],
+)
+def test_sin_un_dump_valido_aborta_antes_de_tocar_nada(local_deploy: _LocalDeployFixture, stub, cuerpo, motivo):
+    _escribir_stub(local_deploy.stubs / stub, cuerpo)
+
+    r = local_deploy.correr("v2026.11.28")
+
+    assert r.returncode == 1
+    assert motivo in r.stderr
+    assert list(local_deploy.backups.glob("*.sql.gz")) == []
+    _sin_cambios_en_el_servicio(local_deploy)
+
+
+def test_sin_credenciales_de_base_no_hay_deploy(local_deploy: _LocalDeployFixture):
+    (local_deploy.remoto / ".env").write_text("DB_HOST=127.0.0.1\n", encoding="utf-8")
+    local_deploy._git("commit", "-am", "sin credenciales")
+    local_deploy._git("tag", "-f", "v2026.11.28")
+
+    r = local_deploy.correr("v2026.11.28", *EMERGENCIA)
+
+    assert r.returncode == 1
+    assert "backup" in r.stderr
+    _sin_cambios_en_el_servicio(local_deploy)
+
+
+def test_exige_quien_confirma(local_deploy: _LocalDeployFixture):
+    r = local_deploy.correr("v2026.11.28", confirmado=False)
+
+    assert r.returncode == 1
+    assert "--confirmado-por" in r.stderr
+    _sin_cambios_en_el_servicio(local_deploy)
+
+
+def test_si_no_puede_consultar_migraciones_no_reinicia(local_deploy: _LocalDeployFixture):
+    r = local_deploy.correr("v2026.11.28", MIG_CHECK_FALLA="1")
+
+    assert r.returncode == 1
+    assert "migraciones" in r.stderr
+    assert "systemctl restart" not in local_deploy.log.read_text(encoding="utf-8")
+
+
+def _informe_valido(ruta: Path) -> dict:
+    esquema = json.loads((SCRIPT.parents[1] / "specs/schemas/deploy_informe.schema.json").read_text(encoding="utf-8"))
+    informe = json.loads(ruta.read_text(encoding="utf-8"))
+    Draft202012Validator(esquema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(informe)
+    return informe
+
+
+@pytest.mark.parametrize(("extra", "modo", "ci_verde"), [((), "normal", True), (EMERGENCIA, "emergencia", False)])
+def test_informe_cumple_el_esquema_con2(local_deploy: _LocalDeployFixture, tmp_path: Path, extra, modo, ci_verde):
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", *extra, "--salida", str(destino), CON_MIGRACIONES="1")
+
+    assert r.returncode == 0, r.stderr
+    informe = _informe_valido(destino)
+    assert (informe["modo"], informe["ci_verde"], informe["confirmado_por"]) == (modo, ci_verde, "dueño")
+    assert informe["migraciones_aplicadas"] == ["bbb", "ccc"]
+    assert (informe["alembic_current"], informe["alembic_head"]) == ("ccc", "ccc")
+    assert (informe["health_ready"], informe["health_build_commit"]) == (True, "abc1234")
+    assert informe["rollback"] == {"ejecutado": False, "tipo": None, "motivo": None}
+    dump = Path(informe["backup"]["ruta"])
+    assert dump.is_absolute()
+    assert informe["backup"] == {"ruta": str(dump), "tamano_bytes": dump.stat().st_size, "integro": True}
+
+
+@pytest.mark.parametrize(("extra", "tipo"), [((), "codigo"), (("--restaurar-dump",), "ambos")])
+def test_informe_de_rollback_cumple_el_esquema_con2(local_deploy: _LocalDeployFixture, tmp_path: Path, extra, tipo):
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr("v2026.11.28", *extra, "--salida", str(destino), CON_MIGRACIONES="1", CERT_FALLA="1")
+
+    assert r.returncode == 1
+    informe = _informe_valido(destino)
+    assert informe["rollback"]["ejecutado"] is True
+    assert informe["rollback"]["tipo"] == tipo
+    assert "certificación" in informe["rollback"]["motivo"]
+    assert informe["resultado"] == "rollback"
+
+
+def test_el_informe_escapa_texto_libre(local_deploy: _LocalDeployFixture, tmp_path: Path):
+    destino = tmp_path / "informe.json"
+    motivo = 'broker "caído"\ny \\ barra'
+
+    r = local_deploy.correr("v2026.11.28", *EMERGENCIA, "--motivo-emergencia", motivo, "--salida", str(destino))
+
+    assert r.returncode == 0, r.stderr
+    assert _informe_valido(destino)["motivo_emergencia"] == motivo

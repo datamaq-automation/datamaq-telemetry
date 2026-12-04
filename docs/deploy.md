@@ -88,6 +88,16 @@ Actions: sin eso aborta, salvo `--emergencia`.
 **Antes de mergear un PR, su rama tiene que estar actualizada con la base** (y el CI en verde sobre ese head). Si la
 base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol difiere y el gate lo rechaza.
 
+### Confirmación, validación del backup e informe
+
+- `--confirmado-por <quién>` es obligatorio (`--autorizado-por` sigue valiendo como alias).
+- Sin un dump válido no hay deploy, tampoco con `--emergencia`: aborta sin modificar nada si faltan las credenciales
+  `DB_*` o `mysqldump`, si el volcado falla, si no pasa `gzip -t` o si está vacío.
+- Si no se puede consultar el estado de las migraciones, revierte sin reiniciar el servicio.
+- El informe (`--salida`, o `<backups>/informe_deploy_<entorno>_<fecha>.json`) cumple
+  `specs/schemas/deploy_informe.schema.json` (copia del contrato CON-2 del repo padre). `mqtt_conectado` y `lag_s`
+  van en `null`: la certificación todavía no los mide. Un aborto previo al backup no genera informe.
+
 ### Permisos y ubicación de los backups
 
 El dump y el listado de dependencias nacen con modo 600, y el directorio de backups queda sin acceso para otros. El
@@ -125,9 +135,9 @@ revertiría nada. `deploy-server.sh` desde la estación queda como alternativa, 
 
 El script despliega un tag que ya exista en `origin`. Hoy solo hay tags `archivo/*`.
 
-`[POR CONFIRMAR]` Ninguna decisión fija el formato ni quién lo crea. Propuesta: `vAAAA.MM.DD` (con `-2`, `-3` si hay
-más de uno en el día), tag anotado, creado por quien prepara el release, con autorización del dueño, sobre un commit
-que sea el resultado de un PR mergeado:
+Formato `vAAAA.MM.DD` (con `-2`, `-3` si hay más de uno en el día), tag anotado. Lo crea quien prepara el release,
+**solo con autorización del dueño**, sobre un commit que sea el resultado de un PR mergeado (decisión técnica de la
+sesión orquestadora, 2026-12-04):
 
 ```bash
 git fetch origin
@@ -154,7 +164,7 @@ git fetch --tags origin
 git show <tag>:scripts/deploy-local.sh > ~/deploy-local-<tag>.sh
 read -rs GH_TOKEN && export GH_TOKEN          # pegar el token; no queda en el historial
 DEPLOY_BACKUP_DIR=/var/lib/datamaq-telemetry-backups/staging \
-  bash ~/deploy-local-<tag>.sh <tag> --entorno staging
+  bash ~/deploy-local-<tag>.sh <tag> --entorno staging --confirmado-por "<quién confirmó>"
 unset GH_TOKEN
 ```
 
@@ -178,7 +188,7 @@ Si el runner `datamaq-ci` está caído y existe una falla crítica en producció
 4. **Despliegue:**
    ```bash
    ./scripts/deploy-local.sh <tag> --entorno produccion --emergencia \
-     --incidente "YYYY-MM-DD_slug" --autorizado-por "<nombre>" --motivo-emergencia "<incidente>"
+     --incidente "YYYY-MM-DD_slug" --confirmado-por "<nombre>" --motivo-emergencia "<incidente>"
    ```
 5. **Post-emergencia obligatorio:** al recuperarse `datamaq-ci`, correr el CI completo y registrar el incidente en `incidentes/YYYY-MM-DD_slug.md` del repo padre.
 
