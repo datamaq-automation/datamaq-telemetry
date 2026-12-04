@@ -67,6 +67,8 @@ def test_emergencia_registra_autorizacion_y_motivo_en_informe(tmp_path):
             "--entorno",
             "produccion",
             "--emergencia",
+            "--incidente",
+            "2026-12-03_mqtt-caido",
             "--autorizado-por",
             "Agustin",
             "--motivo-emergencia",
@@ -83,6 +85,7 @@ def test_emergencia_registra_autorizacion_y_motivo_en_informe(tmp_path):
     assert res.returncode == 0, res.stderr
     data = json.loads(reporte.read_text(encoding="utf-8"))
     assert data["emergencia"] is True
+    assert data["incidente"] == "2026-12-03_mqtt-caido"
     assert data["autorizado_por"] == "Agustin"
     assert data["motivo_emergencia"] == "MQTT caido en produccion"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/deploy-local.sh — Deploy manual en la VPS por DevOps (#400, DEV-1).
-# Uso: ./scripts/deploy-local.sh <tag> --entorno <staging|produccion> [--emergencia] [--restaurar-dump] [--salida <path>]
+# Uso: ./scripts/deploy-local.sh <tag> --entorno <staging|produccion> [--emergencia --incidente <id>] [--restaurar-dump] [--salida <path>]
 
 set -euo pipefail
 # El código que escribe git tiene que quedar legible por el usuario del servicio: con un umask 077 heredado del
@@ -20,6 +20,7 @@ RESTAURAR_DUMP=false
 SALIDA_REPORTE=""
 AUTORIZADO_POR=""
 MOTIVO_EMERGENCIA=""
+INCIDENTE=""
 
 # Procesar argumentos
 while [ $# -gt 0 ]; do
@@ -44,6 +45,14 @@ while [ $# -gt 0 ]; do
             AUTORIZADO_POR="${2:-}"
             shift 2
             ;;
+        --incidente)
+            if [ -z "${2:-}" ] || [[ "${2:-}" == -* ]]; then
+                echo "ERROR: --incidente requiere el identificador o archivo del incidente." >&2
+                exit 1
+            fi
+            INCIDENTE="$2"
+            shift 2
+            ;;
         --motivo-emergencia)
             MOTIVO_EMERGENCIA="${2:-}"
             shift 2
@@ -65,12 +74,17 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$TAG" ]; then
-    echo "Uso: $0 <tag> --entorno <staging|produccion> [--emergencia] [--restaurar-dump] [--salida <path>]" >&2
+    echo "Uso: $0 <tag> --entorno <staging|produccion> [--emergencia --incidente <id>] [--restaurar-dump] [--salida <path>]" >&2
     exit 1
 fi
 
 if [ "$ENTORNO" != "produccion" ] && [ "$ENTORNO" != "staging" ]; then
     echo "ERROR: --entorno debe ser 'produccion' o 'staging' (recibido: '$ENTORNO')." >&2
+    exit 1
+fi
+
+if [ "$EMERGENCIA" = true ] && [ -z "$INCIDENTE" ]; then
+    echo "ERROR: --emergencia exige --incidente <id o archivo de incidentes/>." >&2
     exit 1
 fi
 
@@ -131,6 +145,16 @@ if ! git merge-base --is-ancestor "$TAG_COMMIT" "$OBJETIVO_RAMA" 2>/dev/null; th
     exit 1
 fi
 
+# El checkout -f del paso 7 descarta sin avisar los cambios locales y pisa los archivos sin seguimiento que choquen
+# con el tag. Con cualquiera de los dos, se aborta antes de tocar nada (también en emergencia).
+CAMBIOS=$(git status --porcelain --untracked-files=no)
+CHOQUES=$(comm -12 <(git ls-files --others --exclude-standard | sort) <(git ls-tree -r --name-only "$TAG_COMMIT" | sort))
+if [ -n "$CAMBIOS$CHOQUES" ]; then
+    echo "ERROR: el árbol de $DEPLOY_DIR tiene cambios que el despliegue descartaría:" >&2
+    printf '%s\n' "$CAMBIOS" "$CHOQUES" | sed '/^$/d' >&2
+    exit 1
+fi
+
 # 5. Gate de CI (DEV-5) — salvo camino de emergencia (DEV-8)
 # El CI (ci.yml) corre solo en pull_request: el commit que queda en develop o main no tiene run propio. Se exige
 # el run verde del head del PR que lo generó, y que su árbol sea idéntico al del tag (se probó ese contenido).
@@ -180,6 +204,9 @@ if [ "$EMERGENCIA" = false ]; then
 else
     echo "⚠️ MODO EMERGENCIA ACTIVO: Omitiendo gate de CI bajo responsabilidad del operador."
 fi
+
+# El token de GitHub solo sirve al gate: no tiene que llegar a pip, a las migraciones ni a la aplicación.
+unset GH_TOKEN GITHUB_TOKEN
 
 # Registrar estado anterior para rollback
 PREVIOUS_COMMIT=$(git rev-parse HEAD)
@@ -264,7 +291,8 @@ ejecutar_rollback() {
   "servicio": "$SERVICE_NAME",
   "fecha": "$FECHA_ISO",
   "duracion_segundos": $duracion_rb,
-  "emergencia": $EMERGENCIA
+  "emergencia": $EMERGENCIA,
+  "incidente": "${INCIDENTE//\"/\\\"}"
 }
 EOF
 
@@ -361,6 +389,7 @@ DURACION=$(( $(date +%s) - INICIO_DEPLOY ))
 # 13. Informe JSON persistente
 AUTORIZADO_POR_JSON="${AUTORIZADO_POR//\"/\\\"}"
 MOTIVO_EMERGENCIA_JSON="${MOTIVO_EMERGENCIA//\"/\\\"}"
+INCIDENTE_JSON="${INCIDENTE//\"/\\\"}"
 REPORTE_JSON=$(cat <<EOF
 {
   "resultado": "ok",
@@ -373,6 +402,7 @@ REPORTE_JSON=$(cat <<EOF
   "emergencia": $EMERGENCIA,
   "autorizado_por": "$AUTORIZADO_POR_JSON",
   "motivo_emergencia": "$MOTIVO_EMERGENCIA_JSON",
+  "incidente": "$INCIDENTE_JSON",
   "migraciones_aplicadas": $PENDING_COUNT,
   "certificacion_ok": $CERTIFICACION_OK
 }
