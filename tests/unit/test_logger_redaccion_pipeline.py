@@ -6,9 +6,11 @@
 
 import json
 import logging
+import logging.config
 
 import pytest
 import structlog
+from uvicorn.config import LOGGING_CONFIG
 
 from src.infrastructure.settings.config import get_settings
 from src.infrastructure.settings.logger import get_logger, setup_logging
@@ -124,3 +126,63 @@ def test_json_sigue_siendo_json_valido_tras_redactar(monkeypatch, capsys):
     assert registro["level"] == "error"
     assert "RuntimeError" in registro["exception"]
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def _restaurar_loggers_uvicorn():
+    loggers = [logging.getLogger(n) for n in ("uvicorn", "uvicorn.error", "uvicorn.access")]
+    previos = [(lg, lg.handlers[:], lg.propagate, lg.level) for lg in loggers]
+    yield
+    for lg, handlers, propagate, level in previos:
+        lg.handlers[:] = handlers
+        lg.propagate = propagate
+        lg.setLevel(level)
+
+
+@pytest.mark.parametrize("nombre", ["uvicorn", "uvicorn.error"])
+def test_traceback_que_loguea_uvicorn_no_filtra(_restaurar_loggers_uvicorn, salida, capsys, nombre):
+    """uvicorn trae handlers propios; Starlette re-lanza toda excepción y uvicorn la vuelca (#348)."""
+    logging.config.dictConfig(LOGGING_CONFIG)  # igual que uvicorn, antes de importar la app
+    salida.iniciar()
+    try:
+        raise RuntimeError(f"password={SECRETO}")
+    except RuntimeError:
+        logging.getLogger(nombre).error("Exception in ASGI application", exc_info=True)
+
+    emitido = capsys.readouterr()
+    assert SECRETO not in emitido.out + emitido.err
+    assert "RuntimeError" in emitido.out
+
+
+def test_access_log_de_uvicorn_pasa_por_el_sanitizador(_restaurar_loggers_uvicorn, salida, capsys):
+    logging.config.dictConfig(LOGGING_CONFIG)
+    salida.iniciar()
+    logging.getLogger("uvicorn.access").warning(
+        '%s - "%s %s HTTP/%s" %d', "10.0.0.1", "GET", f"/x?token={SECRETO}", "1.1", 200
+    )
+
+    emitido = capsys.readouterr()
+    assert SECRETO not in emitido.out + emitido.err
+    assert "/x?token=***" in emitido.out
+
+
+def test_access_log_desactivado_sigue_desactivado(_restaurar_loggers_uvicorn, salida):
+    """Con `--no-access-log` uvicorn deja el logger sin handlers ni propagación: no se reactiva."""
+    acceso = logging.getLogger("uvicorn.access")
+    acceso.handlers.clear()
+    acceso.propagate = False
+    salida.iniciar()
+
+    assert acceso.propagate is False
+
+
+def test_valor_duplicado_de_mysql_no_sale(salida):
+    """El IntegrityError de MySQL cita el valor repetido (correo, token) y se registra como `db_error`."""
+    salida.iniciar()
+    get_logger("probe").error(
+        "error_interno", db_error="(1062, \"Duplicate entry 'ana@ejemplo.com' for key 'users.u'\")"
+    )
+
+    texto = salida()
+    assert "ana@ejemplo.com" not in texto
+    assert "users.u" in texto

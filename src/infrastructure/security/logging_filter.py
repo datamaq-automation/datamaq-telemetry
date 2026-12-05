@@ -34,6 +34,11 @@ _PATRONES_SECRETOS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"([a-zA-Z0-9+_-]+://[^:]+:)([^@/]+)(@)"),
         r"\1***\3",
     ),
+    # MySQL cita el valor repetido en el error de clave única (correo, token): se conserva solo la clave
+    (
+        re.compile(r"(Duplicate entry ')(.*?)(' for key)"),
+        r"\1***\3",
+    ),
     # CUIT/CUIL con formato (ej. 20-12345678-9) -> enmascara dígitos centrales
     (
         re.compile(r"\b(20|23|24|27|30|33|34)-(\d{2})\d{4}(\d{2})-(\d)\b"),
