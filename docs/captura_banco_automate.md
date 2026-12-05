@@ -22,7 +22,13 @@ ignorado por git). Necesita el paquete `mosquitto` instalado; no hace falta `sud
 
 ## 2. Configurar el Automate (portal web del equipo)
 
-Antes de cambiar nada, anotar la configuración MQTT original y la versión de firmware.
+> **Antes de tocar la sección MQTT, sobre todo en un equipo ya instalado.** El portal advierte que una
+> configuración errónea puede dejarlo incomunicado con la nube y que la **única** forma de revertirla es
+> **restablecer de fábrica** (manual, figura de la sección 8.8). El usuario y la clave MQTT no se muestran, así
+> que no se pueden anotar para volver. El restablecimiento borra la configuración del usuario: tener respaldado
+> el diagrama y confirmado cómo se recupera la conexión con Powermate.
+
+Anotar antes la versión de firmware y la dirección, el puerto, el nivel de seguridad y los tópicos MQTT.
 
 | Sección | Valor |
 |---|---|
