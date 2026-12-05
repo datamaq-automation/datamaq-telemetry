@@ -9,10 +9,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.domain.auth.entities import UsuarioAuth
-from src.infrastructure.sqlalchemy.models import Base, OrganizationModel, UserModel
+from src.infrastructure.sqlalchemy.models import OrganizationModel, UserModel
 from src.infrastructure.sqlalchemy.repositories.usuarios_repository import (
     MySQLUsuariosRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture()
@@ -248,7 +249,7 @@ class TestMySQLUsuariosRepositoryMocks:
 def sqlite_session() -> Iterator[Session]:
     """Sesión SQLite en memoria para tests de integración reales con SQLAlchemy."""
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
 
     org = OrganizationModel(id="org-sql-1")

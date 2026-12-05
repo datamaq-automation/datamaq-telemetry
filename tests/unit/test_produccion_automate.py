@@ -15,12 +15,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from src.application.use_cases.ingesta.ingestar_automate import IngestarAutomateUseCase
 from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.value_objects import MacAddress
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.models_automate import ProduccionAutomateModel
 from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import MySQLProduccionAutomateRepository
 from tests.fakes.cargas import FakeCargasRepo as CargasEnMemoria
 from tests.helpers.automate import contactor_de_prueba as _contactor
 from tests.helpers.automate import instante_automate as _t
+from tests.helpers.esquema import crear_esquema
 
 MAC = "AABBCCDDEEFF"
 DISPOSITIVO = "auto-uuid-1"
@@ -35,7 +35,7 @@ def _estado_limpio() -> None:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     try:
         yield session

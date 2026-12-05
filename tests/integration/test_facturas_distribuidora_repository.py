@@ -9,10 +9,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.domain.telemetria.factura_distribuidora import FacturaDistribuidora
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.facturas_distribuidora_repository import (
     MySQLFacturasDistribuidoraRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def session():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     Session = sessionmaker(bind=engine)
     with Session() as session:
         yield session

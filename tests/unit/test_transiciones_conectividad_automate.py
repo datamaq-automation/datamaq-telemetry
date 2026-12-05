@@ -21,10 +21,10 @@ from src.domain.automate.entities import TransicionConectividadAutomate
 from src.domain.automate.value_objects import OrigenTransicionConectividad
 from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress, ReglaAlertaConectividad
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.transiciones_conectividad_repository import (
     MySQLTransicionesConectividadRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 DISPOSITIVO_ID = "auto-uuid-1"
 T0 = datetime(2026, 11, 23, 10, 0, 0, tzinfo=timezone.utc)
@@ -33,7 +33,7 @@ T0 = datetime(2026, 11, 23, 10, 0, 0, tzinfo=timezone.utc)
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     try:
         yield session

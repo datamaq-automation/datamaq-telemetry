@@ -16,9 +16,10 @@ from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.dependencies import get_db_session, get_oauth_repository, get_usuario_actual
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import get_settings
-from src.infrastructure.sqlalchemy.models import Base, UserModel
+from src.infrastructure.sqlalchemy.models import UserModel
 from src.infrastructure.sqlalchemy.oauth_models import OAuthRefreshTokenModel
 from src.infrastructure.sqlalchemy.repositories.oauth_repository import sembrar_clientes_oauth
+from tests.helpers.esquema import crear_esquema
 
 
 def _crear_app_test() -> tuple[Any, str]:
@@ -27,7 +28,7 @@ def _crear_app_test() -> tuple[Any, str]:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session_factory = sessionmaker(bind=engine)
 
     with session_factory() as db:

@@ -21,12 +21,12 @@ from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.sqlalchemy.database import get_db_session
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     DeviceAlertModel,
     DeviceModel,
     FacilityModel,
     OrganizationModel,
 )
+from tests.helpers.esquema import crear_esquema
 
 ALERTA_A, ALERTA_B = 1, 2
 
@@ -34,7 +34,7 @@ ALERTA_A, ALERTA_B = 1, 2
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     for alerta_id, letra in ((ALERTA_A, "a"), (ALERTA_B, "b")):
         session.add(OrganizationModel(id=f"org-{letra}"))

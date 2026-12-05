@@ -22,11 +22,11 @@ from src.infrastructure.fastapi.routes import dispositivos_router as router_mod
 from src.infrastructure.sqlalchemy.database import get_db_session
 from src.infrastructure.sqlalchemy.models import (
     AuditoriaConfiguracionDispositivoModel,
-    Base,
     DeviceModel,
     FacilityModel,
     OrganizationModel,
 )
+from tests.helpers.esquema import crear_esquema
 
 DEV_ID = "dev-calib-123"
 DEV_MAC = "AA:BB:CC:DD:EE:01"
@@ -35,7 +35,7 @@ DEV_MAC = "AA:BB:CC:DD:EE:01"
 @pytest.fixture
 def db_session() -> Session:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session_factory = sessionmaker(bind=engine)
     session = session_factory()
 

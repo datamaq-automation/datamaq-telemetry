@@ -9,7 +9,8 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel
+from src.infrastructure.sqlalchemy.models import DeviceModel
+from tests.helpers.esquema import crear_esquema
 from tests.helpers.mysql import exigir_datamaq_ci, sin_mysql, solo_conectar_a, url_mysql_test, vaciar_datamaq_ci
 
 _RAIZ = Path(__file__).resolve().parents[2]
@@ -17,7 +18,7 @@ _RAIZ = Path(__file__).resolve().parents[2]
 
 @pytest.fixture()
 def db_session() -> Iterator[Session]:
-    """SQLite en memoria inicializada desde Base.metadata (sin DDL artesanal)."""
+    """SQLite en memoria armada con las migraciones (#387)."""
     engine = create_engine("sqlite:///:memory:")
 
     @event.listens_for(engine, "connect")
@@ -26,7 +27,7 @@ def db_session() -> Iterator[Session]:
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
 
     session_factory = sessionmaker(bind=engine)
     session = session_factory()

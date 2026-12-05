@@ -10,7 +10,6 @@ from src.application.use_cases.ingestar_nilm_disponibilidad import IngestarNilmD
 from src.domain.disponibilidad.entities import EventoDisponibilidad
 from src.domain.disponibilidad.value_objects import EstadoMaquina, OrigenClasificacion
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     DeviceModel,
     FacilityModel,
     MachineAvailabilityEventModel,
@@ -21,11 +20,12 @@ from src.infrastructure.sqlalchemy.repositories.disponibilidad_repository import
     MySQLEventosDisponibilidadRepository,
     MySQLMaquinasRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 def _crear_sesion_con_maquina():
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     db = sessionmaker(bind=engine)()
     db.add(OrganizationModel(id="org-1", nombre="Org Test"))
     db.add(FacilityModel(id="planta-1", organization_id="org-1", name="Planta 1"))

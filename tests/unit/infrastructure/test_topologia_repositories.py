@@ -25,6 +25,7 @@ from src.infrastructure.sqlalchemy.repositories.topologia_repositories import (
     MySQLPlantasRepository,
 )
 from src.infrastructure.sqlalchemy.topologia_uow import MySQLUnitOfWork
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def db_session():
     engine = create_engine("sqlite:///:memory:")
     with engine.connect() as conn:
         conn.exec_driver_sql("PRAGMA foreign_keys = ON")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     with Session(engine) as session:
         from src.infrastructure.sqlalchemy.models import DeviceModel
 

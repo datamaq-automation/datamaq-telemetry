@@ -20,7 +20,6 @@ from src.infrastructure.fastapi.dependencies import get_procesar_pregunta_asiste
 from src.infrastructure.fastapi.routes.asistente_router import router as asistente_router
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     DeviceAlertModel,
     DeviceModel,
     FacilityModel,
@@ -28,12 +27,13 @@ from src.infrastructure.sqlalchemy.models import (
 )
 from src.infrastructure.sqlalchemy.repositories.dispositivos_repository import MySQLDispositivosRepository
 from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     for n, org in enumerate(("org-a", "org-b"), start=1):
         letra = org[-1]

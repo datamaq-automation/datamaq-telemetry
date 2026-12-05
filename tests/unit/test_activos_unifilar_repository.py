@@ -12,12 +12,13 @@ from src.infrastructure.sqlalchemy.models import Base, FacilityModel, Organizati
 from src.infrastructure.sqlalchemy.repositories.activos_unifilar_repository import (
     MySQLActivosUnifilarRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     factory = sessionmaker(bind=engine)
     session = factory()
 

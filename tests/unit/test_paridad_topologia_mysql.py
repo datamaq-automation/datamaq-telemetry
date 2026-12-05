@@ -22,7 +22,6 @@ from src.domain.telemetria.value_objects import (
     TipoNodoUnifilar,
 )
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     DeviceModel,
     FacilityModel,
     OrganizationModel,
@@ -36,6 +35,7 @@ from src.infrastructure.sqlalchemy.repositories.dispositivos_repository import (
 from src.infrastructure.sqlalchemy.repositories.organizaciones_telemetria_repository import (
     MySQLOrganizacionesTelemetriaRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def session() -> Session:
     engine = create_engine("sqlite:///:memory:")
     with engine.connect() as conn:
         conn.exec_driver_sql("PRAGMA foreign_keys = ON")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     with Session(engine) as sess:
         org = OrganizationModel(id="org-test-1", nombre="Org Test")
         fac = FacilityModel(
