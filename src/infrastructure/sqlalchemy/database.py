@@ -52,6 +52,8 @@ def get_engine() -> Engine:
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
         echo=False,
+        # Sin esto, el mensaje de todo error de SQL lleva los valores (correos, hashes, secretos 2FA) (#348).
+        hide_parameters=True,
     )
 
 
