@@ -79,8 +79,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Revierte los cambios de reconciliación (índices, plan_id, role)."""
-    inspector = sa.inspect(op.get_bind())
+    """Revierte los cambios de reconciliación (índices, plan_id, role). En MySQL no deshace nada (#387).
+
+    Ahí el esquema inicial ya trae esas columnas e índices: las claves foráneas usan los índices (no se pueden
+    borrar) y la clave de `plan_id` tiene otro nombre. Lo que quede en una base heredada es aditivo.
+    """
+    bind = op.get_bind()
+    if bind.dialect.name == "mysql":
+        return
+    inspector = sa.inspect(bind)
 
     _dropar_indice_si_existe(inspector, "telemetry_instantaneous", "idx_telemetry_inst_dev_time")
     _dropar_indice_si_existe(inspector, "telemetry_instantaneous", "idx_telemetry_inst_time")

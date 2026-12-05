@@ -48,3 +48,25 @@ def test_ciclo_upgrade_downgrade_upgrade_migraciones_en_mysql(alembic_mysql: Con
         command.upgrade(cfg, rev)
         command.downgrade(cfg, "-1")
         command.upgrade(cfg, rev)
+
+
+def _tablas(url: str) -> set[str]:
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            return set(conn.execute(text("SHOW TABLES")).scalars().all())
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.mysql
+def test_downgrade_completo_hasta_base_y_upgrade_de_nuevo(alembic_mysql: Config, mysql_url: str):
+    """Todas las migraciones se pueden deshacer y volver a aplicar, no solo las recientes (#387)."""
+    command.upgrade(alembic_mysql, "head")
+    tablas_en_head = _tablas(mysql_url)
+
+    command.downgrade(alembic_mysql, "base")
+    assert _tablas(mysql_url) == {"alembic_version"}
+
+    command.upgrade(alembic_mysql, "head")
+    assert _tablas(mysql_url) == tablas_en_head

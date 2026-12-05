@@ -39,6 +39,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("idx_tipo_cambio", table_name="auditoria_cambios_ti")
-    op.drop_index("idx_dispositivo_timestamp", table_name="auditoria_cambios_ti")
+    # DROP TABLE se lleva los índices; borrarlos antes falla en MySQL porque una clave foránea los usa (#387).
     op.drop_table("auditoria_cambios_ti")
