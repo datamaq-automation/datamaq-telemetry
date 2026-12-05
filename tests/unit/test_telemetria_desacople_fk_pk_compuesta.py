@@ -10,7 +10,8 @@ from decimal import Decimal
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, TelemetryInstantaneousModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, TelemetryInstantaneousModel
+from tests.helpers.esquema import crear_esquema
 
 
 def test_insercion_y_navegacion_orm_con_pk_compuesta():
@@ -19,7 +20,7 @@ def test_insercion_y_navegacion_orm_con_pk_compuesta():
     bidireccional funcionen de forma transparente sin Foreign Key física en BD.
     """
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session_factory = sessionmaker(bind=engine)
     session: Session = session_factory()
 

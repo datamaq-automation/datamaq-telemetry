@@ -11,15 +11,16 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.application.dtos.telemetria_dto import LecturaInstantaneaDTO, MedicionFaseDTO
 from src.application.dtos.tipos import _asegurar_utc
-from src.infrastructure.sqlalchemy.models import Base, TelemetryInstantaneousModel
+from src.infrastructure.sqlalchemy.models import TelemetryInstantaneousModel
 from src.infrastructure.sqlalchemy.types import UtcDateTime
+from tests.helpers.esquema import crear_esquema
 
 BUENOS_AIRES = timezone(timedelta(hours=-3))
 
 
 def _sesion() -> Session:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     return sessionmaker(bind=engine)()
 
 

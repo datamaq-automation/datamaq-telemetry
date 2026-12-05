@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.domain.cargas.entities import IntervaloActividadCarga
 from src.domain.cargas.value_objects import OrigenClasificacionCarga
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.models_cargas import LoadActivityIntervalModel
 from src.infrastructure.sqlalchemy.repositories.intervalos_repository import MySQLIntervalosActividadRepository
+from tests.helpers.esquema import crear_esquema
 
 MEDIDOR = "a01b1642-ed29-4c3e-a793-f57de09504f8"
 DESDE = datetime(2026, 11, 21, 3, 0, tzinfo=timezone.utc)
@@ -31,7 +31,7 @@ def _asignar_pk(session: Session, flush_context, instances) -> None:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     event.listen(session, "before_flush", _asignar_pk)
     try:

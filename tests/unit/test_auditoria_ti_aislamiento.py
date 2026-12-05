@@ -20,11 +20,11 @@ from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.sqlalchemy.database import get_db_session
 from src.infrastructure.sqlalchemy.models import (
     AuditoriaChangesTIModel,
-    Base,
     DeviceModel,
     FacilityModel,
     OrganizationModel,
 )
+from tests.helpers.esquema import crear_esquema
 
 AHORA = datetime(2026, 11, 1, tzinfo=timezone.utc)
 CAMBIO_A, CAMBIO_B, CAMBIO_SIN_PLANTA = 1, 2, 3
@@ -34,7 +34,7 @@ ADMIN_A = {"sub": "u-a", "rol": "admin", "org": "org-a"}
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     for letra in ("a", "b"):
         session.add(OrganizationModel(id=f"org-{letra}"))

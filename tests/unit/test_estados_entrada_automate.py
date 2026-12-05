@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.domain.automate.entities import EstadoEntradaAutomate
 from src.domain.automate.value_objects import FuenteEstadoAutomate
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_repository import (
     MySQLEstadosEntradaAutomateRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 DISPOSITIVO = "auto-uuid-1"
 T0 = datetime(2026, 11, 22, 10, 0, 0, 123000, tzinfo=timezone.utc)
@@ -24,7 +24,7 @@ T0 = datetime(2026, 11, 22, 10, 0, 0, 123000, tzinfo=timezone.utc)
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     try:
         yield session

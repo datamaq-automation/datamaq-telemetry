@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from scripts.consolidar_alertas_duplicadas import consolidar
-from src.infrastructure.sqlalchemy.models import Base, DeviceAlertModel, DeviceModel
+from src.infrastructure.sqlalchemy.models import DeviceAlertModel, DeviceModel
+from tests.helpers.esquema import crear_esquema
 
 T0 = datetime(2026, 9, 15, 10, 0, tzinfo=timezone.utc)
 AHORA = datetime(2026, 10, 11, 23, 0, tzinfo=timezone.utc)
@@ -19,7 +20,7 @@ AHORA = datetime(2026, 10, 11, 23, 0, tzinfo=timezone.utc)
 @pytest.fixture
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     sesion = sessionmaker(bind=engine)()
     sesion.add_all(
         [

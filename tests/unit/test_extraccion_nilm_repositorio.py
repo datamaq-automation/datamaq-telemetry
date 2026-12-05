@@ -9,11 +9,12 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
-from src.infrastructure.sqlalchemy.models import Base, TelemetryEnergyModel, TelemetryInstantaneousModel
+from src.infrastructure.sqlalchemy.models import TelemetryEnergyModel, TelemetryInstantaneousModel
 from src.infrastructure.sqlalchemy.repositories.cargas_repository import (
     MySQLEnergiaAcumuladaRepository,
     MySQLSeriePotenciaRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 DISPOSITIVO = "dev-upp-arriba"
 OTRO = "dev-otro"
@@ -32,7 +33,7 @@ def _asignar_pk(session: Session, flush_context, instances) -> None:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     event.listen(session, "before_flush", _asignar_pk)
     try:

@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from scripts.backfill_configuracion_dispositivos import backfill_dispositivos
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, FacilityModel, OrganizationModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel, OrganizationModel
+from tests.helpers.esquema import crear_esquema
 
 RAIZ = Path(__file__).resolve().parents[2]
 ALEMBIC_INI = RAIZ / "alembic.ini"
@@ -93,7 +94,7 @@ def test_backfill_puebla_columnas_correctamente_e_idempotente(tmp_path: Path) ->
     yaml_file.write_text(YAML_TEST, encoding="utf-8")
 
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
 
     with Session(engine) as session:
         org = OrganizationModel(id="org-1")
@@ -172,7 +173,7 @@ def test_backfill_puebla_columnas_correctamente_e_idempotente(tmp_path: Path) ->
 def test_backfill_yaml_inexistente(tmp_path: Path) -> None:
     """Verifica lectura defensiva ante archivo YAML inexistente."""
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
 
     with Session(engine) as session:
         total, act, sin_c = backfill_dispositivos(session, tmp_path / "no_existe.yml")

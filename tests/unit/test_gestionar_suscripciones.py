@@ -9,14 +9,15 @@ from sqlalchemy.orm import sessionmaker
 from src.application.use_cases.gestionar_suscripciones import GestionarSuscripcionesUseCase
 from src.domain.telemetria.exceptions import PlanNoEncontradoError
 from src.domain.telemetria.value_objects import ModoFreeTier
-from src.infrastructure.sqlalchemy.models import Base, PlanModel
+from src.infrastructure.sqlalchemy.models import PlanModel
 from src.infrastructure.sqlalchemy.repositories.planes_repository import MySQLPlanesRepository
 from src.infrastructure.sqlalchemy.repositories.suscripciones_repository import MySQLSuscripcionesRepository
+from tests.helpers.esquema import crear_esquema
 
 
 def _session():
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     return sessionmaker(bind=engine)()
 
 

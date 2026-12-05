@@ -66,9 +66,10 @@ def upgrade() -> None:
             if "forma_arranque" in faltantes:
                 batch.add_column(sa.Column("forma_arranque", sa.String(30), nullable=True))
 
-    # Constraints: solo en MySQL. SQLite no admite ALTER ... ADD CONSTRAINT, y el modo batch no resuelve
-    # una FK hacia una tabla que no está en el metadata del batch. Los tests ORM cubren las constraints en SQLite.
+    # Claves foráneas: solo en MySQL. SQLite no admite ALTER ... ADD CONSTRAINT, y el modo batch no resuelve
+    # una FK hacia una tabla que no está en el metadata del batch. El único sí se crea, como índice (#387).
     if bind.dialect.name != "mysql":
+        op.create_index(UNICO_CANAL, TABLA, ["automate_device_id", "canal_entrada"], unique=True, if_not_exists=True)
         return
     inspector = sa.inspect(bind)
     fks = _fks_existentes(inspector)
@@ -94,6 +95,8 @@ def downgrade() -> None:
         # Después de las claves foráneas: MySQL no permite borrar el índice del que dependen (#387).
         if UNICO_CANAL in _unicos_existentes(inspector):
             op.drop_constraint(UNICO_CANAL, TABLA, type_="unique")
+    else:
+        op.drop_index(UNICO_CANAL, table_name=TABLA, if_exists=True)
 
     inspector = sa.inspect(bind)
     # DROP COLUMN directo: en SQLite (>= 3.35) y MySQL, las columnas nuevas ya no tienen FK ni UNIQUE
