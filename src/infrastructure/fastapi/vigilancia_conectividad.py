@@ -14,10 +14,14 @@ import asyncio
 
 from src.application.use_cases.monitorear_salud_dispositivos import MonitorearSaludDispositivosUseCase
 from src.domain.telemetria.value_objects import ReglaAlertaConectividad
+from src.infrastructure.paho_mqtt.ingesta_sin_escritura import sin_escritura_si
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
 from src.infrastructure.sqlalchemy.database import get_session_factory
 from src.infrastructure.sqlalchemy.mysql_repositories import MySQLDispositivosRepository, MySQLTelemetriaRepository
+from src.infrastructure.sqlalchemy.repositories.transiciones_conectividad_repository import (
+    MySQLTransicionesConectividadRepository,
+)
 
 logger = get_logger("vigilancia_conectividad")
 
@@ -34,6 +38,9 @@ def vigilar_conectividad_una_vez(settings: Settings) -> int:
             logger=logger,
             regla=ReglaAlertaConectividad(timeout_segundos=settings.DISPOSITIVO_OFFLINE_TIMEOUT_S),
             generar_alerta=settings.DISPOSITIVO_OFFLINE_ALERTA_HABILITADA,
+            repo_transiciones_automate=sin_escritura_si(
+                not settings.INGESTA_PERSISTENCIA_HABILITADA, MySQLTransicionesConectividadRepository(db)
+            ),
         )
         return len(monitor.ejecutar())
     finally:
