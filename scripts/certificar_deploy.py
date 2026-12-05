@@ -324,6 +324,25 @@ def verificar_logs_recientes(servicio: str, minutos: int = 2) -> dict[str, Any]:
         }
 
 
+def _repetir_ciclos(
+    base_url: str, token: str | None, ciclos: int, intervalo_ciclo: float, comprobaciones: dict[str, Any]
+) -> tuple[int, list[str]]:
+    """Exige MQTT y lag en orden durante los ciclos de ingesta 2..N. Corta en el primero que falla."""
+    for ciclo in range(2, ciclos + 1):
+        time.sleep(intervalo_ciclo)
+        ready_res = verificar_health_ready(base_url, token=token)
+        actuales = {
+            "health_ready": ready_res,
+            "mqtt": verificar_mqtt(ready_res),
+            "telemetria": verificar_lag(ready_res),
+        }
+        comprobaciones.update(actuales)
+        fallos = [f"Ciclo {ciclo} de {ciclos}: {r['detalle']}" for r in actuales.values() if not r["ok"]]
+        if fallos:
+            return ciclo - 1, fallos
+    return ciclos, []
+
+
 def certificar_despliegue(
     entorno: str,
     commit: str,
@@ -334,6 +353,8 @@ def certificar_despliegue(
     alembic_ini: str = "alembic.ini",
     intentos: int = 1,
     intervalo: float = 2.0,
+    ciclos: int = 1,
+    intervalo_ciclo: float = 300.0,
 ) -> dict[str, Any]:
     """Ejecuta la certificación post-deploy de solo lectura y devuelve el reporte consolidado."""
     inicio = time.time()
@@ -384,6 +405,12 @@ def certificar_despliegue(
         if not comprobacion["ok"]:
             errores.append(comprobacion["detalle"])
 
+    # 6. La lectura de arriba es el primer ciclo de ingesta.
+    cumplidos = 0
+    if not errores:
+        cumplidos, fallos = _repetir_ciclos(base_url, token, ciclos, intervalo_ciclo, comprobaciones)
+        errores.extend(fallos)
+
     duracion = round(time.time() - inicio, 3)
     resultado = "ok" if not errores else "fallido"
 
@@ -394,6 +421,7 @@ def certificar_despliegue(
         "fecha_certificacion": dt.datetime.now(dt.timezone.utc).isoformat(),
         "duracion_segundos": duracion,
         "comprobaciones": comprobaciones,
+        "ciclos": {"pedidos": ciclos, "cumplidos": cumplidos},
         "errores": errores,
     }
 
@@ -429,7 +457,22 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         default=float(os.environ.get("DEPLOY_CERT_INTERVALO", "2")),
         help="Segundos entre intentos (o DEPLOY_CERT_INTERVALO)",
     )
-    return parser.parse_args(args)
+    parser.add_argument(
+        "--ciclos",
+        type=int,
+        default=int(os.environ.get("DEPLOY_CERT_CICLOS", "1")),
+        help="Ciclos de ingesta con MQTT y lag en orden (o DEPLOY_CERT_CICLOS)",
+    )
+    parser.add_argument(
+        "--intervalo-ciclo",
+        type=float,
+        default=float(os.environ.get("DEPLOY_CERT_INTERVALO_CICLO", "300")),
+        help="Segundos de un ciclo de ingesta (o DEPLOY_CERT_INTERVALO_CICLO)",
+    )
+    opciones = parser.parse_args(args)
+    if opciones.ciclos < 1:
+        parser.error("--ciclos debe ser 1 o más")
+    return opciones
 
 
 def main() -> int:
@@ -444,6 +487,8 @@ def main() -> int:
         alembic_ini=args.alembic_ini,
         intentos=args.intentos,
         intervalo=args.intervalo,
+        ciclos=args.ciclos,
+        intervalo_ciclo=args.intervalo_ciclo,
     )
 
     salida_json = json.dumps(reporte, indent=2)
