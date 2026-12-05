@@ -56,7 +56,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_index("idx_auditoria_cambio_contrasena_usuario_creado", table_name="auditoria_cambio_contrasena")
+    # DROP TABLE se lleva los índices; borrarlos antes falla en MySQL porque las claves foráneas los usan (#387).
     op.drop_table("auditoria_cambio_contrasena")
-    op.drop_index("idx_cambio_contrasena_validaciones_usuario_creado", table_name="cambio_contrasena_validaciones")
     op.drop_table("cambio_contrasena_validaciones")

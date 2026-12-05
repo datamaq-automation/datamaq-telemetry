@@ -87,12 +87,13 @@ def downgrade() -> None:
         return
 
     if bind.dialect.name == "mysql":
-        if UNICO_CANAL in _unicos_existentes(inspector):
-            op.drop_constraint(UNICO_CANAL, TABLA, type_="unique")
         if FK_AUTOMATE in _fks_existentes(inspector):
             op.drop_constraint(FK_AUTOMATE, TABLA, type_="foreignkey")
         if FK_NODO in _fks_existentes(inspector):
             op.drop_constraint(FK_NODO, TABLA, type_="foreignkey")
+        # Después de las claves foráneas: MySQL no permite borrar el índice del que dependen (#387).
+        if UNICO_CANAL in _unicos_existentes(inspector):
+            op.drop_constraint(UNICO_CANAL, TABLA, type_="unique")
 
     inspector = sa.inspect(bind)
     # DROP COLUMN directo: en SQLite (>= 3.35) y MySQL, las columnas nuevas ya no tienen FK ni UNIQUE

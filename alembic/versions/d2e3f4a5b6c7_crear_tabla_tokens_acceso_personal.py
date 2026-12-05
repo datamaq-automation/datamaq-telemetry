@@ -58,6 +58,5 @@ def downgrade() -> None:
     tables = inspector.get_table_names()
 
     if "tokens_acceso_personal" in tables:
-        op.drop_index("idx_tokens_pat_usuario", table_name="tokens_acceso_personal")
-        op.drop_index("idx_tokens_pat_prefijo_estado", table_name="tokens_acceso_personal")
+        # DROP TABLE se lleva los índices; borrarlos antes falla en MySQL porque una clave foránea los usa (#387).
         op.drop_table("tokens_acceso_personal")
