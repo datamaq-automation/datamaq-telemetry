@@ -108,7 +108,8 @@ class DeviceModel(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     installation_type: Mapped[str] = mapped_column(String(30), default="CONSUMO", nullable=False)
     phases_with_ct: Mapped[str] = mapped_column(String(20), default="R,S,T", nullable=False)
-    ct_inverted_phases: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    # La columna admite NULL desde su migración; la aplicación siempre escribe una cadena.
+    ct_inverted_phases: Mapped[str] = mapped_column(String(10), default="", nullable=True)
     ct_phase_angle_offsets: Mapped[str] = mapped_column(String(50), default="", nullable=False)
     orden_fases: Mapped[str | None] = mapped_column(String(10), nullable=True)
     invertido: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
@@ -348,7 +349,7 @@ class PlanModel(Base):
     __tablename__ = "plans"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     monthly_price_ars: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     visibility: Mapped[str] = mapped_column(String(20), default="PUBLICO", nullable=False)
@@ -383,7 +384,7 @@ class UserModel(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    username: Mapped[str] = mapped_column(String(150), unique=True, nullable=False, index=True)
+    username: Mapped[str] = mapped_column(String(150), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(20), default="operador", nullable=False)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
@@ -494,7 +495,7 @@ class DispositivoDiagnosticoModel(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
     ejecutado_en: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
-    config_actual: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="R,S,T o S,R,T")
+    config_actual: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="R,S,T o S,R,T (formato)")
     config_actual_invertido: Mapped[bool | None] = mapped_column(nullable=True)
     top_candidato: Mapped[str | None] = mapped_column(String(50), nullable=True)
     top_candidato_invertido: Mapped[bool | None] = mapped_column(nullable=True)

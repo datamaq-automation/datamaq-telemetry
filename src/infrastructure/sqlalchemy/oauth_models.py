@@ -17,9 +17,11 @@ class OAuthClientModel(Base):
     """Clientes registrados para el servidor de autorización OAuth 2.0 (ej. Claude.ai)."""
 
     __tablename__ = "oauth_clients"
+    # Como quedó en las migraciones: UNIQUE sobre client_id más un índice no único.
+    __table_args__ = (Index("ix_oauth_clients_client_id", "client_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    client_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    client_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     client_name: Mapped[str] = mapped_column(String(128), nullable=False)
     redirect_uris: Mapped[str] = mapped_column(Text, nullable=False)  # URLs separadas por coma
     is_trusted: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1", nullable=False)
@@ -36,7 +38,7 @@ class OAuthCodeModel(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    code_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     client_id: Mapped[str] = mapped_column(String(128), nullable=False)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     organization_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
@@ -65,7 +67,7 @@ class OAuthRefreshTokenModel(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     client_id: Mapped[str] = mapped_column(String(128), nullable=False)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     organization_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
