@@ -61,16 +61,36 @@ Cuando una `Maquina` tiene asociados tanto un medidor Smart Plus como un Automat
 
 ## 5. Formatos de fw V1.4.1 y producción por acumulados (#540, #546)
 
-**Estado:** implementado con datos sintéticos. **No está probado con datos de la captura**: las muestras no
-están en el repo (contienen datos de red y un correo). Todo lo marcado como SUPUESTO sale de la descripción de
-los Issues o es una decisión de diseño sin contrastar.
+**Estado:** contrastado con 10 mensajes reales anonimizados (`tests/fixtures/automate/muestras_fw141.jsonl`):
+3 `data/up`, 2 `inst/block`, 1 `inst/io`, 2 `onoff`, 2 `status`. Red, correo, nombres y MAC son ficticios y las
+fechas se corrieron al 2026-01-01 conservando hora y `-03:00`. **Ninguna muestra tiene P1 accionado**, así que
+la producción desde el acumulado solo está probada con datos sintéticos.
+
+### 5.0 Qué muestran las muestras
+
+- `data/up`: lista de `{id, t, v}`; `t` con `-03:00`, sin fracción; `v` número con decimal. Solo ids 101 y 105.
+- Tres `t` distintas (18:30, 19:20, 19:35) con el mismo valor (101 = 154083, 105 = 10400): no son reenvíos, se
+  guardan las tres y suman 0.
+- `t` va detrás de la recepción: unos 5 min en dos muestras y unos 44 min en la primera, que llegó junto con
+  `onoff` y `status` al empezar. La causa no está confirmada (retenido, bufferizado o publicación diferida). El
+  `status` vivo coincide con el reloj del servidor (`power_on` + `uptime`), así que no parece desvío de reloj.
+  Por eso `data/up` no dispara el aviso de desvío.
+- El primer `status` (`power_on` + `uptime` = 18:47:53) se recibió 26 min después de generado: sugiere que
+  `status` queda retenido o encolado. Un retenido marcaría en línea a un equipo apagado (comportamiento previo a
+  este cambio, no verificado).
+- Tras un reinicio por software (`ESP_RST_SW`) el total y el diario conservan su valor.
+- `inst/io`: `{used, free}` con items `{t: puerto, m: modo, v}`; A1 y A2 traen además `r`.
+- `inst/block`: `{i, b: [[n, n, n]...]}`. SUPUESTO sin confirmar: primera columna bloque, segunda tipo, tercera
+  valor. Algunas filas repiten 154083 y 10400 y otras valen 0 recién arrancado. No se interpreta.
+- `onoff`: `device_info`, `power_on`, `power_off`, `reset_reason`. Cuenta como presencia; de sus valores no se
+  registra nada. No hay muestra del aviso de desconexión (LWT).
 
 ### 5.1 Qué hace la ingesta con cada tópico
 
 | Tópico | Tratamiento |
 |---|---|
 | `data/up/v1` | Lista de `{id, t, v}`; `id` es la variable del diagrama. Se guarda cada valor en `lecturas_variable_automate` |
-| `inst/io/v1`, `rt/io/v1` con `{used, free}` | Cuentan como presencia; aviso `automate_formato_sin_soporte` |
+| `inst/io/v1`, `rt/io/v1` con `{used, free}` | Presencia; sin fecha no se ingiere, aviso `automate_formato_sin_soporte` |
 | `inst/io/v1`, `rt/io/v1`, `datalogger/v1` en `{id, t, v}` | Como antes (puertos 1 a 12, flancos) |
 | `inst/block/v1` y cualquier otro subtópico | Presencia y aviso `automate_formato_sin_soporte` |
 | `datalogger/v1` binario | No se decodifica ni se guarda; aviso `automate_datalogger_binario_sin_soporte` con el tamaño |
@@ -124,34 +144,37 @@ segundo cambio y los siguientes de ese segundo se tratan como atrasados (no se d
 
 ### 5.5 Supuestos
 
-1. `data/up` es una lista JSON de objetos con `id` entero, `t` ISO 8601 con offset y `v`.
-2. 101 es el total y 105 el diario, para este diagrama y para todos los equipos (la configuración es global).
-3. El total es monótono, retentivo ante cortes de energía y no desborda en un rango conocido.
-4. Un reinicio vuelve a cero; el umbral de la mitad separa reinicio de retroceso.
-5. El reloj del equipo es correcto: una `t` errónea ubica la lectura en otra ventana.
-6. El orden dentro de un mensaje es el orden de los hechos.
-7. `p:30000` es un período de 30 s (no afecta el cálculo, sí la resolución temporal).
-8. Un mensaje idéntico repetido dentro de `MQTT_DEDUP_VENTANA_SEGUNDOS` lo descarta el listener.
+| Supuesto | Evidencia |
+|---|---|
+| `data/up` es una lista de `{id` entero, `t` ISO 8601 con offset, `v}` | Confirmado |
+| 101 es el total y 105 el diario, para todos los equipos (configuración global) | Los ids existen; su significado no está probado |
+| El total crece al producir | Sin evidencia (P1 nunca accionado) |
+| El total se conserva ante reinicios | Confirmado para reinicio por software; tras corte de energía no hay valor anterior para comparar |
+| Un reinicio del contador vuelve a cero; la mitad separa reinicio de retroceso | Sin evidencia |
+| El diario se reinicia cerca de las 23:58 | Sin evidencia |
+| Lo contado sin conexión llega después | Sin evidencia |
+| `t` es la hora del hecho (la producción se atribuye a ella) | Sin evidencia; llega con atraso |
+| El orden dentro de un mensaje es el de los hechos | Sin evidencia (una sola `t` por variable) |
+| Se publica cada 30 s (`p:30000`) | No observado: las `t` distan 50 y 15 min (no consta que sean mensajes consecutivos) |
+| Eventos digitales llegan por `data/up` con el id de variable | Sin muestra |
 
-### 5.6 Muestras a pedir a DevOps (anonimizadas)
+Un mensaje idéntico repetido dentro de `MQTT_DEDUP_VENTANA_SEGUNDOS` lo descarta el listener.
 
-Anonimizar MAC (en tópico y payload), IP, SSID, correo, contacto y ubicación. Conservar `t`, `id`, `v`, nombres
-de claves, orden de llegada y la hora de recepción de la captura.
+### 5.6 Muestras que faltan (anonimizadas)
+
+Conservar `t`, `id`, `v`, nombres de claves, orden de llegada, hora de recepción y la marca de mensaje retenido.
 
 | Qué | Cantidad | Para confirmar |
 |---|---|---|
-| `data/up/v1` en producción continua | 50 mensajes consecutivos | supuestos 1, 3, 7; qué otras variables vienen |
-| `data/up` entre 23:55 y 00:05 ART | todos, de una o más noches | ventana de reinicio del 105 y que el 101 no se reinicie |
-| Corte de red y reconexión | desde 5 min antes hasta 15 min después | sección 5.4, reenvíos y orden |
-| Corte de energía o reinicio del equipo | ídem, con `onoff` y `status` | si el total es retentivo y a qué valor vuelve |
-| Reenvíos (mismo `id` y `t` repetidos) | todos los que haya | idempotencia real |
-| Dos mensajes con la misma `t` | 5 casos | resolución y orden |
-| Evento digital por `data/up`, y el diagrama | 10 flancos, con lentos y rápidos | ids de las variables digitales, tipo de `v` |
-| `inst/io`, `inst/block` | 3 de cada uno | estructura de `used`/`free` y bloques |
-| `datalogger/v1` | 2 mensajes en hexadecimal, con lo accionado y su hora | formato binario (revisar que no traiga datos sensibles) |
-| `rt/io`, `ka`, `status` | 2 de cada uno | forma real |
-
-El conteo real de bolsas en una ventana anotada permite contrastar el resultado.
+| `data/up` con la máquina produciendo y P1 accionado, con el conteo real anotado | todos, 1 hora | que 101 y 105 cuentan bolsas, período de publicación, sentido de `t` |
+| `data/up` entre 23:55 y 00:05 ART | todos, de una o más noches | reinicio diario del 105 y que el 101 no se reinicie |
+| Corte de red y reconexión, produciendo | desde 5 min antes hasta 30 min después | sección 5.4, reenvíos, orden, causa del atraso |
+| Corte de energía, con la última lectura previa | ídem | si el total es retentivo y a qué valor vuelve |
+| Los mismos tópicos con la marca `retain` | los que haya | si `status`, `onoff` y `data/up` quedan retenidos |
+| Aviso de desconexión (LWT) | 1 | forma del `onoff` de corte |
+| Evento digital por `data/up`, y el diagrama | 10 flancos, lentos y rápidos | ids de las variables digitales, columnas de `inst/block` |
+| `datalogger/v1` en hexadecimal, con lo accionado y su hora | 2 | formato binario (revisar datos sensibles) |
+| `rt/io`, `ka` | 2 de cada uno | forma real |
 
 ### 5.7 Pendiente
 

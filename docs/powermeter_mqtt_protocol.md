@@ -196,7 +196,7 @@ El **Powermeter Automate 24V-4M** (PLC industrial con procesador dual-core ESP32
 | `auto24v4m/{id}/datalogger/v1` | Automate ➔ Servidor | Descarga de buffer histórico local de la MicroSD | JSON de buffer |
 
 > **fw V1.4.1 difiere de esta tabla** (#540): publica además `auto24v4m/{id}/data/up/v1` (lista de
-> `{id, t, v}`, con `id` de variable del diagrama) y manda `inst/io` y `rt/io` como `{used, free}`. Qué procesa
+> `{id, t, v}`, con `id` de variable del diagrama) y manda `inst/io` como `{used, free}` (`rt/io`, según #540). Qué procesa
 > el servidor y qué falta confirmar: `specs/integracion-automate-plc.md`, sección 5.
 
 ### B. Esquema de Payload `inst/io/v1` (Entradas / Salidas)
