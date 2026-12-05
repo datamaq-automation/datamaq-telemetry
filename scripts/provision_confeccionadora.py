@@ -24,7 +24,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.application.dtos.dispositivo_dto import DispositivoCreateDTO  # noqa: E402
+from src.application.dtos.dispositivo_dto import DispositivoCreateDTO, DispositivoUpdateDTO  # noqa: E402
 from src.application.dtos.maquina_dto import MaquinaCreateDTO, MaquinaUpdateDTO  # noqa: E402
 from src.application.use_cases.gestionar_dispositivos import GestionarDispositivosUseCase  # noqa: E402
 from src.application.use_cases.gestionar_maquinas import GestionarMaquinasUseCase  # noqa: E402
@@ -48,6 +48,30 @@ def _normalizar_mac(mac: str) -> str:
     elif len(limpio) > 12:
         limpio = limpio[-12:]
     return limpio
+
+
+def _exigir_planta_libre_o_propia(repo_devs: Any, macs: list[str], planta_id: str) -> None:
+    """Corta antes de escribir si algún equipo ya está en otra planta: el alta no mueve equipos (#536)."""
+    for mac in macs:
+        dev = repo_devs.obtener_por_uid(MacAddress(_normalizar_mac(mac)))
+        if dev and dev.planta_id and dev.planta_id != planta_id:
+            print(
+                f"[!] El equipo {_normalizar_mac(mac)} ya está en otra planta ({dev.planta_id}). No se modificó nada. "
+                "Revisá la MAC o reasignalo explícitamente antes de repetir el alta.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+
+def _asignar_planta_si_falta(use_case_devs: Any, dev: Any, planta_id: str, dry_run: bool) -> None:
+    """Un equipo que publicó antes del alta queda auto-registrado sin planta (#536)."""
+    if dev.planta_id:
+        return
+    if dry_run:
+        print(f"[DRY] Asignaría la planta al equipo {dev.device_uid.valor} (auto-registrado sin planta)")
+        return
+    use_case_devs.actualizar_dispositivo(dev.id, DispositivoUpdateDTO.model_validate({"planta_id": planta_id}))
+    print(f"[+] Equipo {dev.device_uid.valor} auto-registrado sin planta: planta asignada")
 
 
 def provisionar_planta_y_maquina(
@@ -94,6 +118,7 @@ def provisionar_planta_y_maquina(
             sys.exit(1)
         planta_id = planta.id
         print(f"[=] Organización '{org_nombre}' ({org_id}) y planta '{planta_nombre}' ({planta_id}) en YAML")
+        _exigir_planta_libre_o_propia(repo_devs, [smartplus_mac, automate_id], planta_id)
         if not dry_run:
             # Filas espejo: anclas de FK para devices.facility_id / users.organization_id
             if db.query(OrganizationModel).filter(OrganizationModel.id == org_id).first() is None:
@@ -109,6 +134,7 @@ def provisionar_planta_y_maquina(
         if sp_dev:
             print(f"[=] Dispositivo Smart Plus ya existe: MAC {sp_mac_norm}")
             sp_dev_id = sp_dev.id
+            _asignar_planta_si_falta(use_case_devs, sp_dev, planta_id, dry_run)
         else:
             if dry_run:
                 print(f"[DRY] Crearía Smart Plus MAC {sp_mac_norm}")
@@ -131,6 +157,7 @@ def provisionar_planta_y_maquina(
         if aut_dev:
             print(f"[=] Dispositivo Automate ya existe: ID {aut_mac_norm}")
             aut_dev_id = aut_dev.id
+            _asignar_planta_si_falta(use_case_devs, aut_dev, planta_id, dry_run)
         else:
             if dry_run:
                 print(f"[DRY] Crearía Automate ID {aut_mac_norm}")
