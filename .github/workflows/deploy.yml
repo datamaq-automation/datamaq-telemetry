@@ -26,7 +26,6 @@ jobs:
       remote_dir: ${{ steps.determine.outputs.remote_dir }}
       service: ${{ steps.determine.outputs.service }}
       health_url: ${{ steps.determine.outputs.health_url }}
-      backup_dir: ${{ steps.determine.outputs.backup_dir }}
       deps_file: ${{ steps.determine.outputs.deps_file }}
     steps:
       - name: Determinar rama y ambiente
@@ -46,7 +45,6 @@ jobs:
           echo "remote_dir=/var/www/datamaq-telemetry" >> "$GITHUB_OUTPUT"
           echo "service=datamaq-telemetry.service" >> "$GITHUB_OUTPUT"
           echo "health_url=http://localhost:8885/health/ready" >> "$GITHUB_OUTPUT"
-          echo "backup_dir=/tmp/datamaq-telemetry-pre-migracion" >> "$GITHUB_OUTPUT"
           echo "deps_file=/tmp/telemetry-deps.txt" >> "$GITHUB_OUTPUT"
 
   deploy:
@@ -89,7 +87,6 @@ jobs:
           DEPLOY_HEALTH_URL: ${{ needs.target.outputs.health_url }}
           DEPLOY_BRANCH: ${{ github.ref_name }}
           DEPLOY_COMMIT: ${{ github.sha }}
-          DEPLOY_BACKUP_DIR: ${{ needs.target.outputs.backup_dir }}
           DEPLOY_DEPS_FILE: ${{ needs.target.outputs.deps_file }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}

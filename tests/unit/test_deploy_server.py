@@ -564,3 +564,27 @@ def test_sin_token_de_observabilidad_aborta_antes_de_tocar_la_base_y_lo_explica(
     assert "git reset --hard commitanterior" in deploy.llamadas
     assert not any("mysqldump" in linea for linea in deploy.llamadas)
     assert not any("systemctl stop" in linea for linea in deploy.llamadas)
+
+
+def test_sin_deploy_backup_dir_el_dump_queda_en_el_arbol_y_no_en_tmp(deploy):
+    """/tmp se limpia a los 10 días y borraba los respaldos pre-migración (datamaq#221)."""
+    compartido = deploy.remoto / "backups"
+    compartido.mkdir()
+    compartido.chmod(0o770)
+
+    r = deploy.correr(DEPLOY_BACKUP_DIR="")
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    destino = compartido / "pre-migracion"
+    assert [p.name for p in destino.glob("pre_migracion_*.sql.gz")]
+    assert _modo(destino) == 0o700
+    assert f"Backup: {destino}/pre_migracion_" in r.stdout
+    assert _modo(compartido) == 0o770
+
+
+@pytest.mark.parametrize("workflow", ["deploy.yml", "deploy-staging.yml"])
+def test_los_workflows_no_mandan_los_dumps_a_un_temporal(workflow):
+    texto = (SCRIPT.parents[1] / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+
+    assert "pre-migracion" not in texto
+    assert "DEPLOY_BACKUP_DIR" not in texto
