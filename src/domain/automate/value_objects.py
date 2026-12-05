@@ -28,8 +28,8 @@ class OrigenTransicionConectividad(str, Enum):
 class VariablesAutomate:
     """Qué significa cada `id` de `data/up/v1`: es el id de la variable en el diagrama del equipo, no el puerto.
 
-    SUPUESTO (#540, sin muestras en el repo): 101 es el acumulado total y 105 el acumulado diario del diagrama
-    cargado hoy. Cambiar el diagrama puede renumerarlos, por eso se configuran.
+    SUPUESTO (#540): 101 es el acumulado total y 105 el diario del diagrama cargado hoy. Las muestras traen esos
+    dos ids, pero no prueban qué cuentan. Cambiar el diagrama puede renumerarlos, por eso se configuran.
     `digitales` mapea variable de evento digital -> canal (puerto) y está vacío hasta conocer los ids.
     """
 

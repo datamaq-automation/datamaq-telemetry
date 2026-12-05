@@ -2,7 +2,8 @@
 
 Dos formatos: `{id, t, v}` por puerto (documentación; `inst/io`, `rt/io`, `datalogger`) y la lista de
 `{id, t, v}` por variable del diagrama de `data/up/v1` (fw V1.4.1).
-SUPUESTO (#540): la forma de `data/up` sale de la descripción del Issue, sin muestras en el repo.
+La forma de `data/up` está confirmada con muestras (tests/fixtures/automate/muestras_fw141.jsonl), solo con las
+variables de los acumulados: de los eventos digitales por esa vía no hay muestra.
 """
 
 from collections.abc import Iterable
@@ -18,7 +19,8 @@ from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_M
 from src.domain.telemetria.ports import LoggerPort
 
 UN_MILISEGUNDO = timedelta(milliseconds=1)
-# `inst/io` y `rt/io` en fw V1.4.1: `{used, free}`, sin id ni fecha. Estructura interna sin muestras.
+# `inst/io` en fw V1.4.1: `{used, free}` con `{t: nombre del puerto, m: modo, v}`. Sin fecha: no se puede ubicar un
+# flanco, así que no se ingiere. De `rt/io` no hay muestra.
 _CLAVES_FORMATO_USED_FREE = ("used", "free")
 
 
@@ -31,8 +33,8 @@ class RegistroCanal(NamedTuple):
 
 
 def desvio_de_reloj_s(registro: RegistroCanal, ahora: datetime, fuente: FuenteEstadoAutomate) -> float:
-    """El buffer del datalogger trae lecturas viejas a propósito: su marca no mide el desvío del reloj."""
-    if fuente is FuenteEstadoAutomate.DATALOGGER:
+    """El datalogger y `data/up` llegan con marcas viejas (minutos de atraso en las muestras): no miden el reloj."""
+    if fuente in (FuenteEstadoAutomate.DATALOGGER, FuenteEstadoAutomate.DATA_UP):
         return 0.0
     return abs((ahora - registro.t_utc).total_seconds())
 

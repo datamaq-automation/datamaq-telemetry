@@ -1,8 +1,7 @@
 """tests/unit/test_ingestar_automate_data_up.py — Ingesta de los formatos de fw V1.4.1 (#540, #546).
 
-DATOS SINTÉTICOS: los payloads se armaron a partir de la descripción de los Issues, no de una captura del
-equipo. La estructura interna de `inst/io`, `rt/io`, `inst/block` y `datalogger` es inventada a propósito
-para comprobar que se reconocen sin interpretarlos.
+DATOS SINTÉTICOS: escenarios que las muestras reales (test_muestras_fw141_automate.py) no cubren. El contenido
+de `rt/io` y `datalogger` es inventado para comprobar que se reconocen sin interpretarlos.
 """
 
 from collections.abc import Iterator

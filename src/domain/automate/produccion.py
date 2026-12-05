@@ -1,6 +1,6 @@
 """src/domain/automate/produccion.py — Producción derivada de un contador acumulado (#546).
 
-SUPUESTOS, todavía sin muestras reales en el repo (specs/integracion-automate-plc.md):
+SUPUESTOS que las muestras no prueban, ninguna tiene la máquina produciendo (specs/integracion-automate-plc.md):
 - el total solo crece mientras el contador no se reinicie;
 - lo contado sin conexión queda incluido en la primera lectura posterior al corte.
 """
