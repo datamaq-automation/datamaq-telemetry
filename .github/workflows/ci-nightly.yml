@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 25
     env:
       APP_ENV: test
+      # Apagado hasta que exista datamaq_ci (#399): se enciende con la variable del repo, sin tocar código.
+      MYSQL_TEST_OBLIGATORIO: ${{ vars.MYSQL_TEST_OBLIGATORIO || '0' }}
     steps:
       - uses: actions/checkout@v7
 
