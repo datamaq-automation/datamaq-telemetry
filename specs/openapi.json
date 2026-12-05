@@ -14738,6 +14738,7 @@
           "estado_ti": {
             "type": "string",
             "title": "Estado Ti",
+            "description": "CORRECTO, INVERTIDO, DESCONECTADO (corriente nula medida), SIN_DATOS (faltan lecturas para evaluar la fase) o DUPLICADO (en Fase R|S).",
             "default": "CORRECTO"
           },
           "duplicado_con_fase": {
@@ -14816,7 +14817,8 @@
                 "type": "null"
               }
             ],
-            "title": "Rotacion Correcta"
+            "title": "Rotacion Correcta",
+            "description": "Asociación de cada TI con su tensión; no verifica la secuencia de fases. true: sin indicios de TI mal asociado (no es una verificación en sitio). false: anomalía detectada. null: sin anomalía, pero alguna fase con TI no se puede evaluar."
           },
           "alertas_fasoriales": {
             "items": {

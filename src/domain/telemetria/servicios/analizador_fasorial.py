@@ -114,7 +114,8 @@ class AnalizadorFasorialService:
                 corriente_a=i,
                 angulo_fasorial_grados=round(angulo_base_v, 1),
                 tc_invertido_180=False,
-                estado_ti="DESCONECTADO" if (i is None or i <= 0.05) else "CORRECTO",
+                # Corriente nula medida es una desconexión posible; sin P/Q ni corriente nula no hay qué afirmar.
+                estado_ti="DESCONECTADO" if (i is not None and i <= 0.05) else "SIN_DATOS",
                 potencia_aparente_vectorial_va=None,
             )
 
@@ -309,10 +310,10 @@ class AnalizadorFasorialService:
                 "en el medidor antes de intervenir la configuración."
             )
         elif rotacion_correcta:
-            gen = "Fasores equilibrados y coherentes con carga trifásica normal."
-            rec = "No se requiere intervención física en el cableado."
+            gen = "Sin indicios de TI mal asociado en las fases evaluadas; la secuencia de fases no se verifica."
+            rec = "Estas reglas no sugieren intervenir el cableado. La secuencia de fases se comprueba en sitio."
         else:
-            gen = "No se puede evaluar el cableado ni afirmar que la carga sea normal."
+            gen = "No se puede evaluar la asociación de los TIs con las lecturas disponibles."
             rec = "Verificar que el medidor esté enviando lecturas con carga y que los TIs estén conectados."
 
         if no_evaluables:

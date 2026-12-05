@@ -75,6 +75,9 @@ Se refiere a la asociación de cada TI con su tensión, no a la secuencia de la 
 - `true`: todas las fases con TI tienen potencia y ninguna regla detectó una anomalía. Es ausencia de indicios, no una
   verificación en sitio: las reglas solo marcan un desfasaje con factor de potencia menor a 0,80 (0,50 en la fase T).
 
+En cada fase, `estado_ti="SIN_DATOS"` significa que faltan lecturas para evaluarla; `DESCONECTADO`, que se midió
+corriente nula.
+
 ---
 
 ## 3. Detección de Secuencia y Orden de Fases ($R-S-T$ vs $R-T-S$)
