@@ -19,6 +19,7 @@ from src.domain.telemetria.ports import NotificadoresFactoryPort, PublicadorEven
 from src.domain.telemetria.services import FiltroDeduplicacionService
 from src.domain.telemetria.servicios.consumo_mqtt import AcumuladorConsumoHorario, uid_desde_topico
 from src.infrastructure.paho_mqtt.ingesta_sin_escritura import sin_escritura_si
+from src.infrastructure.paho_mqtt.latido_automate import procesar_latido
 from src.infrastructure.paho_mqtt.metricas_deduplicacion import ContadorDuplicadosMqtt
 from src.infrastructure.paho_mqtt.mqtt_buffer import BufferMensajesMQTT, MensajeBuffer
 from src.infrastructure.paho_mqtt.volcador_consumo_mqtt import VolcadorConsumoMqtt
@@ -38,6 +39,9 @@ from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_reposit
 )
 from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import (
     MySQLProduccionAutomateRepository,
+)
+from src.infrastructure.sqlalchemy.repositories.transiciones_conectividad_repository import (
+    MySQLTransicionesConectividadRepository,
 )
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
@@ -105,6 +109,7 @@ class _ContextoDespachoMQTT:
     desvio_maximo_s: float = 5.0
     zona_automate: str = "UTC"
     repo_produccion_automate: Any = None
+    repo_transiciones_automate: Any = None
 
 
 def _despachar_mensaje_mqtt(
@@ -125,6 +130,7 @@ def _despachar_mensaje_mqtt(
             desvio_maximo_s=ctx.desvio_maximo_s,
             zona_automate=ctx.zona_automate,
             repo_produccion=ctx.repo_produccion_automate,
+            repo_transiciones=ctx.repo_transiciones_automate,
         )
         automate_use_case.ejecutar(topic, payload)
     elif topic.startswith("pro15/"):
@@ -184,6 +190,17 @@ def _crear_cliente_mqtt(settings: Settings) -> mqtt.Client:
 
 def _es_desconexion_limpia(reason_code: Any) -> bool:
     return reason_code == 0 or getattr(reason_code, "value", None) == 0 or str(reason_code) in ("0", "Success")
+
+
+def _registrar_log_paho(client, userdata, level, buf):
+    if level == mqtt.MQTT_LOG_ERR:
+        logger.error("mqtt_paho_log", mensaje=buf)
+    elif level == mqtt.MQTT_LOG_WARNING:
+        logger.warning("mqtt_paho_log", mensaje=buf)
+    elif level == mqtt.MQTT_LOG_DEBUG:
+        logger.debug("mqtt_paho_log", mensaje=buf)
+    else:
+        logger.info("mqtt_paho_log", mensaje=buf)
 
 
 class MQTTListener:
@@ -254,15 +271,7 @@ class MQTTListener:
         if any(q == 128 for q in granted_qos):
             logger.error("mqtt_suscripcion_rechazada", mid=mid, granted_qos=list(granted_qos))
 
-    def _on_log(self, client, userdata, level, buf):
-        if level == mqtt.MQTT_LOG_ERR:
-            logger.error("mqtt_paho_log", mensaje=buf)
-        elif level == mqtt.MQTT_LOG_WARNING:
-            logger.warning("mqtt_paho_log", mensaje=buf)
-        elif level == mqtt.MQTT_LOG_DEBUG:
-            logger.debug("mqtt_paho_log", mensaje=buf)
-        else:
-            logger.info("mqtt_paho_log", mensaje=buf)
+    _on_log = staticmethod(_registrar_log_paho)
 
     def _on_message(self, client, userdata, msg):
         topic = msg.topic
@@ -271,7 +280,13 @@ class MQTTListener:
             logger.debug("mqtt_eco_comando_propio_descartado", topico=topic)
             return
         if topic.endswith("/ka"):
-            logger.debug("mqtt_keepalive_descartado", topico=topic)
+            # Única señal de presencia del Automate ocioso (#537); retenido por el broker no dice nada del presente.
+            if topic.startswith("auto24v4m/") and not getattr(msg, "retain", False):
+                self._executor.submit(
+                    procesar_latido, self.session_factory, self.settings.INGESTA_PERSISTENCIA_HABILITADA, topic
+                )
+            else:
+                logger.debug("mqtt_keepalive_descartado", topico=topic)
             return
         payload_bytes = msg.payload
         if len(payload_bytes) > self.settings.MQTT_MAX_PAYLOAD_BYTES:
@@ -383,6 +398,9 @@ class MQTTListener:
                     desvio_maximo_s=self.settings.AUTOMATE_DESVIO_MAX_S,
                     zona_automate=self.settings.AUTOMATE_TZ,
                     repo_produccion_automate=sin_escritura_si(sin_escritura, MySQLProduccionAutomateRepository(db)),
+                    repo_transiciones_automate=sin_escritura_si(
+                        sin_escritura, MySQLTransicionesConectividadRepository(db)
+                    ),
                 ),
             )
         finally:
