@@ -374,10 +374,10 @@ def test_la_cli_espera_por_defecto_treinta_segundos_y_admite_override(monkeypatc
     assert (args.intentos, args.intervalo) == (4, 0.5)
 
 
-def _certificar_con_ready(monkeypatch, ready: list[dict], **kwargs):
+def _certificar_con_ready(monkeypatch, ready: list[dict], esperas: list[float] | None = None, **kwargs):
     """Certifica con respuestas sucesivas de /health/ready (la última se repite) y el resto en verde."""
     respuestas = list(ready)
-    esperas: list[float] = []
+    esperas = [] if esperas is None else esperas
 
     def consultar(url, **_k):
         if url.endswith("/health/build"):
@@ -443,3 +443,42 @@ def test_certificacion_espera_la_primera_muestra_salvo_en_modo_rapido(monkeypatc
 
     assert (reporte["resultado"], hechas) == ("ok", esperas)
     assert reporte["comprobaciones"]["telemetria"].get("lag_s") == lag_s
+
+
+_OK = {"mqtt_conectado": True, "lag_telemetria": _lag(1, 0, 3.0)}
+_ATRASADO = {"mqtt_conectado": True, "lag_telemetria": _lag(1, 1, 1500.0)}
+
+
+@pytest.mark.parametrize(
+    ("ready", "ciclos", "resultado", "cumplidos", "esperas"),
+    [
+        ([_OK], 1, "ok", 1, []),
+        ([_OK], 3, "ok", 3, [300.0, 300.0]),
+        # El primer ciclo que falla corta: no se sigue esperando.
+        ([_OK, _ATRASADO, _OK], 4, "fallido", 1, [300.0]),
+        ([_OK, {"mqtt_conectado": False}], 3, "fallido", 1, [300.0]),
+        # Si la certificación inicial ya falló, no se espera ningún ciclo.
+        ([_ATRASADO], 3, "fallido", 0, []),
+    ],
+)
+def test_certificacion_exige_n_ciclos_de_ingesta(monkeypatch, ready, ciclos, resultado, cumplidos, esperas):
+    hechas: list[float] = []
+    reporte, _ = _certificar_con_ready(monkeypatch, ready, ciclos=ciclos, intervalo_ciclo=300.0, esperas=hechas)
+
+    assert (reporte["resultado"], reporte["ciclos"]) == (resultado, {"pedidos": ciclos, "cumplidos": cumplidos})
+    assert hechas == esperas
+
+
+def test_los_ciclos_son_uno_por_defecto_y_se_configuran(monkeypatch):
+    monkeypatch.delenv("DEPLOY_CERT_CICLOS", raising=False)
+    monkeypatch.delenv("DEPLOY_CERT_INTERVALO_CICLO", raising=False)
+    args = parse_args(["--commit", "abc"])
+    assert (args.ciclos, args.intervalo_ciclo) == (1, 300.0)
+
+    monkeypatch.setenv("DEPLOY_CERT_CICLOS", "3")
+    monkeypatch.setenv("DEPLOY_CERT_INTERVALO_CICLO", "60")
+    args = parse_args(["--commit", "abc"])
+    assert (args.ciclos, args.intervalo_ciclo) == (3, 60.0)
+
+    with pytest.raises(SystemExit):
+        parse_args(["--commit", "abc", "--ciclos", "0"])
