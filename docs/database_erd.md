@@ -18,6 +18,7 @@ erDiagram
     DEVICES ||--o{ DISPOSITIVO_DIAGNOSTICOS : "FK_device_id"
     DEVICES ||--o{ ESTADOS_ENTRADA_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ FACILITY_DEVICE_LAYOUTS : "FK_device_id"
+    DEVICES ||--o{ LECTURAS_VARIABLE_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ LOADS : "FK_automate_device_id"
     DEVICES ||--o{ LOADS : "FK_device_id"
     DEVICES ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_device_id"
@@ -329,6 +330,16 @@ erDiagram
         string metodo_ingesta
         string archivo_adjunto_hash
         datetime creado_en
+    }
+
+    LECTURAS_VARIABLE_AUTOMATE {
+        bigint id PK
+        string device_id FK
+        int variable_id
+        datetime t_utc
+        double valor
+        boolean hora_confiable
+        datetime recibido_en
     }
 
     LOAD_ACTIVITY_INTERVALS {
@@ -993,6 +1004,18 @@ erDiagram
 
 **Índices:**
 - `idx_facturas_distribuidora_planta_periodo`: (`planta_id`, `periodo_facturacion`)
+
+### Tabla `lecturas_variable_automate`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `variable_id` | `INTEGER` | - | No |
+| `t_utc` | `DATETIME` | - | No |
+| `valor` | `DOUBLE` | - | No |
+| `hora_confiable` | `BOOLEAN` | - | No |
+| `recibido_en` | `DATETIME` | - | No |
 
 ### Tabla `load_activity_intervals`
 
