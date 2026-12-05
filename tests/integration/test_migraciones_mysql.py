@@ -16,6 +16,7 @@ from tests.helpers.mysql import exigir_datamaq_ci, sin_mysql, url_mysql_test
 RAIZ = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.mysql
 def test_guardia_seguridad_base_mysql_debe_ser_datamaq_ci():
     """Test de guardia (Decisión 2026-11-27, D2 y #399): base obligatoria datamaq_ci."""
     db_url = url_mysql_test()
@@ -31,20 +32,9 @@ def test_guardia_seguridad_base_mysql_debe_ser_datamaq_ci():
 
 
 @pytest.mark.mysql
-def test_ciclo_upgrade_downgrade_upgrade_migraciones_en_mysql():
+def test_ciclo_upgrade_downgrade_upgrade_migraciones_en_mysql(alembic_mysql: Config):
     """Prueba ciclo upgrade → downgrade -1 → upgrade en MySQL (#394)."""
-    db_url = url_mysql_test()
-    if not db_url:
-        sin_mysql("MYSQL_TEST_URL no configurada; omitiendo verificación en vivo contra MySQL (#394).")
-    exigir_datamaq_ci(db_url)
-    try:
-        with create_engine(db_url).connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception as e:
-        sin_mysql(f"No fue posible conectar a MySQL datamaq_ci (#394): {type(e).__name__}")
-
-    cfg = Config(str(RAIZ / "alembic.ini"))
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_mysql
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Múltiples cabezas: {heads}"
