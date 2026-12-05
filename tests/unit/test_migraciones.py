@@ -95,9 +95,9 @@ def _crear_esquema_legacy(engine) -> None:
         )
 
 
-def _cargar_env(monkeypatch) -> dict[str, str]:
+def _cargar_env(monkeypatch, url_del_llamador: str | None = None) -> dict[str, str]:
     """Carga alembic/env.py con un contexto falso; retorna las opciones main seteadas."""
-    opciones: dict[str, str] = {}
+    opciones: dict[str, str] = {"sqlalchemy.url": url_del_llamador} if url_del_llamador else {}
 
     def _set_opcion(clave: str, valor: str) -> None:
         opciones[clave] = valor
@@ -134,6 +134,15 @@ def test_env_usa_override_datatabase_url(monkeypatch):
     opciones = _cargar_env(monkeypatch)
 
     assert opciones["sqlalchemy.url"] == "sqlite:///override.db"
+
+
+def test_env_no_pisa_la_url_que_configuro_el_llamador(monkeypatch):
+    """Un test (o un script) que fija la URL en el Config no puede terminar migrando otra base (#387)."""
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///otra.db")
+
+    opciones = _cargar_env(monkeypatch, url_del_llamador="sqlite:///la_pedida.db")
+
+    assert opciones["sqlalchemy.url"] == "sqlite:///la_pedida.db"
 
 
 def test_env_usa_settings_sin_override(monkeypatch):

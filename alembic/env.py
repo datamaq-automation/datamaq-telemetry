@@ -40,7 +40,10 @@ def resolver_database_url() -> str:
     return os.environ.get("DATABASE_URL") or get_settings().database_url
 
 
-config.set_main_option("sqlalchemy.url", resolver_database_url())
+# La URL que fijó el llamador en el Config manda: pisarla migraría otra base que la pedida (#387).
+# alembic.ini trae `sqlalchemy.url` vacío, así que por CLI se sigue resolviendo como siempre.
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", resolver_database_url())
 
 target_metadata = Base.metadata
 
