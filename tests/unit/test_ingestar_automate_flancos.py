@@ -250,7 +250,8 @@ def test_datalogger_se_procesa_en_orden_de_tiempo_aunque_llegue_desordenado(repo
 def test_lectura_atrasada_o_repetida_no_cambia_el_estado_conocido(repo_disp: MagicMock) -> None:
     estados = EstadosEnMemoria()
     caso = _caso(repo_disp, repo_cargas=CargasEnMemoria(_contactor(3)), repo_estados=estados)
-    base = datetime.now(timezone.utc) - timedelta(seconds=60)
+    # Marcas con milisegundos: la misma `t` es la misma lectura, no otro flanco.
+    base = datetime.now(timezone.utc).replace(microsecond=750_000) - timedelta(seconds=60)
 
     caso.ejecutar(TOPICO_INST, {"id": 3, "t": _t(base=base + timedelta(seconds=5)), "v": 1})
     caso.ejecutar(TOPICO_INST, {"id": 3, "t": _t(base=base + timedelta(seconds=5)), "v": 0})  # repetida
@@ -341,7 +342,9 @@ def test_nivel_que_no_es_0_ni_1_se_descarta_con_aviso(repo_disp: MagicMock) -> N
     caso.ejecutar(TOPICO_INST, {"id": 3, "t": _t(), "v": 2})
 
     assert estados.filas == []
-    logger.warning.assert_any_call("automate_lectura_invalida", canal=3, motivo="nivel_o_tiempo")
+    logger.warning.assert_any_call(
+        "automate_lectura_invalida", omitidos=0, dispositivo_id="auto-uuid-1", motivo="nivel_o_tiempo", id=3
+    )
 
 
 def test_marca_de_tiempo_ausente_se_descarta_con_aviso(repo_disp: MagicMock) -> None:
