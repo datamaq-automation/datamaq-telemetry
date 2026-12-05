@@ -39,7 +39,7 @@ Bienvenido al centro de documentación técnica del backend de telemetría de en
 * 📄 `docs/troubleshooting-conectividad-dispositivos.md` (documentación operativa en repo privado)  
   *Diagnóstico de Conectividad de Medidores:* Árbol de decisión para separar fallo de Wi-Fi vs. fallo de broker, playbook de comandos (log de Mosquitto, barrido de LAN, prueba end-to-end con `mosquitto_pub`, `status.json` del equipo) y bitácora del incidente del 2026-09-01.
 * 📄 [`docs/deteccion-anomalias-fases-y-polaridad.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/deteccion-anomalias-fases-y-polaridad.md)  
-  *Detección de Anomalías Eléctricas:* Algoritmos matemáticos en dominio para detección automática de inversión de polaridad en transformadores de corriente (`TI_INVERTIDO`), cruce de fases (CT Mismatch) y orden de secuencia de fases ($R-S-T$ vs. $R-T-S$).
+  *Detección de Anomalías Eléctricas:* Algoritmos matemáticos en dominio para detección automática de inversión de polaridad en transformadores de corriente (`TI_INVERTIDO`) y cruce de fases (CT Mismatch). El orden de secuencia de fases no se determina todavía (#526).
 
 ---
 
