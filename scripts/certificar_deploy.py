@@ -36,10 +36,28 @@ SERVICIOS_POR_ENTORNO: dict[str, str] = {
     "staging": "datamaq-telemetry-dev",
 }
 
-_PATRONES_ERROR_LOG = (
-    re.compile(r"traceback \(most recent call last\):", re.IGNORECASE),
-    re.compile(r"\bERROR\b.*(?:telemetria|mqtt|database|fatal|uncaught)", re.IGNORECASE),
-)
+_PATRON_TRACEBACK = re.compile(r"traceback \(most recent call last\):", re.IGNORECASE)
+_ORIGEN_GRAVE = r"(?:telemetria|mqtt|database|fatal|uncaught)"
+_PATRON_ERROR_TEXTO = re.compile(r"\bERROR\b.*" + _ORIGEN_GRAVE, re.IGNORECASE)
+_PATRON_ORIGEN_GRAVE = re.compile(_ORIGEN_GRAVE, re.IGNORECASE)
+
+
+def _es_linea_de_error(linea: str) -> bool:
+    """Traceback, o error de telemetría, MQTT o base, en el log JSON de producción o en texto.
+
+    En JSON el nivel va después de "event" y "logger": exigir la palabra después de "error" dejaba
+    pasar esos errores, así que se mira el campo "level" y se busca en todo el registro.
+    """
+    if _PATRON_TRACEBACK.search(linea):
+        return True
+    cuerpo = linea[linea.find("{") :]
+    try:
+        registro = json.loads(cuerpo)
+    except ValueError:
+        registro = None
+    if isinstance(registro, dict) and "level" in registro:
+        return registro["level"] in ("error", "critical") and bool(_PATRON_ORIGEN_GRAVE.search(cuerpo))
+    return bool(_PATRON_ERROR_TEXTO.search(linea))
 
 
 def _sanitizar_linea(linea: str) -> str:
@@ -297,10 +315,8 @@ def verificar_logs_recientes(servicio: str, minutos: int = 2) -> dict[str, Any]:
         lineas = res.stdout.splitlines()
         errores_detectados: list[str] = []
         for linea in lineas:
-            for patron in _PATRONES_ERROR_LOG:
-                if patron.search(linea):
-                    errores_detectados.append(_sanitizar_linea(linea))
-                    break
+            if _es_linea_de_error(linea):
+                errores_detectados.append(_sanitizar_linea(linea))
 
         if errores_detectados:
             return {
