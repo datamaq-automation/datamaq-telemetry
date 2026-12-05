@@ -12,13 +12,14 @@ Esta guía explica cómo configurar los medidores de energía **Powermeter** que
 
 ## 🔒 Configuración obligatoria del broker (fuente de verdad)
 
-Definida en el VPS en `/etc/mosquitto/conf.d/datamaq.conf`:
+Definida en el VPS en `/etc/mosquitto/conf.d/datamaq.conf` (extracto; `deploy/mosquitto/mosquitto.conf` de este
+repo es otra configuración, no la del VPS: abre el 1883 y el 9001 a todas las interfaces):
 
 ```
 allow_anonymous false
 password_file /etc/mosquitto/passwd
 listener 1883 127.0.0.1     ← SOLO loopback: inalcanzable desde un medidor
-listener 8883 0.0.0.0       ← el único puerto que expone el broker a internet
+listener 8883 0.0.0.0       ← el único puerto MQTT al que puede conectar un medidor
 cafile   /etc/mosquitto/certs/fullchain.pem
 certfile /etc/mosquitto/certs/fullchain.pem
 keyfile  /etc/mosquitto/certs/privkey.pem
@@ -38,6 +39,48 @@ Por lo tanto, **todo medidor debe configurarse así y no hay alternativa válida
 | Keepalive Wi-Fi | `30` s |
 
 El certificado del broker es Let's Encrypt para `CN=mqtt.datamaq.com.ar`; **se renueva cada 90 días**, así que el host configurado en el medidor debe ser el dominio, nunca la IP (con IP falla la validación del nombre).
+
+---
+
+### Puertos vistos desde un medidor
+
+| Puerto TCP | Estado | ¿Configurarlo en un equipo? |
+|---|---|---|
+| `8883` | Expuesto, TLS | **Sí, es el único** |
+| `1883` | El broker lo escucha solo en `127.0.0.1` | No |
+| `8884` | El VPS lo redirige a `8883`, pero desde afuera no llegaba nada al 2026-12-05 (causa sin confirmar; datamaq-automation/datamaq#246) | No |
+| `443` | No es un puerto del broker | No |
+
+El `8884` del perfil `powermeter_official` es el del broker del fabricante, no el de Datamaq.
+
+---
+
+## 🌐 Antes de configurar: salida de red en planta
+
+Probar **antes de tocar el equipo** que la red que va a usar (la misma Wi-Fi o el mismo cableado) deja salir al
+broker. En una visita de instalación, una Wi-Fi de planta bloqueaba la salida `8883` y `1883` (`443` y `8884`
+salían), y los equipos solo conectaron con los datos móviles de un celular.
+
+Con la laptop conectada a **esa** red (no al Wi-Fi propio del equipo ni a un celular), desde la raíz del repo:
+
+```bash
+timeout 15 openssl s_client -connect mqtt.datamaq.com.ar:8883 -servername mqtt.datamaq.com.ar \
+  -CAfile isrg_root_x1.pem -no-CApath -no-CAstore \
+  -verify_hostname mqtt.datamaq.com.ar -verify_return_error -brief </dev/null
+echo "código de salida: $?"
+```
+
+| Resultado | Qué significa |
+|---|---|
+| `Verification: OK` y código `0` | La red deja salir al broker y el certificado valida desde la laptop |
+| Código `124` o error de conexión | No se llega al `8883`: comprobar que la laptop tenga internet y pedir a quien administra la red que permita la salida TCP `8883` a `mqtt.datamaq.com.ar` |
+| Conecta, pero falla la verificación | Hay algo en el medio (proxy o inspección TLS) o cambió el certificado: no configurar el equipo y avisar |
+
+- **El `1883` no sirve como prueba contra nuestro broker:** no está expuesto, así que falla desde cualquier red.
+  Si la red bloquea el `8883`, cambiar el equipo a `1883` no es una salida.
+- La prueba no cubre NTP (UDP `123`), que los equipos pueden necesitar para la hora; verificarlo aparte.
+- No prueba que el equipo acepte el certificado: eso se confirma con `--status` y en el log del broker.
+- Si la red no se puede abrir, resolverlo (otra red o salida propia) antes de apuntar el equipo.
 
 ---
 
@@ -67,6 +110,11 @@ python3 scripts/provision_device.py --profile datamaq --reboot
 El script **valida antes de enviar nada** y aborta si la combinación no puede funcionar
 (puerto 1883, TLS sin CA, o credenciales faltantes). También podés sobrescribir puntualmente:
 `--broker-host`, `--broker-port`, `--security`, `--mqtt-username`, `--mqtt-password`, `--mqtt-ca-file`.
+
+**Equipos lentos para guardar:** el script espera hasta 60 s por cada envío (las consultas, 10 s). Con 10 s, el primer
+envío a un PowermetSMART V5 quedó a medias; cuánto tarda el equipo no está medido. Si avisa que no hubo respuesta,
+**repetir el mismo comando completo** (el certificado CA se envía después de la configuración MQTT, así que puede
+haber quedado sin cargar). Para dar más tiempo: `--espera-s 120`.
 
 ### 2. Verificar el estado de conexión
 
