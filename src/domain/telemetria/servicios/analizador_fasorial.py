@@ -53,7 +53,8 @@ class DiagnosticoFasorialRed:
     diagnostico_general: str
     recomendacion_hardware: str
     secuencia_fases: str = SECUENCIA_NO_DETERMINADA
-    rotacion_correcta: bool = True
+    # None: no se pudo evaluar (faltan lecturas o TI). True solo si todas las fases con TI se evaluaron.
+    rotacion_correcta: bool | None = None
     alertas_fasoriales: tuple[str, ...] = ()
 
 
@@ -245,6 +246,19 @@ class AnalizadorFasorialService:
 
         return alertas_fasoriales, estado_r, estado_s, estado_t, anomalias
 
+    @staticmethod
+    def _fases_no_evaluables(
+        diagnosticos: tuple[EvaluacionRotacionFase, EvaluacionRotacionFase, EvaluacionRotacionFase],
+        fases_con_ti: list[str] | set[str] | None,
+    ) -> list[str]:
+        """Fases con TI en las que no se puede juzgar la rotación: sin lecturas, sin carga o TI en falla."""
+        vigiladas = {f.upper() for f in fases_con_ti} if fases_con_ti else {"R", "S", "T"}
+        return [
+            nombre
+            for nombre, d in zip("RST", diagnosticos, strict=True)
+            if nombre in vigiladas and (d.estado_ti != "CORRECTO" or not d.potencia_aparente_vectorial_va)
+        ]
+
     @classmethod
     def diagnosticar_lectura(
         cls,
@@ -278,6 +292,13 @@ class AnalizadorFasorialService:
         diag_s = replace(diag_s, estado_ti=estado_s)
         diag_t = replace(diag_t, estado_ti=estado_t)
 
+        no_evaluables = cls._fases_no_evaluables((diag_r, diag_s, diag_t), fases_con_ti)
+        rotacion_correcta: bool | None = True
+        if alertas_mf or anomalias:
+            rotacion_correcta = False
+        elif alertas_desc or no_evaluables:
+            rotacion_correcta = None
+
         if alertas_mf or alertas_desc:
             gen = "Anomalía crítica en cableado de Transformadores de Corriente (TIs): " + "; ".join(alertas_fasoriales)
             rec = "Revisar tablero eléctrico: verificar TIs en misma fase y conexiones de secundarios abiertos."
@@ -287,9 +308,15 @@ class AnalizadorFasorialService:
                 "Verificar físicamente el orden de bornes de tensión y polaridad de transformadores de corriente "
                 "en el medidor antes de intervenir la configuración."
             )
-        else:
+        elif rotacion_correcta:
             gen = "Fasores equilibrados y coherentes con carga trifásica normal."
             rec = "No se requiere intervención física en el cableado."
+        else:
+            gen = "No se puede evaluar el cableado ni afirmar que la carga sea normal."
+            rec = "Verificar que el medidor esté enviando lecturas con carga y que los TIs estén conectados."
+
+        if no_evaluables:
+            gen += f" Faltan datos para evaluar las fases: {', '.join(no_evaluables)}."
 
         return DiagnosticoFasorialRed(
             dispositivo_id=dispositivo_id,
@@ -300,6 +327,6 @@ class AnalizadorFasorialService:
             diagnostico_general=gen,
             recomendacion_hardware=rec,
             secuencia_fases=SECUENCIA_NO_DETERMINADA,
-            rotacion_correcta=len(alertas_mf) == 0 and len(anomalias) == 0,
+            rotacion_correcta=rotacion_correcta,
             alertas_fasoriales=tuple(alertas_fasoriales),
         )
