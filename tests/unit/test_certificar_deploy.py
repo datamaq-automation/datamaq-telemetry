@@ -482,3 +482,29 @@ def test_los_ciclos_son_uno_por_defecto_y_se_configuran(monkeypatch):
 
     with pytest.raises(SystemExit):
         parse_args(["--commit", "abc", "--ciclos", "0"])
+
+
+_PREFIJO_JOURNAL = "dic 05 07:00:00 vps uvicorn[123]: "
+
+
+@pytest.mark.parametrize(
+    ("linea", "es_error"),
+    [
+        # JSON de producción: "event" y "logger" van ANTES de "level".
+        ('{"event": "error_conexion_base_datos", "logger": "database", "level": "error"}', True),
+        ('{"codigo": "5", "event": "mqtt_error_conexion", "logger": "mqtt_listener", "level": "error"}', True),
+        ('{"event": "fatal: sin puerto", "logger": "uvicorn.error", "level": "critical"}', True),
+        ('{"event": "Application startup failed. Exiting.", "logger": "uvicorn.error", "level": "error"}', False),
+        ('{"event": "mqtt_reconexion_fallida", "error": "mqtt timeout", "level": "warning"}', False),
+        ('{"event": "Uvicorn running", "logger": "uvicorn.error", "level": "info"}', False),
+        # Formato consola y líneas que no son JSON: se conserva el criterio anterior.
+        ("ERROR:    (MQTT_LISTENER) mqtt_error_conexion", True),
+        ("ERROR: fallo de {database} sin JSON", True),
+    ],
+)
+def test_logs_recientes_detecta_errores_en_json_y_en_texto(linea, es_error):
+    salida = MagicMock(returncode=0, stdout=_PREFIJO_JOURNAL + linea + "\n", stderr="")
+    with patch("shutil.which", return_value="/bin/journalctl"), patch("subprocess.run", return_value=salida):
+        res = verificar_logs_recientes("svc", minutos=2)
+
+    assert res["ok"] is not es_error
