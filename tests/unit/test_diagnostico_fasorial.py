@@ -2,6 +2,8 @@
 
 from datetime import datetime, timezone
 
+import pytest
+
 from src.application.dtos.telemetria_dto import DiagnosticoFasesDispositivoDTO
 from src.application.mappers.telemetria_mapper import TelemetriaMapper
 from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
@@ -148,3 +150,35 @@ def test_la_secuencia_de_fases_no_se_afirma_sin_haberla_medido():
     assert diag.secuencia_fases == "NO_DETERMINADA"
     assert TelemetriaMapper.diagnostico_fasorial_to_dto(diag).secuencia_fases == "NO_DETERMINADA"
     assert DiagnosticoFasesDispositivoDTO.model_fields["secuencia_fases"].default == "NO_DETERMINADA"
+
+
+_OK = MedicionFase(Tension(220.0), Corriente(10.0), PotenciaActiva(2100.0), PotenciaReactiva(500.0))
+_SIN_DATOS = MedicionFase()
+_SIN_TI = MedicionFase(Tension(220.0), Corriente(0.0), PotenciaActiva(0.0), PotenciaReactiva(0.0))
+_CRUZADA = MedicionFase(Tension(220.0), Corriente(100.0), PotenciaActiva(5000.0), PotenciaReactiva(-25000.0))
+
+
+@pytest.mark.parametrize(
+    ("fases", "con_ti", "rotacion"),
+    [
+        ((_OK, _OK, _OK), None, True),
+        ((_SIN_DATOS, _SIN_DATOS, _SIN_DATOS), None, None),
+        ((_SIN_DATOS, _OK, _OK), None, None),
+        ((_SIN_TI, _OK, _OK), None, None),
+        ((_OK, _OK, _SIN_DATOS), ["R", "S"], True),  # T sin TI: no se evalúa
+        ((_CRUZADA, _OK, _OK), None, False),
+        ((_OK, _CRUZADA, _SIN_DATOS), None, False),  # una anomalía detectada manda sobre lo que falta
+    ],
+)
+def test_rotacion_correcta_solo_afirma_lo_que_se_puede_evaluar(fases, con_ti, rotacion):
+    lectura = LecturaInstantanea(None, "d", datetime.now(timezone.utc), *fases)
+
+    diag = AnalizadorFasorialService.diagnosticar_lectura("d", lectura, fases_con_ti=con_ti)
+    dto = TelemetriaMapper.diagnostico_fasorial_to_dto(diag)
+
+    assert diag.rotacion_correcta is rotacion
+    assert dto.rotacion_correcta is rotacion
+    afirma_normalidad = "equilibrados" in diag.diagnostico_general or "No se requiere" in diag.recomendacion_hardware
+    assert afirma_normalidad is (rotacion is True)
+    if any(f in (_SIN_DATOS, _SIN_TI) for f in fases[:2]):
+        assert "Faltan datos" in diag.diagnostico_general

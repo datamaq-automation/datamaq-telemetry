@@ -14808,9 +14808,15 @@
             "default": "NO_DETERMINADA"
           },
           "rotacion_correcta": {
-            "type": "boolean",
-            "title": "Rotacion Correcta",
-            "default": true
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotacion Correcta"
           },
           "alertas_fasoriales": {
             "items": {

@@ -290,6 +290,6 @@ class TelemetriaMapper:
                 "T": fase_t_dto,
             },
             secuencia_fases=diag.secuencia_fases,
-            rotacion_correcta=getattr(diag, "rotacion_correcta", True),
+            rotacion_correcta=diag.rotacion_correcta,
             alertas_fasoriales=list(getattr(diag, "alertas_fasoriales", ())),
         )
