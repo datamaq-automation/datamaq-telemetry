@@ -6,8 +6,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from sqlalchemy import create_engine
 
 from tests.helpers import mysql as ayuda_mysql
+from tests.helpers.mysql import solo_conectar_a
 
 RAIZ = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = RAIZ / "scripts" / "setup_ci_mysql.sh"
@@ -157,3 +159,17 @@ def test_el_gauntlet_tolera_un_env_test_sin_la_variable(tmp_path: Path):
 def test_el_workflow_no_vuelca_las_credenciales_al_entorno_de_actions():
     # GITHUB_ENV se imprime en el log de cada paso: la URL con la clave quedaría a la vista.
     assert ".env.test" not in (RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "otra",
+    [
+        "mysql+pymysql://root@127.0.0.1:3306/datamaq_telemetry",
+        "mysql+pymysql://ci_test@127.0.0.1:3306/otra",
+        "mysql+pymysql://ci_test@10.0.0.9:3306/datamaq_ci",
+    ],
+)
+def test_no_deja_conectar_si_la_url_efectiva_no_es_la_de_test(otra: str):
+    with solo_conectar_a("mysql+pymysql://ci_test@127.0.0.1:3306/datamaq_ci"):
+        with pytest.raises(AssertionError, match="URL efectiva"):
+            create_engine(otra).connect()

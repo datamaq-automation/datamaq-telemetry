@@ -9,7 +9,9 @@ from sqlalchemy.dialects import mysql, sqlite
 from src.infrastructure.sqlalchemy.types import UtcDateTime, UtcDateTimeMs
 
 _RAIZ = Path(__file__).resolve().parents[2]
-_PATRON_SQL_MYSQL = re.compile(r"\b(CONVERT_TZ|UNIX_TIMESTAMP|mysql_insert)\b|dialects\.mysql|mysql\.DATETIME")
+_PATRON_SQL_MYSQL = re.compile(
+    r"\b(CONVERT_TZ|UNIX_TIMESTAMP|mysql_insert|PARTITION)\b|dialects\.mysql|mysql\.DATETIME"
+)
 
 
 def test_with_variant_y_utc_datetime_compilan_para_mysql_y_sqlite() -> None:
