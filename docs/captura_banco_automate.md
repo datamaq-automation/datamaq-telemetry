@@ -1,9 +1,12 @@
-# Captura de banco del Automate 24V-4M
+# Captura MQTT del Automate 24V-4M
 
 Objetivo: ver **qué publica de verdad** el equipo (tópicos y formato) antes de adaptar la ingesta
 (issue #540). El manual no define `inst/io`, que es lo que la ingesta espera hoy.
 
-No toca producción: el broker es descartable y corre en la estación. El equipo, la estación y el cable
+Hay dos formas: en la mesa (secciones 1 a 3) o, si el equipo ya está instalado y publicando en otro broker,
+en remoto (sección 5).
+
+En la mesa no toca producción: el broker es descartable y corre en la estación. El equipo, la estación y el cable
 tienen que estar en la misma red local.
 
 ## 1. Arrancar la captura (estación)
@@ -63,3 +66,25 @@ equipo: no pegarlo en Issues ni subirlo al repo.
 Al terminar, restaurar la configuración MQTT o dejar la definitiva.
 
 La mesa **no** prueba TLS: que el equipo acepte nuestro certificado en el puerto 8883 se verifica aparte.
+
+## 5. Captura remota (equipo ya instalado), solo lectura
+
+Se suscribe con TLS al broker donde el equipo publica hoy, sin tocar el equipo ni visitar la planta. La corre
+quien tiene las credenciales; usar solo un acceso propio y permitido por el proveedor del broker.
+
+```bash
+.venv/bin/python scripts/captura_banco_automate.py \
+  --remoto mqtt.powermeter.com.ar --topico 'auto24v4m/<MAC SIN DOS PUNTOS>/#'
+```
+
+- Usuario y clave: los pide por terminal, o se toman de `CAPTURA_MQTT_USUARIO` y `CAPTURA_MQTT_CLAVE`. No van
+  como argumento, no se guardan y no se imprimen. Con variables de entorno, no dejarlas en el historial.
+- Puerto 8883 por defecto (`--puerto`). Si el broker usa una CA propia, `--ca archivo.pem`. No hay modo sin
+  verificar el certificado.
+- El tópico debe nombrar el equipo: se rechazan comodines que alcancen a otros.
+- El script no publica nada. Usa un identificador de cliente al azar, así no desconecta al equipo.
+- Cortar con Ctrl+C. Dejarlo correr con la máquina en producción y anotar el conteo real para comparar.
+
+Límites: solo se ve lo que el equipo publica durante la captura. `data/add` aparece al cambiar el diagrama,
+`rt/io` solo mientras alguien tenga abierta la vista en tiempo real, y un broker que no permita una segunda
+conexión con las mismas credenciales rechazará la suscripción.
