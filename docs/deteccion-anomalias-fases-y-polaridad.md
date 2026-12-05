@@ -65,6 +65,18 @@ $$\text{Si } (I_k > 10\text{ A}) \land (|FP_k| < 0.40) \land (|FP_{promedio\_otr
 
 ---
 
+## `rotacion_correcta` en `diagnostico-fases` (#526)
+
+Se refiere a la asociación de cada TI con su tensión, no a la secuencia de la red.
+
+- `false`: se detectó una anomalía (TIs en la misma fase, desfasaje cruzado o carga puramente capacitiva).
+- `null`: sin anomalía detectada, pero alguna fase con TI no se puede evaluar (sin lecturas, sin carga, TI
+  desconectado o potencia invertida). El diagnóstico dice qué fases faltan.
+- `true`: todas las fases con TI tienen potencia y ninguna regla detectó una anomalía. Es ausencia de indicios, no una
+  verificación en sitio: las reglas solo marcan un desfasaje con factor de potencia menor a 0,80 (0,50 en la fase T).
+
+---
+
 ## 3. Detección de Secuencia y Orden de Fases ($R-S-T$ vs $R-T-S$)
 
 > **Estado actual (#526): la secuencia NO se determina.** `diagnostico-fases` informa `secuencia_fases="NO_DETERMINADA"`
