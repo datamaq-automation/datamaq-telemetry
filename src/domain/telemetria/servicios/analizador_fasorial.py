@@ -8,6 +8,10 @@ from datetime import datetime, timezone
 
 from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
 
+# Los medidores envían módulos y potencias por fase, no los ángulos entre tensiones: la secuencia no se
+# puede determinar con esos datos (los 0/-120/+120 que usa este servicio son un supuesto, no una medición).
+SECUENCIA_NO_DETERMINADA = "NO_DETERMINADA"
+
 
 @dataclass(frozen=True)
 class EvaluacionRotacionFase:
@@ -48,7 +52,7 @@ class DiagnosticoFasorialRed:
     fase_t: EvaluacionRotacionFase
     diagnostico_general: str
     recomendacion_hardware: str
-    secuencia_fases: str = "DIRECTA"
+    secuencia_fases: str = SECUENCIA_NO_DETERMINADA
     rotacion_correcta: bool = True
     alertas_fasoriales: tuple[str, ...] = ()
 
@@ -295,7 +299,7 @@ class AnalizadorFasorialService:
             fase_t=diag_t,
             diagnostico_general=gen,
             recomendacion_hardware=rec,
-            secuencia_fases="DIRECTA",
+            secuencia_fases=SECUENCIA_NO_DETERMINADA,
             rotacion_correcta=len(alertas_mf) == 0 and len(anomalias) == 0,
             alertas_fasoriales=tuple(alertas_fasoriales),
         )

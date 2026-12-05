@@ -2,6 +2,8 @@
 
 from datetime import datetime, timezone
 
+from src.application.dtos.telemetria_dto import DiagnosticoFasesDispositivoDTO
+from src.application.mappers.telemetria_mapper import TelemetriaMapper
 from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
 from src.domain.telemetria.servicios.analizador_fasorial import AnalizadorFasorialService
 from src.domain.telemetria.value_objects import Corriente, PotenciaActiva, PotenciaReactiva, Tension
@@ -128,3 +130,21 @@ def test_analizador_fasorial_detecta_banco_capacitores_en_vacio():
     )
     diag = AnalizadorFasorialService.diagnosticar_lectura("trafo-banco", lectura, fases_con_ti=["R", "S"])
     assert any("Carga puramente capacitiva" in a for a in diag.alertas_fasoriales)
+
+
+def test_la_secuencia_de_fases_no_se_afirma_sin_haberla_medido():
+    """#526: los medidores solo envían módulos y potencias por fase; no hay ángulos entre tensiones."""
+    lectura = LecturaInstantanea(
+        id=None,
+        dispositivo_id="dev-test",
+        registrado_en=datetime.now(timezone.utc),
+        fase_r=MedicionFase(),
+        fase_s=MedicionFase(),
+        fase_t=MedicionFase(),
+    )
+
+    diag = AnalizadorFasorialService.diagnosticar_lectura("dev-test", lectura)
+
+    assert diag.secuencia_fases == "NO_DETERMINADA"
+    assert TelemetriaMapper.diagnostico_fasorial_to_dto(diag).secuencia_fases == "NO_DETERMINADA"
+    assert DiagnosticoFasesDispositivoDTO.model_fields["secuencia_fases"].default == "NO_DETERMINADA"

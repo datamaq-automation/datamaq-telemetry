@@ -14805,7 +14805,7 @@
           "secuencia_fases": {
             "type": "string",
             "title": "Secuencia Fases",
-            "default": "DIRECTA"
+            "default": "NO_DETERMINADA"
           },
           "rotacion_correcta": {
             "type": "boolean",
