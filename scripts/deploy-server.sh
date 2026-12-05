@@ -296,7 +296,9 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
     escapar_cnf() { local v=${1//\\/\\\\}; printf '"%s"' "${v//\"/\\\"}"; }
     printf '[client]\nuser=%s\npassword=%s\nhost=%s\n' \
         "$(escapar_cnf "$DB_USER")" "$(escapar_cnf "$DB_PASSWORD")" "$(escapar_cnf "$DB_HOST")" > "$MYCNF"
-    BACKUP_DIR="${DEPLOY_BACKUP_DIR:-/tmp/datamaq-telemetry-pre-migracion}"
+    # Persistente: en /tmp, systemd-tmpfiles borraba los dumps a los 10 días (datamaq#221). Va en un
+    # subdirectorio propio para no cambiar los permisos de `backups/` (en .gitignore), que puede ser compartido.
+    BACKUP_DIR="${DEPLOY_BACKUP_DIR:-$PWD/backups/pre-migracion}"
     # Cada dump es la base completa (usuarios, hashes, tokens OAuth) y el VPS tiene otros usuarios locales (#17).
     # `install -d -m` también corrige el modo de un directorio que ya existía en 755.
     install -d -m 700 "$BACKUP_DIR"
