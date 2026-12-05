@@ -228,18 +228,43 @@ install -m 600 /dev/null "$DEPS_ANTERIORES"
 ./.venv/bin/pip freeze > "$DEPS_ANTERIORES" 2>/dev/null || true
 
 # Configurar credenciales DB desde .env si existe
+# Lee el valor como lo lee la aplicación (python-dotenv), sin recortar caracteres: comillas externas y sus escapes,
+# o, sin comillas, todo salvo los bordes en blanco y un comentario ` #...`. $1: clave.
+leer_env() {
+    local valor dobles simples
+    dobles='^"(([^"\\]|\\.)*)"'
+    simples="^'(([^'\\\\]|\\\\.)*)'"
+    valor=$(grep -E "^$1=" .env | tail -n 1 | cut -d= -f2-) || true
+    valor=${valor%$'\r'}
+    valor=${valor#"${valor%%[![:space:]]*}"}
+    if [[ $valor =~ $dobles ]]; then
+        printf '%s' "${BASH_REMATCH[1]}" | sed -E 's/\\([\\"])/\1/g'
+    elif [[ $valor =~ $simples ]]; then
+        printf '%s' "${BASH_REMATCH[1]}" | sed -E "s/\\\\([\\\\'])/\\1/g"
+    else
+        printf '%s' "$valor" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//'
+    fi
+}
+
+# Valor entre comillas para un archivo de opciones de MySQL (igual que deploy-server.sh).
+escapar_cnf() {
+    local v=${1//\\/\\\\}
+    printf '"%s"' "${v//\"/\\\"}"
+}
+
 DB_NAME=""
 MYCNF=""
 if [ -f ".env" ]; then
-    DB_NAME=$(grep -E '^DB_NAME=' .env | cut -d= -f2- | tr -d ' "\r' || echo "")
-    DB_USER=$(grep -E '^DB_USER=' .env | cut -d= -f2- | tr -d ' "\r' || echo "")
-    DB_PASS=$(grep -E '^DB_PASSWORD=' .env | cut -d= -f2- | tr -d ' "\r' || echo "")
-    DB_HOST=$(grep -E '^DB_HOST=' .env | cut -d= -f2- | tr -d ' "\r' || echo "127.0.0.1")
+    DB_NAME=$(leer_env DB_NAME)
+    DB_USER=$(leer_env DB_USER)
+    DB_PASS=$(leer_env DB_PASSWORD)
+    DB_HOST=$(leer_env DB_HOST)
 
     if [ -n "$DB_NAME" ] && [ -n "$DB_USER" ]; then
         MYCNF=$(mktemp "$DEPLOY_DIR/.my.cnf.XXXXXX")
         chmod 600 "$MYCNF"
-        printf '[client]\nuser="%s"\npassword="%s"\nhost="%s"\n' "$DB_USER" "$DB_PASS" "$DB_HOST" > "$MYCNF"
+        printf '[client]\nuser=%s\npassword=%s\nhost=%s\n' \
+            "$(escapar_cnf "$DB_USER")" "$(escapar_cnf "$DB_PASS")" "$(escapar_cnf "${DB_HOST:-127.0.0.1}")" >"$MYCNF"
     fi
 fi
 
