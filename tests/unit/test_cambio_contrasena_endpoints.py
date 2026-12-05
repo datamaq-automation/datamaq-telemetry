@@ -160,7 +160,9 @@ def test_codigo_ya_usado_no_sirve_de_nuevo(cliente, email):
 def test_base_guarda_solo_el_hash_del_codigo(cliente, email, db):
     _solicitar(cliente)
     fila = db.query(CambioContraseniaValidacionModel).one()
-    assert email.codigos[0][1] not in fila.codigo_hash
+    # Igualdad y no subcadena: 4 dígitos aparecen por azar dentro de un hash hexadecimal.
+    guardado = [str(getattr(fila, columna.key)) for columna in fila.__table__.columns]
+    assert email.codigos[0][1] not in guardado
     assert len(fila.codigo_hash) == 64
 
 
