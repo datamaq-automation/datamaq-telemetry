@@ -119,7 +119,7 @@ def test_el_alta_crea_automate_y_maquina_en_la_base_sintetica(fabrica_sesiones, 
 
     automate = db.query(DeviceModel).filter(DeviceModel.device_uid == AUTOMATE_ID).one()
     assert automate.model == "Automate24V4M"
-    maquina = db.query(MachineModel).filter(MachineModel.name == "Confeccionadora de Bolsas").one()
+    maquina = db.query(MachineModel).filter(MachineModel.name == "Línea de producción").one()
     assert float(maquina.on_threshold_w) == 100.0  # el umbral de marcha se aplica con la actualización del alta
 
 
@@ -128,7 +128,7 @@ def test_el_alta_es_idempotente(fabrica_sesiones, db: Session) -> None:
     _alta(fabrica_sesiones)
 
     assert db.query(DeviceModel).filter(DeviceModel.device_uid == AUTOMATE_ID).count() == 1
-    assert db.query(MachineModel).filter(MachineModel.name == "Confeccionadora de Bolsas").count() == 1
+    assert db.query(MachineModel).filter(MachineModel.name == "Línea de producción").count() == 1
 
 
 def test_dry_run_no_escribe_nada(fabrica_sesiones, db: Session) -> None:

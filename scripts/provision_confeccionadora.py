@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Script de aprovisionamiento rápido para la Planta y Confeccionadora de Bolsas en la VPS.
+"""Alta rápida de planta, Smart Plus, Automate y la máquina o línea que mide el Smart Plus.
+
+Una línea (varias máquinas con un solo punto de medición) se da de alta como una máquina única.
 
 Uso:
-  python3 scripts/provision_confeccionadora.py \
-      --smartplus-mac AABBCCDDEEFF \
-      --automate-id 112233445566 \
-      [--org "Cliente Confecciones"] \
-      [--planta "Planta Principal"] \
-      [--maquina "Confeccionadora de Bolsas"]
+  python3 scripts/provision_confeccionadora.py \\
+      --smartplus-mac AABBCCDDEEFF \\
+      --automate-id 112233445566 \\
+      [--org "Cliente Confecciones"] \\
+      [--planta "Planta Principal"] \\
+      [--maquina "Línea de producción"] \\
+      [--umbral-marcha-w 100] \\
+      [--dry-run]
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -39,6 +44,9 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (  # noqa: E402
 from src.infrastructure.yaml.repositories.organizaciones_repository import (  # noqa: E402
     YamlOrganizacionesRepository,
 )
+
+MAQUINA_POR_DEFECTO = "Línea de producción"
+UMBRAL_MARCHA_W_POR_DEFECTO = 100.0
 
 
 def _normalizar_mac(mac: str) -> str:
@@ -74,21 +82,56 @@ def _asignar_planta_si_falta(use_case_devs: Any, dev: Any, planta_id: str, dry_r
     print(f"[+] Equipo {dev.device_uid.valor} auto-registrado sin planta: planta asignada")
 
 
+def _salir(mensaje: str) -> None:
+    print(f"[!] {mensaje}", file=sys.stderr)
+    sys.exit(1)
+
+
+def _revisar_maquina(repo_devs: Any, repo_maquinas: Any, smartplus_mac: str, org_id: str, nombre: str) -> Any:
+    """La máquina ya vinculada al medidor, o None. Corta antes de escribir si el nombre y el medidor no concuerdan."""
+    medidor = repo_devs.obtener_por_uid(MacAddress(_normalizar_mac(smartplus_mac)))
+    propia = repo_maquinas.obtener_por_dispositivo_id(medidor.id) if medidor else None
+    if propia is not None:
+        if propia.nombre != nombre:
+            _salir(f"El medidor ya mide la máquina '{propia.nombre}'. Repetí con --maquina '{propia.nombre}'.")
+        return propia
+    if any(m.nombre == nombre for m in repo_maquinas.listar(organizacion_id=org_id)):
+        _salir(f"La máquina '{nombre}' ya existe vinculada a otro equipo. Revisá la MAC del Smart Plus.")
+    return None
+
+
+def _ajustar_umbral(use_case_maquinas: Any, maquina: Any, umbral_w: float | None, dry_run: bool) -> None:
+    """Sin umbral indicado se respeta el que haya (puede estar calibrado); si falta, va el de defecto."""
+    nuevo = umbral_w
+    if nuevo is None:
+        nuevo = UMBRAL_MARCHA_W_POR_DEFECTO if maquina.umbral_marcha_w is None else maquina.umbral_marcha_w
+    if maquina.umbral_marcha_w == nuevo:
+        print(f"[=] Máquina existente: '{maquina.nombre}' ({maquina.id}), umbral de marcha {nuevo:g} W")
+    elif dry_run:
+        print(f"[DRY] Cambiaría el umbral de marcha de '{maquina.nombre}' a {nuevo:g} W")
+    else:
+        use_case_maquinas.actualizar_maquina(maquina.id, MaquinaUpdateDTO.model_validate({"umbral_marcha_w": nuevo}))
+        print(f"[+] Umbral de marcha de '{maquina.nombre}': {nuevo:g} W")
+
+
 def provisionar_planta_y_maquina(
     smartplus_mac: str,
     automate_id: str,
     org_nombre: str = "Cliente Confecciones",
     planta_nombre: str = "Planta Principal",
-    maquina_nombre: str = "Confeccionadora de Bolsas",
+    maquina_nombre: str = MAQUINA_POR_DEFECTO,
     dry_run: bool = False,
     session_factory: Callable[[], Session] | None = None,
     repo_orgs: Any = None,
+    umbral_marcha_w: float | None = None,
 ) -> None:
     """Alta de planta, Smart Plus, Automate y máquina. Idempotente.
 
     `session_factory` y `repo_orgs` se inyectan en las pruebas. Por defecto, la base de la configuración y el
     YAML de organizaciones: en producción no se pasan.
     """
+    if umbral_marcha_w is not None and not (math.isfinite(umbral_marcha_w) and umbral_marcha_w > 0):
+        _salir("El umbral de marcha tiene que ser un número de watts mayor que cero.")
     session_factory = session_factory or get_session_factory()
     db = session_factory()
     try:
@@ -119,6 +162,7 @@ def provisionar_planta_y_maquina(
         planta_id = planta.id
         print(f"[=] Organización '{org_nombre}' ({org_id}) y planta '{planta_nombre}' ({planta_id}) en YAML")
         _exigir_planta_libre_o_propia(repo_devs, [smartplus_mac, automate_id], planta_id)
+        maq = _revisar_maquina(repo_devs, repo_maquinas, smartplus_mac, org_id, maquina_nombre)
         if not dry_run:
             # Filas espejo: anclas de FK para devices.facility_id / users.organization_id
             if db.query(OrganizationModel).filter(OrganizationModel.id == org_id).first() is None:
@@ -173,39 +217,42 @@ def provisionar_planta_y_maquina(
                 aut_dev_id = aut_creado.id
                 print(f"[+] Automate registrado: ID {aut_mac_norm} ({aut_dev_id})")
 
-        # 5. Máquina Confeccionadora de Bolsas (asociada al Smart Plus)
-        maquinas = repo_maquinas.listar()
-        maq = next((m for m in maquinas if m.nombre == maquina_nombre), None)
+        # 5. Máquina o línea (asociada al Smart Plus)
+        umbral_w = UMBRAL_MARCHA_W_POR_DEFECTO if umbral_marcha_w is None else umbral_marcha_w
         if maq:
-            print(f"[=] Máquina existente: '{maquina_nombre}' ({maq.id})")
+            _ajustar_umbral(use_case_maquinas, maq, umbral_marcha_w, dry_run)
+        elif dry_run:
+            print(f"[DRY] Crearía Máquina '{maquina_nombre}' con umbral de marcha {umbral_w:g} W")
         else:
-            if dry_run:
-                print(f"[DRY] Crearía Máquina '{maquina_nombre}'")
-            else:
-                maq_dto = MaquinaCreateDTO(
-                    nombre=maquina_nombre,
-                    dispositivo_id=sp_dev_id,
-                )
-                nueva_maq = use_case_maquinas.registrar_maquina(maq_dto, organizacion_id=org_id)
-                # El umbral no va en el DTO de alta: se aplica con la actualización.
-                nueva_maq = use_case_maquinas.actualizar_maquina(
-                    nueva_maq.id, MaquinaUpdateDTO.model_validate({"umbral_marcha_w": 100.0})
-                )
-                print(f"[+] Máquina creada: '{maquina_nombre}' ({nueva_maq.id}) vinculada a Smart Plus {sp_mac_norm}")
+            maq_dto = MaquinaCreateDTO(nombre=maquina_nombre, dispositivo_id=sp_dev_id)
+            nueva_maq = use_case_maquinas.registrar_maquina(maq_dto, organizacion_id=org_id)
+            # El umbral no va en el DTO de alta: se aplica con la actualización.
+            use_case_maquinas.actualizar_maquina(
+                nueva_maq.id, MaquinaUpdateDTO.model_validate({"umbral_marcha_w": umbral_w})
+            )
+            print(
+                f"[+] Máquina creada: '{maquina_nombre}' ({nueva_maq.id}) vinculada a Smart Plus {sp_mac_norm}, "
+                f"umbral de marcha {umbral_w:g} W"
+            )
 
-        print("[OK] Alta y aprovisionamiento de Planta y Confeccionadora completados con éxito.")
+        print("[OK] Alta y aprovisionamiento de planta y máquina completados con éxito.")
 
     finally:
         db.close()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Alta rápida de Planta, Confeccionadora, SmartPlus y Automate")
+    parser = argparse.ArgumentParser(description="Alta rápida de planta, SmartPlus, Automate y máquina o línea")
     parser.add_argument("--smartplus-mac", required=True, help="MAC address del Smart Plus (ej: AABBCCDDEEFF)")
     parser.add_argument("--automate-id", required=True, help="ID/MAC address del Automate 24V-4M (ej: 112233445566)")
     parser.add_argument("--org", default="Cliente Confecciones", help="Nombre de la Organización")
     parser.add_argument("--planta", default="Planta Principal", help="Nombre de la Planta")
-    parser.add_argument("--maquina", default="Confeccionadora de Bolsas", help="Nombre de la Máquina")
+    parser.add_argument("--maquina", default=MAQUINA_POR_DEFECTO, help="Nombre de la máquina o línea que se mide")
+    parser.add_argument(
+        "--umbral-marcha-w",
+        type=float,
+        help=f"Potencia desde la que se considera en marcha. Alta nueva: {UMBRAL_MARCHA_W_POR_DEFECTO:g} W",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Simular sin escribir en la base de datos")
 
     args = parser.parse_args()
@@ -216,6 +263,7 @@ def main() -> None:
         planta_nombre=args.planta,
         maquina_nombre=args.maquina,
         dry_run=args.dry_run,
+        umbral_marcha_w=args.umbral_marcha_w,
     )
 
 
