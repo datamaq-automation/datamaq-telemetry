@@ -185,6 +185,6 @@ class DiagnosticoFasesDispositivoDTO(BaseModel):
     diagnostico_general: str
     recomendacion_hardware: str
     fases: dict[str, DiagnosticoFaseDTO] | None = None
-    secuencia_fases: str = "DIRECTA"
+    secuencia_fases: str = "NO_DETERMINADA"
     rotacion_correcta: bool = True
     alertas_fasoriales: list[str] = []
