@@ -148,6 +148,15 @@ def setup_logging() -> None:
     root_logger.handlers.clear()
     root_logger.addHandler(handler)
 
+    # uvicorn configura handlers propios antes de importar la app: sus registros (entre ellos el traceback
+    # de toda excepción no atrapada) salían sin pasar por el sanitizador (#348). Sin handlers propios
+    # propagan al root. Un logger sin handlers se deja como está (`--no-access-log`).
+    for nombre in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        logger_uvicorn = logging.getLogger(nombre)
+        if logger_uvicorn.handlers:
+            logger_uvicorn.handlers.clear()
+            logger_uvicorn.propagate = True
+
     # Silenciar logs excesivamente verbosos de librerías externas
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING if not settings.DEBUG else logging.INFO)
     logging.getLogger("watchfiles").setLevel(logging.WARNING)
