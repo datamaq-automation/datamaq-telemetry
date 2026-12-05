@@ -21249,6 +21249,31 @@
       },
       "Settings": {
         "properties": {
+          "AUTOMATE_DESVIO_MAX_S": {
+            "type": "number",
+            "title": "Automate Desvio Max S",
+            "default": 5.0
+          },
+          "AUTOMATE_TZ": {
+            "type": "string",
+            "title": "Automate Tz",
+            "default": "UTC"
+          },
+          "AUTOMATE_VARIABLE_TOTAL": {
+            "type": "integer",
+            "title": "Automate Variable Total",
+            "default": 101
+          },
+          "AUTOMATE_VARIABLE_DIARIO": {
+            "type": "integer",
+            "title": "Automate Variable Diario",
+            "default": 105
+          },
+          "AUTOMATE_VARIABLES_DIGITALES": {
+            "type": "string",
+            "title": "Automate Variables Digitales",
+            "default": ""
+          },
           "DB_HOST": {
             "type": "string",
             "title": "Db Host",
@@ -21453,16 +21478,6 @@
             "type": "integer",
             "title": "Mqtt Buffer Max Size",
             "default": 1000
-          },
-          "AUTOMATE_DESVIO_MAX_S": {
-            "type": "number",
-            "title": "Automate Desvio Max S",
-            "default": 5.0
-          },
-          "AUTOMATE_TZ": {
-            "type": "string",
-            "title": "Automate Tz",
-            "default": "UTC"
           },
           "MQTT_RETRY_BACKOFF_BASE_S": {
             "type": "number",
