@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from sqlalchemy import create_engine
 
 from tests.helpers import mysql as ayuda_mysql
@@ -173,3 +174,11 @@ def test_no_deja_conectar_si_la_url_efectiva_no_es_la_de_test(otra: str):
     with solo_conectar_a("mysql+pymysql://ci_test@127.0.0.1:3306/datamaq_ci"):
         with pytest.raises(AssertionError, match="URL efectiva"):
             create_engine(otra).connect()
+
+
+@pytest.mark.parametrize("workflow", ["ci.yml", "ci-nightly.yml"])
+def test_el_workflow_exige_mysql_solo_si_la_variable_del_repo_lo_pide(workflow: str):
+    jobs = yaml.safe_load((RAIZ / ".github" / "workflows" / workflow).read_text(encoding="utf-8"))["jobs"]
+    entorno = [j["env"] for j in jobs.values() if "MYSQL_TEST_OBLIGATORIO" in j.get("env", {})]
+
+    assert [e["MYSQL_TEST_OBLIGATORIO"] for e in entorno] == ["${{ vars.MYSQL_TEST_OBLIGATORIO || '0' }}"]
