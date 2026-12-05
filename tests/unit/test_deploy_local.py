@@ -486,3 +486,19 @@ def test_si_no_puede_comparar_no_lo_da_por_limpio(local_deploy: _LocalDeployFixt
 
     assert r.returncode == 0, r.stderr
     assert _informe_valido(destino)["paquetes_fuera_del_lock"] is None
+
+
+@pytest.mark.parametrize(("entorno", "rama"), [("produccion", "main"), ("staging", "develop")])
+def test_rechaza_un_tag_fuera_de_la_rama_del_entorno(local_deploy: _LocalDeployFixture, entorno: str, rama: str):
+    if rama != "main":
+        local_deploy._git("branch", rama)
+    local_deploy._git("checkout", "-b", "tematica")
+    local_deploy._git("commit", "--allow-empty", "-m", "sin mergear")
+    local_deploy._git("tag", "v2026.12.01")
+    local_deploy._git("checkout", "main")
+
+    r = local_deploy.correr("v2026.12.01", "--entorno", entorno)
+
+    assert r.returncode == 1
+    assert f"no pertenece a la rama base autorizada '{rama}'" in r.stderr
+    assert local_deploy.llamadas == []
