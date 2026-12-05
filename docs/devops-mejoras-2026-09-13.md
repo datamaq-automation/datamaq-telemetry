@@ -124,7 +124,7 @@ de conectarlo: mensaje de prueba entregado (`ok: true`) al chat privado de Agust
 
 `scripts/deploy-server.sh` cambió de "migrar con el servicio corriendo, después reiniciar" a:
 
-1. `mysqldump --add-drop-table` de toda la base a `/tmp/datamaq-telemetry-pre-migracion/`
+1. `mysqldump --add-drop-table` de toda la base a `/tmp/datamaq-telemetry-pre-migracion/` (desde datamaq#221: `<árbol>/backups/pre-migracion/`)
    (retención corta: los últimos 5 dumps, solo para el rollback inmediato de este deploy — no
    reemplaza el backup diario con retención larga fuera del VPS de D-6).
 2. **Detener el servicio antes de `alembic upgrade head`** — antes migraba con el proceso vivo,

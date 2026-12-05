@@ -19,7 +19,7 @@ Complementa `docs/deploy.md` (procedimiento general) con lo **específico de est
 
 2. **Datos maestros:** `deploy-server.sh` hace `git -C data pull --ff-only`, que trae todo `origin/main` de `datamaq-data`. Revisar antes `git log` de ese remoto contra el de la VPS (ver `AGENTS.md`, "Datos maestros").
 
-3. **Respaldo persistente:** el dump pre-migración va por defecto a `/tmp/datamaq-telemetry-pre-migracion`. Definir `DEPLOY_BACKUP_DIR` apuntando a un directorio persistente.
+3. **Respaldo persistente:** el dump pre-migración va por defecto a `<árbol>/backups/pre-migracion` (se conservan los 5 más nuevos). `DEPLOY_BACKUP_DIR` permite otro directorio persistente; no usar `/tmp`, que se limpia solo. El usuario del deploy tiene que ser dueño del directorio.
 
 ## 2. Deploy
 
