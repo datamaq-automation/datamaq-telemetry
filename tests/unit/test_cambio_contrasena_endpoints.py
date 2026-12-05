@@ -19,7 +19,8 @@ from src.infrastructure.fastapi.dependencies import get_email_service, get_setti
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import Settings
 from src.infrastructure.sqlalchemy.database import get_db_session
-from src.infrastructure.sqlalchemy.models import Base, CambioContraseniaValidacionModel, UserModel
+from src.infrastructure.sqlalchemy.models import CambioContraseniaValidacionModel, UserModel
+from tests.helpers.esquema import crear_esquema
 
 PASSWORD_ACTUAL = "ActualPass1"
 PASSWORD_NUEVA = "NuevaPass22"
@@ -45,7 +46,7 @@ class EmailSimulado:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     session.add(
         UserModel(

@@ -27,7 +27,13 @@ def upgrade() -> None:
     if not inspector.has_table("telemetria_anomalias"):
         op.create_table(
             "telemetria_anomalias",
-            sa.Column("id", sa.BigInteger(), nullable=False, primary_key=True, autoincrement=True),
+            sa.Column(
+                "id",
+                sa.BigInteger().with_variant(sa.Integer(), "sqlite"),  # BIGINT no se autoincrementa en SQLite (#387)
+                nullable=False,
+                primary_key=True,
+                autoincrement=True,
+            ),
             sa.Column("device_id", sa.String(36), nullable=False),
             sa.Column("recorded_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column(

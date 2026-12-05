@@ -6,16 +6,16 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.domain.asistente.entities import MensajeAsistente, RegistroClasificacionIntencion
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.asistente_repository import (
     MySQLConversacionesAsistenteRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     SessionLocal = sessionmaker(bind=engine)
     session = SessionLocal()
     try:

@@ -8,10 +8,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.domain.auth.entities import DispositivoConfiable, ahora_utc
-from src.infrastructure.sqlalchemy.models import Base, UserModel
+from src.infrastructure.sqlalchemy.models import UserModel
 from src.infrastructure.sqlalchemy.repositories.dispositivos_confiables_repository import (
     MySQLDispositivosConfiablesRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 USUARIO_ID = "user-1"
 OTRO_USUARIO_ID = "user-2"
@@ -20,7 +21,7 @@ OTRO_USUARIO_ID = "user-2"
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     session.add(UserModel(id=USUARIO_ID, username="operador1", password_hash="hash"))
     session.add(UserModel(id=OTRO_USUARIO_ID, username="operador2", password_hash="hash"))

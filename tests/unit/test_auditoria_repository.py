@@ -8,14 +8,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.domain.auditoria.entities import RegistroAuditoria
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.auditoria_repository import MySQLAuditoriaRepository
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture()
 def db_session() -> Iterator[Session]:
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session_factory = sessionmaker(bind=engine)
     session = session_factory()
     try:

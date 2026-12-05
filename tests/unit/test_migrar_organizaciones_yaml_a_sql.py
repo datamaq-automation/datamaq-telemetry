@@ -10,10 +10,10 @@ from scripts.migrar_organizaciones_yaml_a_sql import (
 )
 from scripts.verificar_paridad_organizaciones import verificar_paridad
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     FacilityModel,
     OrganizationModel,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def db_session():
     engine = create_engine("sqlite:///:memory:")
     with engine.connect() as conn:
         conn.exec_driver_sql("PRAGMA foreign_keys = ON")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     with Session(engine) as session:
         # Sembrar dispositivos para satisfacer la FK facility_device_layouts.device_id y activos_unifilar.device_id -> devices.id
         from src.infrastructure.sqlalchemy.models import DeviceModel

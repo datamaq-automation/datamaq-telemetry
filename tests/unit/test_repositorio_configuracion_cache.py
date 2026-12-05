@@ -7,6 +7,7 @@ from src.application.services.repositorio_configuracion_dispositivo import (
     ConfiguracionCalibracionDispositivo,
     RepositorioConfiguracionDispositivo,
 )
+from tests.helpers.esquema import crear_esquema
 
 MAC = "D4:8C:49:F0:35:A8"
 CONFIG = ConfiguracionCalibracionDispositivo(orden_fases="S-R-T", invertido=True, polaridad_ti={"R": False})
@@ -95,11 +96,11 @@ def test_cargador_sql_lee_columnas_y_normaliza_mac():
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
 
-    from src.infrastructure.sqlalchemy.models import Base, DeviceModel
+    from src.infrastructure.sqlalchemy.models import DeviceModel
     from src.infrastructure.sqlalchemy.repositories.configuracion_dispositivo_loader import crear_cargador_sql
 
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     with Session(engine) as s:
         s.add(DeviceModel(id="d1", device_uid=MAC, orden_fases="S-R-T", invertido=True, polaridad_ti={"R": False}))
         s.commit()

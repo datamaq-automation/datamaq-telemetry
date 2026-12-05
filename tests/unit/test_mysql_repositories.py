@@ -35,7 +35,6 @@ from src.domain.telemetria.value_objects import (
     VisibilidadPlan,
 )
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     DeviceAlertModel,
     DeviceModel,
     DeviceStatusLogModel,
@@ -53,6 +52,7 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLPlanesRepository,
     MySQLTelemetriaRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 _MODELOS_PK_AUTO = (
     TelemetryInstantaneousModel,
@@ -80,7 +80,7 @@ def _asignar_pk_auto(session: Session, flush_context, instances) -> None:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session_local = sessionmaker(bind=engine)
     session = session_local()
     event.listen(session, "before_flush", _asignar_pk_auto)

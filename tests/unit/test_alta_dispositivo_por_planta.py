@@ -21,7 +21,8 @@ from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.sqlalchemy.database import get_db_session
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, FacilityModel, OrganizationModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel, OrganizationModel
+from tests.helpers.esquema import crear_esquema
 
 PLANTA_ORG = {"planta-a1": "org-a", "planta-a2": "org-a", "planta-b": "org-b"}
 OPERADOR_A = {"sub": "u1", "rol": "operador", "org": "org-a"}
@@ -30,7 +31,7 @@ OPERADOR_A = {"sub": "u1", "rol": "operador", "org": "org-a"}
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     for org in ("org-a", "org-b"):
         session.add(OrganizationModel(id=org))

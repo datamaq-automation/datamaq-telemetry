@@ -12,14 +12,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from src.infrastructure.sqlalchemy.models import Base, OAuthClientModel
+from src.infrastructure.sqlalchemy.models import OAuthClientModel
 from src.infrastructure.sqlalchemy.repositories.oauth_repository import MySQLOAuthRepository
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     try:
         yield session

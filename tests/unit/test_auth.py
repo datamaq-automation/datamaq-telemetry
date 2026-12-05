@@ -27,8 +27,8 @@ from src.infrastructure.fastapi.routes.auth_router import login as login_handler
 from src.infrastructure.fastapi.routes.auth_router import logout as logout_handler
 from src.infrastructure.fastapi.routes.auth_router import me as me_handler
 from src.infrastructure.settings.config import get_settings
-from src.infrastructure.sqlalchemy.models import UserModel
 from src.infrastructure.sqlalchemy.mysql_repositories import MySQLUsuariosRepository
+from tests.helpers.esquema import crear_esquema
 
 
 class MockRepositorioUsuarios(RepositorioUsuariosPort):
@@ -257,7 +257,7 @@ def test_crear_usuario_idempotente():
 
 def test_repositorio_usuarios_sqlite():
     engine = create_engine("sqlite://")
-    UserModel.metadata.create_all(engine)
+    crear_esquema(engine)
     session_local = sessionmaker(bind=engine)
     db: Session = session_local()
     try:

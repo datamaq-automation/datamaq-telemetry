@@ -22,7 +22,8 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "auditoria_cambios_ti",
-        sa.Column("id", sa.BigInteger(), nullable=False),
+        # Integer en SQLite: un BIGINT no se autoincrementa ahí (#387). En MySQL no cambia.
+        sa.Column("id", sa.BigInteger().with_variant(sa.Integer(), "sqlite"), nullable=False),
         sa.Column("device_id", sa.String(36), nullable=False),
         sa.Column("tipo_cambio", sa.String(100), nullable=False),
         sa.Column("valor_anterior", sa.Text(), nullable=True),

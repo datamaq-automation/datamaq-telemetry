@@ -8,7 +8,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from src.infrastructure.sqlalchemy.models import Base, OrganizationModel
+from src.infrastructure.sqlalchemy.models import OrganizationModel
+from tests.helpers.esquema import crear_esquema
 
 
 def _cargar_modulo_migracion():
@@ -29,7 +30,7 @@ def _cargar_modulo_migracion():
 def db_session():
     """Sesión SQLite en memoria con el esquema Base completo."""
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     with Session(engine) as session:
         yield session
 

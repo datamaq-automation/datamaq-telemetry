@@ -9,13 +9,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     DeviceModel,
     FacilityDeviceLayoutModel,
     FacilityModel,
     FacilityZoneModel,
     OrganizationModel,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 def _cargar_modulo_migracion_layout():
@@ -39,7 +39,7 @@ def db_session():
     # Habilitar claves foráneas en SQLite
     with engine.connect() as conn:
         conn.exec_driver_sql("PRAGMA foreign_keys = ON")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     with Session(engine) as session:
         yield session
 
