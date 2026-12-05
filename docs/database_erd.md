@@ -105,7 +105,7 @@ erDiagram
     }
 
     AUDITORIA_CAMBIOS_TI {
-        int id PK
+        bigint id PK
         string device_id FK
         string tipo_cambio
         string valor_anterior
@@ -697,7 +697,7 @@ erDiagram
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
-| `id` | `INTEGER` | **PRIMARY KEY** | No |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
 | `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
 | `tipo_cambio` | `VARCHAR(100)` | - | No |
 | `valor_anterior` | `TEXT` | - | Sí |
@@ -843,7 +843,7 @@ erDiagram
 | `last_seen_at` | `DATETIME` | - | Sí |
 | `installation_type` | `VARCHAR(30)` | - | No |
 | `phases_with_ct` | `VARCHAR(20)` | - | No |
-| `ct_inverted_phases` | `VARCHAR(20)` | - | No |
+| `ct_inverted_phases` | `VARCHAR(10)` | - | Sí |
 | `ct_phase_angle_offsets` | `VARCHAR(50)` | - | No |
 | `orden_fases` | `VARCHAR(10)` | - | Sí |
 | `invertido` | `BOOLEAN` | - | No |
@@ -1097,7 +1097,7 @@ erDiagram
 | `created_at` | `DATETIME` | - | No |
 
 **Índices:**
-- `ix_oauth_clients_client_id` (UNIQUE): (`client_id`)
+- `ix_oauth_clients_client_id`: (`client_id`)
 
 ### Tabla `oauth_codes`
 
@@ -1119,7 +1119,6 @@ erDiagram
 **Índices:**
 - `idx_oauth_codes_client_user`: (`client_id`, `user_id`)
 - `idx_oauth_codes_expires_at`: (`expires_at`)
-- `ix_oauth_codes_code_hash` (UNIQUE): (`code_hash`)
 
 ### Tabla `oauth_refresh_tokens`
 
@@ -1138,7 +1137,6 @@ erDiagram
 **Índices:**
 - `idx_oauth_refresh_tokens_client_user`: (`client_id`, `user_id`)
 - `idx_oauth_refresh_tokens_expires_at`: (`expires_at`)
-- `ix_oauth_refresh_tokens_token_hash` (UNIQUE): (`token_hash`)
 
 ### Tabla `organizations`
 
@@ -1161,7 +1159,7 @@ erDiagram
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
 | `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
-| `name` | `VARCHAR(100)` | - | No |
+| `name` | `VARCHAR(150)` | - | No |
 | `description` | `TEXT` | - | No |
 | `monthly_price_ars` | `NUMERIC(12, 2)` | - | No |
 | `visibility` | `VARCHAR(20)` | - | No |
@@ -1345,9 +1343,6 @@ erDiagram
 | `organization_id` | `VARCHAR(36)` | FK -> `organizations.id` | Sí |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
-
-**Índices:**
-- `ix_users_username` (UNIQUE): (`username`)
 
 ### Tabla `webhook_events`
 
