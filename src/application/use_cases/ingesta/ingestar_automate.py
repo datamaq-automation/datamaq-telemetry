@@ -1,6 +1,7 @@
 """src/application/use_cases/ingesta/ingestar_automate.py — Ingesta del Automate 24V-4M (issue #289).
 
-- Procesa `inst/io`, `rt/io` y `datalogger`. `onoff` y `status` solo actualizan el heartbeat y se registran.
+- Procesa `inst/io`, `rt/io` y `datalogger`. `onoff` y `status` solo actualizan el heartbeat y se registran, salvo un aviso de desconexión
+  en `onoff`, que registra OFFLINE.
 - Usa la marca de tiempo del equipo (UTC, milisegundos), no la hora de llegada. Si el desvío contra el
   servidor supera `desvio_maximo_s`, la fila queda marcada y se registra una advertencia.
 - Cuenta FLANCOS, no niveles: un mensaje periódico con nivel alto sostenido no suma impulsos.
@@ -20,8 +21,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar, NamedTuple
 
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
+from src.application.use_cases.ingesta.conectividad_automate import (
+    es_aviso_de_desconexion,
+    mac_de_automate,
+    registrar_transicion,
+)
 from src.application.use_cases.ingesta.contador_produccion_automate import ContadorProduccionAutomate
-from src.domain.automate.entities import EstadoEntradaAutomate, TransicionConectividadAutomate
+from src.domain.automate.entities import EstadoEntradaAutomate
 from src.domain.automate.ports import (
     RepositorioEstadosEntradaAutomatePort,
     RepositorioProduccionAutomatePort,
@@ -35,7 +41,7 @@ from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_M
 from src.domain.disponibilidad.value_objects import EstadoMaquina
 from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.ports import LoggerPort, RepositorioDispositivosPort
-from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
+from src.domain.telemetria.value_objects import EstadoDispositivo
 
 # Canal de producción de bolsas que la guía de planta cuenta por pulsos, cuando no hay contactor conectado.
 PUERTO_PRODUCCION_LEGADO = 1
@@ -170,17 +176,8 @@ class IngestarAutomateUseCase:
             ContadorProduccionAutomate.limpiar()
 
     def _obtener_o_crear_dispositivo(self, device_uid_raw: str, ahora: datetime) -> Dispositivo | None:
-        uid_limpio = device_uid_raw.replace(":", "").replace("-", "").upper()
-
-        # Ajuste a 12 caracteres hex para MacAddress si es más corto o formato custom
-        if len(uid_limpio) < 12:
-            uid_limpio = uid_limpio.zfill(12)
-        elif len(uid_limpio) > 12:
-            uid_limpio = uid_limpio[-12:]
-
-        try:
-            mac_vo = MacAddress(uid_limpio)
-        except ValueError:
+        mac_vo = mac_de_automate(device_uid_raw)
+        if mac_vo is None:
             # UID recibido por MQTT sin formato MAC válido: se ignora el registro automático.
             return None
 
@@ -223,22 +220,21 @@ class IngestarAutomateUseCase:
         subtopico_secundario = partes[3] if len(partes) > 3 else ""
 
         ahora = datetime.now(timezone.utc)
+        if subtopico == "onoff" and es_aviso_de_desconexion(payload):
+            self._registrar_desconexion(device_uid_raw, payload, ahora)
+            return
         dispositivo = self._obtener_o_crear_dispositivo(device_uid_raw, ahora)
         if not dispositivo:
             return
 
-        if dispositivo.estado != EstadoDispositivo.ONLINE:
-            dispositivo.marcar_online()
-            if self.repo_transiciones is not None:
-                self.repo_transiciones.guardar(
-                    TransicionConectividadAutomate(
-                        dispositivo_id=dispositivo.id,
-                        estado=EstadoDispositivo.ONLINE,
-                        t_utc=ahora,
-                        origen=OrigenTransicionConectividad.HEARTBEAT,
-                    )
-                )
-
+        dispositivo.marcar_online(ahora)
+        registrar_transicion(
+            self.repo_transiciones,
+            dispositivo.id,
+            EstadoDispositivo.ONLINE,
+            ahora,
+            OrigenTransicionConectividad.HEARTBEAT,
+        )
         self.repo_dispositivos.actualizar_heartbeat(
             dispositivo.id,
             dispositivo.estado,
@@ -246,7 +242,7 @@ class IngestarAutomateUseCase:
         )
 
         if subtopico == "onoff":
-            self._registrar_conectividad(dispositivo.id, payload)
+            self._registrar_onoff(dispositivo.id, payload)
             return
         if subtopico == _SUBTOPICO_DATALOGGER:
             fuente: FuenteEstadoAutomate | None = FuenteEstadoAutomate.DATALOGGER
@@ -257,18 +253,24 @@ class IngestarAutomateUseCase:
         for registro in self._registros_ordenados(payload):
             self._procesar_registro(dispositivo, registro, fuente, ahora)
 
-    def _registrar_conectividad(self, dispositivo_id: str, payload: Any) -> None:
-        """`onoff` (LWT) marca desconexión abrupta en broker."""
-        ahora = datetime.now(timezone.utc)
-        if self.repo_transiciones is not None:
-            self.repo_transiciones.guardar(
-                TransicionConectividadAutomate(
-                    dispositivo_id=dispositivo_id,
-                    estado=EstadoDispositivo.OFFLINE,
-                    t_utc=ahora,
-                    origen=OrigenTransicionConectividad.LWT,
-                )
-            )
+    def _registrar_desconexion(self, device_uid_raw: str, payload: Any, ahora: datetime) -> None:
+        """El aviso de desconexión lo publica el broker (LWT): no cuenta como presencia del equipo."""
+        mac = mac_de_automate(device_uid_raw)
+        dispositivo = self.repo_dispositivos.obtener_por_uid(mac) if mac is not None else None
+        if dispositivo is None:
+            return
+        registrar_transicion(
+            self.repo_transiciones,
+            dispositivo.id,
+            EstadoDispositivo.OFFLINE,
+            ahora,
+            OrigenTransicionConectividad.LWT,
+        )
+        visto = dispositivo.visto_por_ultima_vez or ahora
+        self.repo_dispositivos.actualizar_heartbeat(dispositivo.id, EstadoDispositivo.OFFLINE, visto)
+        self._registrar_onoff(dispositivo.id, payload)
+
+    def _registrar_onoff(self, dispositivo_id: str, payload: Any) -> None:
         if self.logger:
             self.logger.info("automate_onoff", dispositivo_id=dispositivo_id, campos=sorted(_claves(payload)))
 
