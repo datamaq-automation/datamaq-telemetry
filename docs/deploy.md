@@ -105,6 +105,12 @@ base avanzó, el commit mergeado tiene un contenido que nadie probó, el árbol 
 - Si `systemctl start` o `restart` falla durante el deploy, revierte y emite el informe.
 - `build_info.json` se escribe antes de reiniciar y de certificar, y el rollback lo restaura.
 - La certificación reintenta `/health` 15 veces cada 2 s (`DEPLOY_CERT_INTENTOS`, `DEPLOY_CERT_INTERVALO`).
+- `DEPLOY_CERT_CICLOS` (por defecto 1) exige MQTT y lag en orden durante N ciclos de ingesta, separados por
+  `DEPLOY_CERT_INTERVALO_CICLO` segundos (por defecto 300). Cada ciclo extra alarga el deploy ese tiempo; el primero que
+  falla revierte. Un ciclo sin telemetría no cuenta como falla.
+- Con la certificación en verde corre la prueba de humo pública (`scripts/smoke_post_deploy.py`, por Cloudflare). Si
+  falla, **avisa y no revierte**; queda en `smoke_publico` del informe. `DEPLOY_PUBLIC_HEALTH_URL` cambia la URL y,
+  definida vacía, la desactiva.
 - Una vuelta atrás incompleta (restauración, `git checkout`, dependencias o `systemctl restart` fallidos) **sale con
   código 3**; los demás fallos salen con 1. `rollback_errores` lista los pasos fallidos y `rollback.tipo` refleja solo lo que
   volvió atrás (`null` si nada).

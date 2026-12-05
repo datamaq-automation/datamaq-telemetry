@@ -99,11 +99,13 @@ if [ "$ENTORNO" = "produccion" ]; then
     DEFAULT_SERVICE="datamaq-telemetry.service"
     PORT=8885
     RAMA_BASE="main"
+    DEFAULT_PUBLIC_URL="https://api.datamaq.com.ar/health/ready"
 else
     DEFAULT_DIR="/var/www/datamaq-telemetry-dev"
     DEFAULT_SERVICE="datamaq-telemetry-dev.service"
     PORT=8886
     RAMA_BASE="develop"
+    DEFAULT_PUBLIC_URL="https://api-dev.datamaq.com.ar/health/ready"
 fi
 PORT="${DEPLOY_PORT:-$PORT}"
 
@@ -111,6 +113,8 @@ DEPLOY_DIR="${DEPLOY_REMOTE_DIR:-$DEFAULT_DIR}"
 SERVICE_NAME="${DEPLOY_SERVICE_NAME:-$DEFAULT_SERVICE}"
 BACKUP_DIR="${DEPLOY_BACKUP_DIR:-$DEPLOY_DIR/backups}"
 HEALTH_URL="http://127.0.0.1:$PORT/health/ready"
+# Prueba de humo por Cloudflare. Definida y vacía, no se corre.
+PUBLIC_HEALTH_URL="${DEPLOY_PUBLIC_HEALTH_URL-$DEFAULT_PUBLIC_URL}"
 
 cd "$DEPLOY_DIR"
 
@@ -249,6 +253,7 @@ MIG_PENDIENTES=""
 MIG_APLICADAS_TODAS=false
 ALEMBIC_ESTADO=""
 CERT_SALIDA=""
+SMOKE_PUBLICO=""
 METODO_DEPS=""
 SOBRANTES=""
 SOBRANTES_CONOCIDOS=false
@@ -274,7 +279,7 @@ emitir_informe() {
         INF_BACKUP="$BACKUP_FILE" INF_BACKUP_TAMANO="$BACKUP_TAMANO" \
         INF_MIG_PENDIENTES="$MIG_PENDIENTES" INF_MIG_TODAS="$MIG_APLICADAS_TODAS" INF_ALEMBIC="$ALEMBIC_ESTADO" \
         INF_CERT="$CERT_SALIDA" INF_CONFIRMADO_POR="$CONFIRMADO_POR" INF_INCIDENTE="$INCIDENTE" \
-        INF_RESTAURACION="$RESTAURACION_BASE" INF_METODO_DEPS="$METODO_DEPS" INF_SOBRANTES="$SOBRANTES" \
+        INF_SMOKE="$SMOKE_PUBLICO" INF_RESTAURACION="$RESTAURACION_BASE" INF_METODO_DEPS="$METODO_DEPS" INF_SOBRANTES="$SOBRANTES" \
         INF_SOBRANTES_CONOCIDOS="$SOBRANTES_CONOCIDOS" INF_ERRORES="$ROLLBACK_ERRORES" INF_MOTIVO_EMERGENCIA="$MOTIVO_EMERGENCIA" INF_INICIO="$INICIO_DEPLOY" INF_VENTANA="${4:-0}" \
         python3 - "$DESTINO_REPORTE" <<'PY' || echo "ADVERTENCIA: no se pudo escribir el informe $DESTINO_REPORTE." >&2
 import datetime
@@ -338,6 +343,7 @@ informe = {
     # Campos propios, fuera del contrato.
     "resultado": e["INF_RESULTADO"],
     "restauracion_base": e["INF_RESTAURACION"] or None,
+    "smoke_publico": e["INF_SMOKE"] or None,
     "sincronizacion_dependencias": e["INF_METODO_DEPS"] or None,
     # null: no se pudo comparar (no equivale a "no sobra nada").
     "paquetes_fuera_del_lock": e["INF_SOBRANTES"].split() if e["INF_SOBRANTES_CONOCIDOS"] == "true" else None,
@@ -600,6 +606,16 @@ if [ -f "scripts/certificar_deploy.py" ]; then
         ejecutar_rollback "La certificación post-deploy falló (/health o consistencia no validada)."
     fi
     echo "✓ Certificación exitosa: servicio sano y verificado en 127.0.0.1:$PORT."
+fi
+
+# Prueba de humo pública (#401): lo certificado es 127.0.0.1; una falla acá avisa y no revierte.
+if [ -n "$PUBLIC_HEALTH_URL" ] && [ -f "scripts/smoke_post_deploy.py" ]; then
+    if ./.venv/bin/python scripts/smoke_post_deploy.py "$PUBLIC_HEALTH_URL" 3 5; then
+        SMOKE_PUBLICO="ok"
+    else
+        SMOKE_PUBLICO="fallido"
+        echo "⚠️ La prueba de humo pública falló ($PUBLIC_HEALTH_URL). No se revierte: revisar Cloudflare y el proxy." >&2
+    fi
 fi
 
 DURACION=$(( $(date +%s) - INICIO_DEPLOY ))

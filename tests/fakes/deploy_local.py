@@ -61,6 +61,11 @@ if [[ "$*" == *check_pending_migrations* ]]; then
     fi
     exit 0
 fi
+if [[ "$*" == *smoke_post_deploy* ]]; then
+    echo "smoke $2 $3 $4" >> "$LOG"
+    [ -n "${SMOKE_FALLA:-}" ] && exit 1
+    exit 0
+fi
 if [[ "$*" == *certificar_deploy* ]]; then
     [ -n "${PYTHON_REAL:-}" ] && exec "$PYTHON_REAL" "$@"
     salida="${@: -1}"
