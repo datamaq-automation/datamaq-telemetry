@@ -160,6 +160,9 @@ def setup_logging() -> None:
     # Silenciar logs excesivamente verbosos de librerías externas
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING if not settings.DEBUG else logging.INFO)
     logging.getLogger("watchfiles").setLevel(logging.WARNING)
+    # pdfminer registra en DEBUG cada token del PDF: leer una factura tarda ~17 veces más y su contenido termina
+    # en el log. En la suite eso llevaba un test de 3 s por encima del timeout de seguridad (#558).
+    logging.getLogger("pdfminer").setLevel(logging.WARNING)
 
 
 class StructlogAdapter(LoggerPort):
