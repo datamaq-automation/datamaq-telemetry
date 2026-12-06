@@ -203,10 +203,13 @@ class GestionarDispositivosUseCase:
             dev.esta_activo = dto.esta_activo
 
         saved = self.repo_dispositivos.guardar(dev)
+        # Alcanza a las cachés de este proceso: la API y el listener MQTT lo comparten (uvicorn con un solo worker).
         try:
+            from src.application.use_cases.ingesta.ingestar_automate import IngestarAutomateUseCase
             from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorDispositivoIngesta
 
-            ResolvedorDispositivoIngesta.invalidar_dispositivo(saved.device_uid)
+            ResolvedorDispositivoIngesta.invalidar_equipo(saved.device_uid)
+            IngestarAutomateUseCase.invalidar_equipo(saved.device_uid.valor)
         except Exception as exc:
             _logger.warning("invalidar_cache_dispositivo_fallo", device_uid=saved.device_uid.valor, error=str(exc))
         return self._enriquecer_dispositivo(saved)
