@@ -131,6 +131,11 @@ class IngestarAutomateUseCase:
             ContadorProduccionAutomate.limpiar()
             AVISOS.limpiar()
 
+    @classmethod
+    def invalidar_equipo(cls, mac_valor: str) -> None:
+        with cls._lock:
+            cls._device_cache.pop(mac_valor, None)
+
     def _obtener_o_crear_dispositivo(self, device_uid_raw: str, ahora: datetime) -> Dispositivo | None:
         mac_vo = mac_de_automate(device_uid_raw)
         if mac_vo is None:
