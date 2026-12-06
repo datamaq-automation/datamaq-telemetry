@@ -87,7 +87,7 @@ def test_con_la_alerta_apagada_marca_offline_sin_abrir_alerta():
     )
 
 
-def test_dispositivo_desactivado_no_se_toca():
+def test_dispositivo_desactivado_queda_offline_sin_alerta():
     repo_dev, repo_tel, ingesta = _entorno()
     t0 = datetime.now(timezone.utc) - timedelta(hours=1)
     ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0))
@@ -95,9 +95,12 @@ def test_dispositivo_desactivado_no_se_toca():
     assert dev is not None
     dev.esta_activo = False
 
-    MonitorearSaludDispositivosUseCase(repo_dev, repo_tel, regla=REGLA_900).ejecutar(ahora=t0 + timedelta(hours=2))
+    alertas = MonitorearSaludDispositivosUseCase(repo_dev, repo_tel, regla=REGLA_900).ejecutar(
+        ahora=t0 + timedelta(hours=2)
+    )
 
-    assert _estado(repo_dev) == EstadoDispositivo.ONLINE
+    assert alertas == []
+    assert _estado(repo_dev) == EstadoDispositivo.OFFLINE
 
 
 def test_el_monitor_no_reescribe_el_dispositivo_entero():

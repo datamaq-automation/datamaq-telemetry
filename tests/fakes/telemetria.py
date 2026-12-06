@@ -57,7 +57,7 @@ class FakeDispositivosRepo(RepositorioDispositivosPort):
         self,
         dispositivo_id: str,
         estado: object,
-        visto_por_ultima_vez: datetime,
+        visto_por_ultima_vez: datetime | None,
         numero_serie: str | None = None,
         version_fw: str | None = None,
         version_hw: str | None = None,
