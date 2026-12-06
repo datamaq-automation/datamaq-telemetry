@@ -95,6 +95,9 @@ erDiagram
         string recurso_tipo
         string recurso_id
         json metadatos
+        int secuencia
+        string hash_anterior
+        string hash_registro
     }
 
     AUDITORIA_CAMBIO_CONTRASENA {
@@ -684,6 +687,9 @@ erDiagram
 | `recurso_tipo` | `VARCHAR(50)` | - | Sí |
 | `recurso_id` | `VARCHAR(100)` | - | Sí |
 | `metadatos` | `JSON` | - | Sí |
+| `secuencia` | `INTEGER` | - | Sí |
+| `hash_anterior` | `VARCHAR(64)` | - | Sí |
+| `hash_registro` | `VARCHAR(64)` | - | Sí |
 
 **Índices:**
 - `idx_audit_actor_fecha`: (`actor_usuario_id`, `registrado_en`)
@@ -691,7 +697,9 @@ erDiagram
 - `ix_audit_logs_accion`: (`accion`)
 - `ix_audit_logs_actor_usuario_id`: (`actor_usuario_id`)
 - `ix_audit_logs_categoria`: (`categoria`)
+- `ix_audit_logs_hash_registro`: (`hash_registro`)
 - `ix_audit_logs_recurso_id`: (`recurso_id`)
+- `ix_audit_logs_secuencia`: (`secuencia`)
 
 ### Tabla `auditoria_cambio_contrasena`
 

@@ -21,3 +21,6 @@ class RegistroAuditoria:
     recurso_tipo: str | None = None
     recurso_id: str | None = None
     metadatos: dict[str, Any] | None = None
+    secuencia: int | None = None
+    hash_anterior: str | None = None
+    hash_registro: str | None = None

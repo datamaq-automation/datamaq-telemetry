@@ -405,6 +405,11 @@ class AuditLogModel(Base):
     # Metadatos del Cambio (Diff seguro — PROHIBIDO registrar passwords o secrets)
     metadatos: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
+    # Encadenamiento criptográfico inmutable (#349, ISO 27001 A.8.15)
+    secuencia: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    hash_anterior: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hash_registro: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+
     __table_args__ = (
         Index("idx_audit_actor_fecha", "actor_usuario_id", "registrado_en"),
         Index("idx_audit_recurso", "recurso_tipo", "recurso_id"),
