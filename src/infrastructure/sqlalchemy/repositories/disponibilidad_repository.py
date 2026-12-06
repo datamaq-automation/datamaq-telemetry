@@ -34,6 +34,8 @@ class MySQLMaquinasRepository(RepositorioMaquinasPort):
             umbral_marcha_w=float(model.on_threshold_w) if model.on_threshold_w is not None else None,
             ventana_persistencia_lecturas=model.persistence_readings,
             ventana_persistencia_segundos=float(model.persistence_seconds),
+            automate_dispositivo_id=model.automate_device_id,
+            unidad_produccion=model.production_unit,
             creado_en=model.created_at,
             actualizado_en=model.updated_at,
         )
@@ -44,6 +46,10 @@ class MySQLMaquinasRepository(RepositorioMaquinasPort):
 
     def obtener_por_dispositivo_id(self, dispositivo_id: str) -> Maquina | None:
         model = self.db.query(MachineModel).filter(MachineModel.device_id == dispositivo_id).first()
+        return self._to_entity(model) if model else None
+
+    def obtener_por_automate_id(self, automate_dispositivo_id: str) -> Maquina | None:
+        model = self.db.query(MachineModel).filter(MachineModel.automate_device_id == automate_dispositivo_id).first()
         return self._to_entity(model) if model else None
 
     def listar(self, organizacion_id: str | None = None) -> list[Maquina]:
@@ -76,6 +82,8 @@ class MySQLMaquinasRepository(RepositorioMaquinasPort):
             model.persistence_readings = maquina.ventana_persistencia_lecturas
             model.persistence_seconds = Decimal(str(maquina.ventana_persistencia_segundos))
 
+        model.automate_device_id = maquina.automate_dispositivo_id
+        model.production_unit = maquina.unidad_produccion
         self.db.commit()
         self.db.refresh(model)
         return self._to_entity(model)

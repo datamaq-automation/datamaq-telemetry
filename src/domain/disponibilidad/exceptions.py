@@ -27,3 +27,7 @@ class RangoParadaProgramadaInvalidoError(DominioDisponibilidadException):
 
 class DispositivoDeOrganizacionDistintaError(DominioDisponibilidadException):
     """Lanzada al intentar asociar a una Maquina/ParadaProgramada un dispositivo de otra organización."""
+
+
+class VinculoAutomateInvalidoError(DominioDisponibilidadException):
+    """Lanzada al vincular a una máquina un Automate que no le corresponde."""

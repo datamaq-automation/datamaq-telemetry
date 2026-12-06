@@ -3,7 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.infrastructure.sqlalchemy.models import Base, DeviceModel, ahora_utc, generate_uuid
@@ -12,6 +12,7 @@ from src.infrastructure.sqlalchemy.types import UtcDateTime
 
 class MachineModel(Base):
     __tablename__ = "machines"
+    __table_args__ = (UniqueConstraint("automate_device_id", name="uq_machines_automate_device"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     device_id: Mapped[str] = mapped_column(
@@ -24,7 +25,13 @@ class MachineModel(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, onupdate=ahora_utc, nullable=False)
 
-    device: Mapped["DeviceModel"] = relationship()
+    automate_device_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("devices.id", ondelete="SET NULL", name="fk_machines_automate_device"), nullable=True
+    )
+    production_unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    # Hay dos claves foráneas a `devices`: la relación es la del medidor.
+    device: Mapped["DeviceModel"] = relationship(foreign_keys=[device_id])
 
 
 class MachineAvailabilityEventModel(Base):
