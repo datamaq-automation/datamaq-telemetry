@@ -118,8 +118,25 @@ class MonitorearSaludDispositivosUseCase:
                 segundos_inactivo=segundos_inactivo,
             )
 
+    def _apagar_desactivado(self, dev: Dispositivo) -> None:
+        """Corrige un desactivado que figura ONLINE (desactivado por fuera de la API, o antes de #552).
+
+        Sin alerta ni transición de corte: no es una pérdida de comunicación.
+        """
+        if dev.estado != EstadoDispositivo.ONLINE:
+            return
+        dev.marcar_offline()
+        self._repo_dispositivos.actualizar_heartbeat(dev.id, dev.estado, dev.visto_por_ultima_vez)
+        if self._logger:
+            self._logger.info(
+                "dispositivo_desactivado_marcado_offline", dispositivo_id=dev.id, mac=dev.device_uid.valor
+            )
+
     def _evaluar_dispositivo(self, dev: Dispositivo, momento_actual: datetime) -> AlertaDispositivo | None:
-        if not dev.esta_activo or dev.visto_por_ultima_vez is None:
+        if not dev.esta_activo:
+            self._apagar_desactivado(dev)
+            return None
+        if dev.visto_por_ultima_vez is None:
             return None
 
         segundos_inactivo = (momento_actual - dev.visto_por_ultima_vez).total_seconds()
@@ -160,7 +177,7 @@ class MonitorearSaludDispositivosUseCase:
         return alerta
 
     def ejecutar(self, ahora: datetime | None = None) -> list[AlertaResponseDTO]:
-        """Evalúa todos los dispositivos activos en el sistema."""
+        """Evalúa el SLA de los dispositivos activos y apaga los desactivados que figuren ONLINE."""
         momento_actual = ahora or ahora_utc()
         alertas_generadas: list[AlertaDispositivo] = []
 
