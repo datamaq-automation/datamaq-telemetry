@@ -26,6 +26,7 @@ def procesar_latido(session_factory: Callable[[], Session], persistencia_habilit
                 sin_escritura_si(not persistencia_habilitada, MySQLTransicionesConectividadRepository(db)),
                 topico,
                 datetime.now(timezone.utc),
+                logger=logger,
             )
         finally:
             db.close()
