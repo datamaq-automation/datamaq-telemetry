@@ -2,6 +2,8 @@
 """Alta rápida de planta, Smart Plus, Automate y la máquina o línea que mide el Smart Plus.
 
 Una línea (varias máquinas con un solo punto de medición) se da de alta como una máquina única.
+La máquina queda vinculada al Smart Plus (marcha) y al Automate (producción). `--unidad` nombra lo que cuenta
+el Automate; sin ella no se declara ninguna.
 
 Uso:
   python3 scripts/provision_confeccionadora.py \\
@@ -11,6 +13,7 @@ Uso:
       [--planta "Planta Principal"] \\
       [--maquina "Línea de producción"] \\
       [--umbral-marcha-w 100] \\
+      [--unidad bolsas] \\
       [--dry-run]
 """
 
@@ -33,6 +36,7 @@ from src.application.dtos.dispositivo_dto import DispositivoCreateDTO, Dispositi
 from src.application.dtos.maquina_dto import MaquinaCreateDTO, MaquinaUpdateDTO  # noqa: E402
 from src.application.use_cases.gestionar_dispositivos import GestionarDispositivosUseCase  # noqa: E402
 from src.application.use_cases.gestionar_maquinas import GestionarMaquinasUseCase  # noqa: E402
+from src.application.use_cases.vincular_automate_maquina import VincularAutomateMaquinaUseCase  # noqa: E402
 from src.domain.telemetria.value_objects import MacAddress  # noqa: E402
 from src.infrastructure.sqlalchemy.database import get_session_factory  # noqa: E402
 from src.infrastructure.sqlalchemy.models import FacilityModel, OrganizationModel  # noqa: E402
@@ -100,6 +104,31 @@ def _revisar_maquina(repo_devs: Any, repo_maquinas: Any, smartplus_mac: str, org
     return None
 
 
+def _revisar_vinculo(repo_devs: Any, repo_maquinas: Any, maquina: Any, automate_id: str) -> None:
+    """Corta antes de escribir: el alta no reemplaza ni mueve un Automate ya vinculado (#547)."""
+    automate = repo_devs.obtener_por_uid(MacAddress(_normalizar_mac(automate_id)))
+    if maquina is not None and maquina.automate_dispositivo_id is not None:
+        if automate is None or automate.id != maquina.automate_dispositivo_id:
+            _salir(f"La máquina '{maquina.nombre}' ya tiene otro Automate vinculado. Revisá la MAC del Automate.")
+    ocupante = repo_maquinas.obtener_por_automate_id(automate.id) if automate else None
+    if ocupante is not None and (maquina is None or ocupante.id != maquina.id):
+        _salir(f"El Automate ya está vinculado a la máquina '{ocupante.nombre}'. Revisá la MAC del Automate.")
+
+
+def _vincular_automate(use_case: Any, maquina: Any, automate_dev_id: str, unidad: str | None, dry_run: bool) -> None:
+    """Idempotente, también sobre una máquina anterior al vínculo (#547)."""
+    actual = (maquina.automate_dispositivo_id, maquina.unidad_produccion) if maquina else (None, None)
+    nueva_unidad = unidad or actual[1]
+    detalle = f"unidad {nueva_unidad}" if nueva_unidad else "sin unidad declarada"
+    if actual == (automate_dev_id, nueva_unidad):
+        print(f"[=] Automate ya vinculado a la máquina, {detalle}")
+    elif dry_run:
+        print(f"[DRY] Vincularía el Automate a la máquina, {detalle}")
+    else:
+        use_case.ejecutar(maquina.id, automate_dev_id, unidad)
+        print(f"[+] Automate vinculado a la máquina '{maquina.nombre}', {detalle}")
+
+
 def _ajustar_umbral(use_case_maquinas: Any, maquina: Any, umbral_w: float | None, dry_run: bool) -> None:
     """Sin umbral indicado se respeta el que haya (puede estar calibrado); si falta, va el de defecto."""
     nuevo = umbral_w
@@ -124,6 +153,7 @@ def provisionar_planta_y_maquina(
     session_factory: Callable[[], Session] | None = None,
     repo_orgs: Any = None,
     umbral_marcha_w: float | None = None,
+    unidad: str | None = None,
 ) -> None:
     """Alta de planta, Smart Plus, Automate y máquina. Idempotente.
 
@@ -132,6 +162,9 @@ def provisionar_planta_y_maquina(
     """
     if umbral_marcha_w is not None and not (math.isfinite(umbral_marcha_w) and umbral_marcha_w > 0):
         _salir("El umbral de marcha tiene que ser un número de watts mayor que cero.")
+    unidad = unidad.strip() if unidad is not None else None
+    if unidad is not None and not 0 < len(unidad) <= 20:
+        _salir("La unidad de producción tiene que tener entre 1 y 20 caracteres.")
     session_factory = session_factory or get_session_factory()
     db = session_factory()
     try:
@@ -163,6 +196,7 @@ def provisionar_planta_y_maquina(
         print(f"[=] Organización '{org_nombre}' ({org_id}) y planta '{planta_nombre}' ({planta_id}) en YAML")
         _exigir_planta_libre_o_propia(repo_devs, [smartplus_mac, automate_id], planta_id)
         maq = _revisar_maquina(repo_devs, repo_maquinas, smartplus_mac, org_id, maquina_nombre)
+        _revisar_vinculo(repo_devs, repo_maquinas, maq, automate_id)
         if not dry_run:
             # Filas espejo: anclas de FK para devices.facility_id / users.organization_id
             if db.query(OrganizationModel).filter(OrganizationModel.id == org_id).first() is None:
@@ -235,6 +269,15 @@ def provisionar_planta_y_maquina(
                 f"umbral de marcha {umbral_w:g} W"
             )
 
+        # 6. Automate que cuenta la producción de la máquina
+        _vincular_automate(
+            VincularAutomateMaquinaUseCase(repo_maquinas, repo_devs),
+            repo_maquinas.obtener_por_dispositivo_id(sp_dev_id),
+            aut_dev_id,
+            unidad,
+            dry_run,
+        )
+
         print("[OK] Alta y aprovisionamiento de planta y máquina completados con éxito.")
 
     finally:
@@ -253,6 +296,7 @@ def main() -> None:
         type=float,
         help=f"Potencia desde la que se considera en marcha. Alta nueva: {UMBRAL_MARCHA_W_POR_DEFECTO:g} W",
     )
+    parser.add_argument("--unidad", help="Qué cuenta el Automate en esta máquina (ej: bolsas). Sin valor por defecto")
     parser.add_argument("--dry-run", action="store_true", help="Simular sin escribir en la base de datos")
 
     args = parser.parse_args()
@@ -264,6 +308,7 @@ def main() -> None:
         maquina_nombre=args.maquina,
         dry_run=args.dry_run,
         umbral_marcha_w=args.umbral_marcha_w,
+        unidad=args.unidad,
     )
 
 
