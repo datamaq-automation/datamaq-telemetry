@@ -52,7 +52,7 @@ from src.domain.cargas.entities import Carga
 from src.domain.cargas.ports import RepositorioCargasPort
 from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.ports import LoggerPort, RepositorioDispositivosPort
-from src.domain.telemetria.value_objects import EstadoDispositivo
+from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
 
 # Canal de producción de bolsas que la guía de planta cuenta por pulsos, cuando no hay contactor conectado.
 PUERTO_PRODUCCION_LEGADO = 1
@@ -145,7 +145,8 @@ class IngestarAutomateUseCase:
         with self._lock:
             if mac_vo.valor in self._device_cache:
                 disp = self._device_cache[mac_vo.valor]
-                disp.marcar_online(ahora)
+                if disp.esta_activo:
+                    disp.marcar_online(ahora)
                 return disp
 
             disp = self.repo_dispositivos.obtener_por_uid(
@@ -154,22 +155,15 @@ class IngestarAutomateUseCase:
             if not disp:
                 if not self.permitir_auto_registro:
                     return None
-                nuevo = Dispositivo(
-                    id=str(uuid.uuid4()),
-                    device_uid=mac_vo,
-                    nombre=f"Automate-{mac_vo.valor[-4:]}",
-                    modelo="Automate24V4M",
-                    estado=EstadoDispositivo.ONLINE,
-                    visto_por_ultima_vez=ahora,
-                )
-                saved = self.repo_dispositivos.guardar(nuevo)
+                saved = _crear_dispositivo_automate(self.repo_dispositivos, mac_vo, ahora)
                 self._device_cache[mac_vo.valor] = saved
                 return saved
-            else:
-                disp.marcar_online(ahora)
-                saved = self.repo_dispositivos.guardar(disp)
-                self._device_cache[mac_vo.valor] = saved
-                return saved
+            if not disp.esta_activo:
+                return disp
+            disp.marcar_online(ahora)
+            saved = self.repo_dispositivos.guardar(disp)
+            self._device_cache[mac_vo.valor] = saved
+            return saved
 
     def ejecutar(self, topico: str, payload: Any) -> None:
         partes = topico.split("/")
@@ -187,6 +181,9 @@ class IngestarAutomateUseCase:
         dispositivo = self._obtener_o_crear_dispositivo(device_uid_raw, ahora)
         if not dispositivo:
             AVISOS.avisar(self.logger, "automate_sin_dispositivo", (device_uid_raw,), subtopico=subtopico)
+            return
+        if not dispositivo.esta_activo:
+            AVISOS.avisar(self.logger, "automate_descartado_inactivo", (dispositivo.id,), subtopico=subtopico)
             return
 
         dispositivo.marcar_online(ahora)
@@ -234,6 +231,9 @@ class IngestarAutomateUseCase:
         mac = mac_de_automate(device_uid_raw)
         dispositivo = self.repo_dispositivos.obtener_por_uid(mac) if mac is not None else None
         if dispositivo is None:
+            return
+        if not dispositivo.esta_activo:
+            AVISOS.avisar(self.logger, "automate_descartado_inactivo", (dispositivo.id,), subtopico="onoff")
             return
         registrar_transicion(
             self.repo_transiciones,
@@ -402,3 +402,19 @@ def _actualizar_disponibilidad_por_ppm_helper(
     except Exception as e:
         if logger:
             logger.exception("error_actualizar_disponibilidad_ppm", error=str(e))
+
+
+def _crear_dispositivo_automate(
+    repo_dispositivos: RepositorioDispositivosPort,
+    mac_vo: MacAddress,
+    ahora: datetime,
+) -> Dispositivo:
+    nuevo = Dispositivo(
+        id=str(uuid.uuid4()),
+        device_uid=mac_vo,
+        nombre=f"Automate-{mac_vo.valor[-4:]}",
+        modelo="Automate24V4M",
+        estado=EstadoDispositivo.ONLINE,
+        visto_por_ultima_vez=ahora,
+    )
+    return repo_dispositivos.guardar(nuevo)
