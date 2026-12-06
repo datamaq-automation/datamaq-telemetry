@@ -334,8 +334,39 @@ def test_una_restauracion_fallida_queda_en_el_informe_y_en_la_salida(
     )
     assert "certificación" in informe["rollback"]["motivo"]
     assert "a medio restaurar" in informe["rollback"]["motivo"]
-    # El resto de la vuelta atrás se completa igual.
-    assert local_deploy.log.read_text(encoding="utf-8").count("systemctl restart") == 2
+    assert "detenido" in informe["rollback"]["motivo"]
+    assert "detenido" in r.stderr
+    # Ante fallo de restauración de BD, el servicio queda detenido y no se reinicia en el rollback.
+    registro = local_deploy.log.read_text(encoding="utf-8")
+    assert registro.count("systemctl restart") == 1
+    assert registro.count("systemctl stop") == 1
+    assert "systemctl start" not in registro
+
+
+def test_restauracion_fallida_con_ddl_exclusiva_deja_servicio_detenido(
+    local_deploy: _LocalDeployFixture, tmp_path: Path
+):
+    _escribir_stub(local_deploy.stubs / "mysql", "cat > /dev/null\nexit 1")
+    destino = tmp_path / "informe.json"
+
+    r = local_deploy.correr(
+        "v2026.11.28",
+        "--restaurar-dump",
+        "--salida",
+        str(destino),
+        CON_MIGRACIONES="1",
+        DDL_EXCLUSIVA="true",
+        CERT_FALLA="1",
+    )
+
+    assert r.returncode == 3, r.stderr
+    informe = _informe_valido(destino)
+    assert informe["restauracion_base"] == "fallida"
+    assert "detenido" in informe["rollback"]["motivo"]
+    registro = local_deploy.log.read_text(encoding="utf-8")
+    assert registro.count("systemctl start") == 1  # solo el del deploy; nunca en el rollback
+    assert registro.count("systemctl stop") == 2  # uno previo al DDL y otro para dejarlo detenido en rollback
+    assert "systemctl restart" not in registro
 
 
 # El checkout hacia adelante usa el tag; el del rollback, el hash del commit anterior.
