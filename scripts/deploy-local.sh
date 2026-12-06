@@ -489,11 +489,19 @@ ejecutar_rollback() {
         fi
     fi
 
-    # 4. Reinicio de servicio solo si fue detenido o reiniciado durante el deploy
+    # 4. Reinicio de servicio solo si fue detenido o reiniciado durante el deploy.
+    # Si falló la restauración del dump, el servicio queda detenido para intervención manual.
     if [ "$SERVICIO_MODIFICADO" = true ]; then
-        echo "==> Reiniciando servicio para recuperar versión anterior..." >&2
-        sudo systemctl restart "$SERVICE_NAME" ||
-            registrar_error_rollback "Falló systemctl restart de $SERVICE_NAME: revisar el estado del servicio."
+        if [ "$RESTAURACION_BASE" = "fallida" ]; then
+            echo "⏹️ Servicio $SERVICE_NAME detenido: no se reinicia porque falló la restauración del dump." >&2
+            sudo systemctl stop "$SERVICE_NAME" ||
+                registrar_error_rollback "Falló systemctl stop de $SERVICE_NAME: el servicio debe permanecer detenido tras fallo de restauración."
+            motivo="$motivo El servicio $SERVICE_NAME quedó detenido para intervención manual."
+        else
+            echo "==> Reiniciando servicio para recuperar versión anterior..." >&2
+            sudo systemctl restart "$SERVICE_NAME" ||
+                registrar_error_rollback "Falló systemctl restart de $SERVICE_NAME: revisar el estado del servicio."
+        fi
     fi
 
     # Tipo CON-2 según lo que efectivamente volvió atrás; vacío si nada.
