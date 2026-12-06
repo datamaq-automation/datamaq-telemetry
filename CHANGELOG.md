@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Sin publicar]
 
+### Agregado
+- **Producción de una máquina en la API (#547).** `GET /api/v1/produccion/maquinas/{maquina_id}/resumen`: último valor del contador total del Automate y lo producido desde la medianoche local de la planta, con la lectura base. `unidades` en null (no se sabe) es distinto de 0. Máquina de otra organización: 404. La máquina gana el vínculo al Automate y la unidad que cuenta (migración `f5a6b7c8d9e0`); `scripts/provision_confeccionadora.py` los carga (`--unidad`). La planta admite `zona_horaria` en el YAML (por defecto `America/Argentina/Buenos_Aires`). Probado con datos sintéticos.
+
 ### Corregido
 - **Automate: formatos de fw V1.4.1 (#540, #546).** Se procesa `data/up/v1`, la producción se deriva del acumulado total (tabla `lecturas_variable_automate`, migración `e4f5a6b7c8d9`), `v` numérico como texto se acepta, los flancos del mismo segundo no se pierden y lo no interpretable se avisa en el log. Contrastado con muestras reales anonimizadas sin la máquina produciendo; la producción se probó con datos sintéticos.
 - **Doble cálculo de la potencia de referencia al cargar el dashboard.** El gráfico y el histograma piden el mismo histórico en paralelo y los dos calculaban el P99 de 30 días (~1,2 s cada uno, medido en producción). La caché ahora hace un solo cálculo por clave; el segundo pedido espera el resultado.
