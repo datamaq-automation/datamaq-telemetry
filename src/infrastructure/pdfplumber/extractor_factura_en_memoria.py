@@ -2,10 +2,11 @@
 import logging
 import re
 from collections.abc import Callable
+from typing import Literal
 
 from src.application.dtos.factura_dtos import FacturaParseadaDTO
 from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
-from src.infrastructure.ocr.extractor_texto_ocr import texto_nativo_es_insuficiente
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr, texto_nativo_es_insuficiente
 from src.infrastructure.pdfplumber.coherencia_factura import advertir_incoherencias
 from src.infrastructure.pdfplumber.formatos_factura import (
     _dias_facturados,
@@ -17,11 +18,38 @@ from src.infrastructure.pdfplumber.formatos_factura import (
 )
 from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
     _energia_registrada,
+    _extraer_importes_edelap,
     _extraer_texto_desde_bytes,
     _normalizar_distribuidora,
 )
 
 logger = logging.getLogger(__name__)
+MetodoExtraccion = Literal["texto_nativo", "ocr"]
+
+
+def _extraer_exceso_potencia_edelap(texto: str) -> float | None:
+    """Extrae cargos impresos por exceso de potencia, separados del cargo base de transporte."""
+    importes = re.findall(
+        r"Exceso de Potencia (?:en|Fuera de) Pico Transporte\s*\d+kW\s*\*[\d.,]+\s*\$/kW\s*([\d.]+,\d{2})",
+        texto,
+    )
+    return sum(_numero_ar(importe) for importe in importes) if importes else None
+
+
+class _TextoConMetodo(str):
+    metodo_extraccion: MetodoExtraccion
+    confianza_media_ocr: float | None
+
+    def __new__(
+        cls,
+        texto: str,
+        metodo_extraccion: MetodoExtraccion,
+        confianza_media_ocr: float | None = None,
+    ) -> "_TextoConMetodo":
+        instancia = super().__new__(cls, texto)
+        instancia.metodo_extraccion = metodo_extraccion
+        instancia.confianza_media_ocr = confianza_media_ocr
+        return instancia
 
 
 class ExtractorFacturaEnMemoria:
@@ -36,25 +64,35 @@ class ExtractorFacturaEnMemoria:
     `OCR_FALLBACK_HABILITADO` en `Settings`).
     """
 
-    def __init__(self, extraer_texto_ocr: Callable[[bytes], str] | None = None) -> None:
+    def __init__(self, extraer_texto_ocr: Callable[[bytes], str | ResultadoOcr] | None = None) -> None:
         self._extraer_texto_ocr = extraer_texto_ocr
 
-    def _obtener_texto(self, contenido_pdf: bytes) -> str:
+    def _obtener_texto_con_metodo(self, contenido_pdf: bytes) -> tuple[str, MetodoExtraccion, float | None]:
         texto_nativo = _extraer_texto_desde_bytes(contenido_pdf)
         if not texto_nativo_es_insuficiente(texto_nativo):
-            return texto_nativo
+            return texto_nativo, "texto_nativo", None
         if self._extraer_texto_ocr is None:
             # Fallback apagado: se conserva el comportamiento anterior. Un PDF sin ningún texto se rechaza con este
             # mismo mensaje (que antes lanzaba `_extraer_texto_desde_bytes`); uno con poco texto se sigue parseando.
             if not texto_nativo.strip():
                 raise FacturaDistribuidoraIlegibleError("El PDF no contiene texto extraíble.")
-            return texto_nativo
+            return texto_nativo, "texto_nativo", None
         # Solo se registra la cantidad de caracteres: el texto puede tener datos privados.
         logger.info("Texto nativo insuficiente (%d caracteres): se recurre al OCR.", len(texto_nativo.strip()))
-        return self._extraer_texto_ocr(contenido_pdf)
+        reconocido = self._extraer_texto_ocr(contenido_pdf)
+        if isinstance(reconocido, ResultadoOcr):
+            return reconocido.texto, "ocr", reconocido.confianza_media
+        return reconocido, "ocr", None
+
+    def _obtener_texto(self, contenido_pdf: bytes) -> str:
+        """Devuelve texto str-compatible con su origen para que extraer conserve las sobrescrituras."""
+        texto, metodo, confianza = self._obtener_texto_con_metodo(contenido_pdf)
+        return _TextoConMetodo(texto, metodo, confianza)
 
     def extraer(self, contenido_pdf: bytes) -> FacturaParseadaDTO:
         texto = self._obtener_texto(contenido_pdf)
+        metodo_extraccion = texto.metodo_extraccion if isinstance(texto, _TextoConMetodo) else None
+        confianza_media_ocr = texto.confianza_media_ocr if isinstance(texto, _TextoConMetodo) else None
         distribuidora = self._validar_distribuidora(texto)
 
         periodo, contratada_punta, contratada_fp = self._extraer_periodo_y_potencias(texto)
@@ -62,6 +100,13 @@ class ExtractorFacturaEnMemoria:
         numero_factura, tarifa, dias = self._extraer_datos_factura(texto)
         importe_total = self._extraer_total_a_pagar(texto)
         energia = _energia_registrada(texto, "PDF recibido en memoria")
+        importe_potencia, importe_neto, importe_impuestos = _extraer_importes_edelap(texto)
+        cos_phi = _cos_phi_desde_energia(
+            energia.total_kwh, energia.reactiva_punta_kvarh, energia.reactiva_resto_kvarh, energia.reactiva_valle_kvarh
+        )
+        titular = re.search(r"EMPRESA DISTRIBUIDORA LA PLATA S\.A\.\s*\r?\n([^\r\n]+)", texto)
+        nir = re.search(r"NIR\s*:?[ \t]*(\d+)[ -]+(\d+)[ -]+(\d+)(?:[ -]+\d{2}/\d{2}/\d{4})?", texto)
+        cesp = re.search(r"N[ºo°]\s*CESP:\s*(\d+)", texto)
 
         factura = FacturaParseadaDTO(
             distribuidora=distribuidora,
@@ -77,7 +122,17 @@ class ExtractorFacturaEnMemoria:
             energia_registrada_reactiva_punta_kvarh=energia.reactiva_punta_kvarh,
             energia_registrada_reactiva_resto_kvarh=energia.reactiva_resto_kvarh,
             energia_registrada_reactiva_valle_kvarh=energia.reactiva_valle_kvarh,
+            cos_phi=cos_phi,
+            titular_suministro=titular.group(1).strip() if titular else None,
+            numero_suministro="-".join(nir.groups()) if nir else None,
+            numero_cesp=cesp.group(1) if cesp else None,
+            recargo_exceso_potencia_ars=_extraer_exceso_potencia_edelap(texto),
+            importe_potencia_ars=importe_potencia,
+            importe_neto_ars=importe_neto,
+            importe_impuestos_ars=importe_impuestos,
             total_a_pagar_ars=importe_total,
+            metodo_extraccion=metodo_extraccion,
+            confianza_media_ocr=confianza_media_ocr,
         )
 
         # Step 6.2: solo registra advertencias internas, y solo de una extracción que ya se completó; no rechaza ni
@@ -174,3 +229,17 @@ class ExtractorFacturaEnMemoria:
             raise FacturaDistribuidoraIlegibleError("No se pudo extraer el total a pagar de la factura EDELAP.")
 
         return _numero_ar(vencimiento_m.group(1), "Total a pagar")
+
+
+def _cos_phi_desde_energia(
+    activa_kwh: float | None,
+    reactiva_punta_kvarh: float | None,
+    reactiva_resto_kvarh: float | None,
+    reactiva_valle_kvarh: float | None,
+) -> float | None:
+    """Deriva cos φ agregado solo cuando la factura aporta energía activa y las tres franjas reactivas."""
+    reactiva = (reactiva_punta_kvarh, reactiva_resto_kvarh, reactiva_valle_kvarh)
+    if activa_kwh is None or activa_kwh <= 0 or any(valor is None for valor in reactiva):
+        return None
+    reactiva_total = sum(valor for valor in reactiva if valor is not None)
+    return activa_kwh / (activa_kwh**2 + reactiva_total**2) ** 0.5

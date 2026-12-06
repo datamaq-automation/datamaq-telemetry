@@ -8,12 +8,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.domain.disponibilidad.entities import Maquina
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     DeviceModel,
     FacilityModel,
     OrganizationModel,
 )
 from src.infrastructure.sqlalchemy.repositories.disponibilidad_repository import MySQLMaquinasRepository
+from tests.helpers.esquema import crear_esquema
 
 ORG_A = "org-a"
 ORG_B = "org-b"
@@ -26,7 +26,7 @@ DEVICE_B = "dev-b"
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     session.add(OrganizationModel(id=ORG_A))
     session.add(OrganizationModel(id=ORG_B))

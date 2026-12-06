@@ -15,12 +15,13 @@ from sqlalchemy.pool import StaticPool
 
 from src.domain.oauth.entities import OAuthRefreshToken
 from src.domain.oauth.ports import OAuthRepositoryPort
-from src.infrastructure.sqlalchemy.models import Base, UserModel
+from src.infrastructure.sqlalchemy.models import UserModel
 from src.infrastructure.sqlalchemy.repositories.oauth_repository import (
     MySQLOAuthRepository,
     sembrar_clientes_oauth,
 )
-from tests.unit.test_oauth_use_cases import InMemoryOAuthRepository
+from tests.fakes.oauth import InMemoryOAuthRepository
+from tests.helpers.esquema import crear_esquema
 
 CLIENT_ID = "claude-ai"
 AHORA = datetime.now(timezone.utc)
@@ -32,7 +33,7 @@ def repo_y_usuario(request: pytest.FixtureRequest) -> Iterator[tuple[OAuthReposi
         yield InMemoryOAuthRepository(), str(uuid.uuid4())
         return
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     with sessionmaker(bind=engine)() as db:
         sembrar_clientes_oauth(db)
         user_id = str(uuid.uuid4())

@@ -95,10 +95,16 @@ class MonitorLagTelemetriaService:
     ) -> dict[str, Any]:
         """Genera el payload consolidado de métricas de lag para la sonda /health/ready."""
         criticos = self.dispositivos_con_lag_critico(umbral_segundos=umbral_segundos, ahora=ahora)
+        ahora_ts = (ahora or datetime.now(timezone.utc)).timestamp()
         with self._lock:
             max_lag = max((info.get("lag_segundos", 0.0) for info in self._lags.values()), default=0.0)
+            reportando = sum(
+                ahora_ts - info["actualizado_en_ts"] <= VENTANA_CADUCIDAD_ESTADO_SEGUNDOS
+                for info in self._lags.values()
+            )
 
         return {
+            "dispositivos_reportando": reportando,
             "dispositivos_con_lag": len(criticos),
             "lag_maximo_segundos": round(max_lag, 1),
             "umbral_advertencia_segundos": umbral_segundos,

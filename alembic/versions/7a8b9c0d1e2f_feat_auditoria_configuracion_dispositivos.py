@@ -74,9 +74,5 @@ def downgrade() -> None:
     tables = inspector.get_table_names()
 
     if TABLA in tables:
-        indices = [idx["name"] for idx in inspector.get_indexes(TABLA)]
-        if "idx_auditoria_cfg_campo" in indices:
-            op.drop_index("idx_auditoria_cfg_campo", table_name=TABLA)
-        if "idx_auditoria_cfg_disp_creado" in indices:
-            op.drop_index("idx_auditoria_cfg_disp_creado", table_name=TABLA)
+        # DROP TABLE se lleva los índices; borrarlos antes falla en MySQL porque una clave foránea los usa (#387).
         op.drop_table(TABLA)

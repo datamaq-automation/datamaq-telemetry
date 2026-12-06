@@ -17,9 +17,10 @@ from sqlalchemy.pool import StaticPool
 
 from src.infrastructure.fastapi.dependencies import get_consultar_nodo_unifilar_use_case
 from src.infrastructure.settings.config import get_settings
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, TelemetryInstantaneousModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, TelemetryInstantaneousModel
 from src.infrastructure.yaml import loaders
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
+from tests.helpers.esquema import crear_esquema
 
 # Resumen pasó de 12 a 11 consultas con la optimización batch (#194): 1 consulta batch de instantáneas en vez de 2 individuales.
 CONSULTAS_RESUMEN = 11
@@ -54,7 +55,7 @@ def entorno(tmp_path: Path) -> Iterator[tuple[sessionmaker[Session], list[str], 
         dbapi_connection.create_function("convert_tz", 3, lambda ts, _origen, _destino: ts)
         dbapi_connection.create_function("date_format", 2, lambda ts, _formato: ts)
 
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     fabrica = sessionmaker(bind=engine)
     with fabrica() as db:
         ahora = datetime.now(timezone.utc)

@@ -22,8 +22,16 @@ from scripts.credenciales_equipo import (
     rechazar_password_por_cli,
 )
 
+ESPERA_LECTURA_S = 10
+# Con 10 s, el primer envío a un PowermetSMART V5 quedó a medias (#549). Cuánto tarda el equipo no está medido.
+ESPERA_ESCRITURA_S = 60
+AVISO_ENVIO_INCOMPLETO = (
+    "[!] Sin respuesta del equipo: la configuración puede haber quedado a medias. "
+    "Repetir el mismo comando completo (se puede dar más tiempo con --espera-s)."
+)
 
-def make_request(url, method="GET", data=None, user="admin", password=None):
+
+def make_request(url, method="GET", data=None, user="admin", password=None, espera_s=None):
     if not password:
         raise ValueError("Falta la contraseña del medidor (variable de entorno DATAMAQ_DEVICE_PASSWORD).")
     auth_str = base64.b64encode(f"{user}:{password}".encode()).decode("utf-8")
@@ -38,8 +46,10 @@ def make_request(url, method="GET", data=None, user="admin", password=None):
         body = json.dumps(data).encode("utf-8")
 
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    if espera_s is None:
+        espera_s = ESPERA_LECTURA_S if method == "GET" else ESPERA_ESCRITURA_S
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=espera_s) as resp:
             content = resp.read().decode("utf-8", errors="ignore")
             try:
                 return resp.status, json.loads(content)
@@ -204,6 +214,7 @@ def apply_profile(
     user="admin",
     password=None,
     reboot=False,
+    espera_s=None,
 ):
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.abspath(os.path.join(script_dir, ".."))
@@ -263,10 +274,17 @@ def apply_profile(
 
     # 1. Enviar configuración MQTT
     code, res = make_request(
-        f"http://{host}/mqtt_config.json", method="POST", data=mqtt_cfg, user=user, password=password
+        f"http://{host}/mqtt_config.json",
+        method="POST",
+        data=mqtt_cfg,
+        user=user,
+        password=password,
+        espera_s=espera_s,
     )
     if code not in (200, 204):
         print(f"[!] Error al enviar mqtt_config.json (HTTP {code}): {res}")
+        if code == 0:
+            print(AVISO_ENVIO_INCOMPLETO)
         return False
     print("  [+] Configuración MQTT actualizada.")
 
@@ -287,11 +305,14 @@ def apply_profile(
             data=ca_payload,
             user=user,
             password=password,
+            espera_s=espera_s,
         )
         if code_ca in (200, 204):
             print("  [+] Certificado CA MQTT actualizado.")
         else:
             print(f"[!] Error al enviar el certificado CA (HTTP {code_ca}): {res_ca}")
+            if code_ca == 0:
+                print(AVISO_ENVIO_INCOMPLETO)
             return False
     else:
         print("  [i] Sin certificado CA en el perfil: se conserva el que ya tiene el equipo.")
@@ -300,7 +321,9 @@ def apply_profile(
 
     if reboot:
         print("[*] Reiniciando equipo para aplicar cambios...")
-        make_request(f"http://{host}/reboot.json", method="POST", data={}, user=user, password=password)
+        make_request(
+            f"http://{host}/reboot.json", method="POST", data={}, user=user, password=password, espera_s=espera_s
+        )
         print("[✓] Petición de reinicio enviada.")
     else:
         print("[i] Sugerencia: reinicia el equipo desde la web o con --reboot para asegurar la conexión inmediata.")
@@ -331,9 +354,16 @@ if __name__ == "__main__":
     )
     parser.add_argument("--mqtt-ca-file", help="Archivo PEM del certificado CA (raíz) para TLS-SERVER-AUTH")
     parser.add_argument("--reboot", action="store_true", help="Reiniciar el equipo tras aplicar la configuración")
+    parser.add_argument(
+        "--espera-s",
+        type=float,
+        help=f"Segundos de espera por cada envío al aplicar un perfil (default: {ESPERA_ESCRITURA_S})",
+    )
 
     args = parser.parse_args()
     rechazar_password_por_cli(parser, args.password)
+    if args.espera_s is not None and not args.espera_s > 0:
+        parser.error("--espera-s tiene que ser mayor que cero")
     args.password = obtener_contrasena_equipo()
 
     if args.wifi_audit:
@@ -353,6 +383,7 @@ if __name__ == "__main__":
             user=args.user,
             password=args.password,
             reboot=args.reboot,
+            espera_s=args.espera_s,
         )
         sys.exit(0 if ok else 1)
     else:

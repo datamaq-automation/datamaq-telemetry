@@ -18,7 +18,6 @@ from src.application.services.servicio_auditoria_configuracion import (
 )
 from src.infrastructure.sqlalchemy.models import (
     AuditoriaConfiguracionDispositivoModel,
-    Base,
     DeviceModel,
     FacilityModel,
     OrganizationModel,
@@ -26,6 +25,7 @@ from src.infrastructure.sqlalchemy.models import (
 from src.infrastructure.sqlalchemy.services.servicio_auditoria_configuracion import (
     actualizar_calibracion_dispositivo,
 )
+from tests.helpers.esquema import crear_esquema
 
 RAIZ = Path(__file__).resolve().parents[2]
 ALEMBIC_INI = RAIZ / "alembic.ini"
@@ -78,7 +78,7 @@ def test_migracion_alembic_auditoria_upgrade_y_downgrade(tmp_path: Path, monkeyp
 def db_session() -> Session:
     """Crea una base SQLite en memoria con el esquema actual para pruebas unitarias rápidas."""
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session_factory = sessionmaker(bind=engine)
     session = session_factory()
 

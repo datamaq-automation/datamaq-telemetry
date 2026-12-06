@@ -246,6 +246,17 @@ Verificación individual:
 .venv/bin/ruff format --check .
 ```
 
+### Suite `mysql` contra `datamaq_ci`
+
+Los tests marcados `mysql` usan `MYSQL_TEST_URL` (el gauntlet la toma de `.env.test`). Sin esa variable o sin
+conexión **se saltean**. Para que en CI pasen a ser obligatorios (faltar la conexión rompe el job):
+
+1. Aprovisionar la base una vez: `sudo scripts/setup_ci_mysql.sh`. `CONVERT_TZ` necesita las tablas de zona horaria
+   cargadas en ese MySQL (`mysql_tzinfo_to_sql /usr/share/zoneinfo | sudo mysql mysql`).
+2. Comprobar en un run de CI que los tests `mysql` corren y pasan.
+3. Crear la variable del repositorio `MYSQL_TEST_OBLIGATORIO` con valor `1` (Settings → Secrets and variables →
+   Actions → Variables). Sin la variable vale `0`.
+
 ### Post-Deploy Validation (Smoke Test)
 
 Después de cada despliegue, se ejecutan smoke tests automáticamente en CI para validar:

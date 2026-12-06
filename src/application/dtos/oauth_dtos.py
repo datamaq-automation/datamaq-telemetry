@@ -76,7 +76,7 @@ class OAuthTokenResponseDTO(BaseModel):
     """Respuesta estándar RFC 6749 para emisión de tokens."""
 
     access_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105  # tipo de token estándar RFC 6749, no es credencial
     expires_in: int = 86400
     refresh_token: str
     scope: str = ""
@@ -111,7 +111,7 @@ class OAuthClientRegistrationRequestDTO(BaseModel):
     redirect_uris: list[str] = Field(min_length=1)
     grant_types: list[str] | None = Field(default_factory=lambda: ["authorization_code", "refresh_token"])
     response_types: list[str] | None = Field(default_factory=lambda: ["code"])
-    token_endpoint_auth_method: str | None = "none"
+    token_endpoint_auth_method: str | None = "none"  # noqa: S105  # método público RFC 7591, no es credencial
 
 
 class OAuthClientRegistrationResponseDTO(BaseModel):
@@ -122,4 +122,4 @@ class OAuthClientRegistrationResponseDTO(BaseModel):
     redirect_uris: list[str]
     grant_types: list[str] = Field(default_factory=lambda: ["authorization_code", "refresh_token"])
     response_types: list[str] = Field(default_factory=lambda: ["code"])
-    token_endpoint_auth_method: str = "none"
+    token_endpoint_auth_method: str = "none"  # noqa: S105  # método público RFC 7591, no es credencial

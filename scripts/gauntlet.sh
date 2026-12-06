@@ -8,6 +8,11 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
+# Un hook (pre-push) exporta GIT_DIR y compañía: heredadas por un test, su `git init/config/commit` escribe en el
+# repo real y no en su temporal (#413). Desde la raíz, git vuelve a descubrir el repo sin ellas.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 # Flags de ejecución
 FORCE_FAST=false
 FORCE_FULL=false
@@ -72,6 +77,19 @@ PYRIGHT="python3 -m pyright"
 
 export PYTHONPATH=.
 export APP_ENV="${APP_ENV:-test}"
+
+# Cargar credenciales de test CI si existen y no están seteadas (#399)
+if [ -z "${MYSQL_TEST_URL:-}" ]; then
+    for env_file in "/home/gh-runner/.env.test" "$HOME/.env.test"; do
+        if [ -r "$env_file" ]; then
+            val=$(grep -E "^(MYSQL_TEST_URL|TEST_MYSQL_URL)=" "$env_file" | head -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'" || true)
+            if [ -n "$val" ]; then
+                export MYSQL_TEST_URL="$val"
+                break
+            fi
+        fi
+    done
+fi
 
 _time_now() {
     python3 -c "import time; print(f'{time.time():.2f}')"

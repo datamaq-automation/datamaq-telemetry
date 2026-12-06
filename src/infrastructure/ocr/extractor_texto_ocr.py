@@ -191,7 +191,7 @@ def _reconocer_pagina(
             imagen,
             lang=idioma,
             output_type=pytesseract.Output.DICT,
-            timeout=timeout_s,  # type: ignore[arg-type]
+            timeout=timeout_s,  # type: ignore[arg-type]  # stub de pytesseract anota timeout como int aunque subprocess admite float
             **opciones,
         )
     except pytesseract.TesseractError as e:
@@ -338,3 +338,80 @@ def reconocer_palabras(
         verificar_tesseract(idioma)
     mensaje_timeout = f"El OCR de la página superó el tiempo máximo de {timeout_s:g} s."
     return palabras_desde_datos(_reconocer_pagina(imagen, idioma, timeout_s, 1, mensaje_timeout, configuracion))
+
+
+def extraer_palabras_ocr(
+    paginas: Sequence[Image.Image],
+    *,
+    dpi: float = 300,
+    numeros_paginas: Sequence[int] | None = None,
+    idioma: str = IDIOMA_POR_DEFECTO,
+    timeout_pagina_s: float = TIMEOUT_PAGINA_S,
+    timeout_total_s: float = TIMEOUT_TOTAL_S,
+) -> list[dict[str, Any]]:
+    """Reconoce palabras en varias páginas y devuelve sus cajas en coordenadas PDF.
+
+    Reutiliza `reconocer_palabras` para cada imagen. `numeros_paginas` permite conservar la numeración original
+    cuando solo se procesó una selección de páginas. Las coordenadas de `PalabraOcr`, que están en píxeles, se
+    convierten a puntos PDF según el DPI de rasterización.
+    """
+    if not paginas:
+        raise ValueError("paginas no puede estar vacío.")
+    if not math.isfinite(dpi) or dpi <= 0:
+        raise ValueError(f"dpi debe ser un número finito mayor que 0, se recibió {dpi}.")
+    validar_timeout(timeout_pagina_s)
+    validar_timeout(timeout_total_s)
+
+    numeros = list(range(1, len(paginas) + 1)) if numeros_paginas is None else list(numeros_paginas)
+    if len(numeros) != len(paginas):
+        raise ValueError("Debe indicarse un número de página por cada imagen.")
+    if any(not isinstance(numero, int) or isinstance(numero, bool) or numero < 1 for numero in numeros):
+        raise ValueError("Los números de página deben ser enteros positivos.")
+    if len(set(numeros)) != len(numeros):
+        raise ValueError("Los números de página no pueden repetirse.")
+
+    verificar_tesseract(idioma)
+    inicio = time.monotonic()
+    factor_conversion = 72 / dpi
+    resultado: list[dict[str, Any]] = []
+
+    for imagen, numero in zip(paginas, numeros, strict=True):
+        restante = timeout_total_s - (time.monotonic() - inicio)
+        if restante <= 0:
+            raise OcrTiempoExcedidoError(
+                f"El OCR superó el tiempo total máximo de {timeout_total_s:g} s antes de procesar la página {numero}."
+            )
+
+        timeout = min(timeout_pagina_s, restante)
+        try:
+            palabras = reconocer_palabras(imagen, idioma=idioma, timeout_s=timeout, verificar=False)
+        except OcrTiempoExcedidoError as e:
+            if restante < timeout_pagina_s:
+                raise OcrTiempoExcedidoError(
+                    f"El OCR superó el tiempo total máximo de {timeout_total_s:g} s en la página {numero}."
+                ) from e
+            raise
+
+        for palabra in palabras:
+            x0 = palabra.izquierda * factor_conversion
+            top = palabra.arriba * factor_conversion
+            width = palabra.ancho * factor_conversion
+            height = palabra.alto * factor_conversion
+            resultado.append(
+                {
+                    "text": palabra.texto,
+                    "x0": x0,
+                    "top": top,
+                    "x1": x0 + width,
+                    "bottom": top + height,
+                    "width": width,
+                    "height": height,
+                    "conf": palabra.confianza,
+                    "page_num": numero,
+                    "block_num": palabra.bloque,
+                    "par_num": palabra.parrafo,
+                    "line_num": palabra.linea,
+                }
+            )
+
+    return resultado

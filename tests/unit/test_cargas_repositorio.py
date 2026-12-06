@@ -20,7 +20,7 @@ from src.domain.cargas.value_objects import (
     PatronOperacion,
     TipoCampana,
 )
-from src.infrastructure.sqlalchemy.models import Base, TelemetryInstantaneousModel
+from src.infrastructure.sqlalchemy.models import TelemetryInstantaneousModel
 from src.infrastructure.sqlalchemy.models_cargas import (
     CampaignSampleModel,
     LoadActivityIntervalModel,
@@ -33,6 +33,7 @@ from src.infrastructure.sqlalchemy.repositories.cargas_repository import (
 from src.infrastructure.sqlalchemy.repositories.intervalos_repository import (
     MySQLIntervalosActividadRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 MEDIDOR_CASA = "dev-casa"
 OTRO_MEDIDOR = "dev-taller"
@@ -57,7 +58,7 @@ def _asignar_pk_auto(session: Session, flush_context, instances) -> None:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     event.listen(session, "before_flush", _asignar_pk_auto)
     try:

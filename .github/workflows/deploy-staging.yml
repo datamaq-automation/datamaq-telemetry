@@ -42,9 +42,8 @@ jobs:
           DEPLOY_HEALTH_URL: http://localhost:8886/health/ready
           # Staging publica SIEMPRE develop: un workflow_dispatch desde main no debe desplegar main acá.
           # Sin DEPLOY_COMMIT: el script registra el commit real del checkout (develop).
-          # Sus dumps y freeze de rollback van aparte: su limpieza a 5 no puede tocar los de producción.
+          # Sus dumps quedan en su propio árbol y el freeze de rollback va aparte, sin tocar lo de producción.
           DEPLOY_BRANCH: develop
-          DEPLOY_BACKUP_DIR: /tmp/datamaq-telemetry-dev-pre-migracion
           # Los pip freeze de rollback de staging no pisan los de producción (mismo /tmp compartido).
           DEPLOY_DEPS_FILE: /tmp/telemetry-deps-dev.txt
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

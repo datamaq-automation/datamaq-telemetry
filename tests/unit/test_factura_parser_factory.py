@@ -32,6 +32,16 @@ class TestFacturaParserFactory:
         with pytest.raises(ValueError, match="Tipo de parser 'desconocido' no reconocido"):
             FacturaParserFactory.crear_por_tipo("desconocido")
 
+    def test_crear_por_texto_reconoce_cammesa_y_edelap_sin_distinguir_mayusculas(self):
+        assert isinstance(FacturaParserFactory.crear_por_texto("Factura CAMMESA"), ParserFacturaEnergiaCammesa)
+        assert isinstance(
+            FacturaParserFactory.crear_por_texto("empresa distribuidora la plata"), ParserFacturaPotenciaEdelap
+        )
+
+    def test_crear_por_texto_desconocido_lanza_error(self):
+        with pytest.raises(FacturaDistribuidoraIlegibleError, match="No se pudo determinar"):
+            FacturaParserFactory.crear_por_texto("comprobante genérico")
+
     def test_detectar_y_crear_edelap(self, tmp_path: Path):
         pdf_path = tmp_path / "factura_edelap.pdf"
         _crear_pdf_simple(pdf_path, "EMPRESA DISTRIBUIDORA LA PLATA S.A. - LIQUIDACION SERVICIO")

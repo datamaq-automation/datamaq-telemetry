@@ -1,6 +1,7 @@
 """src/infrastructure/sqlalchemy/repositories/asistente_repository.py."""
 
 from datetime import datetime
+from typing import cast
 
 from sqlalchemy.orm import Session
 
@@ -8,6 +9,7 @@ from src.domain.asistente.entities import (
     ConversacionAsistente,
     MensajeAsistente,
     RegistroClasificacionIntencion,
+    RolMensajeAsistente,
 )
 from src.domain.asistente.ports import RepositorioConversacionesAsistentePort
 from src.infrastructure.sqlalchemy.models import generate_uuid
@@ -36,7 +38,7 @@ class MySQLConversacionesAsistenteRepository(RepositorioConversacionesAsistenteP
         return MensajeAsistente(
             id=model.id,
             conversacion_id=model.conversation_id,
-            rol=model.role,  # type: ignore[arg-type]
+            rol=cast(RolMensajeAsistente, model.role),
             texto=model.text,
             creado_en=model.created_at,
         )

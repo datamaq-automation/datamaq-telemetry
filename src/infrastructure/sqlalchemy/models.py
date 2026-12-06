@@ -108,7 +108,8 @@ class DeviceModel(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     installation_type: Mapped[str] = mapped_column(String(30), default="CONSUMO", nullable=False)
     phases_with_ct: Mapped[str] = mapped_column(String(20), default="R,S,T", nullable=False)
-    ct_inverted_phases: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    # La columna admite NULL desde su migración; la aplicación siempre escribe una cadena.
+    ct_inverted_phases: Mapped[str] = mapped_column(String(10), default="", nullable=True)
     ct_phase_angle_offsets: Mapped[str] = mapped_column(String(50), default="", nullable=False)
     orden_fases: Mapped[str | None] = mapped_column(String(10), nullable=True)
     invertido: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
@@ -293,62 +294,11 @@ class DeviceAlertModel(Base):
     device: Mapped["DeviceModel"] = relationship(back_populates="alerts")
 
 
-class MachineModel(Base):
-    __tablename__ = "machines"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    device_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("devices.id", ondelete="CASCADE"), unique=True, nullable=False
-    )
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    on_threshold_w: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
-    persistence_readings: Mapped[int] = mapped_column(default=2, nullable=False)
-    persistence_seconds: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=Decimal("60.0"), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, onupdate=ahora_utc, nullable=False)
-
-    device: Mapped["DeviceModel"] = relationship()
-
-
-class MachineAvailabilityEventModel(Base):
-    __tablename__ = "machine_availability_events"
-    __table_args__ = (Index("idx_machine_availability_machine_open", "machine_id", "end_at"),)
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    machine_id: Mapped[str] = mapped_column(String(36), ForeignKey("machines.id", ondelete="CASCADE"), nullable=False)
-    state: Mapped[str] = mapped_column(String(10), nullable=False)
-    stop_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    start_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
-    end_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
-    avg_power_w: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
-    origin: Mapped[str] = mapped_column(String(20), default="REGLA", nullable=False)
-    corrected_by_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    corrected_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    machine: Mapped["MachineModel"] = relationship()
-
-
-class ScheduledStopModel(Base):
-    __tablename__ = "scheduled_stops"
-    __table_args__ = (Index("idx_scheduled_stops_machine_range", "machine_id", "start_at", "end_at"),)
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    machine_id: Mapped[str] = mapped_column(String(36), ForeignKey("machines.id", ondelete="CASCADE"), nullable=False)
-    start_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
-    end_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
-    reason: Mapped[str] = mapped_column(String(250), nullable=False)
-    created_by_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
-
-    machine: Mapped["MachineModel"] = relationship()
-
-
 class PlanModel(Base):
     __tablename__ = "plans"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     monthly_price_ars: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     visibility: Mapped[str] = mapped_column(String(20), default="PUBLICO", nullable=False)
@@ -383,7 +333,7 @@ class UserModel(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    username: Mapped[str] = mapped_column(String(150), unique=True, nullable=False, index=True)
+    username: Mapped[str] = mapped_column(String(150), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(20), default="operador", nullable=False)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
@@ -470,7 +420,7 @@ class TelemetriaAnomaliaModel(Base):
         Index("idx_anomalias_estado", "estado"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     error_s: Mapped[float] = mapped_column(nullable=False, comment="Error % entre S medida y S teórica")
@@ -494,7 +444,7 @@ class DispositivoDiagnosticoModel(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
     ejecutado_en: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
-    config_actual: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="R,S,T o S,R,T")
+    config_actual: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="R,S,T o S,R,T (formato)")
     config_actual_invertido: Mapped[bool | None] = mapped_column(nullable=True)
     top_candidato: Mapped[str | None] = mapped_column(String(50), nullable=True)
     top_candidato_invertido: Mapped[bool | None] = mapped_column(nullable=True)
@@ -522,23 +472,32 @@ class CambioContraseniaValidacionModel(Base):
     usuario: Mapped["UserModel"] = relationship()
 
 
-from src.infrastructure.sqlalchemy.activos_unifilar_models import ActivoUnifilarModel  # noqa: E402, F401
-from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402, F401
+from src.infrastructure.sqlalchemy.activos_unifilar_models import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    ActivoUnifilarModel,
+)
+from src.infrastructure.sqlalchemy.models_auditoria import (  # noqa: E402, F401  # re-export tras definir Base (evita ciclo)
     AuditoriaChangeContraseniaModel,
     AuditoriaChangesTIModel,
     AuditoriaConfiguracionDispositivoModel,
 )
-from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401
+from src.infrastructure.sqlalchemy.models_automate import (  # noqa: E402, F401  # re-export tras definir Base (evita ciclo)
     EstadoEntradaAutomateModel,
     ProduccionAutomateModel,
     TransicionConectividadAutomateModel,
 )
-from src.infrastructure.sqlalchemy.models_layout import (  # noqa: E402
+from src.infrastructure.sqlalchemy.models_layout import (  # noqa: E402  # re-export tras definir Base (evita ciclo)
     FacilityDeviceLayoutModel,
     FacilityZoneModel,
 )
-from src.infrastructure.sqlalchemy.models_tokens_mcp import TokenAccesoPersonalModel  # noqa: E402, F401
-from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401
+from src.infrastructure.sqlalchemy.models_maquinas import (  # noqa: E402, F401  # re-export tras definir Base (evita ciclo)
+    MachineAvailabilityEventModel,
+    MachineModel,
+    ScheduledStopModel,
+)
+from src.infrastructure.sqlalchemy.models_tokens_mcp import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    TokenAccesoPersonalModel,
+)
+from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401  # re-export tras definir Base (evita ciclo)
     OAuthClientModel,
     OAuthCodeModel,
     OAuthRefreshTokenModel,

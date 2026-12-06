@@ -6,7 +6,18 @@ medidos por contactor se derivan de estas filas.
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, SmallInteger, String, UniqueConstraint, false, true
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Double,
+    ForeignKey,
+    Integer,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    false,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.sqlalchemy.models import Base
@@ -44,6 +55,24 @@ class ProduccionAutomateModel(Base):
     t_utc: Mapped[datetime] = mapped_column(UtcDateTimeMs, nullable=False)
     acumulado: Mapped[int] = mapped_column(BigInteger, nullable=False)
     fuente: Mapped[str] = mapped_column(String(10), nullable=False)
+    hora_confiable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    recibido_en: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class LecturaVariableAutomateModel(Base):
+    """Valor crudo de una variable del diagrama recibido por `data/up/v1` (#540, #546)."""
+
+    __tablename__ = "lecturas_variable_automate"
+    __table_args__ = (
+        # El valor entra en la clave: con resolución de 1 s hay dos valores distintos en la misma `t`.
+        UniqueConstraint("device_id", "variable_id", "t_utc", "valor", name="uq_lecturas_variable_automate"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
+    variable_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    t_utc: Mapped[datetime] = mapped_column(UtcDateTimeMs, nullable=False)
+    valor: Mapped[float] = mapped_column(Double, nullable=False)
     hora_confiable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
     recibido_en: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
 

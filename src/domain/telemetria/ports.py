@@ -60,7 +60,7 @@ class RepositorioDispositivosPort(ABC):
         self,
         dispositivo_id: str,
         estado: EstadoDispositivo,
-        visto_por_ultima_vez: datetime,
+        visto_por_ultima_vez: datetime | None,
         numero_serie: str | None = None,
         version_fw: str | None = None,
         version_hw: str | None = None,
@@ -381,6 +381,10 @@ class LoggerPort(ABC):
     @abstractmethod
     def error(self, evento: str, **kwargs: object) -> None:
         pass
+
+    def exception(self, evento: str, **kwargs: object) -> None:
+        """Registra un error incluyendo el traceback activo."""
+        self.error(evento, exc_info=True, **kwargs)
 
     @abstractmethod
     def debug(self, evento: str, **kwargs: object) -> None:

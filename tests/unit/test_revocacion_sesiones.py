@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import HTTPException, Response
+from fastapi import HTTPException, Request, Response
 
 from src.application.dtos.audit_dto import RegistrarAuditLogDTO
 from src.domain.auth.entities import UsuarioAuth
@@ -54,6 +54,7 @@ def test_logout_todas_actualiza_timestamp_y_cookie():
         response=response,
         settings=get_settings(),
         repo_usuarios=repo,
+        request=Request({"type": "http", "headers": [], "client": ("127.0.0.1", 12345)}),
         audit_use_case=mock_audit,
     )
 

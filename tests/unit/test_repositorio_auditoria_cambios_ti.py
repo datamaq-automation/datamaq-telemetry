@@ -8,8 +8,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from src.infrastructure.sqlalchemy.models import AuditoriaChangesTIModel, Base, DeviceModel
+from src.infrastructure.sqlalchemy.models import AuditoriaChangesTIModel, DeviceModel
 from src.infrastructure.sqlalchemy.repositories.auditoria_cambios_ti_repository import AuditoriaCambiosTIRepository
+from tests.helpers.esquema import crear_esquema
 
 DEVICE_ID = "c91713f1-0621-4a33-9279-c5327a317d96"
 
@@ -17,7 +18,7 @@ DEVICE_ID = "c91713f1-0621-4a33-9279-c5327a317d96"
 @pytest.fixture()
 def db() -> Session:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     session.add(
         DeviceModel(

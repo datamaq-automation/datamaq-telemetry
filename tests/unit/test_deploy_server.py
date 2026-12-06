@@ -92,6 +92,7 @@ if [[ "$*" == *check_pending_migrations* ]]; then
     exit 0
 fi
 if [[ "$*" == *health/build* ]]; then
+    echo "health_build_token=${OBS_TOKEN:-}" >> "$LOG"
     if [ -n "${HEALTH_BUILD_FALLA:-}" ]; then echo "desconocido"; exit 0; fi
     if [ -n "${HEALTH_BUILD_COMMIT:-}" ]; then echo "${HEALTH_BUILD_COMMIT}"; exit 0; fi
     c="${DEPLOY_COMMIT:-$(git rev-parse HEAD)}"
@@ -135,7 +136,9 @@ class _Deploy:
         for nombre, cuerpo in STUBS_VENV.items():
             _escribir_stub(venv / nombre, cuerpo)
         (venv / "python").symlink_to("python3")
-        (self.remoto / ".env").write_text("DB_HOST=h\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\n", encoding="utf-8")
+        (self.remoto / ".env").write_text(
+            "DB_HOST=h\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\nOBSERVABILITY_TOKEN=tok-de-prueba\n", encoding="utf-8"
+        )
         self.log.touch()
         self.env = {
             "PATH": f"{stubs}:/usr/bin:/bin",
@@ -540,3 +543,48 @@ def test_health_build_commit_distinto_aborta_con_rollback(deploy):
     assert "mysql restaurar" in deploy.llamadas
     assert "git reset --hard commitanterior" in deploy.llamadas
     assert "la verificación de /health/build falló" in r.stdout
+
+
+def test_health_build_envia_el_token_de_observabilidad_del_env(deploy):
+    """/health/build solo informa el commit a quien envía el token: sin él el deploy se revertiría siempre."""
+    r = deploy.correr(DEPLOY_BRANCH="develop", DEPLOY_COMMIT="abcdef0123456789")
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "health_build_token=tok-de-prueba" in deploy.llamadas
+    assert "tok-de-prueba" not in r.stdout + r.stderr
+
+
+def test_sin_token_de_observabilidad_aborta_antes_de_tocar_la_base_y_lo_explica(deploy):
+    (deploy.remoto / ".env").write_text("DB_HOST=h\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\n", encoding="utf-8")
+
+    r = deploy.correr(DEPLOY_BRANCH="develop", DEPLOY_COMMIT="abcdef0123456789")
+
+    assert r.returncode != 0
+    assert "OBSERVABILITY_TOKEN" in r.stdout
+    assert "git reset --hard commitanterior" in deploy.llamadas
+    assert not any("mysqldump" in linea for linea in deploy.llamadas)
+    assert not any("systemctl stop" in linea for linea in deploy.llamadas)
+
+
+def test_sin_deploy_backup_dir_el_dump_queda_en_el_arbol_y_no_en_tmp(deploy):
+    """/tmp se limpia a los 10 días y borraba los respaldos pre-migración (datamaq#221)."""
+    compartido = deploy.remoto / "backups"
+    compartido.mkdir()
+    compartido.chmod(0o770)
+
+    r = deploy.correr(DEPLOY_BACKUP_DIR="")
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    destino = compartido / "pre-migracion"
+    assert [p.name for p in destino.glob("pre_migracion_*.sql.gz")]
+    assert _modo(destino) == 0o700
+    assert f"Backup: {destino}/pre_migracion_" in r.stdout
+    assert _modo(compartido) == 0o770
+
+
+@pytest.mark.parametrize("workflow", ["deploy.yml", "deploy-staging.yml"])
+def test_los_workflows_no_mandan_los_dumps_a_un_temporal(workflow):
+    texto = (SCRIPT.parents[1] / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+
+    assert "pre-migracion" not in texto
+    assert "DEPLOY_BACKUP_DIR" not in texto

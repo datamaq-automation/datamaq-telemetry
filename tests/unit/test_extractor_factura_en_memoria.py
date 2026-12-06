@@ -8,7 +8,9 @@ from src.domain.telemetria.exceptions import (
     OcrNoDisponibleError,
     OcrTiempoExcedidoError,
 )
+from src.infrastructure.ocr.extractor_texto_ocr import ResultadoOcr
 from src.infrastructure.pdfplumber import extractor_factura_en_memoria as modulo
+from tests.helpers.facturas import LINEAS_EDELAP_202411
 
 # Textos de al menos 50 caracteres: con menos, el extractor los trataría como texto nativo insuficiente y
 # recurriría al OCR, que no es lo que estos tests quieren probar.
@@ -43,15 +45,18 @@ ENERGIA_SIMULADA = SimpleNamespace(
 class OcrSimulado:
     """Función OCR falsa que registra sus llamadas y devuelve un texto o lanza una excepción."""
 
-    def __init__(self, texto: str = "", error: Exception | None = None) -> None:
+    def __init__(self, texto: str = "", error: Exception | None = None, confianza_media: float | None = None) -> None:
         self.texto = texto
         self.error = error
+        self.confianza_media = confianza_media
         self.llamadas: list[bytes] = []
 
-    def __call__(self, contenido_pdf: bytes) -> str:
+    def __call__(self, contenido_pdf: bytes) -> str | ResultadoOcr:
         self.llamadas.append(contenido_pdf)
         if self.error is not None:
             raise self.error
+        if self.confianza_media is not None:
+            return ResultadoOcr(self.texto, self.confianza_media)
         return self.texto
 
 
@@ -123,6 +128,23 @@ def test_extrae_factura_edelap_y_separa_energia_registrada(monkeypatch):
     resultado = extractor.extraer(b"PDF simulado")
 
     _verificar_factura_edelap(resultado)
+    assert resultado.confianza_media_ocr is None
+
+
+def test_extrae_identificadores_importes_exceso_y_factor_de_potencia_del_fixture_real(monkeypatch):
+    texto = "\n".join(LINEAS_EDELAP_202411)
+    monkeypatch.setattr(modulo, "_extraer_texto_desde_bytes", lambda contenido: texto)
+
+    resultado = modulo.ExtractorFacturaEnMemoria().extraer(b"PDF real simulado por fixture")
+
+    assert resultado.titular_suministro == "COOP UNION PAPELERA PLATENSE LIMITADA"
+    assert resultado.numero_suministro == "0-3512065-01"
+    assert resultado.numero_cesp == "35489005515808"
+    assert resultado.importe_potencia_ars == pytest.approx(13666250.37)
+    assert resultado.importe_neto_ars == pytest.approx(15419479.84)
+    assert resultado.importe_impuestos_ars == pytest.approx(5612256.94)
+    assert resultado.recargo_exceso_potencia_ars == pytest.approx(2405080.17 + 1774760.73)
+    assert resultado.cos_phi == pytest.approx(315810 / (315810**2 + (29538 + 83304 + 23202) ** 2) ** 0.5)
 
 
 # --- Fallback OCR -----------------------------------------------------------------------------------------------
@@ -136,6 +158,7 @@ def test_con_texto_nativo_suficiente_no_se_usa_el_ocr(monkeypatch):
     resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF simulado")
 
     _verificar_factura_edelap(resultado)
+    assert resultado.metodo_extraccion == "texto_nativo"
     assert ocr.llamadas == []
 
 
@@ -158,7 +181,21 @@ def test_con_texto_nativo_insuficiente_se_usa_el_ocr_y_su_texto_alimenta_el_pars
     resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF escaneado")
 
     _verificar_factura_edelap(resultado)
+    assert resultado.metodo_extraccion == "ocr"
+    assert resultado.confianza_media_ocr is None
     assert ocr.llamadas == [b"PDF escaneado"]
+
+
+def test_con_ocr_detallado_se_propaga_la_confianza_media(monkeypatch):
+    _simular_texto_nativo(monkeypatch, "")
+    _simular_edelap(monkeypatch)
+    ocr = OcrSimulado(texto=TEXTO_FACTURA_EDELAP, confianza_media=87.5)
+
+    resultado = modulo.ExtractorFacturaEnMemoria(extraer_texto_ocr=ocr).extraer(b"PDF escaneado")
+
+    _verificar_factura_edelap(resultado)
+    assert resultado.metodo_extraccion == "ocr"
+    assert resultado.confianza_media_ocr == 87.5
 
 
 def test_el_ocr_se_invoca_una_sola_vez_por_extraccion(monkeypatch):
@@ -212,6 +249,35 @@ def test_el_texto_del_ocr_sin_campos_de_factura_se_rechaza_como_ilegible(monkeyp
 
 def test_por_defecto_el_extractor_no_tiene_ocr():
     assert modulo.ExtractorFacturaEnMemoria()._extraer_texto_ocr is None
+
+
+def test_obtener_texto_conserva_su_contrato_de_devolver_str(monkeypatch):
+    _simular_texto_nativo(monkeypatch, TEXTO_FACTURA_EDELAP)
+
+    texto = modulo.ExtractorFacturaEnMemoria()._obtener_texto(b"PDF simulado")
+
+    assert isinstance(texto, str)
+    assert texto == TEXTO_FACTURA_EDELAP
+
+
+def test_extraer_respeta_sobrescritura_de_obtener_texto_y_su_origen(monkeypatch):
+    _simular_edelap(monkeypatch)
+
+    class ExtractorSobrescrito(modulo.ExtractorFacturaEnMemoria):
+        def __init__(self) -> None:
+            super().__init__()
+            self.llamadas: list[bytes] = []
+
+        def _obtener_texto(self, contenido_pdf: bytes) -> str:
+            self.llamadas.append(contenido_pdf)
+            return modulo._TextoConMetodo(TEXTO_FACTURA_EDELAP, "ocr")
+
+    extractor = ExtractorSobrescrito()
+    resultado = extractor.extraer(b"PDF provisto por la sobrescritura")
+
+    _verificar_factura_edelap(resultado)
+    assert extractor.llamadas == [b"PDF provisto por la sobrescritura"]
+    assert resultado.metodo_extraccion == "ocr"
 
 
 # --- Fallback apagado (sin OCR): se conserva el comportamiento anterior --------------------------------------------

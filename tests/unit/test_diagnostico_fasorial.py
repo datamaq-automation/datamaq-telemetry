@@ -2,6 +2,10 @@
 
 from datetime import datetime, timezone
 
+import pytest
+
+from src.application.dtos.telemetria_dto import DiagnosticoFaseDTO, DiagnosticoFasesDispositivoDTO
+from src.application.mappers.telemetria_mapper import TelemetriaMapper
 from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
 from src.domain.telemetria.servicios.analizador_fasorial import AnalizadorFasorialService
 from src.domain.telemetria.value_objects import Corriente, PotenciaActiva, PotenciaReactiva, Tension
@@ -128,3 +132,83 @@ def test_analizador_fasorial_detecta_banco_capacitores_en_vacio():
     )
     diag = AnalizadorFasorialService.diagnosticar_lectura("trafo-banco", lectura, fases_con_ti=["R", "S"])
     assert any("Carga puramente capacitiva" in a for a in diag.alertas_fasoriales)
+
+
+def test_la_secuencia_de_fases_no_se_afirma_sin_haberla_medido():
+    """#526: los medidores solo envían módulos y potencias por fase; no hay ángulos entre tensiones."""
+    lectura = LecturaInstantanea(
+        id=None,
+        dispositivo_id="dev-test",
+        registrado_en=datetime.now(timezone.utc),
+        fase_r=MedicionFase(),
+        fase_s=MedicionFase(),
+        fase_t=MedicionFase(),
+    )
+
+    diag = AnalizadorFasorialService.diagnosticar_lectura("dev-test", lectura)
+
+    assert diag.secuencia_fases == "NO_DETERMINADA"
+    assert TelemetriaMapper.diagnostico_fasorial_to_dto(diag).secuencia_fases == "NO_DETERMINADA"
+    assert DiagnosticoFasesDispositivoDTO.model_fields["secuencia_fases"].default == "NO_DETERMINADA"
+
+
+_OK = MedicionFase(Tension(220.0), Corriente(10.0), PotenciaActiva(2100.0), PotenciaReactiva(500.0))
+_SIN_DATOS = MedicionFase()
+_SIN_TI = MedicionFase(Tension(220.0), Corriente(0.0), PotenciaActiva(0.0), PotenciaReactiva(0.0))
+_CRUZADA = MedicionFase(Tension(220.0), Corriente(100.0), PotenciaActiva(5000.0), PotenciaReactiva(-25000.0))
+
+
+@pytest.mark.parametrize(
+    ("fases", "con_ti", "rotacion"),
+    [
+        ((_OK, _OK, _OK), None, True),
+        ((_SIN_DATOS, _SIN_DATOS, _SIN_DATOS), None, None),
+        ((_SIN_DATOS, _OK, _OK), None, None),
+        ((_SIN_TI, _OK, _OK), None, None),
+        ((_OK, _OK, _SIN_DATOS), ["R", "S"], True),  # T sin TI: no se evalúa
+        ((_CRUZADA, _OK, _OK), None, False),
+        ((_OK, _CRUZADA, _SIN_DATOS), None, False),  # una anomalía detectada manda sobre lo que falta
+    ],
+)
+def test_rotacion_correcta_solo_afirma_lo_que_se_puede_evaluar(fases, con_ti, rotacion):
+    lectura = LecturaInstantanea(None, "d", datetime.now(timezone.utc), *fases)
+
+    diag = AnalizadorFasorialService.diagnosticar_lectura("d", lectura, fases_con_ti=con_ti)
+    dto = TelemetriaMapper.diagnostico_fasorial_to_dto(diag)
+
+    assert diag.rotacion_correcta is rotacion
+    assert dto.rotacion_correcta is rotacion
+    assert ("Sin indicios de TI mal asociado" in diag.diagnostico_general) is (rotacion is True)
+    texto = diag.diagnostico_general + diag.recomendacion_hardware
+    assert not any(p in texto for p in ("equilibrados", "normal", "coherentes", "No se requiere intervención"))
+    if rotacion is True:
+        assert "secuencia de fases no se verifica" in diag.diagnostico_general
+    if any(f in (_SIN_DATOS, _SIN_TI) for f in fases[:2]):
+        assert "Faltan datos" in diag.diagnostico_general
+
+
+@pytest.mark.parametrize(
+    ("fase", "estado"),
+    [
+        (_SIN_DATOS, "SIN_DATOS"),
+        (MedicionFase(Tension(220.0)), "SIN_DATOS"),
+        (MedicionFase(Tension(220.0), Corriente(8.0)), "SIN_DATOS"),  # sin P/Q no hay nada que evaluar
+        (MedicionFase(Tension(220.0), Corriente(0.0)), "DESCONECTADO"),
+        (_SIN_TI, "DESCONECTADO"),
+    ],
+)
+def test_una_fase_sin_lecturas_no_figura_como_desconectada(fase, estado):
+    lectura = LecturaInstantanea(None, "d", datetime.now(timezone.utc), fase, _OK, _OK)
+
+    dto = TelemetriaMapper.diagnostico_fasorial_to_dto(AnalizadorFasorialService.diagnosticar_lectura("d", lectura))
+
+    assert dto.fase_r.estado_ti == estado
+    assert dto.fase_r.validez_metrologica is False
+
+
+def test_openapi_documenta_rotacion_correcta_y_estado_ti():
+    rotacion = DiagnosticoFasesDispositivoDTO.model_fields["rotacion_correcta"].description or ""
+    estado = DiagnosticoFaseDTO.model_fields["estado_ti"].description or ""
+
+    assert all(v in rotacion for v in ("true", "false", "null"))
+    assert "SIN_DATOS" in estado

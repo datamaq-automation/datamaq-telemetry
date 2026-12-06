@@ -27,7 +27,8 @@ from src.infrastructure.fastapi.dependencies import (
 )
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.sqlalchemy.database import get_db_session
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, FacilityModel, OrganizationModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel, OrganizationModel
+from tests.helpers.esquema import crear_esquema
 
 # carga_id -> dispositivo_id (cada dispositivo vive en una planta)
 CARGA_DE_DISPOSITIVO = {"c-a1": "dev-a1", "c-a2": "dev-a2"}
@@ -37,7 +38,7 @@ OPERADOR_A1 = {"sub": "u-a1", "rol": "operador", "org": "org-a"}
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     session.add(OrganizationModel(id="org-a"))
     for planta in ("a1", "a2"):

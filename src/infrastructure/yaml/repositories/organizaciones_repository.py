@@ -1,9 +1,10 @@
 # src/infrastructure/yaml/repositories/organizaciones_repository.py
-from typing import Any
+from typing import Any, cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import structlog
 
-from src.domain.sge.entities import FacturaDistribuidora
+from src.domain.sge.entities import FacturaDistribuidora, TipoDatoFactura
 from src.domain.telemetria.entities import (
     DispositivoLayout,
     InstalacionMedidor,
@@ -31,6 +32,19 @@ def _float_opt(f: dict, clave: str) -> float | None:
     return float(valor) if valor is not None else None
 
 
+def _zona_horaria_opt(planta: dict) -> str | None:
+    """Clave opcional `zona_horaria` de la planta. Si no es una zona IANA se ignora y se avisa."""
+    valor = planta.get("zona_horaria")
+    if valor is None:
+        return None
+    try:
+        ZoneInfo(str(valor))
+    except (ZoneInfoNotFoundError, ValueError):
+        logger.warning("zona_horaria_de_planta_invalida", planta_id=str(planta.get("id")))
+        return None
+    return str(valor)
+
+
 def _parsear_factura(f: dict) -> FacturaDistribuidora:
     planta_id = str(f["planta_id"])
     periodo = str(f["periodo"])
@@ -42,7 +56,7 @@ def _parsear_factura(f: dict) -> FacturaDistribuidora:
         planta_id=planta_id,
         periodo=periodo,
         proveedor=str(f.get("proveedor") or f.get("distribuidora", "")),
-        tipo_dato=tipo_dato,  # type: ignore[arg-type]
+        tipo_dato=cast(TipoDatoFactura, tipo_dato),
         numero_factura=str(f.get("numero_factura", "")),
         importe_total_ars=float(f.get("importe_total_ars", 0.0)),
         tarifa=f.get("tarifa"),
@@ -264,6 +278,7 @@ class YamlOrganizacionesRepository(RepositorioOrganizacionesPort):
                         latitud=p.get("latitud"),
                         longitud=p.get("longitud"),
                         layout_svg_url=p.get("layout_svg_url"),
+                        zona_horaria=_zona_horaria_opt(p),
                     )
         return None
 
@@ -284,6 +299,7 @@ class YamlOrganizacionesRepository(RepositorioOrganizacionesPort):
                         latitud=p.get("latitud"),
                         longitud=p.get("longitud"),
                         layout_svg_url=p.get("layout_svg_url"),
+                        zona_horaria=_zona_horaria_opt(p),
                     )
                 )
         return plantas

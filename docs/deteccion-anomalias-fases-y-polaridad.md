@@ -65,7 +65,34 @@ $$\text{Si } (I_k > 10\text{ A}) \land (|FP_k| < 0.40) \land (|FP_{promedio\_otr
 
 ---
 
+## `rotacion_correcta` en `diagnostico-fases` (#526)
+
+Se refiere a la asociación de cada TI con su tensión, no a la secuencia de la red.
+
+- `false`: se detectó una anomalía (TIs en la misma fase, desfasaje cruzado o carga puramente capacitiva).
+- `null`: sin anomalía detectada, pero alguna fase con TI no se puede evaluar (sin lecturas, sin carga, TI
+  desconectado o potencia invertida). El diagnóstico dice qué fases faltan.
+- `true`: todas las fases con TI tienen potencia y ninguna regla detectó una anomalía. Es ausencia de indicios, no una
+  verificación en sitio: las reglas solo marcan un desfasaje con factor de potencia menor a 0,80 (0,50 en la fase T).
+
+En cada fase, `estado_ti="SIN_DATOS"` significa que faltan lecturas para evaluarla; `DESCONECTADO`, que se midió
+corriente nula.
+
+---
+
 ## 3. Detección de Secuencia y Orden de Fases ($R-S-T$ vs $R-T-S$)
+
+> **Estado actual (#526): la secuencia NO se determina.** `diagnostico-fases` informa `secuencia_fases="NO_DETERMINADA"`
+> y no se emite la alerta de secuencia inversa; se comprueba en sitio con un secuencímetro. Los medidores envían
+> tensión eficaz, corriente y potencias por fase, sin ángulos ni tiempos entre las tensiones, y ningún método de los
+> que siguen puede aplicarse a esos datos.
+>
+> Decisión técnica (2026-12-05) y opciones descartadas:
+> - **Devolver `null`:** cambia el tipo del campo y rompe a quien lo lee como texto.
+> - **Quitar el campo:** rompe el contrato.
+> - **Deducirla de P y Q:** el análisis fasorial ya supone 0°/-120°/+120° para las tensiones; sería circular.
+> - **Leer `seq` del payload MQTT (nivel A):** el firmware no lo envía. `evaluar_alerta_secuencia_fases` queda en el
+>   dominio, sin uso, para cuando exista esa fuente.
 
 ### 3.1 Fundamento Físico
 La secuencia de fases define el orden cronológico en que las ondas senoidales de tensión alcanzan sus crestas positivas:

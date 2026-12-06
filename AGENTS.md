@@ -1,13 +1,13 @@
 # AGENTS.md — Datamaq Telemetry
 
-API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medidores de energía Powermeter. Clean Architecture + DDD temático, tipado estricto, Python 3.12 (venv local: `.venv/`, Python 3.12 = CI y producción).
+API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medidores de energía Powermeter. Clean Architecture + DDD temático, tipado estático (`pyright` en modo `standard`), Python 3.12 (venv local: `.venv/`, Python 3.12 = CI y producción).
 
 ## Comandos (siempre desde la raíz del repo)
 
 - Servidor dev: `./run.sh` — activa `.venv/`, setea `PYTHONPATH=.`, corre `uvicorn src.main:app --reload` en `:8000`.
 - Push y Deploy con feedback en vivo: `./push.sh` o `git push-watch` — ejecuta el Gauntlet local, hace push y transmite el estado en vivo del CI/CD en GitHub Actions (el CI en la nube corre solo en PR a `main`).
 - Inspección de logs en VPS: `./scripts/logs.sh [-f | -n 200 | --status | --mqtt | --save]` — consulta y transmite logs de producción.
-- Gauntlet unificado (definición única para local, CI y hooks, #378): `./scripts/gauntlet.sh` — 7 etapas (secretos, integridad __init__, ruff check+format, pyright, tests unitarios con cobertura >=88%, integración, arquitectura y tamaño de código) o modo rápido automático si solo cambiaron docs/specs. Aliases compatibles: `./scripts/ci.sh` y `./scripts/pre-push.sh`.
+- Gauntlet unificado (definición única para local, CI y hooks, #378): `./scripts/gauntlet.sh` — 7 etapas (secretos, integridad __init__, ruff check+format, pyright, tests unitarios con cobertura >=90%, integración, arquitectura y tamaño de código) o modo rápido automático si solo cambiaron docs/specs. Aliases compatibles: `./scripts/ci.sh` y `./scripts/pre-push.sh`.
   - Salida estructurada (#381): genera `reports/gauntlet-resumen.json` y `reports/junit-unit.xml` ignorados por git. Soporta `--no-color` o detección automática de entorno sin TTY.
   - Códigos de salida por etapa: éxito = 0, error entorno = 2, fallo Stage 0 (secretos) = 10, Stage 1 (inits) = 11, Stage 2 (ruff) = 12, Stage 3 (pyright) = 13, Stage 4 (unitarios) = 14, Stage 5 (integración) = 15, Stage 6 (arquitectura/tamaño) = 16.
 - Hook de git: `git config core.hooksPath .githooks` (una vez por clonado; invoca `scripts/gauntlet.sh` en cada push).
@@ -25,44 +25,43 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 - **CI Nightly (`ci-nightly.yml`):** Corre semanalmente en el runner propio `datamaq-ci` (domingos 03:00 ART) o manual vía `workflow_dispatch` con dependencias frescas y orden aleatorio (#398).
 - Decisiones de respaldo: `decisions/2026-11-27_*` y `docs/deploy.md`.
 
-## Workflow de dependencias (desde 2026-09-29)
+## Workflow de dependencias (desde 2026-09-29, actualizado #384)
 
-**Lockfile determinístico:** `datamaq-telemetry` usa `requirements.lock` (generado con `pip-compile`
-de pip-tools) para reproducibilidad. El lock se resuelve para **Python 3.12**, que es lo que corre
-producción (VPS, `/var/www/datamaq-telemetry/.venv`, Python 3.12.14); CI y el nightly también
-corren en 3.12.
+**Lockfiles determinísticos segregados (#384 / ISO/IEC 27001 A.8.19):** `datamaq-telemetry` separa estrictamente las dependencias de producción de las herramientas de desarrollo y testing:
+- **Producción:** `requirements.txt` y `requirements.lock` (solo paquetes de runtime). No contiene `pytest`, `coverage`, `ruff`, `pyright` ni `reportlab`.
+- **Desarrollo y Testing:** `requirements-dev.txt` y `requirements-dev.lock` (herramientas de test, linters y `pip-tools`, ancladas con `-c requirements.lock` para garantizar versiones idénticas en dependencias compartidas).
+- Los locks se resuelven para **Python 3.12**, que es lo que corre producción (VPS, `/var/www/datamaq-telemetry/.venv`, Python 3.12.14); CI y nightly también corren en 3.12.
 
 **Quién instala desde el `.lock`:**
-- CI (`ci.yml`): desde `1ec0f28`.
-- Deploy al VPS (`scripts/deploy-server.sh`): desde `ca04855` (desplegado 2026-09-29;
-  `pip freeze` del VPS verificado igual al `.lock`).
+- CI (`ci.yml`) y Nightly (`ci-nightly.yml`): instalan tanto `requirements.lock` como `requirements-dev.lock`.
+- Deploy al VPS (`scripts/deploy-server.sh` y `scripts/deploy-local.sh`): sincroniza con `pip-sync requirements.lock` eliminando dependencias sobrantes de test.
 
-### Si cambias `requirements.txt` (agregar/quitar/actualizar dependencias):
+### Si cambias dependencias de producción (`requirements.txt`):
 
 1. **Edita `requirements.txt`** con los cambios (ej. `fastapi>=0.110`)
-2. **Regenera el lockfile** (desde la raíz de `datamaq-telemetry`):
+2. **Regenera el lockfile de producción y desarrollo**:
    ```bash
    uvx --python 3.12 --from pip-tools pip-compile -o requirements.lock requirements.txt
+   uvx --python 3.12 --from pip-tools pip-compile -o requirements-dev.lock requirements-dev.txt
    ```
-   El `-o` es obligatorio: `pip-compile requirements.txt` a secas falla con
-   `input and output filenames must not be matched`. El `--python 3.12` es para que el lock
-   resuelva para la versión de producción, no para la del `venv/` local.
-3. **Verifica los cambios** en `requirements.lock` (nuevas versiones, nuevas subdependencias)
-4. **Commit ambos archivos:**
+3. **Commit de manifiestos y locks:**
    ```bash
-   git add requirements.txt requirements.lock
+   git add requirements.txt requirements.lock requirements-dev.txt requirements-dev.lock
    git commit -m "deps: actualizar fastapi a 0.110+"
    ```
-5. **Push:** CI verifica que `.lock` esté sincronizado. Si no lo está, CI falla. Un cambio que toque
-   solo `requirements.lock` o `.github/workflows/` corre el gauntlet completo (desde `1ec0f28`).
 
-### Actualizar todas las dependencias (menos crítico):
+### Si agregas o cambias herramientas de desarrollo/testing (`requirements-dev.txt`):
 
-```bash
-uvx --python 3.12 --from pip-tools pip-compile --upgrade -o requirements.lock requirements.txt
-```
-
-Esto descarga las últimas versiones compatibles y regenera `.lock`.
+1. **Edita `requirements-dev.txt`**
+2. **Regenera el lockfile de desarrollo**:
+   ```bash
+   uvx --python 3.12 --from pip-tools pip-compile -o requirements-dev.lock requirements-dev.txt
+   ```
+3. **Commit:**
+   ```bash
+   git add requirements-dev.txt requirements-dev.lock
+   git commit -m "deps(dev): actualizar ruff"
+   ```
 
 ### CI nightly detecta breaking changes
 
@@ -143,8 +142,11 @@ Para garantizar deploys continuos sin tiempo de inactividad ni pérdida de telem
 
 ## Reglas de Dependencia y Arquitectura
 
-- `src/domain/{tematica}/` — `entities.py`, `value_objects.py`, `services.py`, `ports.py`, `exceptions.py`. Dominio 100% puro: solo stdlib + `@dataclass(frozen=True)`; **prohibido importar librerías de terceros**.
-- `src/application/` — `dtos/` (Pydantic v2), `mappers/`, `use_cases/`. Solo importa de `domain/`.
+- `src/domain/{tematica}/` — `entities.py`, `value_objects.py`, `services.py`, `ports.py`, `exceptions.py`. Dominio puro: solo stdlib y `src`, con `@dataclass(frozen=True)`; **prohibido importar librerías de terceros** (lo hace cumplir `tests/test_architecture.py`).
+  - `threading` es stdlib y está permitido. **Excepción aceptada (decisión 2026-12-02):** seis servicios con estado en memoria usan un `threading.Lock` para ser thread-safe: `telemetria/servicios/{cooldown_notificaciones,calculos_potencia,persistencia_alertas,supresor_rafagas_alertas,consumo_mqtt}.py` y `disponibilidad/servicios/filtro_persistencia.py`.
+- `src/application/` — `dtos/` (Pydantic v2), `mappers/`, `use_cases/`. Puede importar de `domain/`, la stdlib, `pydantic` (DTOs) y `structlog` (logging). **Prohibido** importar de `src/infrastructure/` y `src/adapters/`, frameworks web, ORM, drivers de base de datos y brokers; la lista exacta es `application_forbidden` en `tests/test_architecture.py`.
+  - Hay dos formas de loguear: `LoggerPort` inyectado (`src/domain/telemetria/ports.py`) y `structlog.get_logger(__name__)` directo en seis casos de uso (`atribuir_consumo`, `agregacion_dispositivos`, `consultar_nodo_unifilar`, `reportar_consumo_periodo`, `ingesta/procesador_alertas_ingesta`, `oauth/autorizar_consentimiento`). Unificarlas es opcional, al tocar esos casos de uso.
+  - Decisión: `decisions/2026-12-02_regla-arquitectura-structlog-threading.md` del repo padre.
 - `src/adapters/` — `gateways/`, `presenters/`.
   - **Inversión de Dependencias:** Nunca importa `src/infrastructure/`.
   - **Agnosticismo Web:** Presenters y gateways son clases puras de Python agnósticas de frameworks web. La lógica de entrada vive en los casos de uso de `application/`; los routers de `infrastructure/fastapi/` los inyectan directamente (sin capa de controllers).

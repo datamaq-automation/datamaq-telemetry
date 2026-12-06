@@ -18,7 +18,9 @@ from src.domain.automate.servicios import interpretar_marca_de_tiempo
 from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.settings.config import ConfiguracionInvalidaError, Settings
-from tests.unit.test_ingestar_automate_flancos import CargasEnMemoria, EstadosEnMemoria, _contactor
+from tests.fakes.automate import FakeEstadosEntradaAutomateRepo as EstadosEnMemoria
+from tests.fakes.cargas import FakeCargasRepo as CargasEnMemoria
+from tests.helpers.automate import contactor_de_prueba as _contactor
 
 ARGENTINA = "America/Argentina/Buenos_Aires"
 MAC = "AABBCCDDEEFF"

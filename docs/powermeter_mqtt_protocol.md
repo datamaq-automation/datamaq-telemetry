@@ -171,6 +171,7 @@ Para optimizar el uso de la base de datos MySQL manteniendo alta fidelidad visua
 
 3. **Throttling de Latidos (60s):**
    * La fecha `last_seen_at` y el estado `ONLINE` del medidor en la tabla `devices` se actualizan en la base de datos a lo sumo 1 vez por minuto.
+   * Un equipo desactivado (`is_active = 0`) nunca figura `ONLINE`, aunque publique; el monitor de salud pasa a `OFFLINE` el que haya quedado así, sin abrir alerta (#552).
 
 4. **Acumulados de Energía (`/acc` / `/energyio`):**
    * Se registran en la tabla `telemetry_energy` con valores acumulados monótonos crecientes de kWh y kVARh para cálculos de consumo y facturación.
@@ -194,6 +195,10 @@ El **Powermeter Automate 24V-4M** (PLC industrial con procesador dual-core ESP32
 | `auto24v4m/{id}/conf/rta` | Automate ➔ Servidor | Respuesta a comandos de configuración | JSON de confirmación |
 | `auto24v4m/{id}/ka` | Automate ➔ Servidor | Latido periódico (Keep-Alive) | JSON compacto |
 | `auto24v4m/{id}/datalogger/v1` | Automate ➔ Servidor | Descarga de buffer histórico local de la MicroSD | JSON de buffer |
+
+> **fw V1.4.1 difiere de esta tabla** (#540): publica además `auto24v4m/{id}/data/up/v1` (lista de
+> `{id, t, v}`, con `id` de variable del diagrama) y manda `inst/io` como `{used, free}` (`rt/io`, según #540). Qué procesa
+> el servidor y qué falta confirmar: `specs/integracion-automate-plc.md`, sección 5.
 
 ### B. Esquema de Payload `inst/io/v1` (Entradas / Salidas)
 

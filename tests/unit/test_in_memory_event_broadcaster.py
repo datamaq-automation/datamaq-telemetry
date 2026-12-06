@@ -33,9 +33,9 @@ def test_fallo_de_listener_queda_registrado_con_topico_y_nombre():
 
     broadcaster.publicar_telemetria_en_vivo("m/wifi/AA/inst", {"x": 1})
 
-    logger.error.assert_called_once()
-    evento = logger.error.call_args.args[0]
-    kwargs = logger.error.call_args.kwargs
+    logger.exception.assert_called_once()
+    evento = logger.exception.call_args.args[0]
+    kwargs = logger.exception.call_args.kwargs
     assert evento == "listener_broadcast_fallo"
     assert kwargs["topico"] == "m/wifi/AA/inst"
     assert "_listener_malo" in kwargs["listener"]
@@ -58,14 +58,17 @@ def test_suscribir_el_mismo_listener_dos_veces_lo_deja_una_vez():
 
 def test_desuscribir_es_idempotente():
     broadcaster = InMemoryEventBroadcaster(logger=MagicMock(spec=LoggerPort))
+    recibidos: list[str] = []
 
     def listener(topico, datos):
-        pass
+        recibidos.append(topico)
 
     broadcaster.suscribir(listener)
     broadcaster.desuscribir(listener)
     broadcaster.desuscribir(listener)
     broadcaster.publicar_telemetria_en_vivo("t", {})
+
+    assert recibidos == []
 
 
 def test_listeners_sanos_siguen_recibiendo_sin_errores_registrados():
@@ -78,6 +81,7 @@ def test_listeners_sanos_siguen_recibiendo_sin_errores_registrados():
 
     assert recibidos == [("t", {"v": 2})]
     logger.error.assert_not_called()
+    logger.exception.assert_not_called()
 
 
 def test_sin_logger_inyectado_sigue_funcionando():

@@ -6,8 +6,15 @@ from src.application.use_cases.atribuir_consumo import AtribuirConsumoUseCase
 from src.domain.cargas.entities import Carga
 from src.domain.cargas.value_objects import OrigenClasificacionCarga
 from src.domain.telemetria.value_objects import LecturaPotenciaTemporal
-from tests.unit.test_cargas_batch_atribucion import MockIntervalosRepo, MockSerieRepo
-from tests.unit.test_cargas_catalogo import MockCargasRepo
+from tests.fakes.cargas import (
+    FakeCargasRepo as MockCargasRepo,
+)
+from tests.fakes.cargas import (
+    FakeIntervalosRepo as MockIntervalosRepo,
+)
+from tests.fakes.cargas import (
+    FakeSeriePotenciaRepo as MockSerieRepo,
+)
 
 MEDIDOR = "dev-casa-reglas"
 INICIO = datetime(2026, 9, 1, 0, 0, tzinfo=timezone.utc)

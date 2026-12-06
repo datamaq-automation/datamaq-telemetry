@@ -5,6 +5,7 @@ import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
@@ -17,7 +18,9 @@ from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseC
 from src.domain.telemetria.ports import NotificadoresFactoryPort, PublicadorEventosPort
 from src.domain.telemetria.services import FiltroDeduplicacionService
 from src.domain.telemetria.servicios.consumo_mqtt import AcumuladorConsumoHorario, uid_desde_topico
+from src.infrastructure.paho_mqtt.decodificacion_payload import decodificar_payload
 from src.infrastructure.paho_mqtt.ingesta_sin_escritura import sin_escritura_si
+from src.infrastructure.paho_mqtt.latido_automate import procesar_latido
 from src.infrastructure.paho_mqtt.metricas_deduplicacion import ContadorDuplicadosMqtt
 from src.infrastructure.paho_mqtt.mqtt_buffer import BufferMensajesMQTT, MensajeBuffer
 from src.infrastructure.paho_mqtt.volcador_consumo_mqtt import VolcadorConsumoMqtt
@@ -35,8 +38,14 @@ from src.infrastructure.sqlalchemy.repositories.cargas_repository import MySQLCa
 from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_repository import (
     MySQLEstadosEntradaAutomateRepository,
 )
+from src.infrastructure.sqlalchemy.repositories.lecturas_variable_automate_repository import (
+    MySQLLecturasVariableAutomateRepository,
+)
 from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import (
     MySQLProduccionAutomateRepository,
+)
+from src.infrastructure.sqlalchemy.repositories.transiciones_conectividad_repository import (
+    MySQLTransicionesConectividadRepository,
 )
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
@@ -92,33 +101,44 @@ def _configurar_cache_calibracion(session_factory) -> None:
     RepositorioConfiguracionDispositivo.configurar_global(crear_cargador_sql(session_factory), ttl_segundos=60.0)
 
 
+@dataclass(frozen=True)
+class _ContextoDespachoMQTT:
+    repo_disp: Any
+    repo_telem: Any
+    disponibilidad_use_case: Any
+    publicador: PublicadorEventosPort | None
+    permitir_auto_registro: bool
+    repo_cargas: Any = None
+    repo_estados_automate: Any = None
+    desvio_maximo_s: float = 5.0
+    zona_automate: str = "UTC"
+    repo_produccion_automate: Any = None
+    repo_transiciones_automate: Any = None
+    repo_lecturas_automate: Any = None
+    variables_automate: Any = None
+
+
 def _despachar_mensaje_mqtt(
     topic: str,
     payload: dict | list,
-    repo_disp: Any,
-    repo_telem: Any,
-    disponibilidad_use_case: Any,
-    publicador: PublicadorEventosPort | None,
-    permitir_auto_registro: bool,
-    repo_cargas: Any = None,
-    repo_estados_automate: Any = None,
-    desvio_maximo_s: float = 5.0,
-    zona_automate: str = "UTC",
-    repo_produccion_automate: Any = None,
+    ctx: _ContextoDespachoMQTT,
 ) -> None:
     if topic.startswith("auto24v4m/"):
         from src.application.use_cases.ingesta.ingestar_automate import IngestarAutomateUseCase
 
         automate_use_case = IngestarAutomateUseCase(
-            repo_dispositivos=repo_disp,
-            disponibilidad_use_case=disponibilidad_use_case,
+            repo_dispositivos=ctx.repo_disp,
+            disponibilidad_use_case=ctx.disponibilidad_use_case,
             logger=logger,
-            permitir_auto_registro=permitir_auto_registro,
-            repo_cargas=repo_cargas,
-            repo_estados=repo_estados_automate,
-            desvio_maximo_s=desvio_maximo_s,
-            zona_automate=zona_automate,
-            repo_produccion=repo_produccion_automate,
+            permitir_auto_registro=ctx.permitir_auto_registro,
+            repo_cargas=ctx.repo_cargas,
+            repo_estados=ctx.repo_estados_automate,
+            desvio_maximo_s=ctx.desvio_maximo_s,
+            zona_automate=ctx.zona_automate,
+            repo_produccion=ctx.repo_produccion_automate,
+            repo_transiciones=ctx.repo_transiciones_automate,
+            repo_lecturas=ctx.repo_lecturas_automate,
+            variables=ctx.variables_automate,
         )
         automate_use_case.ejecutar(topic, payload)
     elif topic.startswith("pro15/"):
@@ -126,29 +146,29 @@ def _despachar_mensaje_mqtt(
         from src.application.use_cases.ingesta.ingestar_pro15 import IngestarPro15UseCase
 
         telemetria = IngestarTelemetriaUseCase(
-            repo_dispositivos=repo_disp,
-            repo_telemetria=repo_telem,
-            publicador=publicador,
+            repo_dispositivos=ctx.repo_disp,
+            repo_telemetria=ctx.repo_telem,
+            publicador=ctx.publicador,
             logger=logger,
-            permitir_auto_registro=permitir_auto_registro,
-            disponibilidad_use_case=disponibilidad_use_case,
+            permitir_auto_registro=ctx.permitir_auto_registro,
+            disponibilidad_use_case=ctx.disponibilidad_use_case,
         )
         IngestarPro15UseCase(
-            repo_dispositivos=repo_disp,
-            repo_telemetria=repo_telem,
+            repo_dispositivos=ctx.repo_disp,
+            repo_telemetria=ctx.repo_telem,
             telemetria=telemetria,
-            publicador=publicador,
+            publicador=ctx.publicador,
             logger=logger,
-            permitir_auto_registro=permitir_auto_registro,
+            permitir_auto_registro=ctx.permitir_auto_registro,
         ).ejecutar(topic, payload)
     elif isinstance(payload, dict):
         use_case = IngestarTelemetriaUseCase(
-            repo_dispositivos=repo_disp,
-            repo_telemetria=repo_telem,
-            publicador=publicador,
+            repo_dispositivos=ctx.repo_disp,
+            repo_telemetria=ctx.repo_telem,
+            publicador=ctx.publicador,
             logger=logger,
-            permitir_auto_registro=permitir_auto_registro,
-            disponibilidad_use_case=disponibilidad_use_case,
+            permitir_auto_registro=ctx.permitir_auto_registro,
+            disponibilidad_use_case=ctx.disponibilidad_use_case,
         )
         use_case.ejecutar(topic, payload)
 
@@ -178,6 +198,17 @@ def _crear_cliente_mqtt(settings: Settings) -> mqtt.Client:
 
 def _es_desconexion_limpia(reason_code: Any) -> bool:
     return reason_code == 0 or getattr(reason_code, "value", None) == 0 or str(reason_code) in ("0", "Success")
+
+
+def _registrar_log_paho(client, userdata, level, buf):
+    if level == mqtt.MQTT_LOG_ERR:
+        logger.error("mqtt_paho_log", mensaje=buf)
+    elif level == mqtt.MQTT_LOG_WARNING:
+        logger.warning("mqtt_paho_log", mensaje=buf)
+    elif level == mqtt.MQTT_LOG_DEBUG:
+        logger.debug("mqtt_paho_log", mensaje=buf)
+    else:
+        logger.info("mqtt_paho_log", mensaje=buf)
 
 
 class MQTTListener:
@@ -248,15 +279,7 @@ class MQTTListener:
         if any(q == 128 for q in granted_qos):
             logger.error("mqtt_suscripcion_rechazada", mid=mid, granted_qos=list(granted_qos))
 
-    def _on_log(self, client, userdata, level, buf):
-        if level == mqtt.MQTT_LOG_ERR:
-            logger.error("mqtt_paho_log", mensaje=buf)
-        elif level == mqtt.MQTT_LOG_WARNING:
-            logger.warning("mqtt_paho_log", mensaje=buf)
-        elif level == mqtt.MQTT_LOG_DEBUG:
-            logger.debug("mqtt_paho_log", mensaje=buf)
-        else:
-            logger.info("mqtt_paho_log", mensaje=buf)
+    _on_log = staticmethod(_registrar_log_paho)
 
     def _on_message(self, client, userdata, msg):
         topic = msg.topic
@@ -265,22 +288,17 @@ class MQTTListener:
             logger.debug("mqtt_eco_comando_propio_descartado", topico=topic)
             return
         if topic.endswith("/ka"):
-            logger.debug("mqtt_keepalive_descartado", topico=topic)
+            # Única señal de presencia del Automate ocioso (#537); retenido por el broker no dice nada del presente.
+            if topic.startswith("auto24v4m/") and not getattr(msg, "retain", False):
+                self._executor.submit(
+                    procesar_latido, self.session_factory, self.settings.INGESTA_PERSISTENCIA_HABILITADA, topic
+                )
+            else:
+                logger.debug("mqtt_keepalive_descartado", topico=topic)
             return
         payload_bytes = msg.payload
-        if len(payload_bytes) > self.settings.MQTT_MAX_PAYLOAD_BYTES:
-            logger.warning("mqtt_payload_descartado", topico=topic, tamano_bytes=len(payload_bytes))
-            return
-
-        try:
-            raw_text = payload_bytes.decode("utf-8")
-            payload = json.loads(raw_text) if raw_text else {}
-        except Exception as e:
-            logger.error("mqtt_payload_invalido", topico=topic, error=str(e))
-            return
-
-        if not isinstance(payload, (dict, list)):
-            logger.warning("mqtt_payload_no_dict", topico=topic)
+        payload = decodificar_payload(topic, payload_bytes, self.settings.MQTT_MAX_PAYLOAD_BYTES, logger)
+        if payload is None:
             return
 
         logger.debug("mqtt_mensaje_recibido", topico=topic, tamano_bytes=len(payload_bytes))
@@ -366,16 +384,23 @@ class MQTTListener:
             _despachar_mensaje_mqtt(
                 topic=topic,
                 payload=payload,
-                repo_disp=repo_disp,
-                repo_telem=repo_telem,
-                disponibilidad_use_case=disponibilidad_use_case,
-                publicador=self.publicador,
-                permitir_auto_registro=self.settings.MQTT_AUTO_REGISTER_DEVICES,
-                repo_cargas=MySQLCargasRepository(db),
-                repo_estados_automate=sin_escritura_si(sin_escritura, MySQLEstadosEntradaAutomateRepository(db)),
-                desvio_maximo_s=self.settings.AUTOMATE_DESVIO_MAX_S,
-                zona_automate=self.settings.AUTOMATE_TZ,
-                repo_produccion_automate=sin_escritura_si(sin_escritura, MySQLProduccionAutomateRepository(db)),
+                ctx=_ContextoDespachoMQTT(
+                    repo_disp=repo_disp,
+                    repo_telem=repo_telem,
+                    disponibilidad_use_case=disponibilidad_use_case,
+                    publicador=self.publicador,
+                    permitir_auto_registro=self.settings.MQTT_AUTO_REGISTER_DEVICES,
+                    repo_cargas=MySQLCargasRepository(db),
+                    repo_estados_automate=sin_escritura_si(sin_escritura, MySQLEstadosEntradaAutomateRepository(db)),
+                    desvio_maximo_s=self.settings.AUTOMATE_DESVIO_MAX_S,
+                    zona_automate=self.settings.AUTOMATE_TZ,
+                    repo_produccion_automate=sin_escritura_si(sin_escritura, MySQLProduccionAutomateRepository(db)),
+                    repo_transiciones_automate=sin_escritura_si(
+                        sin_escritura, MySQLTransicionesConectividadRepository(db)
+                    ),
+                    repo_lecturas_automate=sin_escritura_si(sin_escritura, MySQLLecturasVariableAutomateRepository(db)),
+                    variables_automate=self.settings.variables_automate,
+                ),
             )
         finally:
             db.close()
@@ -430,7 +455,7 @@ class MQTTListener:
             logger.info("mqtt_comando_publicado", topico=topico, payload=payload)
             return True
         except Exception as e:
-            logger.error("mqtt_error_publicar_comando", topico=topico, error=str(e))
+            logger.exception("mqtt_error_publicar_comando", topico=topico, error=str(e))
             return False
 
     def activar_tiempo_real_dispositivo(self, device_uid: str, segundos: int = 120) -> bool:
@@ -473,7 +498,7 @@ class MQTTListener:
         try:
             self.client.loop_stop()
             self.client.disconnect()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("mqtt_desconexion_error", error=str(exc))
         self._executor.shutdown(wait=True)
         self._volcador_consumo.detener()

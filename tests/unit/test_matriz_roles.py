@@ -47,10 +47,16 @@ def test_guards_dejan_pasar_exactamente_los_roles_que_su_codigo_dice():
     assert guards["requiere_rol_escritura"] == {"superadmin", "operador"}
 
 
+@pytest.fixture(scope="module")
+def endpoints_del_repo():
+    """Parseo de los routers del repo, una sola vez por módulo de test (#453)."""
+    return endpoints(leer_roles_validos())
+
+
 @pytest.mark.slow
 @pytest.mark.timeout(180)
-def test_cada_endpoint_tiene_su_guard_o_una_razon_para_no_tenerlo():
-    eps = endpoints(leer_roles_validos())
+def test_cada_endpoint_tiene_su_guard_o_una_razon_para_no_tenerlo(endpoints_del_repo):
+    eps = endpoints_del_repo
 
     assert len(eps) > 100
     for ep in eps:

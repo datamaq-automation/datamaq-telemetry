@@ -11,7 +11,6 @@ from sqlalchemy.pool import StaticPool
 from src.domain.telemetria.value_objects import TipoNodoUnifilar
 from src.infrastructure.sqlalchemy.activos_unifilar_models import ActivoUnifilarModel
 from src.infrastructure.sqlalchemy.models import (
-    Base,
     DeviceModel,
     FacilityModel,
     OrganizationModel,
@@ -23,6 +22,7 @@ from src.infrastructure.sqlalchemy.models_layout import (
 from src.infrastructure.sqlalchemy.repositories.organizaciones_telemetria_repository import (
     MySQLOrganizacionesTelemetriaRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def sqlite_session() -> Session:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session_factory = sessionmaker(bind=engine)
     session = session_factory()
     yield session
@@ -184,9 +184,12 @@ def test_health_ready_con_mysql_topologia(sqlite_session: Session, monkeypatch: 
         lambda: {"sincronizado": True},
     )
 
+    from src.infrastructure.settings.config import get_settings
+
     app = create_app()
     app.dependency_overrides[get_db_session] = lambda: sqlite_session
-    client = TestClient(app)
+    app.dependency_overrides[get_settings] = lambda: Settings(OBSERVABILITY_TOKEN="test-obs-repo")
+    client = TestClient(app, headers={"X-Observability-Token": "test-obs-repo"})
 
     response = client.get("/health/ready")
     assert response.status_code == 200

@@ -17,13 +17,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from src.application.use_cases.ingesta.ingestar_automate import IngestarAutomateUseCase
 from src.domain.telemetria.entities import Organizacion
 from src.domain.telemetria.value_objects import EstadoDispositivo
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, MachineModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, MachineModel
 from src.infrastructure.sqlalchemy.models_automate import ProduccionAutomateModel
 from src.infrastructure.sqlalchemy.mysql_repositories import MySQLDispositivosRepository
 from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_repository import (
     MySQLEstadosEntradaAutomateRepository,
 )
 from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import MySQLProduccionAutomateRepository
+from tests.helpers.esquema import crear_esquema
 
 RAIZ = Path(__file__).resolve().parents[2]
 AUTOMATE_ID = "112233445566"  # el ID del Automate tal como lo recibe el script (sin separadores)
@@ -80,7 +81,7 @@ def _estado_limpio() -> None:
 @pytest.fixture()
 def fabrica_sesiones():
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     return sessionmaker(bind=engine)
 
 
@@ -118,7 +119,7 @@ def test_el_alta_crea_automate_y_maquina_en_la_base_sintetica(fabrica_sesiones, 
 
     automate = db.query(DeviceModel).filter(DeviceModel.device_uid == AUTOMATE_ID).one()
     assert automate.model == "Automate24V4M"
-    maquina = db.query(MachineModel).filter(MachineModel.name == "Confeccionadora de Bolsas").one()
+    maquina = db.query(MachineModel).filter(MachineModel.name == "Línea de producción").one()
     assert float(maquina.on_threshold_w) == 100.0  # el umbral de marcha se aplica con la actualización del alta
 
 
@@ -127,7 +128,7 @@ def test_el_alta_es_idempotente(fabrica_sesiones, db: Session) -> None:
     _alta(fabrica_sesiones)
 
     assert db.query(DeviceModel).filter(DeviceModel.device_uid == AUTOMATE_ID).count() == 1
-    assert db.query(MachineModel).filter(MachineModel.name == "Confeccionadora de Bolsas").count() == 1
+    assert db.query(MachineModel).filter(MachineModel.name == "Línea de producción").count() == 1
 
 
 def test_dry_run_no_escribe_nada(fabrica_sesiones, db: Session) -> None:

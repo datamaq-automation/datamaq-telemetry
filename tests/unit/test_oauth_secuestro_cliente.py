@@ -24,7 +24,8 @@ from src.domain.oauth.services import URIS_REDIRECT_CLAUDE_POR_DEFECTO
 from src.infrastructure.fastapi.dependencies import get_usuario_actual, get_usuarios_repository
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.sqlalchemy.database import get_db_session
-from src.infrastructure.sqlalchemy.models import Base, OAuthClientModel
+from src.infrastructure.sqlalchemy.models import OAuthClientModel
+from tests.helpers.esquema import crear_esquema
 
 # Una de las cuatro URIs oficiales sembradas en CLIENTES_PREDETERMINADOS (oauth_repository.py) y usadas en test_oauth_api.py.
 URI_OFICIAL = "https://claude.ai/api/mcp/oauth_callback"
@@ -53,7 +54,7 @@ class _RepoUsuarios:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     try:
         yield session

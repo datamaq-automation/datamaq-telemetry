@@ -1,6 +1,9 @@
 """src/application/use_cases/ingesta/ingestar_automate.py — Ingesta del Automate 24V-4M (issue #289).
 
-- Procesa `inst/io`, `rt/io` y `datalogger`. `onoff` y `status` solo actualizan el heartbeat y se registran.
+- `data/up` (fw V1.4.1) guarda los valores crudos de las variables del diagrama (#540, #546).
+- Procesa `inst/io`, `rt/io` y `datalogger` en formato `{id, t, v}`. `onoff` y `status` solo actualizan el heartbeat,
+  salvo un aviso de desconexión en `onoff`, que registra OFFLINE.
+- Lo que no se sabe interpretar se avisa (acotado) y se descarta.
 - Usa la marca de tiempo del equipo (UTC, milisegundos), no la hora de llegada. Si el desvío contra el
   servidor supera `desvio_maximo_s`, la fila queda marcada y se registra una advertencia.
 - Cuenta FLANCOS, no niveles: un mensaje periódico con nivel alto sostenido no suma impulsos.
@@ -15,24 +18,38 @@ mensaje, y un estado por instancia se perdería en cada uno.
 import threading
 import time
 import uuid
-from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, ClassVar, NamedTuple
 
 from src.application.use_cases.gestionar_disponibilidad import GestionarDisponibilidadUseCase
+from src.application.use_cases.ingesta.avisos_automate import AVISOS, campos_seguros
+from src.application.use_cases.ingesta.cadencia_automate import CalculadorCadenciaProduccionService, ControlSecuencia
+from src.application.use_cases.ingesta.conectividad_automate import (
+    es_aviso_de_desconexion,
+    mac_de_automate,
+    registrar_transicion,
+)
 from src.application.use_cases.ingesta.contador_produccion_automate import ContadorProduccionAutomate
-from src.domain.automate.entities import EstadoEntradaAutomate, TransicionConectividadAutomate
+from src.application.use_cases.ingesta.lecturas_automate import (
+    UN_MILISEGUNDO,
+    IngestorVariablesAutomate,
+    RegistroCanal,
+    avisar_formato_sin_soporte,
+    desvio_de_reloj_s,
+    es_otro_flanco_del_mismo_segundo,
+    registros_de_puertos,
+    separar_mismo_instante,
+)
+from src.domain.automate.entities import EstadoEntradaAutomate
 from src.domain.automate.ports import (
     RepositorioEstadosEntradaAutomatePort,
+    RepositorioLecturasVariableAutomatePort,
     RepositorioProduccionAutomatePort,
     RepositorioTransicionesConectividadPort,
 )
-from src.domain.automate.servicios import a_nivel, interpretar_marca_de_tiempo
-from src.domain.automate.value_objects import FuenteEstadoAutomate, OrigenTransicionConectividad
+from src.domain.automate.value_objects import FuenteEstadoAutomate, OrigenTransicionConectividad, VariablesAutomate
 from src.domain.cargas.entities import Carga
 from src.domain.cargas.ports import RepositorioCargasPort
-from src.domain.cargas.value_objects import CANAL_AUTOMATE_MAX, CANAL_AUTOMATE_MIN
-from src.domain.disponibilidad.value_objects import EstadoMaquina
 from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.ports import LoggerPort, RepositorioDispositivosPort
 from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
@@ -48,67 +65,6 @@ _FUENTE_POR_SUBTOPICO: dict[tuple[str, str], FuenteEstadoAutomate] = {
 }
 # El buffer del datalogger es `datalogger/v1` (sin subtópico secundario `io`).
 _SUBTOPICO_DATALOGGER = "datalogger"
-
-
-class CalculadorCadenciaProduccionService:
-    """Calcula impulsos por minuto (PPM) en ventana deslizante de 60 segundos."""
-
-    def __init__(self, umbral_marcha_ppm: float = 30.0, ventana_segundos: int = 60) -> None:
-        self.umbral_marcha_ppm = umbral_marcha_ppm
-        self.ventana_segundos = ventana_segundos
-        self._historial_impulsos: dict[str, list[datetime]] = {}
-        self._lock = threading.Lock()
-
-    def registrar_impulso(self, device_id: str, timestamp: datetime | None = None) -> float:
-        ts = timestamp or datetime.now(timezone.utc)
-        limite = ts - timedelta(seconds=self.ventana_segundos)
-
-        with self._lock:
-            if device_id not in self._historial_impulsos:
-                self._historial_impulsos[device_id] = []
-
-            # Filtrar impulsos viejos fuera de la ventana
-            recientes = [t for t in self._historial_impulsos[device_id] if t >= limite]
-            recientes.append(ts)
-            self._historial_impulsos[device_id] = recientes
-
-            # Frecuencia en la ventana
-            count = len(recientes)
-            return float(count)
-
-    def determinar_estado(self, ppm: float) -> str:
-        if ppm >= self.umbral_marcha_ppm:
-            return EstadoMaquina.MARCHA.value
-        return EstadoMaquina.PARADA.value
-
-
-class ControlSecuencia:
-    """Cuenta los mensajes que faltaron según el `seq` del equipo. Un mensaje atrasado (datalogger) no retrocede el contador."""
-
-    def __init__(self) -> None:
-        self._ultimo: dict[str, int] = {}
-        self._perdidos: defaultdict[str, int] = defaultdict(int)
-
-    def registrar(self, dispositivo_id: str, seq: int) -> int:
-        """Devuelve cuántos mensajes faltan desde el último `seq` visto de ese equipo."""
-        ultimo = self._ultimo.get(dispositivo_id)
-        if ultimo is not None and seq <= ultimo:
-            return 0
-        faltantes = 0 if ultimo is None else seq - ultimo - 1
-        self._ultimo[dispositivo_id] = seq
-        self._perdidos[dispositivo_id] += faltantes
-        return faltantes
-
-    def perdidos(self, dispositivo_id: str) -> int:
-        return self._perdidos.get(dispositivo_id, 0)
-
-
-class _Registro(NamedTuple):
-    canal: int
-    nivel: bool
-    t_utc: datetime
-    seq: int | None
-    confiable: bool = True
 
 
 class _Conocido(NamedTuple):
@@ -138,6 +94,8 @@ class IngestarAutomateUseCase:
         zona_automate: str = "UTC",
         repo_produccion: RepositorioProduccionAutomatePort | None = None,
         repo_transiciones: RepositorioTransicionesConectividadPort | None = None,
+        repo_lecturas: RepositorioLecturasVariableAutomatePort | None = None,
+        variables: VariablesAutomate | None = None,
     ) -> None:
         self.repo_dispositivos = repo_dispositivos
         self.disponibilidad_use_case = disponibilidad_use_case
@@ -150,6 +108,9 @@ class IngestarAutomateUseCase:
         self.zona_automate = zona_automate
         self.contador_produccion = ContadorProduccionAutomate(repo_produccion) if repo_produccion else None
         self.repo_transiciones = repo_transiciones
+        self.ingestor_variables = IngestorVariablesAutomate(
+            repo_lecturas, variables or VariablesAutomate(), zona_automate, logger
+        )
 
     @classmethod
     def _calculador_de_proceso(cls) -> CalculadorCadenciaProduccionService:
@@ -168,25 +129,24 @@ class IngestarAutomateUseCase:
             cls._calculador_compartido = None
             cls._cargas_por_canal.clear()
             ContadorProduccionAutomate.limpiar()
+            AVISOS.limpiar()
+
+    @classmethod
+    def invalidar_equipo(cls, mac_valor: str) -> None:
+        with cls._lock:
+            cls._device_cache.pop(mac_valor, None)
 
     def _obtener_o_crear_dispositivo(self, device_uid_raw: str, ahora: datetime) -> Dispositivo | None:
-        uid_limpio = device_uid_raw.replace(":", "").replace("-", "").upper()
-
-        # Ajuste a 12 caracteres hex para MacAddress si es más corto o formato custom
-        if len(uid_limpio) < 12:
-            uid_limpio = uid_limpio.zfill(12)
-        elif len(uid_limpio) > 12:
-            uid_limpio = uid_limpio[-12:]
-
-        try:
-            mac_vo = MacAddress(uid_limpio)
-        except Exception:
+        mac_vo = mac_de_automate(device_uid_raw)
+        if mac_vo is None:
+            # UID recibido por MQTT sin formato MAC válido: se ignora el registro automático.
             return None
 
         with self._lock:
             if mac_vo.valor in self._device_cache:
                 disp = self._device_cache[mac_vo.valor]
-                disp.marcar_online(ahora)
+                if disp.esta_activo:
+                    disp.marcar_online(ahora)
                 return disp
 
             disp = self.repo_dispositivos.obtener_por_uid(
@@ -195,22 +155,15 @@ class IngestarAutomateUseCase:
             if not disp:
                 if not self.permitir_auto_registro:
                     return None
-                nuevo = Dispositivo(
-                    id=str(uuid.uuid4()),
-                    device_uid=mac_vo,
-                    nombre=f"Automate-{mac_vo.valor[-4:]}",
-                    modelo="Automate24V4M",
-                    estado=EstadoDispositivo.ONLINE,
-                    visto_por_ultima_vez=ahora,
-                )
-                saved = self.repo_dispositivos.guardar(nuevo)
+                saved = _crear_dispositivo_automate(self.repo_dispositivos, mac_vo, ahora)
                 self._device_cache[mac_vo.valor] = saved
                 return saved
-            else:
-                disp.marcar_online(ahora)
-                saved = self.repo_dispositivos.guardar(disp)
-                self._device_cache[mac_vo.valor] = saved
-                return saved
+            if not disp.esta_activo:
+                return disp
+            disp.marcar_online(ahora)
+            saved = self.repo_dispositivos.guardar(disp)
+            self._device_cache[mac_vo.valor] = saved
+            return saved
 
     def ejecutar(self, topico: str, payload: Any) -> None:
         partes = topico.split("/")
@@ -222,22 +175,25 @@ class IngestarAutomateUseCase:
         subtopico_secundario = partes[3] if len(partes) > 3 else ""
 
         ahora = datetime.now(timezone.utc)
+        if subtopico == "onoff" and es_aviso_de_desconexion(payload):
+            self._registrar_desconexion(device_uid_raw, payload, ahora)
+            return
         dispositivo = self._obtener_o_crear_dispositivo(device_uid_raw, ahora)
         if not dispositivo:
+            AVISOS.avisar(self.logger, "automate_sin_dispositivo", (device_uid_raw,), subtopico=subtopico)
+            return
+        if not dispositivo.esta_activo:
+            AVISOS.avisar(self.logger, "automate_descartado_inactivo", (dispositivo.id,), subtopico=subtopico)
             return
 
-        if dispositivo.estado != EstadoDispositivo.ONLINE:
-            dispositivo.marcar_online()
-            if self.repo_transiciones is not None:
-                self.repo_transiciones.guardar(
-                    TransicionConectividadAutomate(
-                        dispositivo_id=dispositivo.id,
-                        estado=EstadoDispositivo.ONLINE,
-                        t_utc=ahora,
-                        origen=OrigenTransicionConectividad.HEARTBEAT,
-                    )
-                )
-
+        dispositivo.marcar_online(ahora)
+        registrar_transicion(
+            self.repo_transiciones,
+            dispositivo.id,
+            EstadoDispositivo.ONLINE,
+            ahora,
+            OrigenTransicionConectividad.HEARTBEAT,
+        )
         self.repo_dispositivos.actualizar_heartbeat(
             dispositivo.id,
             dispositivo.estado,
@@ -245,66 +201,71 @@ class IngestarAutomateUseCase:
         )
 
         if subtopico == "onoff":
-            self._registrar_conectividad(dispositivo.id, payload)
+            self._registrar_onoff(dispositivo.id, payload)
             return
-        if subtopico == _SUBTOPICO_DATALOGGER:
-            fuente: FuenteEstadoAutomate | None = FuenteEstadoAutomate.DATALOGGER
+        self._procesar_contenido(dispositivo, subtopico, subtopico_secundario, payload, ahora)
+
+    def _procesar_contenido(
+        self, dispositivo: Dispositivo, subtopico: str, secundario: str, payload: Any, ahora: datetime
+    ) -> None:
+        if subtopico == "status":
+            return  # solo presencia, ya registrada; trae datos de red que no se guardan ni se registran
+        formato = subtopico if subtopico == _SUBTOPICO_DATALOGGER else f"{subtopico}/{secundario}"
+        if (subtopico, secundario) == ("data", "up"):
+            fuente = FuenteEstadoAutomate.DATA_UP
+            registros = self.ingestor_variables.ejecutar(dispositivo.id, payload, ahora)
         else:
-            fuente = _FUENTE_POR_SUBTOPICO.get((subtopico, subtopico_secundario))
-        if fuente is None:
-            return
-        for registro in self._registros_ordenados(payload):
+            conocida = _FUENTE_POR_SUBTOPICO.get((subtopico, secundario))
+            if subtopico == _SUBTOPICO_DATALOGGER:
+                conocida = FuenteEstadoAutomate.DATALOGGER
+            if conocida is None:  # inst/block y demás: sin muestras de su estructura
+                avisar_formato_sin_soporte(self.logger, dispositivo.id, formato, payload)
+                return
+            fuente = conocida
+            registros = registros_de_puertos(payload, self.zona_automate, formato, dispositivo.id, self.logger)
+        for registro in separar_mismo_instante(registros):
             self._procesar_registro(dispositivo, registro, fuente, ahora)
 
-    def _registrar_conectividad(self, dispositivo_id: str, payload: Any) -> None:
-        """`onoff` (LWT) marca desconexión abrupta en broker."""
-        ahora = datetime.now(timezone.utc)
-        if self.repo_transiciones is not None:
-            self.repo_transiciones.guardar(
-                TransicionConectividadAutomate(
-                    dispositivo_id=dispositivo_id,
-                    estado=EstadoDispositivo.OFFLINE,
-                    t_utc=ahora,
-                    origen=OrigenTransicionConectividad.LWT,
-                )
-            )
-        if self.logger:
-            self.logger.info("automate_onoff", dispositivo_id=dispositivo_id, campos=sorted(_claves(payload)))
+    def _registrar_desconexion(self, device_uid_raw: str, payload: Any, ahora: datetime) -> None:
+        """El aviso de desconexión lo publica el broker (LWT): no cuenta como presencia del equipo."""
+        mac = mac_de_automate(device_uid_raw)
+        dispositivo = self.repo_dispositivos.obtener_por_uid(mac) if mac is not None else None
+        if dispositivo is None:
+            return
+        if not dispositivo.esta_activo:
+            AVISOS.avisar(self.logger, "automate_descartado_inactivo", (dispositivo.id,), subtopico="onoff")
+            return
+        registrar_transicion(
+            self.repo_transiciones,
+            dispositivo.id,
+            EstadoDispositivo.OFFLINE,
+            ahora,
+            OrigenTransicionConectividad.LWT,
+        )
+        visto = dispositivo.visto_por_ultima_vez or ahora
+        self.repo_dispositivos.actualizar_heartbeat(dispositivo.id, EstadoDispositivo.OFFLINE, visto)
+        self._registrar_onoff(dispositivo.id, payload)
 
-    def _registros_ordenados(self, payload: Any) -> list[_Registro]:
-        """Lee el payload y devuelve las lecturas válidas en orden de `t`. Las inválidas se registran y se descartan."""
-        items = payload if isinstance(payload, list) else [payload] if isinstance(payload, dict) else []
-        seq_mensaje = payload.get("seq") if isinstance(payload, dict) else None
-        registros: list[_Registro] = []
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            canal = item.get("id")
-            if not isinstance(canal, int) or not CANAL_AUTOMATE_MIN <= canal <= CANAL_AUTOMATE_MAX:
-                continue  # analógicos (13 y 14) y otros puertos: no entran al flanco digital
-            nivel = a_nivel(item.get("v"))
-            marca = interpretar_marca_de_tiempo(item.get("t"), self.zona_automate)
-            if nivel is None or marca is None:
-                if self.logger:
-                    self.logger.warning("automate_lectura_invalida", canal=canal, motivo="nivel_o_tiempo")
-                continue
-            seq = item.get("seq", seq_mensaje)
-            seq_valido = seq if isinstance(seq, int) and not isinstance(seq, bool) else None
-            registros.append(_Registro(canal, nivel, marca.instante, seq_valido, marca.confiable))
-        return sorted(registros, key=lambda r: r.t_utc)
+    def _registrar_onoff(self, dispositivo_id: str, payload: Any) -> None:
+        if self.logger:
+            self.logger.info("automate_onoff", dispositivo_id=dispositivo_id, campos=campos_seguros(payload))
 
     def _procesar_registro(
-        self, dispositivo: Dispositivo, registro: _Registro, fuente: FuenteEstadoAutomate, ahora: datetime
+        self, dispositivo: Dispositivo, registro: RegistroCanal, fuente: FuenteEstadoAutomate, ahora: datetime
     ) -> None:
         self._registrar_secuencia(dispositivo.id, registro.seq)
-        self._advertir_desvio(dispositivo.id, registro, ahora, fuente)
+        desviado = self._advertir_desvio(dispositivo.id, registro, ahora, fuente)
 
         previo = self._conocido(dispositivo.id, registro.canal)
-        if previo is not None and registro.t_utc <= previo.t_utc:
-            return  # repetido o atrasado: no cambia lo que ya se sabe del canal
         carga = self._carga_de_canal(dispositivo.id, registro.canal)
         # El nivel crudo se interpreta según el cableado del canal: 1 o 0 es «contacto cerrado» (issue #289).
         activo = registro.nivel == (bool(carga.nivel_activo) if carga is not None else True)
+        if previo is not None and registro.t_utc <= previo.t_utc:
+            if activo == previo.activo or not es_otro_flanco_del_mismo_segundo(registro.t_utc, previo.t_utc):
+                self._avisar_atrasado(dispositivo.id, registro, activo != previo.activo)
+                return  # repetido o atrasado: no cambia lo que ya se sabe del canal
+            # Otro flanco con la misma `t` en un mensaje posterior (resolución de 1 s, #540).
+            registro = registro._replace(t_utc=previo.t_utc + UN_MILISEGUNDO)
         cambio = previo is None or previo.activo != activo
         self._recordar(dispositivo.id, registro.canal, activo, registro.t_utc)
 
@@ -319,13 +280,22 @@ class IngestarAutomateUseCase:
                         fuente=fuente,
                         recibido_en=ahora,
                         seq=registro.seq,
-                        desvio_reloj=self._hay_desvio(registro, ahora, fuente),
+                        desvio_reloj=desviado,
                         hora_confiable=registro.confiable,
                     )
                 )
             return
+        # Con `data/up` la producción sale del acumulado del equipo (#546): contar flancos la duplicaría.
+        if fuente is FuenteEstadoAutomate.DATA_UP:
+            return
         if registro.canal == PUERTO_PRODUCCION_LEGADO and previo is not None and activo and not previo.activo:
             self._contar_impulso_legado(dispositivo, registro, fuente, ahora)
+
+    def _avisar_atrasado(self, dispositivo_id: str, registro: RegistroCanal, distinto: bool) -> None:
+        """Un reenvío repite el nivel; uno distinto con hora vieja es una lectura que no se puede ubicar."""
+        if distinto:
+            clave = (dispositivo_id, str(registro.canal))
+            AVISOS.avisar(self.logger, "automate_flanco_atrasado", clave, canal=registro.canal)
 
     def _registrar_secuencia(self, dispositivo_id: str, seq: int | None) -> None:
         if seq is None:
@@ -335,27 +305,18 @@ class IngestarAutomateUseCase:
             self.logger.warning("automate_seq_perdidos", dispositivo_id=dispositivo_id, faltantes=faltantes)
 
     def _advertir_desvio(
-        self, dispositivo_id: str, registro: _Registro, ahora: datetime, fuente: FuenteEstadoAutomate
-    ) -> None:
-        if not self._hay_desvio(registro, ahora, fuente):
-            return
-        if self.logger:
-            self.logger.warning(
-                "automate_desvio_reloj", dispositivo_id=dispositivo_id, desvio_s=round(self._desvio(registro, ahora), 3)
-            )
-
-    def _hay_desvio(self, registro: _Registro, ahora: datetime, fuente: FuenteEstadoAutomate) -> bool:
-        """El buffer del datalogger trae lecturas viejas a propósito: su marca no mide el desvío del reloj."""
-        if fuente is FuenteEstadoAutomate.DATALOGGER:
+        self, dispositivo_id: str, registro: RegistroCanal, ahora: datetime, fuente: FuenteEstadoAutomate
+    ) -> bool:
+        """True si la marca del equipo se aparta del reloj del servidor más de lo permitido."""
+        desvio = desvio_de_reloj_s(registro, ahora, fuente)
+        if desvio <= self.desvio_maximo_s:
             return False
-        return self._desvio(registro, ahora) > self.desvio_maximo_s
-
-    @staticmethod
-    def _desvio(registro: _Registro, ahora: datetime) -> float:
-        return abs((ahora - registro.t_utc).total_seconds())
+        if self.logger:
+            self.logger.warning("automate_desvio_reloj", dispositivo_id=dispositivo_id, desvio_s=round(desvio, 3))
+        return True
 
     def _contar_impulso_legado(
-        self, dispositivo: Dispositivo, registro: _Registro, fuente: FuenteEstadoAutomate, ahora: datetime
+        self, dispositivo: Dispositivo, registro: RegistroCanal, fuente: FuenteEstadoAutomate, ahora: datetime
     ) -> None:
         ppm = self.calculador_cadencia.registrar_impulso(dispositivo.id, registro.t_utc)
         nuevo_estado = self.calculador_cadencia.determinar_estado(ppm)
@@ -440,12 +401,20 @@ def _actualizar_disponibilidad_por_ppm_helper(
         )
     except Exception as e:
         if logger:
-            logger.error("error_actualizar_disponibilidad_ppm", error=str(e))
+            logger.exception("error_actualizar_disponibilidad_ppm", error=str(e))
 
 
-def _claves(payload: Any) -> set[str]:
-    if isinstance(payload, dict):
-        return {str(k) for k in payload}
-    if isinstance(payload, list):
-        return {str(k) for item in payload if isinstance(item, dict) for k in item}
-    return set()
+def _crear_dispositivo_automate(
+    repo_dispositivos: RepositorioDispositivosPort,
+    mac_vo: MacAddress,
+    ahora: datetime,
+) -> Dispositivo:
+    nuevo = Dispositivo(
+        id=str(uuid.uuid4()),
+        device_uid=mac_vo,
+        nombre=f"Automate-{mac_vo.valor[-4:]}",
+        modelo="Automate24V4M",
+        estado=EstadoDispositivo.ONLINE,
+        visto_por_ultima_vez=ahora,
+    )
+    return repo_dispositivos.guardar(nuevo)

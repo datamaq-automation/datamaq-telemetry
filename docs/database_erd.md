@@ -18,9 +18,11 @@ erDiagram
     DEVICES ||--o{ DISPOSITIVO_DIAGNOSTICOS : "FK_device_id"
     DEVICES ||--o{ ESTADOS_ENTRADA_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ FACILITY_DEVICE_LAYOUTS : "FK_device_id"
+    DEVICES ||--o{ LECTURAS_VARIABLE_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ LOADS : "FK_automate_device_id"
     DEVICES ||--o{ LOADS : "FK_device_id"
     DEVICES ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_device_id"
+    DEVICES ||--o{ MACHINES : "FK_automate_device_id"
     DEVICES ||--o{ MACHINES : "FK_device_id"
     DEVICES ||--o{ PRODUCCION_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
@@ -105,7 +107,7 @@ erDiagram
     }
 
     AUDITORIA_CAMBIOS_TI {
-        int id PK
+        bigint id PK
         string device_id FK
         string tipo_cambio
         string valor_anterior
@@ -331,6 +333,16 @@ erDiagram
         datetime creado_en
     }
 
+    LECTURAS_VARIABLE_AUTOMATE {
+        bigint id PK
+        string device_id FK
+        int variable_id
+        datetime t_utc
+        double valor
+        boolean hora_confiable
+        datetime recibido_en
+    }
+
     LOAD_ACTIVITY_INTERVALS {
         bigint id PK
         string device_id FK
@@ -402,6 +414,8 @@ erDiagram
         decimal persistence_seconds
         datetime created_at
         datetime updated_at
+        string automate_device_id FK
+        string production_unit
     }
 
     OAUTH_CLIENTS {
@@ -697,7 +711,7 @@ erDiagram
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
-| `id` | `INTEGER` | **PRIMARY KEY** | No |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
 | `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
 | `tipo_cambio` | `VARCHAR(100)` | - | No |
 | `valor_anterior` | `TEXT` | - | Sí |
@@ -843,7 +857,7 @@ erDiagram
 | `last_seen_at` | `DATETIME` | - | Sí |
 | `installation_type` | `VARCHAR(30)` | - | No |
 | `phases_with_ct` | `VARCHAR(20)` | - | No |
-| `ct_inverted_phases` | `VARCHAR(20)` | - | No |
+| `ct_inverted_phases` | `VARCHAR(10)` | - | Sí |
 | `ct_phase_angle_offsets` | `VARCHAR(50)` | - | No |
 | `orden_fases` | `VARCHAR(10)` | - | Sí |
 | `invertido` | `BOOLEAN` | - | No |
@@ -994,6 +1008,18 @@ erDiagram
 **Índices:**
 - `idx_facturas_distribuidora_planta_periodo`: (`planta_id`, `periodo_facturacion`)
 
+### Tabla `lecturas_variable_automate`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `variable_id` | `INTEGER` | - | No |
+| `t_utc` | `DATETIME` | - | No |
+| `valor` | `DOUBLE` | - | No |
+| `hora_confiable` | `BOOLEAN` | - | No |
+| `recibido_en` | `DATETIME` | - | No |
+
 ### Tabla `load_activity_intervals`
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
@@ -1084,6 +1110,8 @@ erDiagram
 | `persistence_seconds` | `NUMERIC(8, 2)` | - | No |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
+| `automate_device_id` | `VARCHAR(36)` | FK -> `devices.id` | Sí |
+| `production_unit` | `VARCHAR(20)` | - | Sí |
 
 ### Tabla `oauth_clients`
 
@@ -1097,7 +1125,7 @@ erDiagram
 | `created_at` | `DATETIME` | - | No |
 
 **Índices:**
-- `ix_oauth_clients_client_id` (UNIQUE): (`client_id`)
+- `ix_oauth_clients_client_id`: (`client_id`)
 
 ### Tabla `oauth_codes`
 
@@ -1119,7 +1147,6 @@ erDiagram
 **Índices:**
 - `idx_oauth_codes_client_user`: (`client_id`, `user_id`)
 - `idx_oauth_codes_expires_at`: (`expires_at`)
-- `ix_oauth_codes_code_hash` (UNIQUE): (`code_hash`)
 
 ### Tabla `oauth_refresh_tokens`
 
@@ -1138,7 +1165,6 @@ erDiagram
 **Índices:**
 - `idx_oauth_refresh_tokens_client_user`: (`client_id`, `user_id`)
 - `idx_oauth_refresh_tokens_expires_at`: (`expires_at`)
-- `ix_oauth_refresh_tokens_token_hash` (UNIQUE): (`token_hash`)
 
 ### Tabla `organizations`
 
@@ -1161,7 +1187,7 @@ erDiagram
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
 | :--- | :--- | :--- | :--- |
 | `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
-| `name` | `VARCHAR(100)` | - | No |
+| `name` | `VARCHAR(150)` | - | No |
 | `description` | `TEXT` | - | No |
 | `monthly_price_ars` | `NUMERIC(12, 2)` | - | No |
 | `visibility` | `VARCHAR(20)` | - | No |
@@ -1345,9 +1371,6 @@ erDiagram
 | `organization_id` | `VARCHAR(36)` | FK -> `organizations.id` | Sí |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
-
-**Índices:**
-- `ix_users_username` (UNIQUE): (`username`)
 
 ### Tabla `webhook_events`
 

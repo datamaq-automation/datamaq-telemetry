@@ -7,27 +7,35 @@
 3. Antes de pushear, correr el gauntlet local en verde:
    - `APP_ENV=test ./scripts/pre-push.sh` (etapas 1-4: integridad, ruff, pyright, unit + cobertura).
    - `./scripts/ci.sh` para el gauntlet completo (agrega integración).
-4. Abrir el PR hacia `develop` con el resumen del gauntlet local en el cuerpo. Se mergea sin CI en la nube.
+4. Abrir el PR hacia `develop` con el resumen del gauntlet local en el cuerpo. Se mergea solo con el CI en verde
+   (`gh pr checks`) y con la rama al día (ver abajo).
    La plantilla de PR es la del repo padre (`datamaq-automation/datamaq`, `.github/PULL_REQUEST_TEMPLATE.md`). Este repo no tiene una propia.
-5. Release: abrir el PR `develop` → `main`. Ese PR corre el CI en la nube; se mergea solo con el CI en verde
+5. Release: abrir el PR `develop` → `main`. Ese PR también corre el CI; se mergea solo con el CI en verde
    (verificar con `gh pr checks`). El merge a `main` no despliega: el deploy a producción es manual, por DevOps
    con confirmación del dueño (decisión 2026-11-21_deploys-manuales-por-devops, repo padre).
 
-## CI/CD (decisión 2026-10-27: CI solo en PR a `main`)
+## Rama al día antes de mergear
+
+Antes de mergear un PR (a `develop` o a `main`), su rama tiene que incluir la punta de la base, con el CI en verde sobre
+ese head. `ci.yml` corre solo en `pull_request`: el gate de `scripts/deploy-local.sh` y el de `scripts/informe_release.py`
+dan por probado un commit solo si el head de su PR tiene el **mismo árbol**. Si la base avanzó y no se actualizó la rama,
+ese commit queda como no verificado: no se puede desplegar sin `--emergencia`.
+
+## CI/CD (decisión 2026-11-27: CI en PR a `develop` y `main`)
 
 | Workflow | Disparador | Qué hace |
 |---|---|---|
-| `ci.yml` | `pull_request` a `main` | Gauntlet completo (integridad, ruff, pyright, unit con cobertura ≥ 85 %, integración) |
+| `ci.yml` | `pull_request` a `develop` y `main` | Gauntlet completo (integridad, ruff, pyright, unit con cobertura ≥ 85 %, integración) |
 | `deploy.yml` | `workflow_dispatch` (manual; sin `push` a `main` desde 2026-11-21) | Deploy a producción (api, 8885) con verificación de `/health/build` y rollback |
 | `deploy-staging.yml` | `workflow_dispatch` | Deploy a staging (api-dev, 8886) desde `develop` |
 | `ci-nightly.yml` | `workflow_dispatch` | Gauntlet con dependencias frescas, antes de actualizar dependencias |
 
-- `develop` se valida en local: los push y PR a `develop` no consumen minutos de Actions.
+- Correr el gauntlet local antes de cada push; el CI del PR corre en el runner propio `datamaq-ci`.
 - Staging y el nightly son manuales: staging una vez por tanda de cambios; el nightly antes de actualizar
   dependencias.
-- No se mergea a `main` un PR con el CI en rojo o sin terminar.
+- No se mergea un PR con el CI en rojo o sin terminar.
 
-Decisión completa: `decisions/2026-10-27_ci-solo-en-pr-a-main.md` (repo padre).
+Decisión completa: `decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md` (repo padre).
 
 ## Requisitos de calidad
 

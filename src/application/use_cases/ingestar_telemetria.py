@@ -140,7 +140,7 @@ def _validar_coherencia_fasorial(
                     )
     except Exception as e:
         if logger:
-            logger.error("error_validar_coherencia", error=str(e))
+            logger.exception("error_validar_coherencia", error=str(e))
 
 
 def _monitorear_lag(
@@ -214,7 +214,11 @@ class IngestarTelemetriaUseCase:
         return TelemetriaPayloadParser.parse_fase(data, suffix=suffix)
 
     def _obtener_o_crear_dispositivo(
-        self, mac_raw: str, dev_info: dict[str, Any] | None = None, ahora: datetime | None = None
+        self,
+        mac_raw: str,
+        dev_info: dict[str, Any] | None = None,
+        ahora: datetime | None = None,
+        hora_recepcion: datetime | None = None,
     ) -> Dispositivo | None:
         return ResolvedorDispositivoIngesta.obtener_o_crear_dispositivo(
             mac_raw=mac_raw,
@@ -223,6 +227,7 @@ class IngestarTelemetriaUseCase:
             repo_dispositivos=self.repo_dispositivos,
             permitir_auto_registro=self.permitir_auto_registro,
             logger=self.logger,
+            hora_recepcion=hora_recepcion or datetime.now(timezone.utc),
         )
 
     def _auto_resolver_alertas_si_corresponde(
@@ -242,7 +247,7 @@ class IngestarTelemetriaUseCase:
             logger=self.logger,
         )
 
-    def ejecutar(self, topico: str, payload: dict[str, Any]) -> None:
+    def ejecutar(self, topico: str, payload: dict[str, Any], hora_recepcion: datetime | None = None) -> None:
         if not isinstance(payload, dict):
             return
 
@@ -267,7 +272,7 @@ class IngestarTelemetriaUseCase:
 
         dev_info = payload.get("device_info") if isinstance(payload.get("device_info"), dict) else None
         recorded_at = self._parse_timestamp(payload.get("timestamp") or payload.get("t") or payload.get("time"))
-        dispositivo = self._obtener_o_crear_dispositivo(mac_raw, dev_info, ahora=recorded_at)
+        dispositivo = self._obtener_o_crear_dispositivo(mac_raw, dev_info, recorded_at, hora_recepcion)
 
         if dispositivo is not None and not dispositivo.esta_activo:
             if self.logger:

@@ -112,6 +112,7 @@ class Planta:
     longitud: float | None = None
     layout_svg_url: str | None = None
     slug: str = ""
+    zona_horaria: str | None = None  # clave IANA; None: sin declarar
     creado_en: datetime = field(default_factory=ahora_utc)
     actualizado_en: datetime = field(default_factory=ahora_utc)
 
@@ -295,6 +296,13 @@ class LayoutPlanta:
     plano_svg_url: str | None = None
     zonas: list[ZonaPlanta] = field(default_factory=list)
     dispositivos: list[DispositivoLayout] = field(default_factory=list)
+
+
+def estado_segun_vigencia(esta_activo: bool, estado: EstadoDispositivo) -> EstadoDispositivo:
+    """Un equipo desactivado nunca figura ONLINE, publique o no (#552)."""
+    if not esta_activo and estado == EstadoDispositivo.ONLINE:
+        return EstadoDispositivo.OFFLINE
+    return estado
 
 
 @dataclass

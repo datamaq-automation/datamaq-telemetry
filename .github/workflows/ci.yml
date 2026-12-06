@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 20
     env:
       APP_ENV: test
+      # Apagado hasta que exista datamaq_ci (#399): se enciende con la variable del repo, sin tocar código.
+      MYSQL_TEST_OBLIGATORIO: ${{ vars.MYSQL_TEST_OBLIGATORIO || '0' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -27,6 +29,15 @@ jobs:
 
       - name: "Higiene runner: limpiar archivos no versionados de runs anteriores (#397)"
         run: git clean -ffdx -e .venv -e data
+
+      - name: "Política de PR: formato, capas y tamaño (CI-8, #213)"
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          mkdir -p reports
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
+          python3 scripts/verificar_politica_pr.py --base "origin/${{ github.base_ref }}" --head HEAD --cuerpo-archivo "$RUNNER_TEMP/pr_body.md" --salida-json reports/politica-pr.json
 
       - name: "Guard: sin .env reales trackeados (D-2)"
         run: bash scripts/guard_secrets.sh
@@ -72,41 +83,39 @@ jobs:
           fi
 
           echo "is_config_only=$ES_SOLO_CONFIG" >> "$GITHUB_OUTPUT"
-          # Para el guard D3: mismo rango de commits (todo el push / PR), no solo HEAD~1.
+          # Para el guard D3 y #384: verificar sincronización de locks de prod y dev
           echo "txt_cambio=$(echo "$CHANGED_FILES" | grep -qx 'requirements.txt' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "lock_cambio=$(echo "$CHANGED_FILES" | grep -qx 'requirements.lock' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "dev_txt_cambio=$(echo "$CHANGED_FILES" | grep -qx 'requirements-dev.txt' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "dev_lock_cambio=$(echo "$CHANGED_FILES" | grep -qx 'requirements-dev.lock' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           if [ "$ES_SOLO_CONFIG" = "true" ]; then
             echo "✓ Modo GitOps: Solo cambios de configuración/docs"
           else
             echo "→ Modo Gauntlet Completo: Cambios en código de producto"
           fi
 
-      - name: "Guard: requirements.lock sincronizado con requirements.txt (D3)"
+      - name: "Guard: lockfiles sincronizados con requirements*.txt (D3, #384)"
         run: |
-          # Si requirements.txt fue modificado en el push/PR, requirements.lock también debe serlo
-          if [ "${{ steps.changes.outputs.txt_cambio }}" = "true" ]; then
-            echo "requirements.txt fue modificado. Verificando requirements.lock..."
-            if [ "${{ steps.changes.outputs.lock_cambio }}" != "true" ]; then
-              echo "❌ ERROR: requirements.txt cambió pero requirements.lock no fue regenerado"
-              echo ""
-              echo "Solución:"
-              echo "  uvx --python 3.12 --from pip-tools pip-compile -o requirements.lock requirements.txt"
-              echo "  (Python 3.12 = el de producción; sin -o pip-compile falla)"
-              echo "  git add requirements.txt requirements.lock"
-              echo "  git commit"
-              exit 1
-            fi
-            echo "✓ requirements.lock está sincronizado con requirements.txt"
+          if [ "${{ steps.changes.outputs.txt_cambio }}" = "true" ] && [ "${{ steps.changes.outputs.lock_cambio }}" != "true" ]; then
+            echo "❌ ERROR: requirements.txt cambió pero requirements.lock no fue regenerado"
+            echo "Solución: uvx --python 3.12 --from pip-tools pip-compile -o requirements.lock requirements.txt"
+            exit 1
           fi
+          if [ "${{ steps.changes.outputs.dev_txt_cambio }}" = "true" ] && [ "${{ steps.changes.outputs.dev_lock_cambio }}" != "true" ]; then
+            echo "❌ ERROR: requirements-dev.txt cambió pero requirements-dev.lock no fue regenerado"
+            echo "Solución: uvx --python 3.12 --from pip-tools pip-compile -o requirements-dev.lock requirements-dev.txt"
+            exit 1
+          fi
+          echo "✓ Lockfiles de producción y desarrollo sincronizados con sus fuentes"
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: "Entorno Python: reutilizar o crear venv por hash de requirements.lock (#396)"
+      - name: "Entorno Python: reutilizar o crear venv por hash de locks (#396, #384)"
         run: |
-          LOCK_HASH=$(sha256sum requirements.lock | cut -d' ' -f1)
+          LOCK_HASH=$(cat requirements.lock requirements-dev.lock 2>/dev/null | sha256sum | cut -d' ' -f1)
           BASE_DIR="${RUNNER_TEMP:-/tmp}/datamaq-ci-venvs"
           VENV_DIR="$BASE_DIR/$LOCK_HASH"
           mkdir -p "$BASE_DIR"
@@ -119,6 +128,9 @@ jobs:
             python3 -m venv "$VENV_DIR"
             "$VENV_DIR/bin/pip" install --upgrade pip
             "$VENV_DIR/bin/pip" install -r requirements.lock
+            if [ -f "requirements-dev.lock" ]; then
+              "$VENV_DIR/bin/pip" install -r requirements-dev.lock
+            fi
             touch "$VENV_DIR/.installed_ok"
             echo "✓ Venv nuevo creado y preparado en $VENV_DIR"
           fi

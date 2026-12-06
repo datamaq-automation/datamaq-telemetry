@@ -43,7 +43,9 @@ _ERROR_INTERNO = "Ocurrió un error interno en el servidor"
 )
 def obtener_banco_capacitores_planta(
     planta_id: str = Query(..., description="ID de la planta industrial"),
-    periodo_dias: int = Query(default=30, description="Ventana de análisis en días (rango 7-60, ISO 50001: mínimo 30)"),
+    periodo_dias: int = Query(
+        default=30, ge=7, le=60, description="Ventana de análisis en días (rango 7-60, ISO 50001: mínimo 30)"
+    ),
     user_claims: Annotated[dict[str, Any] | None, Depends(get_usuario_actual)] = None,
     use_case: Annotated[
         ConsultarAnaliticaPlantaUseCase | None, Depends(get_consultar_analitica_planta_use_case)
@@ -143,6 +145,18 @@ def obtener_consumo_periodo(
     if use_case is None:
         logger.error("analitica_use_case_no_inyectado", ruta="consumo_periodo", planta_id=planta_id)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=_ERROR_INTERNO)
+
+    if desde is not None and hasta is not None:
+        if (hasta - desde).total_seconds() > 365 * 86400:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El rango temporal entre 'desde' y 'hasta' no puede superar 365 días.",
+            )
+        if desde > hasta:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="'desde' no puede ser posterior a 'hasta'.",
+            )
 
     try:
         return use_case.ejecutar(planta_id=planta_id, periodo_desde=desde, periodo_hasta=hasta, dias=dias)

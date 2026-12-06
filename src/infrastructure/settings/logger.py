@@ -8,6 +8,7 @@ import structlog
 from structlog.types import EventDict, WrappedLogger
 
 from src.domain.telemetria.ports import LoggerPort
+from src.infrastructure.security.logging_filter import sanitizar_objeto, sanitizar_texto
 from src.infrastructure.settings.config import get_settings
 
 # Colores ANSI estilo Uvicorn
@@ -36,6 +37,22 @@ def redactar_secretos(_: WrappedLogger, __: str, event_dict: EventDict) -> Event
         clave_lower = clave.lower()
         if any(fragmento in clave_lower for fragmento in _CLAVES_SENSIBLES):
             event_dict[clave] = "***"
+    return event_dict
+
+
+def sanitizar_evento(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+    """Redacta secretos dentro del TEXTO de cada campo (mensaje, traceback, stack) del evento.
+
+    `redactar_secretos` solo mira el nombre de las claves; no ve `password=...` dentro de un
+    mensaje ni dentro del traceback de una excepción. Debe correr después de `format_exc_info`
+    y `StackInfoRenderer` (que son los que convierten el traceback a texto). Va en la misma lista
+    que usa `foreign_pre_chain`, así que también cubre los logs de librerías externas (#471).
+    """
+    for clave, valor in event_dict.items():
+        if isinstance(valor, str):
+            event_dict[clave] = sanitizar_texto(valor)
+        elif isinstance(valor, (dict, list, tuple)):
+            event_dict[clave] = sanitizar_objeto(valor)
     return event_dict
 
 
@@ -88,6 +105,7 @@ def setup_logging() -> None:
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
         structlog.processors.UnicodeDecoder(),
+        sanitizar_evento,
     ]
 
     if (settings.LOG_FORMAT or "console").lower() == "json":
@@ -130,9 +148,21 @@ def setup_logging() -> None:
     root_logger.handlers.clear()
     root_logger.addHandler(handler)
 
+    # uvicorn configura handlers propios antes de importar la app: sus registros (entre ellos el traceback
+    # de toda excepción no atrapada) salían sin pasar por el sanitizador (#348). Sin handlers propios
+    # propagan al root. Un logger sin handlers se deja como está (`--no-access-log`).
+    for nombre in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        logger_uvicorn = logging.getLogger(nombre)
+        if logger_uvicorn.handlers:
+            logger_uvicorn.handlers.clear()
+            logger_uvicorn.propagate = True
+
     # Silenciar logs excesivamente verbosos de librerías externas
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING if not settings.DEBUG else logging.INFO)
     logging.getLogger("watchfiles").setLevel(logging.WARNING)
+    # pdfminer registra en DEBUG cada token del PDF: leer una factura tarda ~17 veces más y su contenido termina
+    # en el log. En la suite eso llevaba un test de 3 s por encima del timeout de seguridad (#558).
+    logging.getLogger("pdfminer").setLevel(logging.WARNING)
 
 
 class StructlogAdapter(LoggerPort):
@@ -149,6 +179,9 @@ class StructlogAdapter(LoggerPort):
 
     def error(self, evento: str, **kwargs: object) -> None:
         self._logger.error(evento, **kwargs)
+
+    def exception(self, evento: str, **kwargs: object) -> None:
+        self._logger.exception(evento, **kwargs)
 
     def debug(self, evento: str, **kwargs: object) -> None:
         self._logger.debug(evento, **kwargs)

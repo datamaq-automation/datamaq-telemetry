@@ -11,7 +11,8 @@ from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorD
 from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
 from src.application.use_cases.monitorear_salud_dispositivos import MonitorearSaludDispositivosUseCase
 from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress, ReglaAlertaConectividad
-from tests.unit.test_optimizacion_db import MockDispositivosRepo, MockTelemetriaRepo
+from tests.fakes.telemetria import FakeDispositivosRepo as MockDispositivosRepo
+from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 MAC = "D48C49F03564"
 REGLA_900 = ReglaAlertaConectividad(timeout_segundos=900)
@@ -41,14 +42,16 @@ def _estado(repo_dev: MockDispositivosRepo) -> EstadoDispositivo:
 def test_ciclo_online_offline_online():
     repo_dev, repo_tel, ingesta = _entorno()
     t0 = datetime.now(timezone.utc) - timedelta(hours=1)
-    ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0))
+    ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0), hora_recepcion=t0)
     assert _estado(repo_dev) == EstadoDispositivo.ONLINE
 
     monitor = MonitorearSaludDispositivosUseCase(repo_dev, repo_tel, regla=REGLA_900, generar_alerta=False)
     monitor.ejecutar(ahora=t0 + timedelta(seconds=901))
     assert _estado(repo_dev) == EstadoDispositivo.OFFLINE
 
-    ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0 + timedelta(seconds=960)))
+    ingesta.ejecutar(
+        f"m/wifi/{MAC}/inst", _inst(t0 + timedelta(seconds=960)), hora_recepcion=t0 + timedelta(seconds=960)
+    )
     assert _estado(repo_dev) == EstadoDispositivo.ONLINE
 
 
@@ -56,7 +59,7 @@ def test_sin_superar_el_umbral_sigue_online():
     """900 s alcanzan para el intervalo normal de 300 s: un mensaje demorado no hace oscilar el estado."""
     repo_dev, repo_tel, ingesta = _entorno()
     t0 = datetime.now(timezone.utc) - timedelta(hours=1)
-    ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0))
+    ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0), hora_recepcion=t0)
 
     MonitorearSaludDispositivosUseCase(repo_dev, repo_tel, regla=REGLA_900).ejecutar(ahora=t0 + timedelta(seconds=600))
 
@@ -66,7 +69,7 @@ def test_sin_superar_el_umbral_sigue_online():
 def test_con_la_alerta_apagada_marca_offline_sin_abrir_alerta():
     repo_dev, repo_tel, ingesta = _entorno()
     t0 = datetime.now(timezone.utc) - timedelta(hours=1)
-    ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0))
+    ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0), hora_recepcion=t0)
     logger = MagicMock()
 
     alertas = MonitorearSaludDispositivosUseCase(
@@ -84,7 +87,7 @@ def test_con_la_alerta_apagada_marca_offline_sin_abrir_alerta():
     )
 
 
-def test_dispositivo_desactivado_no_se_toca():
+def test_dispositivo_desactivado_queda_offline_sin_alerta():
     repo_dev, repo_tel, ingesta = _entorno()
     t0 = datetime.now(timezone.utc) - timedelta(hours=1)
     ingesta.ejecutar(f"m/wifi/{MAC}/inst", _inst(t0))
@@ -92,9 +95,12 @@ def test_dispositivo_desactivado_no_se_toca():
     assert dev is not None
     dev.esta_activo = False
 
-    MonitorearSaludDispositivosUseCase(repo_dev, repo_tel, regla=REGLA_900).ejecutar(ahora=t0 + timedelta(hours=2))
+    alertas = MonitorearSaludDispositivosUseCase(repo_dev, repo_tel, regla=REGLA_900).ejecutar(
+        ahora=t0 + timedelta(hours=2)
+    )
 
-    assert _estado(repo_dev) == EstadoDispositivo.ONLINE
+    assert alertas == []
+    assert _estado(repo_dev) == EstadoDispositivo.OFFLINE
 
 
 def test_el_monitor_no_reescribe_el_dispositivo_entero():

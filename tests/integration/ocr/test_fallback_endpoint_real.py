@@ -24,7 +24,7 @@ from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.routes.facturas_router import router
 from src.infrastructure.ocr import texto_pdf_escaneado
 from src.infrastructure.settings.config import get_settings
-from tests.integration.ocr.test_texto_pdf_escaneado_real import _pdf_escaneado
+from tests.helpers.facturas import pdf_escaneado_de_prueba as _pdf_escaneado
 
 pytestmark = pytest.mark.skipif(
     shutil.which("tesseract") is None,

@@ -8,10 +8,10 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.cambio_contrasena_repository import (
     MySQLCambioContrasenaRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 AHORA = datetime(2026, 11, 9, 12, 0, tzinfo=timezone.utc)
 
@@ -24,7 +24,7 @@ def _crear_engine_wal():
     with engine.connect() as conn:
         conn.execute(text("PRAGMA journal_mode=WAL;"))
         conn.commit()
-    Base.metadata.create_all(bind=engine)
+    crear_esquema(engine)
     return engine, db_path
 
 

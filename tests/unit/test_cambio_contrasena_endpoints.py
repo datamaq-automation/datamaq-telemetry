@@ -19,7 +19,8 @@ from src.infrastructure.fastapi.dependencies import get_email_service, get_setti
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import Settings
 from src.infrastructure.sqlalchemy.database import get_db_session
-from src.infrastructure.sqlalchemy.models import Base, CambioContraseniaValidacionModel, UserModel
+from src.infrastructure.sqlalchemy.models import CambioContraseniaValidacionModel, UserModel
+from tests.helpers.esquema import crear_esquema
 
 PASSWORD_ACTUAL = "ActualPass1"
 PASSWORD_NUEVA = "NuevaPass22"
@@ -45,7 +46,7 @@ class EmailSimulado:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     session.add(
         UserModel(
@@ -159,7 +160,9 @@ def test_codigo_ya_usado_no_sirve_de_nuevo(cliente, email):
 def test_base_guarda_solo_el_hash_del_codigo(cliente, email, db):
     _solicitar(cliente)
     fila = db.query(CambioContraseniaValidacionModel).one()
-    assert email.codigos[0][1] not in fila.codigo_hash
+    # Igualdad y no subcadena: 4 dígitos aparecen por azar dentro de un hash hexadecimal.
+    guardado = [str(getattr(fila, columna.key)) for columna in fila.__table__.columns]
+    assert email.codigos[0][1] not in guardado
     assert len(fila.codigo_hash) == 64
 
 

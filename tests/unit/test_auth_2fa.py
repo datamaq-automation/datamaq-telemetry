@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pyotp
 import pytest
-from fastapi import Response
+from fastapi import Request, Response
 
 from src.application.dtos.auth_dto import (
     Activar2FARequestDTO,
@@ -420,6 +420,7 @@ def test_handlers_http_2fa_flujo_completo(totp_service, cifrador, token_service)
         use_case=verif_uc,
         response=response,
         settings=settings,
+        request=Request({"type": "http", "headers": [], "client": ("127.0.0.1", 12345)}),
     )
     assert res.token is not None
     assert "set-cookie" in response.headers

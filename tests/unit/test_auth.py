@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import HTTPException, Response
+from fastapi import HTTPException, Request, Response
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from structlog.testing import capture_logs
@@ -27,8 +27,8 @@ from src.infrastructure.fastapi.routes.auth_router import login as login_handler
 from src.infrastructure.fastapi.routes.auth_router import logout as logout_handler
 from src.infrastructure.fastapi.routes.auth_router import me as me_handler
 from src.infrastructure.settings.config import get_settings
-from src.infrastructure.sqlalchemy.models import UserModel
 from src.infrastructure.sqlalchemy.mysql_repositories import MySQLUsuariosRepository
+from tests.helpers.esquema import crear_esquema
 
 
 class MockRepositorioUsuarios(RepositorioUsuariosPort):
@@ -257,7 +257,7 @@ def test_crear_usuario_idempotente():
 
 def test_repositorio_usuarios_sqlite():
     engine = create_engine("sqlite://")
-    UserModel.metadata.create_all(engine)
+    crear_esquema(engine)
     session_local = sessionmaker(bind=engine)
     db: Session = session_local()
     try:
@@ -281,6 +281,10 @@ def test_repositorio_usuarios_sqlite():
         db.close()
 
 
+def _request_http() -> Request:
+    return Request({"type": "http", "headers": [], "client": ("127.0.0.1", 12345)})
+
+
 def test_login_handler_exitoso():
     repo = MockRepositorioUsuarios([_usuario_activo()])
     use_case = AutenticarUsuarioUseCase(repo, HashContrasenaService(), MockTokenService(), 480)
@@ -290,6 +294,7 @@ def test_login_handler_exitoso():
         use_case,
         Response(),
         get_settings(),
+        _request_http(),
     )
 
     assert response.token == "token-usuario-1"
@@ -301,7 +306,11 @@ def test_login_handler_credenciales_invalidas():
 
     try:
         login_handler(
-            LoginRequestDTO(usuario="nadie@planta.local", contrasena="x"), use_case, Response(), get_settings()
+            LoginRequestDTO(usuario="nadie@planta.local", contrasena="x"),
+            use_case,
+            Response(),
+            get_settings(),
+            _request_http(),
         )
         raise AssertionError("Se esperaba HTTPException 401")
     except HTTPException as e:
@@ -319,6 +328,7 @@ def test_login_handler_usuario_inactivo():
             use_case,
             Response(),
             get_settings(),
+            _request_http(),
         )
         raise AssertionError("Se esperaba HTTPException 403")
     except HTTPException as e:
@@ -331,7 +341,13 @@ def test_login_handler_nombre_usuario_invalido():
     use_case = AutenticarUsuarioUseCase(repo, HashContrasenaService(), MockTokenService(), 480)
 
     try:
-        login_handler(LoginRequestDTO(usuario="   ", contrasena="x"), use_case, Response(), get_settings())
+        login_handler(
+            LoginRequestDTO(usuario="   ", contrasena="x"),
+            use_case,
+            Response(),
+            get_settings(),
+            _request_http(),
+        )
         raise AssertionError("Se esperaba HTTPException 422")
     except HTTPException as e:
         assert e.status_code == 422
@@ -348,6 +364,7 @@ def test_login_handler_setea_cookie_httponly():
         use_case,
         response,
         get_settings(),
+        _request_http(),
     )
 
     set_cookie = response.headers.get("set-cookie", "")
@@ -367,6 +384,7 @@ def test_login_handler_exitoso_loguea_login_exitoso():
             use_case,
             Response(),
             get_settings(),
+            _request_http(),
         )
 
     exitosos = [ev for ev in logs if ev.get("event") == "login_exitoso"]
@@ -378,7 +396,7 @@ def test_login_handler_exitoso_loguea_login_exitoso():
 def test_logout_borra_cookie():
     response = Response()
 
-    resultado = logout_handler(response, get_settings())
+    resultado = logout_handler(response, get_settings(), _request_http())
 
     assert resultado == {"detail": "sesion_cerrada"}
     set_cookie = response.headers.get("set-cookie", "")

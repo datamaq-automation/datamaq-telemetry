@@ -221,11 +221,12 @@ class ResolvedorDispositivoIngesta:
         return organizacion_id
 
     @classmethod
-    def invalidar_dispositivo(cls, mac_raw: str | MacAddress, medidor_id: int = 0) -> None:
-        """Invalida la entrada de un medidor de la caché en memoria (por defecto, el medidor 0)."""
+    def invalidar_equipo(cls, mac_raw: str | MacAddress) -> None:
+        """Invalida todos los medidores de una MAC (`MAC` y `MAC#n`) en la caché en memoria."""
         mac_str = mac_raw.valor if isinstance(mac_raw, MacAddress) else str(mac_raw).upper()
         with cls._lock:
-            cls._device_cache.pop(cls._clave_cache(mac_str, medidor_id), None)
+            for clave in [c for c in cls._device_cache if c.split("#")[0] == mac_str]:
+                del cls._device_cache[clave]
 
     @classmethod
     def limpiar_cache(cls) -> None:

@@ -50,7 +50,7 @@
           "Sistema"
         ],
         "summary": "Readiness Check",
-        "description": "Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.\n\nExpone `commit` (7 caracteres) del build desplegado, leído de `build_info.json`, para detectar\ndivergencia entre `main` y producción sin acceso a la VPS (#26). Es el mismo valor que `/health/build`.\n\nNota operativa: La indisponibilidad del servicio FastMCP (`mcp_activo: False`) se expone\ncomo métrica diagnóstica sin degradar el código HTTP a 503 para preservar la continuidad\noperativa de la ingesta y la API HTTP principal de telemetría.",
+        "description": "Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.\n\nPúblico / Anónimo: responde status ('ready'/'not_ready') y version semántica ('1.0.0').\nAutorizado (JWT o X-Observability-Token): responde además commit, diagnósticos de BD,\nmigraciones, datamaq-data, mqtt y lag de telemetría.",
         "operationId": "readiness_check_health_ready_get",
         "responses": {
           "200": {
@@ -68,7 +68,7 @@
           "Sistema"
         ],
         "summary": "Readiness Check",
-        "description": "Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.\n\nExpone `commit` (7 caracteres) del build desplegado, leído de `build_info.json`, para detectar\ndivergencia entre `main` y producción sin acceso a la VPS (#26). Es el mismo valor que `/health/build`.\n\nNota operativa: La indisponibilidad del servicio FastMCP (`mcp_activo: False`) se expone\ncomo métrica diagnóstica sin degradar el código HTTP a 503 para preservar la continuidad\noperativa de la ingesta y la API HTTP principal de telemetría.",
+        "description": "Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.\n\nPúblico / Anónimo: responde status ('ready'/'not_ready') y version semántica ('1.0.0').\nAutorizado (JWT o X-Observability-Token): responde además commit, diagnósticos de BD,\nmigraciones, datamaq-data, mqtt y lag de telemetría.",
         "operationId": "readiness_check_health_ready_head",
         "responses": {
           "200": {
@@ -126,7 +126,7 @@
           "Sistema"
         ],
         "summary": "Health Build",
-        "description": "Retorna información de la versión construida (commit y rama).",
+        "description": "Retorna información de la versión construida.\n\nPúblico / Anónimo: expone version semántica ('1.0.0') y status ('ok').\nAutorizado (JWT o X-Observability-Token): expone además commit y rama.",
         "operationId": "health_build_health_build_get",
         "responses": {
           "200": {
@@ -1370,6 +1370,66 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/disponibilidad/nilm/ingestar": {
+      "post": {
+        "tags": [
+          "Disponibilidad de Máquina"
+        ],
+        "summary": "Ingestar intervalos nilm.intervalos.v1 de forma idempotente en machine_availability_events",
+        "description": "Punto de entrada interno (X-Service-Token) para ingesta diaria idempotente de datamaq-ml.",
+        "operationId": "ingestar_nilm_disponibilidad_api_v1_disponibilidad_nilm_ingestar_post",
+        "parameters": [
+          {
+            "name": "X-Service-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Service-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContratoIntervalosNilmDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoIngestaNilmDisponibilidadDTO"
+                }
               }
             }
           },
@@ -9555,6 +9615,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 60,
+              "minimum": 7,
               "description": "Ventana de análisis en días (rango 7-60, ISO 50001: mínimo 30)",
               "default": 30,
               "title": "Periodo Dias"
@@ -9930,6 +9992,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReporteConsumoPeriodoResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/produccion/maquinas/{maquina_id}/resumen": {
+      "get": {
+        "tags": [
+          "Producción & EnPI"
+        ],
+        "summary": "Producción de una máquina: total del contador y lo producido hoy",
+        "description": "`unidades` en null significa que no se sabe; 0, que hubo con qué comparar y no se produjo.",
+        "operationId": "obtener_resumen_produccion_api_v1_produccion_maquinas__maquina_id__resumen_get",
+        "parameters": [
+          {
+            "name": "maquina_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Maquina Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumenProduccionResponseDTO"
                 }
               }
             }
@@ -11304,6 +11448,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiagnosticoFacturaDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/presupuestos/obra": {
+      "post": {
+        "tags": [
+          "Presupuestos"
+        ],
+        "summary": "Calcular presupuesto modular de obra e instalación en tablero (WBS)",
+        "description": "Calcula el costo total de instalación, viáticos y mano de obra a partir del WBS y Código Postal.",
+        "operationId": "calcular_presupuesto_obra_api_v1_presupuestos_obra_post",
+        "parameters": [
+          {
+            "name": "X-Service-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Service-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresupuestoObraRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresupuestoCalculadoResponseDTO"
                 }
               }
             }
@@ -12899,21 +13103,41 @@
       },
       "BuildInfoResponseDTO": {
         "properties": {
-          "commit": {
+          "version": {
             "type": "string",
+            "title": "Version",
+            "default": "1.0.0"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "ok"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Commit"
           },
           "rama": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Rama"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "commit",
-          "rama"
-        ],
         "title": "BuildInfoResponseDTO"
       },
       "CalibracionDispositivoRequestDTO": {
@@ -13316,6 +13540,42 @@
           "dispositivo_id"
         ],
         "title": "CargaCreateDTO"
+      },
+      "CargaNilmDTO": {
+        "properties": {
+          "load_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Id"
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "intervalos": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloNilmDTO"
+            },
+            "type": "array",
+            "title": "Intervalos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "title": "CargaNilmDTO"
       },
       "CargaResponseDTO": {
         "properties": {
@@ -13853,6 +14113,54 @@
           "horas"
         ],
         "title": "ConsumoMqttResponseDTO"
+      },
+      "ContratoIntervalosNilmDTO": {
+        "properties": {
+          "contrato": {
+            "type": "string",
+            "const": "nilm.intervalos.v1",
+            "title": "Contrato"
+          },
+          "generado_en_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generado En Utc"
+          },
+          "fecha_local": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha Local"
+          },
+          "zona_horaria": {
+            "type": "string",
+            "const": "America/Argentina/Buenos_Aires",
+            "title": "Zona Horaria"
+          },
+          "ventana_utc": {
+            "$ref": "#/components/schemas/VentanaNilmDTO"
+          },
+          "medidor": {
+            "$ref": "#/components/schemas/MedidorNilmDTO"
+          },
+          "cargas": {
+            "items": {
+              "$ref": "#/components/schemas/CargaNilmDTO"
+            },
+            "type": "array",
+            "title": "Cargas"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "contrato",
+          "generado_en_utc",
+          "fecha_local",
+          "zona_horaria",
+          "ventana_utc",
+          "medidor"
+        ],
+        "title": "ContratoIntervalosNilmDTO"
       },
       "CoordenadasNodoUnifilarDTO": {
         "properties": {
@@ -14512,6 +14820,7 @@
           "estado_ti": {
             "type": "string",
             "title": "Estado Ti",
+            "description": "CORRECTO, INVERTIDO, DESCONECTADO (corriente nula medida), SIN_DATOS (faltan lecturas para evaluar la fase) o DUPLICADO (en Fase R|S).",
             "default": "CORRECTO"
           },
           "duplicado_con_fase": {
@@ -14579,12 +14888,19 @@
           "secuencia_fases": {
             "type": "string",
             "title": "Secuencia Fases",
-            "default": "DIRECTA"
+            "default": "NO_DETERMINADA"
           },
           "rotacion_correcta": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Rotacion Correcta",
-            "default": true
+            "description": "Asociación de cada TI con su tensión; no verifica la secuencia de fases. true: sin indicios de TI mal asociado (no es una verificación en sitio). false: anomalía detectada. null: sin anomalía, pero alguna fase con TI no se puede evaluar."
           },
           "alertas_fasoriales": {
             "items": {
@@ -15479,6 +15795,15 @@
         ],
         "title": "EstadoMetrologicoLectura"
       },
+      "EstadoResumenProduccion": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "SIN_DATOS",
+          "SIN_EQUIPO"
+        ],
+        "title": "EstadoResumenProduccion"
+      },
       "EstadoTension": {
         "type": "string",
         "enum": [
@@ -16143,6 +16468,39 @@
             ],
             "title": "Numerocuenta"
           },
+          "titularSuministro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titularsuministro"
+          },
+          "numeroSuministro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numerosuministro"
+          },
+          "numeroCesp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numerocesp"
+          },
           "periodoDesde": {
             "anyOf": [
               {
@@ -16264,9 +16622,71 @@
             ],
             "title": "Recargoexcesopotenciaars"
           },
+          "importePotenciaArs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importepotenciaars"
+          },
+          "importeNetoArs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importenetoars"
+          },
+          "importeImpuestosArs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importeimpuestosars"
+          },
           "totalAPagarArs": {
             "type": "number",
             "title": "Totalapagarars"
+          },
+          "confianzaMediaOcr": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confianzamediaocr",
+            "description": "Promedio (de 0 a 100) de la confianza que Tesseract informa para las palabras reconocidas. Es una estimación del motor OCR, no la probabilidad de que el texto ni los campos de la factura se hayan interpretado correctamente. Es null cuando no se dispone de confianza OCR."
+          },
+          "metodoExtraccion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "texto_nativo",
+                  "ocr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metodoextraccion"
           }
         },
         "type": "object",
@@ -16858,6 +17278,69 @@
         ],
         "title": "IntervaloActividadResponseDTO"
       },
+      "IntervaloNilmDTO": {
+        "properties": {
+          "inicio_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Inicio Utc"
+          },
+          "fin_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fin Utc"
+          },
+          "horas": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Horas"
+          },
+          "energia_kwh_medida": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energia Kwh Medida"
+          },
+          "potencia_media_kw": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Potencia Media Kw"
+          },
+          "delta_reactiva_kvar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Reactiva Kvar"
+          },
+          "confianza": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confianza"
+          },
+          "origen": {
+            "type": "string",
+            "const": "INFERIDA",
+            "title": "Origen"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "inicio_utc",
+          "fin_utc",
+          "horas",
+          "energia_kwh_medida",
+          "potencia_media_kw",
+          "confianza",
+          "origen"
+        ],
+        "title": "IntervaloNilmDTO"
+      },
       "ItemAtribucionDTO": {
         "properties": {
           "carga_id": {
@@ -16907,6 +17390,32 @@
           "intervalos"
         ],
         "title": "ItemAtribucionDTO"
+      },
+      "ItemDescuentoDTO": {
+        "properties": {
+          "concepto": {
+            "type": "string",
+            "title": "Concepto"
+          },
+          "porcentaje": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Porcentaje"
+          },
+          "monto_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Monto Ars"
+          }
+        },
+        "type": "object",
+        "required": [
+          "concepto",
+          "porcentaje",
+          "monto_ars"
+        ],
+        "title": "ItemDescuentoDTO"
       },
       "LayoutPlantaDTO": {
         "properties": {
@@ -17755,6 +18264,41 @@
         },
         "type": "object",
         "title": "MedicionFaseDTO"
+      },
+      "MedidorNilmDTO": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Device Id"
+          },
+          "etiqueta_ml": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Etiqueta Ml"
+          },
+          "ultima_lectura_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Lectura Utc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "etiqueta_ml"
+        ],
+        "title": "MedidorNilmDTO"
       },
       "MetadatosPlacaDTO": {
         "properties": {
@@ -19615,6 +20159,214 @@
         "title": "PreguntaResponseDTO",
         "description": "Response del asistente conversacional con información de auditoría."
       },
+      "PresupuestoCalculadoResponseDTO": {
+        "properties": {
+          "zona_nombre": {
+            "type": "string",
+            "title": "Zona Nombre"
+          },
+          "cp_destino": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cp Destino"
+          },
+          "subitems": {
+            "items": {
+              "$ref": "#/components/schemas/SubitemPresupuestoDTO"
+            },
+            "type": "array",
+            "title": "Subitems"
+          },
+          "subtotal_mano_obra_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Subtotal Mano Obra Ars"
+          },
+          "viaticos_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Viaticos Ars"
+          },
+          "subtotal_bruto_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Subtotal Bruto Ars"
+          },
+          "descuentos_aplicados": {
+            "items": {
+              "$ref": "#/components/schemas/ItemDescuentoDTO"
+            },
+            "type": "array",
+            "title": "Descuentos Aplicados"
+          },
+          "total_descuentos_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total Descuentos Ars"
+          },
+          "diagnostico_previo_bonificado_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Diagnostico Previo Bonificado Ars",
+            "default": 0.0
+          },
+          "total_neto_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total Neto Ars"
+          },
+          "ahorro_total_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Ahorro Total Ars"
+          },
+          "resumen_whatsapp": {
+            "type": "string",
+            "title": "Resumen Whatsapp"
+          },
+          "resumen_texto_formal": {
+            "type": "string",
+            "title": "Resumen Texto Formal"
+          },
+          "enlace_whatsapp": {
+            "type": "string",
+            "title": "Enlace Whatsapp",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "zona_nombre",
+          "subtotal_mano_obra_ars",
+          "viaticos_ars",
+          "subtotal_bruto_ars",
+          "total_descuentos_ars",
+          "total_neto_ars",
+          "ahorro_total_ars",
+          "resumen_whatsapp",
+          "resumen_texto_formal"
+        ],
+        "title": "PresupuestoCalculadoResponseDTO",
+        "description": "Respuesta con el desglose y montos totales del presupuesto calculado."
+      },
+      "PresupuestoObraRequestDTO": {
+        "properties": {
+          "codigos_subitems": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigos Subitems",
+            "description": "Códigos de sub-ítems WBS a incluir (ej: ['b', 'e']). Si es None, aplica por defecto ['b', 'e']."
+          },
+          "cp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cp",
+            "description": "Código Postal para resolución de viáticos y logística zonal."
+          },
+          "aplico_diagnostico_previo": {
+            "type": "boolean",
+            "title": "Aplico Diagnostico Previo",
+            "description": "Indica si se bonifica el monto de diagnóstico previo deducible.",
+            "default": false
+          },
+          "telefono_cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefono Cliente",
+            "description": "Teléfono del cliente para el enlace de WhatsApp preformateado."
+          }
+        },
+        "type": "object",
+        "title": "PresupuestoObraRequestDTO",
+        "description": "Solicitud de cálculo de presupuesto de obra WBS."
+      },
+      "ProduccionHoyDTO": {
+        "properties": {
+          "unidades": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidades"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Hasta"
+          },
+          "base_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base En"
+          },
+          "lecturas": {
+            "type": "integer",
+            "title": "Lecturas"
+          },
+          "reinicios": {
+            "type": "integer",
+            "title": "Reinicios"
+          },
+          "retrocesos": {
+            "type": "integer",
+            "title": "Retrocesos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unidades",
+          "desde",
+          "hasta",
+          "base_en",
+          "lecturas",
+          "reinicios",
+          "retrocesos"
+        ],
+        "title": "ProduccionHoyDTO"
+      },
       "PuntoCusumDTO": {
         "properties": {
           "fecha": {
@@ -20251,6 +21003,124 @@
         ],
         "title": "ResultadoCalibracionDTO"
       },
+      "ResultadoIngestaNilmDisponibilidadDTO": {
+        "properties": {
+          "contrato": {
+            "type": "string",
+            "title": "Contrato"
+          },
+          "fecha_local": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha Local"
+          },
+          "dispositivo_id": {
+            "type": "string",
+            "title": "Dispositivo Id"
+          },
+          "maquinas_actualizadas": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Maquinas Actualizadas"
+          },
+          "eventos_eliminados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Eventos Eliminados"
+          },
+          "eventos_insertados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Eventos Insertados"
+          },
+          "cargas_sin_maquina": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cargas Sin Maquina"
+          },
+          "intervalos_omitidos_duplicados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Intervalos Omitidos Duplicados"
+          },
+          "intervalos_omitidos_correccion_humana": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Intervalos Omitidos Correccion Humana"
+          },
+          "resumen_por_maquina": {
+            "items": {
+              "$ref": "#/components/schemas/ResumenMaquinaNilmDTO"
+            },
+            "type": "array",
+            "title": "Resumen Por Maquina"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contrato",
+          "fecha_local",
+          "dispositivo_id",
+          "maquinas_actualizadas",
+          "eventos_eliminados",
+          "eventos_insertados",
+          "cargas_sin_maquina",
+          "intervalos_omitidos_duplicados",
+          "intervalos_omitidos_correccion_humana"
+        ],
+        "title": "ResultadoIngestaNilmDisponibilidadDTO",
+        "description": "Resultado consolidado de la ingesta idempotente NILM en machine_availability_events."
+      },
+      "ResumenMaquinaNilmDTO": {
+        "properties": {
+          "maquina_id": {
+            "type": "string",
+            "title": "Maquina Id"
+          },
+          "eventos_eliminados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Eventos Eliminados"
+          },
+          "eventos_insertados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Eventos Insertados"
+          },
+          "intervalos_omitidos_duplicados": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Intervalos Omitidos Duplicados"
+          },
+          "intervalos_omitidos_correccion_humana": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Intervalos Omitidos Correccion Humana"
+          },
+          "energia_total_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energia Total Kwh"
+          },
+          "horas_marcha_totales": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Horas Marcha Totales"
+          }
+        },
+        "type": "object",
+        "required": [
+          "maquina_id",
+          "eventos_eliminados",
+          "eventos_insertados",
+          "intervalos_omitidos_duplicados",
+          "intervalos_omitidos_correccion_humana",
+          "energia_total_kwh",
+          "horas_marcha_totales"
+        ],
+        "title": "ResumenMaquinaNilmDTO",
+        "description": "Resumen de ingesta diaria por máquina."
+      },
       "ResumenNodoUnifilarDTO": {
         "properties": {
           "planta_id": {
@@ -20493,6 +21363,73 @@
         ],
         "title": "ResumenNodoUnifilarDTO"
       },
+      "ResumenProduccionResponseDTO": {
+        "properties": {
+          "maquina_id": {
+            "type": "string",
+            "title": "Maquina Id"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoResumenProduccion"
+          },
+          "unidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad"
+          },
+          "zona_horaria": {
+            "type": "string",
+            "title": "Zona Horaria"
+          },
+          "total": {
+            "$ref": "#/components/schemas/TotalProduccionDTO"
+          },
+          "hoy": {
+            "$ref": "#/components/schemas/ProduccionHoyDTO"
+          },
+          "ultima_lectura_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Lectura En"
+          },
+          "hora_confiable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hora Confiable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "maquina_id",
+          "estado",
+          "unidad",
+          "zona_horaria",
+          "total",
+          "hoy",
+          "ultima_lectura_en",
+          "hora_confiable"
+        ],
+        "title": "ResumenProduccionResponseDTO"
+      },
       "RevocarDispositivosResponseDTO": {
         "properties": {
           "mensaje": {
@@ -20530,6 +21467,31 @@
       },
       "Settings": {
         "properties": {
+          "AUTOMATE_DESVIO_MAX_S": {
+            "type": "number",
+            "title": "Automate Desvio Max S",
+            "default": 5.0
+          },
+          "AUTOMATE_TZ": {
+            "type": "string",
+            "title": "Automate Tz",
+            "default": "UTC"
+          },
+          "AUTOMATE_VARIABLE_TOTAL": {
+            "type": "integer",
+            "title": "Automate Variable Total",
+            "default": 101
+          },
+          "AUTOMATE_VARIABLE_DIARIO": {
+            "type": "integer",
+            "title": "Automate Variable Diario",
+            "default": 105
+          },
+          "AUTOMATE_VARIABLES_DIGITALES": {
+            "type": "string",
+            "title": "Automate Variables Digitales",
+            "default": ""
+          },
           "DB_HOST": {
             "type": "string",
             "title": "Db Host",
@@ -20735,16 +21697,6 @@
             "title": "Mqtt Buffer Max Size",
             "default": 1000
           },
-          "AUTOMATE_DESVIO_MAX_S": {
-            "type": "number",
-            "title": "Automate Desvio Max S",
-            "default": 5.0
-          },
-          "AUTOMATE_TZ": {
-            "type": "string",
-            "title": "Automate Tz",
-            "default": "UTC"
-          },
           "MQTT_RETRY_BACKOFF_BASE_S": {
             "type": "number",
             "title": "Mqtt Retry Backoff Base S",
@@ -20830,6 +21782,17 @@
               }
             ],
             "title": "Api Expose Docs"
+          },
+          "OBSERVABILITY_TOKEN": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observability Token"
           },
           "DEBUG": {
             "anyOf": [
@@ -21004,6 +21967,22 @@
             "type": "string",
             "title": "Build Info Path",
             "default": "build_info.json"
+          },
+          "PRICING_CONFIG_PATH": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Config Path"
+          },
+          "DATAMAQ_INTERNAL_SERVICE_TOKEN": {
+            "type": "string",
+            "title": "Datamaq Internal Service Token",
+            "default": ""
           }
         },
         "type": "object",
@@ -21129,6 +22108,40 @@
           "usuario"
         ],
         "title": "SolicitarRecuperacionDTO"
+      },
+      "SubitemPresupuestoDTO": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "descripcion": {
+            "type": "string",
+            "title": "Descripcion",
+            "default": ""
+          },
+          "tarifa_ars": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Tarifa Ars"
+          },
+          "seleccionado": {
+            "type": "boolean",
+            "title": "Seleccionado",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "nombre",
+          "tarifa_ars"
+        ],
+        "title": "SubitemPresupuestoDTO"
       },
       "TelemetriaLatestResponseDTO": {
         "properties": {
@@ -21257,6 +22270,39 @@
         "title": "TokenMcpItemDTO",
         "description": "Resumen de un token PAT activo para visualización en listas seguras."
       },
+      "TotalProduccionDTO": {
+        "properties": {
+          "unidades": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidades"
+          },
+          "leido_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leido En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unidades",
+          "leido_en"
+        ],
+        "title": "TotalProduccionDTO"
+      },
       "UnifilarPlantaDTO": {
         "properties": {
           "planta_id": {
@@ -21383,6 +22429,27 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VentanaNilmDTO": {
+        "properties": {
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Hasta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "desde",
+          "hasta"
+        ],
+        "title": "VentanaNilmDTO"
       },
       "Verificar2FARequestDTO": {
         "properties": {

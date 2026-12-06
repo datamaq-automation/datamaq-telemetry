@@ -52,6 +52,7 @@ from src.infrastructure.fastapi.renovacion_tiempo_real import (
     marca_renovacion,
     renovar_modo_tiempo_real_medidores,
 )
+from src.infrastructure.fastapi.routes import disponibilidad_router as disp_mod
 from src.infrastructure.fastapi.routes.admin_router import router as admin_router
 from src.infrastructure.fastapi.routes.alertas_router import router as alertas_router
 from src.infrastructure.fastapi.routes.analitica_router import router as analitica_router
@@ -60,7 +61,6 @@ from src.infrastructure.fastapi.routes.audit_router import router as audit_route
 from src.infrastructure.fastapi.routes.auth_router import router as auth_router
 from src.infrastructure.fastapi.routes.cargas_router import router as cargas_router
 from src.infrastructure.fastapi.routes.consumo_mqtt_router import router as consumo_mqtt_router
-from src.infrastructure.fastapi.routes.disponibilidad_router import router as disponibilidad_router
 from src.infrastructure.fastapi.routes.dispositivos_router import router as dispositivos_router
 from src.infrastructure.fastapi.routes.facturas_router import router as facturas_router
 from src.infrastructure.fastapi.routes.notificador_router import router as notificador_router
@@ -68,6 +68,7 @@ from src.infrastructure.fastapi.routes.oauth_router import router as oauth_route
 from src.infrastructure.fastapi.routes.organizaciones_router import router as organizaciones_router
 from src.infrastructure.fastapi.routes.planes_router import router as planes_router
 from src.infrastructure.fastapi.routes.planta_estructura_router import router as planta_estructura_router
+from src.infrastructure.fastapi.routes.presupuestos_router import router as presupuestos_router
 from src.infrastructure.fastapi.routes.produccion_router import router as produccion_router
 from src.infrastructure.fastapi.routes.sge_router import router as sge_router
 from src.infrastructure.fastapi.routes.system_router import router as system_router
@@ -281,8 +282,9 @@ async def _revalidar_sesiones_ws(app: FastAPI) -> None:
         logger.warning("ws_sesion_no_vigente_cerrada", organizacion_id=cliente.organizacion_id)
         try:
             await cliente.websocket.close(code=WS_CLOSE_TOKEN_INVALIDO, reason="sesion_no_vigente")
-        except Exception:
-            pass
+        except Exception as exc:
+            # El socket puede haberse cerrado ya del lado del cliente.
+            logger.debug("ws_cierre_sesion_no_vigente_ignorado", error=str(exc))
 
 
 async def _ws_heartbeat_loop(app: FastAPI | None = None) -> None:
@@ -387,6 +389,22 @@ async def _autenticar_cliente_ws(websocket: WebSocket, settings: Settings, clien
     """
     if not settings.AUTH_REQUIRED:
         return ConnectedClient(websocket=websocket, organizacion_id=None, es_superadmin=True, plantas_permitidas=None)
+
+    origin = websocket.headers.get("origin")
+    if origin and settings.AUTH_REQUIRED:
+        from src.infrastructure.fastapi.auth_cookies import (
+            ORIGENES_CORS_CYBERSYN,
+            obtener_origenes_permitidos,
+        )
+
+        permitidos = obtener_origenes_permitidos(settings) | {o.rstrip("/") for o in ORIGENES_CORS_CYBERSYN}
+        if settings.APP_ENV != "production":
+            permitidos.add("http://localhost:5173")
+        origin_norm = origin.strip().rstrip("/")
+        if permitidos and origin_norm not in permitidos:
+            logger.warning("ws_origin_rechazado", client=client_host, origin=origin)
+            await websocket.close(code=1008, reason="origin_no_permitido")
+            return None
 
     cookie_token = websocket.cookies.get(settings.AUTH_COOKIE_NOMBRE)
     auth_header = websocket.headers.get("authorization")
@@ -501,7 +519,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(StarletteHTTPException, manejar_404)
 
     # Register Routers (asistente aislado según decisions/2026-09-24_bot-conversacional-aislamiento.md)
-    routers = (system_router, disponibilidad_router, cargas_router, telemetria_router, consumo_mqtt_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router, tokens_mcp_router, facturas_router)  # fmt: skip
+    routers = (system_router, disp_mod.router, disp_mod.internal_router, cargas_router, telemetria_router, consumo_mqtt_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router, tokens_mcp_router, facturas_router, presupuestos_router)  # fmt: skip
     for r in routers:
         app.include_router(r)
 

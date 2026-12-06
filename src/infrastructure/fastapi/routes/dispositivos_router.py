@@ -2,6 +2,7 @@
 
 from typing import Annotated, Any
 
+import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from src.application.dtos.audit_dto import RegistrarAuditLogDTO
@@ -30,6 +31,8 @@ from src.infrastructure.fastapi.device_ownership import verificar_propiedad_disp
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.settings.config import get_settings
+
+logger = structlog.get_logger(__name__)
 
 router = APIRouter(
     prefix="/api/v1/dispositivos",
@@ -143,7 +146,7 @@ def _auditar_cambios_dispositivo(
                 )
             )
         except Exception:
-            pass
+            logger.exception("auditoria_dispositivo_calibracion_fallo", device_id=device_id)
 
     # 2. Cambio de tarifa
     prev_tarifa = getattr(dev_previo, "categoria_tarifaria", None)
@@ -169,7 +172,7 @@ def _auditar_cambios_dispositivo(
                 )
             )
         except Exception:
-            pass
+            logger.exception("auditoria_dispositivo_tarifa_fallo", device_id=device_id)
 
 
 def _es_superadmin_o_sin_auth(claims: dict | None) -> bool:
@@ -195,9 +198,9 @@ def update_dispositivo(
     dto: DispositivoUpdateDTO,
     use_case: Annotated[GestionarDispositivosUseCase, Depends(get_dispositivos_use_case)],
     acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
+    request: Request,
     claims: Annotated[dict | None, Depends(get_usuario_actual)] = None,
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
-    request: Request = None,  # type: ignore[assignment]
 ):
     # Mover el medidor a otra planta: la de destino también tiene que ser una planta permitida del usuario.
     if dto.planta_id is not None and not _es_superadmin_o_sin_auth(claims):

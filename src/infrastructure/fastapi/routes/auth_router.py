@@ -96,7 +96,7 @@ def login(
     use_case: Annotated[AutenticarUsuarioUseCase, Depends(get_auth_use_case)],
     response: Response,
     settings: Annotated[Settings, Depends(get_settings_dep)],
-    request: Request = None,  # type: ignore[assignment]
+    request: Request,
     datamaq_device_trust: Annotated[str | None, Cookie()] = None,
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
 ):
@@ -165,8 +165,8 @@ def login(
 def logout(
     response: Response,
     settings: Annotated[Settings, Depends(get_settings_dep)],
+    request: Request,
     repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
-    request: Request = None,  # type: ignore[assignment]
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
 ) -> dict[str, str]:
     _eliminar_cookie(response, settings, request=request)
@@ -185,8 +185,8 @@ def logout(
                 c = JwtTokenService(settings.API_SECRET_KEY).verificar(token)
                 if c:
                     usuario_id = str(c.get("sub", ""))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("logout_token_no_verificable", error=str(exc))
 
     if usuario_id:
         if repo_usuarios is not None:
@@ -221,8 +221,8 @@ def logout_todas(
     response: Response,
     settings: Annotated[Settings, Depends(get_settings_dep)],
     repo_usuarios: Annotated[RepositorioUsuariosPort, Depends(get_usuarios_repository)],
+    request: Request,
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
-    request: Request = None,  # type: ignore[assignment]
 ) -> dict[str, str]:
     usuario_id = str(claims.get("sub", ""))
     ahora = datetime.now(timezone.utc)
@@ -282,7 +282,7 @@ def verificar_2fa(
     use_case: Annotated[Verificar2FAUseCase, Depends(get_verificar_2fa_use_case)],
     response: Response,
     settings: Annotated[Settings, Depends(get_settings_dep)],
-    request: Request = None,  # type: ignore[assignment]
+    request: Request,
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
 ) -> LoginResponseDTO:
     ip = _obtener_ip_cliente(request)
@@ -361,8 +361,8 @@ def activar_2fa(
     dto: Activar2FARequestDTO,
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     use_case: Annotated[Activar2FAUseCase, Depends(get_activar_2fa_use_case)],
+    request: Request,
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
-    request: Request = None,  # type: ignore[assignment]
 ) -> Operacion2FAResponseDTO:
     try:
         usuario = str(claims.get("usuario") or claims.get("sub"))
@@ -402,8 +402,8 @@ def desactivar_2fa(
     dto: Desactivar2FARequestDTO,
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     use_case: Annotated[Desactivar2FAUseCase, Depends(get_desactivar_2fa_use_case)],
+    request: Request,
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)] = None,
-    request: Request = None,  # type: ignore[assignment]
 ) -> Operacion2FAResponseDTO:
     try:
         usuario = str(claims.get("usuario") or claims.get("sub"))
@@ -442,7 +442,7 @@ def solicitar_recuperacion(
         SolicitarRecuperacionContrasenaUseCase,
         Depends(get_solicitar_recuperacion_use_case),
     ],
-    request: Request = None,  # type: ignore[assignment]
+    request: Request,
 ) -> Operacion2FAResponseDTO:
     try:
         ip = extraer_ip_cliente(request)

@@ -10,6 +10,7 @@ from pydantic import ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.domain.oauth.services import URIS_REDIRECT_CLAUDE_POR_DEFECTO
+from src.infrastructure.settings.automate import AjustesAutomate
 
 
 class ConfiguracionInvalidaError(ValueError):
@@ -29,7 +30,7 @@ def _describir_error(error: Any) -> str:
     return f"{campo}: {error['msg']}"
 
 
-class Settings(BaseSettings):
+class Settings(AjustesAutomate, BaseSettings):
     # Database
     DB_HOST: str = "127.0.0.1"
     DB_PORT: int = 3306
@@ -92,10 +93,6 @@ class Settings(BaseSettings):
     MQTT_LOG_LEVEL: str = "WARNING"
     # Buffer de resiliencia MQTT ante caídas de BD (#60)
     MQTT_BUFFER_MAX_SIZE: int = 1000
-    # Desvío máximo entre el reloj del Automate y el del servidor antes de marcar un estado (issue #289).
-    AUTOMATE_DESVIO_MAX_S: float = 5.0
-    # Zona horaria del equipo para las marcas `t` sin zona (issue #291). Clave IANA, p. ej. America/Argentina/Buenos_Aires.
-    AUTOMATE_TZ: str = "UTC"
     MQTT_RETRY_BACKOFF_BASE_S: float = 2.0
     MQTT_RETRY_BACKOFF_MAX_S: float = 60.0
 
@@ -113,6 +110,7 @@ class Settings(BaseSettings):
     AUTH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "strict"
     APP_ENV: Literal["development", "production", "test"] = "production"
     API_EXPOSE_DOCS: bool | None = None
+    OBSERVABILITY_TOKEN: str | None = None
     DEBUG: bool | None = None
     CORS_ORIGINS: str | None = None
     CSP_HEADER: str = ""
@@ -150,6 +148,7 @@ class Settings(BaseSettings):
 
     # Notificaciones de Alertas Críticas por Email
     ALERTAS_EMAIL_HABILITADAS: bool = True
+    # Destinatarios internos de operaciones Datamaq para alertas críticas globales (nunca correos de clientes; A19/#477)
     ALERTAS_EMAIL_DESTINATARIOS: str = ""
     """Lista global de destinatarios de correo (separados por coma) para alertas críticas.
 
@@ -169,6 +168,10 @@ class Settings(BaseSettings):
 
     # Build info (#79)
     BUILD_INFO_PATH: str = "build_info.json"
+
+    # Pricing y Presupuestos WBS (#230 / D23)
+    PRICING_CONFIG_PATH: str | None = None
+    DATAMAQ_INTERNAL_SERVICE_TOKEN: str = ""
 
     model_config = SettingsConfigDict(
         env_file=os.path.join(
@@ -192,17 +195,6 @@ class Settings(BaseSettings):
         # Se levanta fuera del `except`: así la excepción de Pydantic, con los valores de entrada,
         # no queda encadenada a la que sale de acá.
         raise ConfiguracionInvalidaError(problemas) from None
-
-    @field_validator("AUTOMATE_TZ")
-    @classmethod
-    def validar_automate_tz(cls, v: str) -> str:
-        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
-        try:
-            ZoneInfo(v)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f"AUTOMATE_TZ no es una zona IANA válida: {v!r}") from exc
-        return v
 
     @field_validator("MQTT_TOPIC_PREFIX")
     @classmethod
@@ -246,7 +238,7 @@ class Settings(BaseSettings):
             raise ValueError("ROLES_ACCESO_GLOBAL_EXTRA no puede usarse en producción")
 
         if self.API_EXPOSE_DOCS is None:
-            object.__setattr__(self, "API_EXPOSE_DOCS", not es_produccion)
+            object.__setattr__(self, "API_EXPOSE_DOCS", self.APP_ENV == "development")
         if self.CORS_ORIGINS is None:
             object.__setattr__(self, "CORS_ORIGINS", "" if es_produccion else "http://localhost:5173")
         if self.LOG_FORMAT is None:
@@ -258,7 +250,7 @@ class Settings(BaseSettings):
         if not self.DEBUG:
             if not self.AUTH_REQUIRED:
                 raise ValueError("AUTH_REQUIRED debe ser True en producción")
-            if not self.API_SECRET_KEY or self.API_SECRET_KEY == "dev-secret-key-datamaq":
+            if not self.API_SECRET_KEY or self.API_SECRET_KEY == "dev-secret-key-datamaq":  # noqa: S105  # valida rechazo de clave de desarrollo en producción
                 raise ValueError("API_SECRET_KEY debe ser una clave fuerte en producción")
             if len(self.API_SECRET_KEY) < 16:
                 raise ValueError("API_SECRET_KEY debe tener al menos 16 caracteres en producción")

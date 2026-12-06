@@ -39,7 +39,8 @@ def parse_timestamp(ts_val: Any) -> datetime:
                     return datetime.fromtimestamp(ts_val, tz=timezone.utc)
             elif isinstance(ts_val, str):
                 return datetime.fromisoformat(ts_val.replace("Z", "+00:00"))
-        except Exception:
+        except (ValueError, TypeError, OverflowError, OSError):
+            # Timestamp inválido en el payload: se usa la hora UTC actual como respaldo.
             pass
     return datetime.now(timezone.utc)
 

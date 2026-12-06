@@ -190,3 +190,14 @@ def test_ingestar_telemetria_registra_lag_y_emite_warning():
     assert len(warning_calls_critico) == 1
     assert warning_calls_critico[0].kwargs["device_uid"] == disp.device_uid.valor
     assert warning_calls_critico[0].kwargs["lag_segundos"] >= 1195.0
+
+
+def test_resumen_cuenta_los_dispositivos_que_reportan_en_la_ventana():
+    monitor = MonitorLagTelemetriaService()
+    ahora = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    assert monitor.obtener_resumen_salud(ahora=ahora)["dispositivos_reportando"] == 0
+
+    monitor.registrar_muestra("d1", "AA", ahora, hora_recepcion=ahora)
+    monitor.registrar_muestra("d2", "BB", ahora - timedelta(hours=3), hora_recepcion=ahora - timedelta(hours=3))
+
+    assert monitor.obtener_resumen_salud(ahora=ahora)["dispositivos_reportando"] == 1

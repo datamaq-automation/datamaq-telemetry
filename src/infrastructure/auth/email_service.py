@@ -1,6 +1,7 @@
 """src/infrastructure/auth/email_service.py."""
 
 import html
+import re
 import smtplib
 from datetime import datetime
 from email.message import EmailMessage
@@ -13,6 +14,13 @@ from src.domain.telemetria.entities import AlertaDispositivo, Dispositivo
 from src.domain.telemetria.ports import NotificadorAlertasPort
 
 logger = structlog.get_logger("email_service")
+
+_DIRECCION = re.compile(r"([\w.+-])[\w.+-]*(@[\w-]+(?:\.[\w-]+)+)")
+
+
+def _enmascarar_direcciones(texto: str) -> str:
+    """`ana@dominio.com` -> `a***@dominio.com`: identifica el envío sin registrar el correo (#348)."""
+    return _DIRECCION.sub(r"\1***\2", texto)
 
 
 class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
@@ -40,7 +48,7 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         if self.app_env == "test":
             logger.info(
                 "email_simulado_test",
-                destinatario=destinatario,
+                destinatario=_enmascarar_direcciones(destinatario),
                 enlace=enlace_restablecimiento,
             )
             return True
@@ -100,7 +108,11 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
     def enviar_codigo_cambio_contrasena(self, destinatario: str, codigo: str) -> bool:
         if self.app_env == "test":
             # Sin el código: los logs no deben contenerlo (ni siquiera en modo simulado).
-            logger.info("email_simulado_test", destinatario=destinatario, asunto="cambio_contrasena_codigo")
+            logger.info(
+                "email_simulado_test",
+                destinatario=_enmascarar_direcciones(destinatario),
+                asunto="cambio_contrasena_codigo",
+            )
             return True
         msg = EmailMessage()
         msg["Subject"] = "Confirmación: Cambiar Contraseña en DataMaq"
@@ -121,7 +133,11 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
 
     def notificar_cambio_contrasena(self, destinatario: str, momento: datetime, ip: str | None) -> bool:
         if self.app_env == "test":
-            logger.info("email_simulado_test", destinatario=destinatario, asunto="cambio_contrasena_confirmado")
+            logger.info(
+                "email_simulado_test",
+                destinatario=_enmascarar_direcciones(destinatario),
+                asunto="cambio_contrasena_confirmado",
+            )
             return True
         msg = EmailMessage()
         msg["Subject"] = "Contraseña cambiada - Datamaq Telemetry"
@@ -150,10 +166,16 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
                 if self.user and self.password:
                     server.login(self.user, self.password)
                 server.send_message(msg)
-            logger.info(f"{log_event}_enviado", destinatario=destinatario)
+            logger.info(f"{log_event}_enviado", destinatario=_enmascarar_direcciones(destinatario))
             return True
         except Exception as exc:
-            logger.error(f"{log_event}_fallido", error=str(exc), destinatario=destinatario)
+            # Sin traceback (por eso no `exception`): las excepciones de smtplib repiten la dirección rechazada.
+            logger.error(  # noqa: TRY400
+                f"{log_event}_fallido",
+                tipo=type(exc).__name__,
+                error=_enmascarar_direcciones(str(exc)),
+                destinatario=_enmascarar_direcciones(destinatario),
+            )
             return False
 
     def notificar_alerta_critica(
@@ -169,7 +191,7 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
                 "email_alerta_simulado_test",
                 dispositivo=dispositivo.id,
                 tipo_alerta=alerta.tipo_alerta,
-                destinatarios=destinatarios,
+                destinatarios=[_enmascarar_direcciones(d) for d in destinatarios],
             )
             return True
 

@@ -171,7 +171,13 @@ class DiagnosticoFaseDTO(BaseModel):
     factor_potencia: float | None = None
     angulo_fasorial_grados: float | None = None
     tc_invertido_180: bool = False
-    estado_ti: str = "CORRECTO"
+    estado_ti: str = Field(
+        default="CORRECTO",
+        description=(
+            "CORRECTO, INVERTIDO, DESCONECTADO (corriente nula medida), SIN_DATOS (faltan lecturas para evaluar la "
+            "fase) o DUPLICADO (en Fase R|S)."
+        ),
+    )
     duplicado_con_fase: str | None = None
     validez_metrologica: bool = True
 
@@ -185,6 +191,13 @@ class DiagnosticoFasesDispositivoDTO(BaseModel):
     diagnostico_general: str
     recomendacion_hardware: str
     fases: dict[str, DiagnosticoFaseDTO] | None = None
-    secuencia_fases: str = "DIRECTA"
-    rotacion_correcta: bool = True
+    secuencia_fases: str = "NO_DETERMINADA"
+    rotacion_correcta: bool | None = Field(
+        default=None,
+        description=(
+            "Asociación de cada TI con su tensión; no verifica la secuencia de fases. true: sin indicios de TI mal "
+            "asociado (no es una verificación en sitio). false: anomalía detectada. null: sin anomalía, pero alguna "
+            "fase con TI no se puede evaluar."
+        ),
+    )
     alertas_fasoriales: list[str] = []

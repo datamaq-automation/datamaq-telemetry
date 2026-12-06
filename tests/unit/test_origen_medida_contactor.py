@@ -6,6 +6,7 @@ Solo se define el valor. No hay transición automática: CONFIRMADA sigue signif
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import partial
 
 import pytest
 from sqlalchemy import create_engine
@@ -18,10 +19,12 @@ from src.application.use_cases.proponer_firmas_inferidas import ProponerFirmasIn
 from src.domain.cargas.entities import Carga
 from src.domain.cargas.exceptions import FirmaNoConfirmableError, SinFirmasConfirmadasError
 from src.domain.cargas.value_objects import CargaCandidata, FirmaCarga, OrigenFirma
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.models_cargas import LoadModel
 from src.infrastructure.sqlalchemy.repositories.cargas_repository import MySQLCargasRepository
-from tests.unit.test_loads_contactores_dominio import RepositorioCargasEnMemoria
+from tests.fakes.cargas import FakeCargasRepo
+from tests.helpers.esquema import crear_esquema
+
+RepositorioCargasEnMemoria = partial(FakeCargasRepo, copiar=True)
 
 MEDIDOR = "medidor"
 AHORA = datetime(2026, 11, 22, 12, 0, tzinfo=timezone.utc)
@@ -38,7 +41,7 @@ def _carga(id_: str, origen: OrigenFirma) -> Carga:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     try:
         yield session

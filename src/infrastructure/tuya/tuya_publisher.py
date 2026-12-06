@@ -92,5 +92,5 @@ class TuyaPublisher(PublicadorAlarmaPort):
                 logger.error(f"Error al publicar comando: {result.rc}")
                 return False
         except Exception as e:
-            logger.error(f"Excepción al publicar comando: {e}")
+            logger.exception(f"Excepción al publicar comando: {e}")
             return False

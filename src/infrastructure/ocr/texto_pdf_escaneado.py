@@ -15,6 +15,7 @@ hasta 5 páginas y lanza Tesseract, así que sin tope varias solicitudes a la ve
 import logging
 import threading
 from collections.abc import Callable
+from typing import Literal, overload
 
 from PIL import Image
 
@@ -74,8 +75,25 @@ def reiniciar_semaforos_de_ocr() -> None:
         _SEMAFOROS_DE_OCR.clear()
 
 
-def crear_extractor_pdf_escaneado(max_concurrentes: int) -> Callable[[bytes], str]:
-    """Devuelve `extraer_texto_pdf_escaneado` con un tope de `max_concurrentes` OCR simultáneos en este proceso.
+@overload
+def crear_extractor_pdf_escaneado(
+    max_concurrentes: int, *, detallado: Literal[False] = False
+) -> Callable[[bytes], str]: ...
+
+
+@overload
+def crear_extractor_pdf_escaneado(
+    max_concurrentes: int, *, detallado: Literal[True]
+) -> Callable[[bytes], ResultadoOcr]: ...
+
+
+def crear_extractor_pdf_escaneado(
+    max_concurrentes: int, *, detallado: bool = False
+) -> Callable[[bytes], str | ResultadoOcr]:
+    """Devuelve el OCR de PDF escaneado con un tope de OCR simultáneos en este proceso.
+
+    Por defecto entrega solo el texto para conservar la interfaz existente. Con `detallado=True` devuelve `ResultadoOcr`
+    con la confianza media, sin cambiar el límite de concurrencia.
 
     Si el tope ya está ocupado, la llamada falla AL INSTANTE con `OcrNoDisponibleError` (el router responde 503), sin
     esperar ni encolar: así una ráfaga de PDF no ocupa los hilos del servidor esperando su turno. El cupo se libera
@@ -85,13 +103,15 @@ def crear_extractor_pdf_escaneado(max_concurrentes: int) -> Callable[[bytes], st
         raise ValueError(f"max_concurrentes debe ser al menos 1, se recibió {max_concurrentes}.")
     semaforo = _semaforo_de_ocr(max_concurrentes)
 
-    def extraer_con_limite(contenido_pdf: bytes) -> str:
+    def extraer_con_limite(contenido_pdf: bytes) -> str | ResultadoOcr:
         if not semaforo.acquire(blocking=False):
             logger.warning("OCR rechazado: ya hay %d en curso (máximo %d).", max_concurrentes, max_concurrentes)
             raise OcrNoDisponibleError(
                 f"El OCR está ocupado: ya hay {max_concurrentes} en curso (máximo de OCR simultáneos alcanzado)."
             )
         try:
+            if detallado:
+                return reconocer_pdf_escaneado(contenido_pdf)
             return extraer_texto_pdf_escaneado(contenido_pdf)
         finally:
             semaforo.release()

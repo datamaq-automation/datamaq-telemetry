@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 from datetime import datetime, timezone
 from typing import Annotated
 
@@ -16,10 +17,15 @@ from src.application.use_cases.purgar_telemetria import (
     construir_auditoria_purga,
     validar_cotas_purga,
 )
+from src.domain.auth.ports import RepositorioTokensMcpPort, RepositorioUsuariosPort
+from src.infrastructure.fastapi.acceso_pat import resolver_usuario_pat
 from src.infrastructure.fastapi.dependencies import (
+    extraer_token,
     get_mqtt_listener,
     get_purga_use_case,
     get_registrar_auditoria_use_case,
+    get_tokens_mcp_repository,
+    get_usuarios_repository,
     requiere_rol_superadmin,
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
@@ -96,20 +102,63 @@ def liveness_check():
     }
 
 
+def verificar_observador_autorizado(
+    request: Request,
+    settings: Settings,
+    repo_tokens: RepositorioTokensMcpPort | None = None,
+    repo_usuarios: RepositorioUsuariosPort | None = None,
+) -> bool:
+    """Verifica si la petición cuenta con autorización para ver detalles internos de salud y build.
+
+    Autorizado si:
+    1. Incluye header 'X-Observability-Token' coincidente con settings.OBSERVABILITY_TOKEN (no vacío).
+    2. Proviene de un usuario autenticado con JWT o PAT válido y vigente.
+    """
+    # 1. Token dedicado de observabilidad (comparación en tiempo constante)
+    if settings.OBSERVABILITY_TOKEN:
+        header_obs = request.headers.get("x-observability-token")
+        if header_obs and secrets.compare_digest(header_obs, settings.OBSERVABILITY_TOKEN):
+            return True
+
+    # 2. Token de usuario autenticado
+    auth_header = request.headers.get("authorization")
+    cookie_token = request.cookies.get(settings.AUTH_COOKIE_NOMBRE)
+    token = extraer_token(cookie_token, auth_header)
+    if not token:
+        return False
+
+    if token.startswith("dmk_live_"):
+        try:
+            claims = resolver_usuario_pat(token, repo_tokens, repo_usuarios)
+            return bool(claims.get("sub")) and bool(claims.get("scope"))
+        except Exception:
+            return False
+
+    try:
+        from src.infrastructure.auth.jwt_token_service import JwtTokenService
+
+        token_service = JwtTokenService(settings.API_SECRET_KEY)
+        adicionales = [settings.API_SECRET_KEY_ANTERIOR] if settings.API_SECRET_KEY_ANTERIOR else None
+        claims = token_service.verificar(token, adicionales)
+        return claims is not None and bool(claims.get("sub"))
+    except Exception:
+        return False
+
+
 @router.get("/health/ready")
 @router.head("/health/ready")
 def readiness_check(
+    request: Request,
     response: Response,
     settings: Annotated[Settings, Depends(get_settings)],
+    repo_tokens: Annotated[RepositorioTokensMcpPort | None, Depends(get_tokens_mcp_repository)] = None,
+    repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
 ):
     """Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.
 
-    Expone `commit` (7 caracteres) del build desplegado, leído de `build_info.json`, para detectar
-    divergencia entre `main` y producción sin acceso a la VPS (#26). Es el mismo valor que `/health/build`.
-
-    Nota operativa: La indisponibilidad del servicio FastMCP (`mcp_activo: False`) se expone
-    como métrica diagnóstica sin degradar el código HTTP a 503 para preservar la continuidad
-    operativa de la ingesta y la API HTTP principal de telemetría.
+    Público / Anónimo: responde status ('ready'/'not_ready') y version semántica ('1.0.0').
+    Autorizado (JWT o X-Observability-Token): responde además commit, diagnósticos de BD,
+    migraciones, datamaq-data, mqtt y lag de telemetría.
     """
     listener = get_mqtt_listener()
     db_ok = verificar_conexion_db()
@@ -122,24 +171,22 @@ def readiness_check(
     esta_listo = db_ok and migraciones.get("sincronizado", False) and data_ok.get("valido", False)
     if not esta_listo:
         response.status_code = 503
+
+    autorizado = verificar_observador_autorizado(request, settings, repo_tokens, repo_usuarios)
+    if not autorizado:
         return {
-            "status": "not_ready",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "commit": commit,
-            "database_conectada": db_ok,
-            "migraciones": migraciones,
-            "mqtt_conectado": listener.esta_conectado() if listener else False,
-            "mcp_activo": mcp_ok,
-            "datamaq_data": data_ok,
-            "lag_telemetria": lag_telemetria,
+            "status": "ready" if esta_listo else "not_ready",
+            "version": "1.0.0",
         }
 
     return {
-        "status": "ready",
+        "status": "ready" if esta_listo else "not_ready",
+        "version": "1.0.0",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "commit": commit,
         "database_conectada": db_ok,
         "migraciones": migraciones,
+        "mqtt_habilitado": settings.MQTT_HABILITADO,
         "mqtt_conectado": listener.esta_conectado() if listener else False,
         "mcp_activo": mcp_ok,
         "datamaq_data": data_ok,
@@ -150,11 +197,14 @@ def readiness_check(
 @router.get("/health")
 @router.head("/health")
 def health_check(
+    request: Request,
     response: Response,
     settings: Annotated[Settings, Depends(get_settings)],
+    repo_tokens: Annotated[RepositorioTokensMcpPort | None, Depends(get_tokens_mcp_repository)] = None,
+    repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
 ):
     """Chequeo general de salud (compatibilidad con monitores heredados)."""
-    return readiness_check(response, settings)
+    return readiness_check(request, response, settings, repo_tokens, repo_usuarios)
 
 
 VALOR_BUILD_DESCONOCIDO = "desconocido"
@@ -190,11 +240,28 @@ def _leer_build_info(ruta_archivo: str) -> dict[str, str]:
         return {"commit": VALOR_BUILD_DESCONOCIDO, "rama": VALOR_BUILD_DESCONOCIDO}
 
 
-@router.get("/health/build", response_model=BuildInfoResponseDTO)
-def health_build(settings: Annotated[Settings, Depends(get_settings)]) -> BuildInfoResponseDTO:
-    """Retorna información de la versión construida (commit y rama)."""
+@router.get("/health/build", response_model=BuildInfoResponseDTO, response_model_exclude_none=True)
+def health_build(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    repo_tokens: Annotated[RepositorioTokensMcpPort | None, Depends(get_tokens_mcp_repository)] = None,
+    repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
+) -> BuildInfoResponseDTO:
+    """Retorna información de la versión construida.
+
+    Público / Anónimo: expone version semántica ('1.0.0') y status ('ok').
+    Autorizado (JWT o X-Observability-Token): expone además commit y rama.
+    """
+    if not verificar_observador_autorizado(request, settings, repo_tokens, repo_usuarios):
+        return BuildInfoResponseDTO(version="1.0.0", status="ok")
+
     info = _leer_build_info(settings.ruta_build_info)
-    return BuildInfoResponseDTO(commit=info["commit"], rama=info["rama"])
+    return BuildInfoResponseDTO(
+        version="1.0.0",
+        status="ok",
+        commit=info["commit"],
+        rama=info["rama"],
+    )
 
 
 @router.get("/api/v1/system/ws-status")
@@ -213,8 +280,8 @@ def trigger_purge(
     claims: Annotated[dict, Depends(requiere_rol_superadmin)],
     use_case: Annotated[PurgarTelemetriaExpiradaUseCase, Depends(get_purga_use_case)],
     audit_use_case: Annotated[RegistrarEventoAuditoriaUseCase | None, Depends(get_registrar_auditoria_use_case)],
+    request: Request,
     dto: PurgaSolicitudDTO | None = None,
-    request: Request = None,  # type: ignore[assignment]
 ):
     """Purga de telemetría (datamaq#119). Solo superadmin. Sin `confirmar` simula: cuenta y no borra.
     Cada llamada queda en auditoría con quién, parámetros y cantidades."""
@@ -250,13 +317,18 @@ def trigger_purge(
                 )
             return resultado
         # Confirmado: la intención queda registrada ANTES del borrado; si falla, no se borra.
-        audit_use_case.ejecutar(  # type: ignore[union-attr]
+        if audit_use_case is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Auditoría no disponible; la purga confirmada se bloquea por seguridad.",
+            )
+        audit_use_case.ejecutar(
             construir_auditoria_purga(
                 **actor, parametros=parametros, total_registros=None, simulado=False, accion="PURGA_SOLICITADA"
             )
         )
         resultado = use_case.ejecutar(solicitud)
-        audit_use_case.ejecutar(  # type: ignore[union-attr]
+        audit_use_case.ejecutar(
             construir_auditoria_purga(
                 **actor,
                 parametros=parametros,

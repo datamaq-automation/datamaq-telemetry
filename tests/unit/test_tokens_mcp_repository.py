@@ -8,10 +8,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.domain.auth.entities import TokenAccesoPersonal
-from src.infrastructure.sqlalchemy.models import Base, UserModel
+from src.infrastructure.sqlalchemy.models import UserModel
 from src.infrastructure.sqlalchemy.repositories.tokens_mcp_repository import (
     MySQLTokensMcpRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 USUARIO_1 = "usr-pat-1"
 USUARIO_2 = "usr-pat-2"
@@ -20,7 +21,7 @@ USUARIO_2 = "usr-pat-2"
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     session.add(UserModel(id=USUARIO_1, username="operador_pat_1", password_hash="hash1"))
     session.add(UserModel(id=USUARIO_2, username="operador_pat_2", password_hash="hash2"))

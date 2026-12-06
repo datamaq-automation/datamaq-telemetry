@@ -8,7 +8,7 @@ from src.application.use_cases.gestionar_alertas import GestionarAlertasUseCase
 from src.domain.telemetria.entities import AlertaDispositivo
 from src.domain.telemetria.exceptions import AlertaNoEncontradaError
 from src.domain.telemetria.value_objects import SeveridadAlerta
-from tests.unit.test_optimizacion_db import MockTelemetriaRepo
+from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 
 def test_listar_alertas_con_filtro_abiertas_y_device():

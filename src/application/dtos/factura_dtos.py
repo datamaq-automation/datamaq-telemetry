@@ -1,4 +1,6 @@
 # src/application/dtos/factura_dtos.py
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -70,6 +72,21 @@ class FacturaParseadaDTO(BaseModel):
         validation_alias="numeroCuenta",
         serialization_alias="numeroCuenta",
     )
+    titular_suministro: str | None = Field(
+        default=None,
+        validation_alias="titularSuministro",
+        serialization_alias="titularSuministro",
+    )
+    numero_suministro: str | None = Field(
+        default=None,
+        validation_alias="numeroSuministro",
+        serialization_alias="numeroSuministro",
+    )
+    numero_cesp: str | None = Field(
+        default=None,
+        validation_alias="numeroCesp",
+        serialization_alias="numeroCesp",
+    )
     periodo_desde: str | None = Field(
         default=None,
         validation_alias="periodoDesde",
@@ -128,10 +145,42 @@ class FacturaParseadaDTO(BaseModel):
         validation_alias="recargoExcesoPotenciaArs",
         serialization_alias="recargoExcesoPotenciaArs",
     )
+    importe_potencia_ars: float | None = Field(
+        default=None,
+        validation_alias="importePotenciaArs",
+        serialization_alias="importePotenciaArs",
+    )
+    importe_neto_ars: float | None = Field(
+        default=None,
+        validation_alias="importeNetoArs",
+        serialization_alias="importeNetoArs",
+    )
+    importe_impuestos_ars: float | None = Field(
+        default=None,
+        validation_alias="importeImpuestosArs",
+        serialization_alias="importeImpuestosArs",
+    )
 
     total_a_pagar_ars: float = Field(
         validation_alias="totalAPagarArs",
         serialization_alias="totalAPagarArs",
+    )
+    confianza_media_ocr: float | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        validation_alias="confianzaMediaOcr",
+        serialization_alias="confianzaMediaOcr",
+        description=(
+            "Promedio (de 0 a 100) de la confianza que Tesseract informa para las palabras reconocidas. "
+            "Es una estimación del motor OCR, no la probabilidad de que el texto ni los campos de la factura "
+            "se hayan interpretado correctamente. Es null cuando no se dispone de confianza OCR."
+        ),
+    )
+    metodo_extraccion: Literal["texto_nativo", "ocr"] | None = Field(
+        default=None,
+        validation_alias="metodoExtraccion",
+        serialization_alias="metodoExtraccion",
     )
 
     model_config = ConfigDict(

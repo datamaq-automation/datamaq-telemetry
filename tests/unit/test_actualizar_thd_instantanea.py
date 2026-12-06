@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
 from src.domain.telemetria.servicios.harmonics_thd import ThdFase
 from src.domain.telemetria.value_objects import Corriente, Tension
-from src.infrastructure.sqlalchemy.models import Base, TelemetryInstantaneousModel
+from src.infrastructure.sqlalchemy.models import TelemetryInstantaneousModel
 from src.infrastructure.sqlalchemy.mysql_repositories import MySQLTelemetriaRepository
+from tests.helpers.esquema import crear_esquema
 
 DISPOSITIVO = "2812d2af-b1cf-4daa-a379-40102fdb152d"
 MOMENTO = datetime(2026, 10, 9, 12, 0, 0, tzinfo=timezone.utc)
@@ -32,7 +33,7 @@ def _asignar_pk(session: Session, flush_context, instances) -> None:
 @pytest.fixture()
 def db() -> Iterator[Session]:
     engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     session = sessionmaker(bind=engine)()
     event.listen(session, "before_flush", _asignar_pk)
     try:

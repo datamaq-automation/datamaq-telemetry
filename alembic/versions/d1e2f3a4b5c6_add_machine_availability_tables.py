@@ -40,7 +40,7 @@ def upgrade() -> None:
     if not inspector.has_table("machine_availability_events"):
         op.create_table(
             "machine_availability_events",
-            sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
+            sa.Column("id", sa.BigInteger().with_variant(sa.Integer(), "sqlite"), primary_key=True, autoincrement=True),
             sa.Column("machine_id", sa.String(36), sa.ForeignKey("machines.id", ondelete="CASCADE"), nullable=False),
             sa.Column("state", sa.String(10), nullable=False),
             sa.Column("stop_type", sa.String(20), nullable=True),

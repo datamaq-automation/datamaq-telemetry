@@ -24,6 +24,9 @@ class _LoggerStdlib(LoggerPort):
     def error(self, evento: str, **kwargs: object) -> None:
         _log.error("%s %s", evento, kwargs)
 
+    def exception(self, evento: str, **kwargs: object) -> None:
+        _log.exception("%s %s", evento, kwargs)
+
 
 def _nombre_del_listener(listener: Callable[..., Any]) -> str:
     return getattr(listener, "__qualname__", None) or repr(listener)
@@ -48,7 +51,7 @@ class InMemoryEventBroadcaster(PublicadorEventosPort):
                 listener(topico, datos)
             except Exception as exc:
                 # Un listener roto no debe cortar a los demás, pero su fallo queda registrado (datamaq#149).
-                self._logger.error(
+                self._logger.exception(
                     "listener_broadcast_fallo",
                     topico=topico,
                     listener=_nombre_del_listener(listener),

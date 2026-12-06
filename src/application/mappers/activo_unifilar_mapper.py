@@ -1,6 +1,12 @@
 """src/application/mappers/activo_unifilar_mapper.py — Mapper de dominio a DTOs para ActivoUnifilar."""
 
-from src.application.dtos.activo_unifilar_dto import ActivoUnifilarDTO, CrearActivoUnifilarDTO
+from typing import cast
+
+from src.application.dtos.activo_unifilar_dto import (
+    ActivoUnifilarDTO,
+    CrearActivoUnifilarDTO,
+    TipoActivoUnifilarLiteral,
+)
 from src.application.dtos.planta_estructura_dto import (
     CoordenadasNodoUnifilarDTO,
     NodoUnifilarDTO,
@@ -35,7 +41,7 @@ class ActivoUnifilarMapper:
             id=activo.id,
             planta_id=activo.planta_id,
             nombre=activo.nombre,
-            tipo=tipo_str,  # type: ignore[arg-type]
+            tipo=cast(TipoActivoUnifilarLiteral, tipo_str),
             tension_nominal_v=activo.tension_nominal_v,
             parent_id=activo.parent_id,
             device_id=activo.device_id,

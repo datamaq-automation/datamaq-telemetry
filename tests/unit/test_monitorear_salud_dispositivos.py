@@ -14,7 +14,8 @@ from src.domain.telemetria.value_objects import (
     ReglaAlertaConectividad,
     SeveridadAlerta,
 )
-from tests.unit.test_optimizacion_db import MockDispositivosRepo, MockTelemetriaRepo
+from tests.fakes.telemetria import FakeDispositivosRepo as MockDispositivosRepo
+from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 
 def test_monitorear_salud_dispositivos_detecta_corte_y_auto_resuelve():

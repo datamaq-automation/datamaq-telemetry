@@ -109,7 +109,7 @@ class CanjearTokenOAuthUseCase:
 
         return OAuthTokenResponseDTO(
             access_token=access_token,
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106  # tipo de token estándar RFC 6749, no es credencial
             expires_in=86400,
             refresh_token=refresh_token,
             scope=oauth_code.scope,
@@ -182,7 +182,7 @@ class CanjearTokenOAuthUseCase:
 
         return OAuthTokenResponseDTO(
             access_token=access_token,
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106  # tipo de token estándar RFC 6749, no es credencial
             expires_in=86400,
             refresh_token=nuevo_refresh,
             scope=token_entidad.scope,

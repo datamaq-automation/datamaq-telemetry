@@ -1,10 +1,19 @@
 # src/domain/telemetria/servicios/evaluador_tis_misma_fase.py
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from src.domain.telemetria.entities import AlertaDispositivo, LecturaInstantanea, MedicionFase
 from src.domain.telemetria.value_objects import SeveridadAlerta
+
+
+@dataclass(frozen=True)
+class _UmbralesTisMismaFase:
+    corriente_minima: float
+    delta_corriente_max: float
+    fp_normal: float
+    fp_desfasado: float
 
 
 class EvaluadorTisMismaFaseService:
@@ -18,19 +27,16 @@ class EvaluadorTisMismaFaseService:
         med_a: MedicionFase,
         med_b: MedicionFase,
         t_disparo: datetime,
-        umbral_corriente_minima: float,
-        umbral_delta_corriente_max: float,
-        umbral_fp_normal: float,
-        umbral_fp_desfasado: float,
+        umbrales: _UmbralesTisMismaFase,
     ) -> AlertaDispositivo | None:
         ia = med_a.corriente.amperios if med_a.corriente else 0.0
         ib = med_b.corriente.amperios if med_b.corriente else 0.0
 
-        if ia < umbral_corriente_minima or ib < umbral_corriente_minima:
+        if ia < umbrales.corriente_minima or ib < umbrales.corriente_minima:
             return None
 
         denom = max(ia, ib)
-        if denom <= 0.0 or (abs(ia - ib) / denom) > umbral_delta_corriente_max:
+        if denom <= 0.0 or (abs(ia - ib) / denom) > umbrales.delta_corriente_max:
             return None
 
         fp_a_obj = med_a.factor_potencia
@@ -39,8 +45,8 @@ class EvaluadorTisMismaFaseService:
             return None
 
         fp_a, fp_b = abs(fp_a_obj.valor), abs(fp_b_obj.valor)
-        es_a_norm = (fp_a >= umbral_fp_normal) and (fp_b <= umbral_fp_desfasado)
-        es_b_norm = (fp_b >= umbral_fp_normal) and (fp_a <= umbral_fp_desfasado)
+        es_a_norm = (fp_a >= umbrales.fp_normal) and (fp_b <= umbrales.fp_desfasado)
+        es_b_norm = (fp_b >= umbrales.fp_normal) and (fp_a <= umbrales.fp_desfasado)
 
         if not (es_a_norm or es_b_norm):
             return None
@@ -64,7 +70,7 @@ class EvaluadorTisMismaFaseService:
             disparada_en=t_disparo,
             fase=f"{fase_desf}-{fase_real}",
             valor_medido=delta_rel * 100.0,
-            valor_umbral=umbral_delta_corriente_max * 100.0,
+            valor_umbral=umbrales.delta_corriente_max * 100.0,
             unidad="%",
             categoria="INSTALACION",
             observaciones="Corregir conexionado en campo: desconectar o reubicar el TI secundario a su conductor correspondiente.",
@@ -96,6 +102,13 @@ class EvaluadorTisMismaFaseService:
         )
         fases_dict = {"R": lectura.fase_r, "S": lectura.fase_s, "T": lectura.fase_t}
 
+        umbrales = _UmbralesTisMismaFase(
+            corriente_minima=umbral_corriente_minima,
+            delta_corriente_max=umbral_delta_corriente_max,
+            fp_normal=umbral_fp_normal,
+            fp_desfasado=umbral_fp_desfasado,
+        )
+
         for fa, fb in [("R", "S"), ("S", "T"), ("R", "T")]:
             if fa not in fases_activas or fb not in fases_activas:
                 continue
@@ -106,10 +119,7 @@ class EvaluadorTisMismaFaseService:
                 fases_dict[fa],
                 fases_dict[fb],
                 t_disparo,
-                umbral_corriente_minima,
-                umbral_delta_corriente_max,
-                umbral_fp_normal,
-                umbral_fp_desfasado,
+                umbrales,
             )
             if alerta:
                 alertas.append(alerta)

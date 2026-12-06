@@ -119,6 +119,19 @@ def test_setup_logging_debug_flag(monkeypatch):
     setup_logging()
 
 
+def test_setup_logging_en_debug_no_habilita_los_registros_de_pdfminer(monkeypatch):
+    """#558: pdfminer registra cada token del PDF en DEBUG; con el root en DEBUG, leer una factura pasaba de
+    ~3 s a ~45 s (más de 120 s con cobertura y carga) y volcaba su contenido en el log."""
+    monkeypatch.setenv("LOG_LEVEL", "DEBUG")
+    get_settings.cache_clear()
+
+    setup_logging()
+
+    assert logging.getLogger().isEnabledFor(logging.DEBUG)
+    for nombre in ("pdfminer.psparser", "pdfminer.pdfinterp"):
+        assert not logging.getLogger(nombre).isEnabledFor(logging.DEBUG)
+
+
 def test_structlog_adapter():
     mock = MagicMock()
     adapter = StructlogAdapter(mock)
