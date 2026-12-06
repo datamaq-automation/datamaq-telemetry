@@ -6,8 +6,9 @@ flancos de `inst/io`): son dos medidas de lo mismo y sumarlas contaría dos vece
 
 from datetime import datetime
 
+from src.domain.automate.entities import LecturaVariableAutomate
 from src.domain.automate.ports import RepositorioLecturasVariableAutomatePort
-from src.domain.automate.produccion import ProduccionDerivada, calcular_produccion
+from src.domain.automate.produccion import ProduccionDerivada, calcular_produccion, ultima_del_contador
 from src.domain.automate.value_objects import VariablesAutomate
 
 
@@ -17,6 +18,10 @@ class CalcularProduccionAutomateUseCase:
         self.variables = variables
 
     def ejecutar(self, dispositivo_id: str, desde: datetime, hasta: datetime) -> ProduccionDerivada:
-        """Producción en `[desde, hasta)`. La autorización por organización es de quien lo exponga (#547)."""
+        """Producción en `[desde, hasta)`. La autorización por organización es de quien lo exponga."""
         lecturas = self.repo.listar_para_produccion(dispositivo_id, self.variables.total, desde, hasta)
         return calcular_produccion(lecturas, desde)
+
+    def ultima_lectura(self, dispositivo_id: str) -> LecturaVariableAutomate | None:
+        """Última lectura del contador total, de cualquier fecha."""
+        return ultima_del_contador(self.repo.listar_ultimas(dispositivo_id, self.variables.total))

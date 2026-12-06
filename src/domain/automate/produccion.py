@@ -5,7 +5,7 @@ SUPUESTOS que las muestras no prueban, ninguna tiene la máquina produciendo (sp
 - lo contado sin conexión queda incluido en la primera lectura posterior al corte.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import groupby
@@ -18,11 +18,26 @@ FRACCION_MAXIMA_DE_REINICIO = 0.5
 
 
 @dataclass(frozen=True)
+class PuntoContador:
+    valor: float
+    t_utc: datetime
+
+
+@dataclass(frozen=True)
 class ProduccionDerivada:
-    unidades: float = 0.0
+    """Resultado de una ventana.
+
+    - `unidades`: None si ninguna lectura de la ventana tuvo otra anterior contra la que compararse (no se sabe);
+      0 solo si hubo comparación y no hubo incremento.
+    - `base`: lectura desde la que se cuenta: la última anterior a la ventana o, si no hay, la primera de adentro.
+    - `lecturas`: las de la ventana. Incluye la base si cae adentro; no la incluye si es anterior.
+    """
+
+    unidades: float | None = None
     reinicios: int = 0
     retrocesos: int = 0
     lecturas: int = 0
+    base: PuntoContador | None = None
 
 
 def calcular_produccion(lecturas: Iterable[LecturaVariableAutomate], desde: datetime) -> ProduccionDerivada:
@@ -32,22 +47,43 @@ def calcular_produccion(lecturas: Iterable[LecturaVariableAutomate], desde: date
     ventanas contiguas suman lo mismo que la ventana completa.
     """
     unidades = 0.0
-    reinicios = retrocesos = contadas = 0
+    reinicios = retrocesos = contadas = comparadas = 0
+    base: PuntoContador | None = None
     previo: float | None = None
-    for t_utc, grupo in groupby(sorted(lecturas, key=lambda x: x.t_utc), key=lambda x: x.t_utc):
-        for valor in _en_orden_de_conteo([x.valor for x in grupo], previo):
-            if t_utc >= desde:
-                contadas += 1
-                if previo is not None:
-                    if valor >= previo:
-                        unidades += valor - previo
-                    elif valor < previo * FRACCION_MAXIMA_DE_REINICIO:
-                        reinicios += 1
-                        unidades += valor
-                    else:
-                        retrocesos += 1
+    for lectura in _en_secuencia(lecturas):
+        valor = lectura.valor
+        if lectura.t_utc >= desde:
+            contadas += 1
+        if lectura.t_utc < desde or previo is None:
+            base = PuntoContador(valor, lectura.t_utc)
+        else:
+            comparadas += 1
+            if valor >= previo:
+                unidades += valor - previo
+            elif valor < previo * FRACCION_MAXIMA_DE_REINICIO:
+                reinicios += 1
+                unidades += valor
+            else:
+                retrocesos += 1
+        previo = valor
+    return ProduccionDerivada(unidades if comparadas else None, reinicios, retrocesos, contadas, base)
+
+
+def ultima_del_contador(lecturas: Iterable[LecturaVariableAutomate]) -> LecturaVariableAutomate | None:
+    """Última lectura en el mismo orden con que se cuenta (importa si comparten la marca de tiempo)."""
+    ultima = None
+    for lectura in _en_secuencia(lecturas):
+        ultima = lectura
+    return ultima
+
+
+def _en_secuencia(lecturas: Iterable[LecturaVariableAutomate]) -> Iterator[LecturaVariableAutomate]:
+    previo: float | None = None
+    for _, grupo in groupby(sorted(lecturas, key=lambda x: x.t_utc), key=lambda x: x.t_utc):
+        por_valor = {x.valor: x for x in grupo}
+        for valor in _en_orden_de_conteo(list(por_valor), previo):
+            yield por_valor[valor]
             previo = valor
-    return ProduccionDerivada(unidades, reinicios, retrocesos, contadas)
 
 
 def _en_orden_de_conteo(valores: list[float], previo: float | None) -> list[float]:
