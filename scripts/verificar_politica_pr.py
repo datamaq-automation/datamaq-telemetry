@@ -36,6 +36,7 @@ PREFIJO_PRODUCTO = "src/"
 TIPOS = ("feat", "fix", "chore", "test", "docs", "refactor", "perf", "style", "build", "ci", "revert")
 PATRON_CONVENTIONAL = re.compile(r"^(" + "|".join(TIPOS) + r")(\([^()\s]+\))?!?: \S.*")
 PATRON_JUSTIFICACION = re.compile(r"^Tamaño justificado:[ \t]*(\S.*)$", re.MULTILINE)
+PATRON_JUSTIFICACION_CAPAS = re.compile(r"^Capas justificadas:[ \t]*(\S.*)$", re.MULTILINE)
 SEPARADOR = "\x1f"
 
 
@@ -85,24 +86,34 @@ def verificar_formato(commits: list[Commit], resultado: Resultado) -> None:
             )
 
 
-def verificar_capas(commits: list[Commit], resultado: Resultado) -> None:
+def verificar_capas(commits: list[Commit], resultado: Resultado, cuerpo: str = "") -> None:
+    mezclados: list[tuple[Commit, list[str], list[str]]] = []
     for c in commits:
         if c.cantidad_padres > 1:
             continue
         producto = [a for a in c.archivos if a.startswith(PREFIJO_PRODUCTO)]
         tooling = [a for a in c.archivos if a.startswith(PREFIJOS_TOOLING)]
         if producto and tooling:
-            resultado.fallidos.append(
-                {
-                    "etapa": 1,
-                    "nombre": "sin_mezclar_capas",
-                    "detalle": f"commit {c.hash[:10]} mezcla src/ con tooling",
-                    "hash": c.hash,
-                    "mensaje": c.asunto,
-                    "archivos_src": producto,
-                    "archivos_tooling": tooling,
-                }
-            )
+            mezclados.append((c, producto, tooling))
+    if not mezclados:
+        return
+    justificacion = PATRON_JUSTIFICACION_CAPAS.search(cuerpo or "")
+    if justificacion:
+        hashes = ", ".join(c.hash[:10] for c, _, _ in mezclados)
+        resultado.avisos.append(f"Capas justificadas: {justificacion.group(1).strip()} ({hashes})")
+        return
+    for c, producto, tooling in mezclados:
+        resultado.fallidos.append(
+            {
+                "etapa": 1,
+                "nombre": "sin_mezclar_capas",
+                "detalle": f"commit {c.hash[:10]} mezcla src/ con tooling",
+                "hash": c.hash,
+                "mensaje": c.asunto,
+                "archivos_src": producto,
+                "archivos_tooling": tooling,
+            }
+        )
 
 
 def lineas_del_diff(numstat: list[tuple[int, int, str]]) -> tuple[int, int]:
@@ -159,7 +170,7 @@ def evaluar(
     verificar_formato(commits, resultado)
     tiempos.setdefault(nombres[0], time.perf_counter() - t0)
     t0 = time.perf_counter()
-    verificar_capas(commits, resultado)
+    verificar_capas(commits, resultado, cuerpo)
     tiempos.setdefault(nombres[1], time.perf_counter() - t0)
     t0 = time.perf_counter()
     tamano = verificar_tamano(numstat, cuerpo, resultado)
