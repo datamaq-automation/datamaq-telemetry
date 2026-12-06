@@ -7,10 +7,11 @@ tabla de transiciones, no del dispositivo: la ingesta ya lo marca en línea ante
 from datetime import datetime
 from typing import Any
 
+from src.application.use_cases.ingesta.avisos_automate import AVISOS
 from src.domain.automate.entities import TransicionConectividadAutomate
 from src.domain.automate.ports import RepositorioTransicionesConectividadPort
 from src.domain.automate.value_objects import OrigenTransicionConectividad
-from src.domain.telemetria.ports import RepositorioDispositivosPort
+from src.domain.telemetria.ports import LoggerPort, RepositorioDispositivosPort
 from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
 
 _CLAVES_DE_AVISO = ("onoff", "estado", "status", "v")
@@ -61,12 +62,16 @@ def registrar_latido_automate(
     repo_transiciones: RepositorioTransicionesConectividadPort | None,
     topico: str,
     ahora: datetime,
+    logger: LoggerPort | None = None,
 ) -> bool:
     """`auto24v4m/{id}/ka`: actualiza el último visto de un equipo ya conocido. Nunca auto-registra."""
     partes = topico.split("/")
     mac = mac_de_automate(partes[1]) if len(partes) > 2 else None
     dispositivo = repo_dispositivos.obtener_por_uid(mac) if mac is not None else None
     if dispositivo is None:
+        return False
+    if not dispositivo.esta_activo:
+        AVISOS.avisar(logger, "automate_descartado_inactivo", (dispositivo.id,), subtopico="ka")
         return False
     registrar_transicion(
         repo_transiciones, dispositivo.id, EstadoDispositivo.ONLINE, ahora, OrigenTransicionConectividad.HEARTBEAT
