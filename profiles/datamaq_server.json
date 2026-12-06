@@ -1,6 +1,6 @@
 {
   "_description": "Perfil Datamaq Telemetry - Servidor Propio en VPS",
-  "_nota_credenciales": "El broker exige autenticacion (allow_anonymous false). La contrasena NO se versiona: pasala con --mqtt-password o exportala en MQTT_PASSWORD (valor en /var/www/datamaq-telemetry/.env del VPS).",
+  "_nota_credenciales": "El broker exige autenticacion (allow_anonymous false). La contrasena de datamaq_device NO se versiona y NO es la MQTT_PASSWORD del .env de produccion (esa es de datamaq-backend): se entrega fuera del repo. Antes de aplicar el perfil, exportala en la variable MQTT_PASSWORD de la terminal (o pasala con --mqtt-password).",
   "mqtt_ca_certificate_file": "isrg_root_x1.pem",
   "mqtt_config": {
     "enable_mqtt": true,

@@ -146,6 +146,78 @@ def test_perfil_datamaq_referencia_ca_existente():
     assert "BEGIN CERTIFICATE" in ca.read_text(encoding="utf-8")
 
 
+class _RespuestaVacia:
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self):
+        return b"{}"
+
+
+@pytest.mark.parametrize(
+    ("metodo", "pedida", "esperada"),
+    [("GET", None, 10), ("POST", None, 60), ("POST", 120.0, 120.0)],
+)
+def test_make_request_espera_mas_al_escribir_en_el_equipo(monkeypatch, metodo, pedida, esperada):
+    """Con 10 s el envío a un PowermetSMART V5 quedaba a medias (#549)."""
+    esperas = []
+
+    def fake_urlopen(_req, timeout):
+        esperas.append(timeout)
+        return _RespuestaVacia()
+
+    monkeypatch.setattr(pd.urllib.request, "urlopen", fake_urlopen)
+
+    pd.make_request("http://192.168.4.1/x.json", method=metodo, password="clave-de-prueba", espera_s=pedida)
+
+    assert esperas == [esperada]
+
+
+def test_apply_profile_pasa_la_espera_a_todos_los_envios(monkeypatch):
+    esperas = []
+
+    def fake(url, **kwargs):
+        esperas.append(kwargs["espera_s"])
+        return 200, {}
+
+    monkeypatch.setattr(pd, "make_request", fake)
+
+    pd.apply_profile(
+        "192.168.4.1",
+        "datamaq",
+        custom_username="datamaq_device",
+        custom_password="secreto123",
+        reboot=True,
+        espera_s=90.0,
+    )
+
+    assert esperas == [90.0, 90.0, 90.0]
+
+
+@pytest.mark.parametrize("falla_en", ["/mqtt_config.json", "/mqtt_ca_certificate_config.json"])
+def test_apply_profile_sin_respuesta_avisa_que_pudo_quedar_a_medias(monkeypatch, capsys, falla_en):
+    def fake(url, **_kwargs):
+        return (0, "timed out") if url.endswith(falla_en) else (200, {})
+
+    monkeypatch.setattr(pd, "make_request", fake)
+
+    ok = pd.apply_profile("192.168.4.1", "datamaq", custom_username="datamaq_device", custom_password="secreto123")
+
+    assert ok is False
+    assert "a medias" in capsys.readouterr().out
+
+
+def test_cli_rechaza_una_espera_que_no_es_positiva():
+    resultado = _correr_script("provision_device.py", ["--profile", "datamaq", "--espera-s", "0"], {})
+    assert resultado.returncode == 2
+    assert "mayor que cero" in resultado.stderr
+
+
 def _fake_lan_config(redes):
     def fake(url, method="GET", data=None, **kwargs):
         assert url.endswith("/lan_config.json")
