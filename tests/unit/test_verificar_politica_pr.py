@@ -102,6 +102,23 @@ def test_commits_separados_por_capa_pasan():
     assert "sin_mezclar_capas" not in _nombres_fallidos(_evaluar(commits))
 
 
+def test_commit_que_mezcla_capas_con_justificacion_pasa_y_la_informa():
+    cuerpo = "Release develop -> main.\n\nCapas justificadas: commits históricos ya aprobados (#518, #554)\n"
+    informe = _evaluar([_commit("feat(x): mezcla", archivos=("src/a.py", "scripts/b.py"))], cuerpo=cuerpo)
+
+    assert "sin_mezclar_capas" not in _nombres_fallidos(informe)
+    assert any("commits históricos ya aprobados (#518, #554)" in a for a in informe["avisos"])
+
+
+def test_justificacion_capas_vacia_no_cuenta():
+    informe = _evaluar(
+        [_commit("feat(x): mezcla", archivos=("src/a.py", "scripts/b.py"))],
+        cuerpo="Capas justificadas:   \n",
+    )
+
+    assert "sin_mezclar_capas" in _nombres_fallidos(informe)
+
+
 # ---- 3. Tamaño y excepción ----
 
 
