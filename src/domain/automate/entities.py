@@ -52,6 +52,26 @@ class LecturaProduccionAutomate:
 
 
 @dataclass(frozen=True)
+class LecturaVariableAutomate:
+    """Valor crudo de una variable del diagrama recibido por `data/up/v1` (#540, #546).
+
+    La producción se deriva de estas filas al consultarlas: no depende del orden de llegada ni de la memoria
+    del proceso.
+    """
+
+    dispositivo_id: str
+    variable_id: int
+    t_utc: datetime
+    valor: float
+    recibido_en: datetime
+    hora_confiable: bool = True
+
+    def __post_init__(self) -> None:
+        if self.t_utc.tzinfo is None or self.recibido_en.tzinfo is None:
+            raise ValueError("Las marcas de tiempo de la lectura deben ser UTC con zona horaria.")
+
+
+@dataclass(frozen=True)
 class TransicionConectividadAutomate:
     """Registro inmutable de cambio de estado de enlace de un autómata."""
 

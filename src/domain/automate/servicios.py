@@ -3,6 +3,8 @@
 Funciones puras: sin base de datos, sin reloj del sistema.
 """
 
+import math
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -11,6 +13,8 @@ from zoneinfo import ZoneInfo
 _EPOCH_MINIMO_S = 1e9
 # Por encima de este valor el equipo mandó milisegundos.
 _EPOCH_MILISEGUNDOS = 1e11
+# Número decimal con punto. No acepta separadores de miles, coma decimal, `nan` ni `inf`.
+_NUMERO_EN_TEXTO = re.compile(r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?")
 
 
 @dataclass(frozen=True)
@@ -58,14 +62,25 @@ def parsear_marca_de_tiempo(valor: object) -> datetime | None:
     return marca.instante if marca else None
 
 
+def interpretar_valor(valor: object) -> float | None:
+    """Número de `v`: acepta número, booleano o texto numérico. Devuelve None si no se puede interpretar."""
+    if isinstance(valor, str):
+        if _NUMERO_EN_TEXTO.fullmatch(valor.strip()) is None:
+            return None
+    elif not isinstance(valor, (int, float)):
+        return None
+    try:
+        numero = float(valor)
+    except OverflowError:
+        return None
+    return numero if math.isfinite(numero) else None
+
+
 def a_nivel(valor: object) -> bool | None:
-    """Nivel crudo de una entrada digital: 1 o 0 (también True/False). Cualquier otra cosa es None.
+    """Nivel crudo de una entrada digital: 1 o 0 (también True/False y su texto). Cualquier otra cosa es None.
 
     Es el nivel tal como llega, no el estado lógico: el estado depende del cableado del contacto NA
     (ver `nivel_activo` por canal).
     """
-    if isinstance(valor, bool):
-        return valor
-    if isinstance(valor, (int, float)) and valor in (0, 1):
-        return bool(valor)
-    return None
+    numero = interpretar_valor(valor)
+    return bool(numero) if numero in (0.0, 1.0) else None

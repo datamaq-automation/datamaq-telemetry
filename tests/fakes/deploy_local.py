@@ -79,7 +79,7 @@ exit 0
         escribir_stub(
             self.venv / "alembic",
             'echo "alembic $*" >> "$LOG"\n'
-            '[[ "$1" == current || "$1" == heads ]] && echo "d3e4f5a6b7c8 (head)" && exit 0\n'
+            '[[ "$1" == current || "$1" == heads ]] && echo "e4f5a6b7c8d9 (head)" && exit 0\n'
             'touch "$LOG.migrado"',
         )
 
