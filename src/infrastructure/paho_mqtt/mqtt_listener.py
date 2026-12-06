@@ -18,6 +18,7 @@ from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseC
 from src.domain.telemetria.ports import NotificadoresFactoryPort, PublicadorEventosPort
 from src.domain.telemetria.services import FiltroDeduplicacionService
 from src.domain.telemetria.servicios.consumo_mqtt import AcumuladorConsumoHorario, uid_desde_topico
+from src.infrastructure.paho_mqtt.decodificacion_payload import decodificar_payload
 from src.infrastructure.paho_mqtt.ingesta_sin_escritura import sin_escritura_si
 from src.infrastructure.paho_mqtt.latido_automate import procesar_latido
 from src.infrastructure.paho_mqtt.metricas_deduplicacion import ContadorDuplicadosMqtt
@@ -36,6 +37,9 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
 from src.infrastructure.sqlalchemy.repositories.cargas_repository import MySQLCargasRepository
 from src.infrastructure.sqlalchemy.repositories.estados_entrada_automate_repository import (
     MySQLEstadosEntradaAutomateRepository,
+)
+from src.infrastructure.sqlalchemy.repositories.lecturas_variable_automate_repository import (
+    MySQLLecturasVariableAutomateRepository,
 )
 from src.infrastructure.sqlalchemy.repositories.produccion_automate_repository import (
     MySQLProduccionAutomateRepository,
@@ -110,6 +114,8 @@ class _ContextoDespachoMQTT:
     zona_automate: str = "UTC"
     repo_produccion_automate: Any = None
     repo_transiciones_automate: Any = None
+    repo_lecturas_automate: Any = None
+    variables_automate: Any = None
 
 
 def _despachar_mensaje_mqtt(
@@ -131,6 +137,8 @@ def _despachar_mensaje_mqtt(
             zona_automate=ctx.zona_automate,
             repo_produccion=ctx.repo_produccion_automate,
             repo_transiciones=ctx.repo_transiciones_automate,
+            repo_lecturas=ctx.repo_lecturas_automate,
+            variables=ctx.variables_automate,
         )
         automate_use_case.ejecutar(topic, payload)
     elif topic.startswith("pro15/"):
@@ -289,19 +297,8 @@ class MQTTListener:
                 logger.debug("mqtt_keepalive_descartado", topico=topic)
             return
         payload_bytes = msg.payload
-        if len(payload_bytes) > self.settings.MQTT_MAX_PAYLOAD_BYTES:
-            logger.warning("mqtt_payload_descartado", topico=topic, tamano_bytes=len(payload_bytes))
-            return
-
-        try:
-            raw_text = payload_bytes.decode("utf-8")
-            payload = json.loads(raw_text) if raw_text else {}
-        except Exception as e:
-            logger.exception("mqtt_payload_invalido", topico=topic, error=str(e))
-            return
-
-        if not isinstance(payload, (dict, list)):
-            logger.warning("mqtt_payload_no_dict", topico=topic)
+        payload = decodificar_payload(topic, payload_bytes, self.settings.MQTT_MAX_PAYLOAD_BYTES, logger)
+        if payload is None:
             return
 
         logger.debug("mqtt_mensaje_recibido", topico=topic, tamano_bytes=len(payload_bytes))
@@ -401,6 +398,8 @@ class MQTTListener:
                     repo_transiciones_automate=sin_escritura_si(
                         sin_escritura, MySQLTransicionesConectividadRepository(db)
                     ),
+                    repo_lecturas_automate=sin_escritura_si(sin_escritura, MySQLLecturasVariableAutomateRepository(db)),
+                    variables_automate=self.settings.variables_automate,
                 ),
             )
         finally:

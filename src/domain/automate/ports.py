@@ -7,6 +7,7 @@ from datetime import datetime
 from src.domain.automate.entities import (
     EstadoEntradaAutomate,
     LecturaProduccionAutomate,
+    LecturaVariableAutomate,
     TransicionConectividadAutomate,
 )
 
@@ -39,6 +40,18 @@ class RepositorioProduccionAutomatePort(ABC):
     @abstractmethod
     def ultimo_acumulado(self, dispositivo_id: str, canal: int) -> int | None:
         """Acumulado más reciente del canal (por `t_utc`), o None si no hay conteos."""
+
+
+class RepositorioLecturasVariableAutomatePort(ABC):
+    @abstractmethod
+    def guardar(self, lectura: LecturaVariableAutomate) -> bool:
+        """Guarda la lectura. Devuelve False si ya había una igual (dispositivo, variable, t_utc, valor)."""
+
+    @abstractmethod
+    def listar_para_produccion(
+        self, dispositivo_id: str, variable_id: int, desde: datetime, hasta: datetime
+    ) -> Sequence[LecturaVariableAutomate]:
+        """Lecturas de `[desde, hasta)` más las de los dos instantes anteriores a `desde`, que dan la base."""
 
 
 class RepositorioTransicionesConectividadPort(ABC):
