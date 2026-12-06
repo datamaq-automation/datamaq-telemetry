@@ -53,6 +53,10 @@ class RepositorioLecturasVariableAutomatePort(ABC):
     ) -> Sequence[LecturaVariableAutomate]:
         """Lecturas de `[desde, hasta)` más las de los dos instantes anteriores a `desde`, que dan la base."""
 
+    @abstractmethod
+    def listar_ultimas(self, dispositivo_id: str, variable_id: int) -> Sequence[LecturaVariableAutomate]:
+        """Lecturas de los dos instantes más recientes de la variable; vacío si no hay ninguna."""
+
 
 class RepositorioTransicionesConectividadPort(ABC):
     @abstractmethod

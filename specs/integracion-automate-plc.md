@@ -178,8 +178,51 @@ Conservar `t`, `id`, `v`, nombres de claves, orden de llegada, hora de recepció
 
 ### 5.7 Pendiente
 
-- Exponer la producción en la API y la app (#547): endpoint que use `CalcularProduccionAutomateUseCase` y
-  restrinja por la organización dueña.
+- Mostrar la producción en la app (app-datamaq#120). La API está en la sección 6; la serie diaria queda fuera.
+- Verificar el conteo contra la máquina (datamaq#247).
 - La disponibilidad por pulsos (marcha/parada del canal 1) sigue dependiendo de `inst/io` en `{id, t, v}`; con
   los formatos de fw V1.4.1 no se alimenta.
 - Despliegue: confirmar que el `MQTT_TOPIC_PREFIX` del servidor incluya `auto24v4m/#` (no se verificó).
+
+---
+
+## 6. Resumen de producción por máquina (#547)
+
+### 6.1 Vínculo máquina y Automate
+
+`machines.device_id` es el medidor (marcha y parada). `machines.automate_device_id` (nulable, único) es el
+Automate que cuenta, y `machines.production_unit` (nulable) lo que cuenta en esa máquina. Los carga
+`scripts/provision_confeccionadora.py` (`--automate-id`, `--unidad`), también sobre una máquina anterior; no
+reemplaza un Automate ya vinculado. No hay endpoint para editarlos.
+
+Opciones descartadas: tabla `machine_devices` con rol (general de más para un solo rol nuevo); reutilizar
+`loads.automate_device_id` (es el vínculo de cargas NILM, no de máquinas, y exigiría crear una carga ficticia);
+deducirlo por la planta (ambiguo con dos Automates o dos líneas); declararlo en `data` (la máquina vive en MySQL).
+
+El Automate solo se muestra si está en la misma planta que el medidor: si se reasigna, la respuesta es
+`SIN_EQUIPO`. La autorización es la de la máquina (404 para otra organización o planta no asignada).
+
+### 6.2 `GET /api/v1/produccion/maquinas/{maquina_id}/resumen`
+
+| Campo | Significado |
+|---|---|
+| `estado` | `SIN_EQUIPO` (sin Automate en la planta), `SIN_DATOS` (nunca llegó el contador total), `OK` |
+| `unidad` | La declarada en la máquina; null si no hay |
+| `zona_horaria` | `zona_horaria` de la planta en el YAML; sin declarar, `America/Argentina/Buenos_Aires` |
+| `total.unidades`, `total.leido_en` | Último valor del contador total y su `t`. No es el histórico de la línea |
+| `hoy.desde`, `hoy.hasta` | Medianoche local de la planta y el momento de la consulta; ventana `[desde, hasta)` |
+| `hoy.unidades` | Suma de incrementos. null si ninguna lectura de hoy tiene otra anterior; 0 si la tiene y no creció |
+| `hoy.base_en` | `t` de la última lectura anterior a `desde` o, si no hay, de la primera de hoy |
+| `hoy.lecturas` | Lecturas en la ventana. La base cuenta solo si cae adentro |
+| `hoy.reinicios`, `hoy.retrocesos` | Como en 5.2 |
+| `ultima_lectura_en`, `hora_confiable` | De la última lectura del contador total (no de otras variables ni del `status`) |
+
+Con `estado` `OK`, `hoy.unidades` puede ser null (sin lecturas hoy). Un `base_en` muy anterior a `desde` significa
+que `hoy` puede incluir producción previa a la medianoche. Las fechas van en UTC con zona. `total` toma la `t`
+más alta recibida; una `t` posterior a la consulta no entra en `hoy`.
+
+### 6.3 Supuestos
+
+- Que el contador 101 corresponda al sensor de P1 no está verificado.
+- El dueño confirmó que el sensor de P1 de la línea de MadyGraf da un pulso por bolsa: esa máquina puede
+  declararse en `bolsas`. No vale para otras. No está verificado contra conteo físico (datamaq#247).

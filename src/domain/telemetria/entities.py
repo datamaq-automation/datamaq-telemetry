@@ -112,6 +112,7 @@ class Planta:
     longitud: float | None = None
     layout_svg_url: str | None = None
     slug: str = ""
+    zona_horaria: str | None = None  # clave IANA; None: sin declarar
     creado_en: datetime = field(default_factory=ahora_utc)
     actualizado_en: datetime = field(default_factory=ahora_utc)
 

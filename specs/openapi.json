@@ -10009,6 +10009,88 @@
         }
       }
     },
+    "/api/v1/produccion/maquinas/{maquina_id}/resumen": {
+      "get": {
+        "tags": [
+          "Producción & EnPI"
+        ],
+        "summary": "Producción de una máquina: total del contador y lo producido hoy",
+        "description": "`unidades` en null significa que no se sabe; 0, que hubo con qué comparar y no se produjo.",
+        "operationId": "obtener_resumen_produccion_api_v1_produccion_maquinas__maquina_id__resumen_get",
+        "parameters": [
+          {
+            "name": "maquina_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Maquina Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumenProduccionResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/produccion/lecturas": {
       "post": {
         "tags": [
@@ -15713,6 +15795,15 @@
         ],
         "title": "EstadoMetrologicoLectura"
       },
+      "EstadoResumenProduccion": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "SIN_DATOS",
+          "SIN_EQUIPO"
+        ],
+        "title": "EstadoResumenProduccion"
+      },
       "EstadoTension": {
         "type": "string",
         "enum": [
@@ -20216,6 +20307,66 @@
         "title": "PresupuestoObraRequestDTO",
         "description": "Solicitud de cálculo de presupuesto de obra WBS."
       },
+      "ProduccionHoyDTO": {
+        "properties": {
+          "unidades": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidades"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Hasta"
+          },
+          "base_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base En"
+          },
+          "lecturas": {
+            "type": "integer",
+            "title": "Lecturas"
+          },
+          "reinicios": {
+            "type": "integer",
+            "title": "Reinicios"
+          },
+          "retrocesos": {
+            "type": "integer",
+            "title": "Retrocesos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unidades",
+          "desde",
+          "hasta",
+          "base_en",
+          "lecturas",
+          "reinicios",
+          "retrocesos"
+        ],
+        "title": "ProduccionHoyDTO"
+      },
       "PuntoCusumDTO": {
         "properties": {
           "fecha": {
@@ -21212,6 +21363,73 @@
         ],
         "title": "ResumenNodoUnifilarDTO"
       },
+      "ResumenProduccionResponseDTO": {
+        "properties": {
+          "maquina_id": {
+            "type": "string",
+            "title": "Maquina Id"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoResumenProduccion"
+          },
+          "unidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidad"
+          },
+          "zona_horaria": {
+            "type": "string",
+            "title": "Zona Horaria"
+          },
+          "total": {
+            "$ref": "#/components/schemas/TotalProduccionDTO"
+          },
+          "hoy": {
+            "$ref": "#/components/schemas/ProduccionHoyDTO"
+          },
+          "ultima_lectura_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Lectura En"
+          },
+          "hora_confiable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hora Confiable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "maquina_id",
+          "estado",
+          "unidad",
+          "zona_horaria",
+          "total",
+          "hoy",
+          "ultima_lectura_en",
+          "hora_confiable"
+        ],
+        "title": "ResumenProduccionResponseDTO"
+      },
       "RevocarDispositivosResponseDTO": {
         "properties": {
           "mensaje": {
@@ -22051,6 +22269,39 @@
         ],
         "title": "TokenMcpItemDTO",
         "description": "Resumen de un token PAT activo para visualización en listas seguras."
+      },
+      "TotalProduccionDTO": {
+        "properties": {
+          "unidades": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidades"
+          },
+          "leido_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leido En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unidades",
+          "leido_en"
+        ],
+        "title": "TotalProduccionDTO"
       },
       "UnifilarPlantaDTO": {
         "properties": {

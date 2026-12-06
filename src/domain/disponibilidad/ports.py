@@ -15,6 +15,10 @@ class RepositorioMaquinasPort(ABC):
     def obtener_por_dispositivo_id(self, dispositivo_id: str) -> Maquina | None:
         pass
 
+    def obtener_por_automate_id(self, automate_dispositivo_id: str) -> Maquina | None:
+        """Máquina que tiene vinculado ese Automate (#547)."""
+        return next((m for m in self.listar() if m.automate_dispositivo_id == automate_dispositivo_id), None)
+
     @abstractmethod
     def listar(self, organizacion_id: str | None = None) -> list[Maquina]:
         pass
