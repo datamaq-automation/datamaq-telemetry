@@ -298,6 +298,13 @@ class LayoutPlanta:
     dispositivos: list[DispositivoLayout] = field(default_factory=list)
 
 
+def estado_segun_vigencia(esta_activo: bool, estado: EstadoDispositivo) -> EstadoDispositivo:
+    """Un equipo desactivado nunca figura ONLINE, publique o no (#552)."""
+    if not esta_activo and estado == EstadoDispositivo.ONLINE:
+        return EstadoDispositivo.OFFLINE
+    return estado
+
+
 @dataclass
 class Dispositivo:
     id: str

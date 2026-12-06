@@ -171,6 +171,7 @@ Para optimizar el uso de la base de datos MySQL manteniendo alta fidelidad visua
 
 3. **Throttling de Latidos (60s):**
    * La fecha `last_seen_at` y el estado `ONLINE` del medidor en la tabla `devices` se actualizan en la base de datos a lo sumo 1 vez por minuto.
+   * Un equipo desactivado (`is_active = 0`) nunca figura `ONLINE`, aunque publique; el monitor de salud pasa a `OFFLINE` el que haya quedado así, sin abrir alerta (#552).
 
 4. **Acumulados de Energía (`/acc` / `/energyio`):**
    * Se registran en la tabla `telemetry_energy` con valores acumulados monótonos crecientes de kWh y kVARh para cálculos de consumo y facturación.

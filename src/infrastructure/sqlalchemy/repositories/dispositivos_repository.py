@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from src.domain.telemetria.entities import Dispositivo
+from src.domain.telemetria.entities import Dispositivo, estado_segun_vigencia
 from src.domain.telemetria.ports import RepositorioDispositivosPort
 from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
 from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel
@@ -86,6 +86,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
         )
 
     def guardar(self, dispositivo: Dispositivo) -> Dispositivo:
+        estado = estado_segun_vigencia(dispositivo.esta_activo, dispositivo.estado)
         model = self.db.query(DeviceModel).filter(DeviceModel.id == dispositivo.id).first()
         if not model:
             model = DeviceModel(
@@ -100,7 +101,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
                 fw_version=dispositivo.version_fw,
                 tag_location=dispositivo.ubicacion_tag,
                 esta_activo=dispositivo.esta_activo,
-                estado=dispositivo.estado.value,
+                estado=estado.value,
                 last_seen_at=dispositivo.visto_por_ultima_vez,
                 installation_type=dispositivo.tipo_instalacion,
                 phases_with_ct=dispositivo.fases_con_ti,
@@ -120,7 +121,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
             model.fw_version = dispositivo.version_fw
             model.tag_location = dispositivo.ubicacion_tag
             model.esta_activo = dispositivo.esta_activo
-            model.estado = dispositivo.estado.value
+            model.estado = estado.value
             model.last_seen_at = _max_datetime(model.last_seen_at, dispositivo.visto_por_ultima_vez)
             model.installation_type = dispositivo.tipo_instalacion
             model.phases_with_ct = dispositivo.fases_con_ti
@@ -138,7 +139,7 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
         self,
         dispositivo_id: str,
         estado: EstadoDispositivo,
-        visto_por_ultima_vez: datetime,
+        visto_por_ultima_vez: datetime | None,
         numero_serie: str | None = None,
         version_fw: str | None = None,
         version_hw: str | None = None,
@@ -146,7 +147,8 @@ class MySQLDispositivosRepository(RepositorioDispositivosPort):
         model = self.db.query(DeviceModel).filter(DeviceModel.id == dispositivo_id).first()
         if not model:
             return
-        model.estado = estado.value
+        # Manda la fila, no quien llama: la ingesta puede tener en memoria un equipo ya desactivado (#552).
+        model.estado = estado_segun_vigencia(model.esta_activo, estado).value
         model.last_seen_at = _max_datetime(model.last_seen_at, visto_por_ultima_vez)
         if numero_serie:
             model.serial_number = numero_serie
