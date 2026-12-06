@@ -17,11 +17,15 @@ from src.application.use_cases.purgar_telemetria import (
     construir_auditoria_purga,
     validar_cotas_purga,
 )
+from src.domain.auth.ports import RepositorioTokensMcpPort, RepositorioUsuariosPort
+from src.infrastructure.fastapi.acceso_pat import resolver_usuario_pat
 from src.infrastructure.fastapi.dependencies import (
     extraer_token,
     get_mqtt_listener,
     get_purga_use_case,
     get_registrar_auditoria_use_case,
+    get_tokens_mcp_repository,
+    get_usuarios_repository,
     requiere_rol_superadmin,
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
@@ -98,12 +102,17 @@ def liveness_check():
     }
 
 
-def verificar_observador_autorizado(request: Request, settings: Settings) -> bool:
+def verificar_observador_autorizado(
+    request: Request,
+    settings: Settings,
+    repo_tokens: RepositorioTokensMcpPort | None = None,
+    repo_usuarios: RepositorioUsuariosPort | None = None,
+) -> bool:
     """Verifica si la petición cuenta con autorización para ver detalles internos de salud y build.
 
     Autorizado si:
     1. Incluye header 'X-Observability-Token' coincidente con settings.OBSERVABILITY_TOKEN (no vacío).
-    2. Proviene de un usuario autenticado con JWT o PAT válido.
+    2. Proviene de un usuario autenticado con JWT o PAT válido y vigente.
     """
     # 1. Token dedicado de observabilidad (comparación en tiempo constante)
     if settings.OBSERVABILITY_TOKEN:
@@ -119,7 +128,11 @@ def verificar_observador_autorizado(request: Request, settings: Settings) -> boo
         return False
 
     if token.startswith("dmk_live_"):
-        return True
+        try:
+            claims = resolver_usuario_pat(token, repo_tokens, repo_usuarios)
+            return bool(claims.get("sub")) and bool(claims.get("scope"))
+        except Exception:
+            return False
 
     try:
         from src.infrastructure.auth.jwt_token_service import JwtTokenService
@@ -138,6 +151,8 @@ def readiness_check(
     request: Request,
     response: Response,
     settings: Annotated[Settings, Depends(get_settings)],
+    repo_tokens: Annotated[RepositorioTokensMcpPort | None, Depends(get_tokens_mcp_repository)] = None,
+    repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
 ):
     """Sonda de readiness: valida BD, migraciones, datamaq-data y reporta estado de FastMCP.
 
@@ -157,7 +172,7 @@ def readiness_check(
     if not esta_listo:
         response.status_code = 503
 
-    autorizado = verificar_observador_autorizado(request, settings)
+    autorizado = verificar_observador_autorizado(request, settings, repo_tokens, repo_usuarios)
     if not autorizado:
         return {
             "status": "ready" if esta_listo else "not_ready",
@@ -185,9 +200,11 @@ def health_check(
     request: Request,
     response: Response,
     settings: Annotated[Settings, Depends(get_settings)],
+    repo_tokens: Annotated[RepositorioTokensMcpPort | None, Depends(get_tokens_mcp_repository)] = None,
+    repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
 ):
     """Chequeo general de salud (compatibilidad con monitores heredados)."""
-    return readiness_check(request, response, settings)
+    return readiness_check(request, response, settings, repo_tokens, repo_usuarios)
 
 
 VALOR_BUILD_DESCONOCIDO = "desconocido"
@@ -227,13 +244,15 @@ def _leer_build_info(ruta_archivo: str) -> dict[str, str]:
 def health_build(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
+    repo_tokens: Annotated[RepositorioTokensMcpPort | None, Depends(get_tokens_mcp_repository)] = None,
+    repo_usuarios: Annotated[RepositorioUsuariosPort | None, Depends(get_usuarios_repository)] = None,
 ) -> BuildInfoResponseDTO:
     """Retorna información de la versión construida.
 
     Público / Anónimo: expone version semántica ('1.0.0') y status ('ok').
     Autorizado (JWT o X-Observability-Token): expone además commit y rama.
     """
-    if not verificar_observador_autorizado(request, settings):
+    if not verificar_observador_autorizado(request, settings, repo_tokens, repo_usuarios):
         return BuildInfoResponseDTO(version="1.0.0", status="ok")
 
     info = _leer_build_info(settings.ruta_build_info)
