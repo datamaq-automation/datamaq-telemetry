@@ -22,6 +22,7 @@ erDiagram
     DEVICES ||--o{ LOADS : "FK_automate_device_id"
     DEVICES ||--o{ LOADS : "FK_device_id"
     DEVICES ||--o{ LOAD_ACTIVITY_INTERVALS : "FK_device_id"
+    DEVICES ||--o{ MACHINES : "FK_automate_device_id"
     DEVICES ||--o{ MACHINES : "FK_device_id"
     DEVICES ||--o{ PRODUCCION_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
@@ -413,6 +414,8 @@ erDiagram
         decimal persistence_seconds
         datetime created_at
         datetime updated_at
+        string automate_device_id FK
+        string production_unit
     }
 
     OAUTH_CLIENTS {
@@ -1107,6 +1110,8 @@ erDiagram
 | `persistence_seconds` | `NUMERIC(8, 2)` | - | No |
 | `created_at` | `DATETIME` | - | No |
 | `updated_at` | `DATETIME` | - | No |
+| `automate_device_id` | `VARCHAR(36)` | FK -> `devices.id` | Sí |
+| `production_unit` | `VARCHAR(20)` | - | Sí |
 
 ### Tabla `oauth_clients`
 
