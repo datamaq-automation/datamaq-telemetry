@@ -19,6 +19,9 @@ class Maquina:
     ventana_persistencia_lecturas: int = 2
     ventana_persistencia_segundos: float = 60.0
     carga_id: str | None = None
+    # El `dispositivo_id` mide la marcha; la producción la cuenta el Automate (#547).
+    automate_dispositivo_id: str | None = None
+    unidad_produccion: str | None = None
     creado_en: datetime = field(default_factory=ahora_utc)
     actualizado_en: datetime = field(default_factory=ahora_utc)
 

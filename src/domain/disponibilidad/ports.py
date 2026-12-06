@@ -16,6 +16,10 @@ class RepositorioMaquinasPort(ABC):
         pass
 
     @abstractmethod
+    def obtener_por_automate_id(self, automate_dispositivo_id: str) -> Maquina | None:
+        pass
+
+    @abstractmethod
     def listar(self, organizacion_id: str | None = None) -> list[Maquina]:
         pass
 
