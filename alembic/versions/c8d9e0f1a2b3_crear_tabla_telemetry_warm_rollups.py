@@ -20,7 +20,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "telemetry_warm_rollups",
-        sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
+        sa.Column("id", sa.BigInteger().with_variant(sa.Integer(), "sqlite"), autoincrement=True, nullable=False),
         sa.Column("device_id", sa.String(length=36), nullable=False),
         sa.Column("granularidad", sa.String(length=10), nullable=False),
         sa.Column("bucket_inicio", sa.DateTime(), nullable=False),
