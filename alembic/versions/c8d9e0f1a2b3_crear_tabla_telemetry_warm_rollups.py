@@ -48,6 +48,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("idx_warm_dev_gran_time", table_name="telemetry_warm_rollups")
-    op.drop_index("uq_warm_dev_gran_bucket", table_name="telemetry_warm_rollups")
     op.drop_table("telemetry_warm_rollups")
