@@ -499,6 +499,9 @@ from src.infrastructure.sqlalchemy.models_maquinas import (  # noqa: E402, F401 
     MachineModel,
     ScheduledStopModel,
 )
+from src.infrastructure.sqlalchemy.models_sgc import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    PuestaEnServicioModel,
+)
 from src.infrastructure.sqlalchemy.models_sge import (  # noqa: E402, F401  # tras Base (evita ciclo)
     PlanAccionEnergeticoModel,
 )
