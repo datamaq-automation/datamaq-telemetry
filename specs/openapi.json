@@ -9199,6 +9199,412 @@
         }
       }
     },
+    "/api/v1/sge/plantas/{planta_id}/planes-accion": {
+      "get": {
+        "tags": [
+          "SGE - ISO 50001"
+        ],
+        "summary": "Listar planes de acción energéticos de una planta (ISO 50001 §6.2)",
+        "operationId": "listar_planes_accion_api_v1_sge_plantas__planta_id__planes_accion_get",
+        "parameters": [
+          {
+            "name": "planta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planta Id"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PROPUESTO",
+                    "EN_EJECUCION",
+                    "VERIFICADO"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtrar por estado PDCA",
+              "title": "Estado"
+            },
+            "description": "Filtrar por estado PDCA"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlanAccionResponseDTO"
+                  },
+                  "title": "Response Listar Planes Accion Api V1 Sge Plantas  Planta Id  Planes Accion Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "SGE - ISO 50001"
+        ],
+        "summary": "Crear un plan de acción energético en estado PROPUESTO (ISO 50001 §6.2)",
+        "operationId": "crear_plan_accion_api_v1_sge_plantas__planta_id__planes_accion_post",
+        "parameters": [
+          {
+            "name": "planta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planta Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrearPlanAccionRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanAccionResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sge/plantas/{planta_id}/planes-accion/{plan_id}/estado": {
+      "patch": {
+        "tags": [
+          "SGE - ISO 50001"
+        ],
+        "summary": "Transicionar el estado PDCA de un plan de acción energético",
+        "operationId": "actualizar_estado_plan_accion_api_v1_sge_plantas__planta_id__planes_accion__plan_id__estado_patch",
+        "parameters": [
+          {
+            "name": "planta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planta Id"
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActualizarEstadoPlanAccionRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanAccionResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sge/plantas/{planta_id}/planes-accion/{plan_id}/hitos/{hito_id}": {
+      "patch": {
+        "tags": [
+          "SGE - ISO 50001"
+        ],
+        "summary": "Actualizar estado de completitud de un hito de plan de acción",
+        "operationId": "actualizar_hito_plan_accion_api_v1_sge_plantas__planta_id__planes_accion__plan_id__hitos__hito_id__patch",
+        "parameters": [
+          {
+            "name": "planta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planta Id"
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "hito_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hito Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActualizarHitoPlanRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanAccionResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios": {
       "post": {
         "tags": [
@@ -11558,6 +11964,49 @@
           "backup_codes"
         ],
         "title": "Activar2FARequestDTO"
+      },
+      "ActualizarEstadoPlanAccionRequestDTO": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "PROPUESTO",
+              "EN_EJECUCION",
+              "VERIFICADO"
+            ],
+            "title": "Estado"
+          },
+          "ahorroVerificadoKwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ahorroverificadokwh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado"
+        ],
+        "title": "ActualizarEstadoPlanAccionRequestDTO"
+      },
+      "ActualizarHitoPlanRequestDTO": {
+        "properties": {
+          "completado": {
+            "type": "boolean",
+            "title": "Completado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "completado"
+        ],
+        "title": "ActualizarHitoPlanRequestDTO"
       },
       "AcumuladoEnergiaDTO": {
         "properties": {
@@ -14397,6 +14846,71 @@
         "title": "CostoEstimadoResponseDTO",
         "description": "Costo estimado en pesos del período de facturación en curso.\n\nEl componente de energía se calcula con datos en vivo (kWh consumidos hasta ahora en el\nperíodo) y el `$/kWh` promedio de la última factura de energía real de la planta. Cuando\nse emplea tarifa integral de CAMMESA (`valor_energia_integral_ars_kwh`), el cálculo es una\naproximación provisional según la Decisión 2026-10-14, y no constituye doble facturación con\nlos cargos de potencia de EDELAP u otra distribuidora.\n\nEl componente de potencia se calcula con los datos disponibles; si no alcanza, queda `None`\ny `motivo_potencia_sin_dato` explica por qué. Nunca se reemplaza por 0."
       },
+      "CrearPlanAccionRequestDTO": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Titulo"
+          },
+          "descripcion": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Descripcion",
+            "default": ""
+          },
+          "metaAhorroKwh": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Metaahorrokwh"
+          },
+          "responsable": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Responsable"
+          },
+          "fechaInicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechainicio"
+          },
+          "fechaObjetivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaobjetivo"
+          },
+          "hitos": {
+            "items": {
+              "$ref": "#/components/schemas/HitoPlanAccionRequestDTO"
+            },
+            "type": "array",
+            "title": "Hitos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo",
+          "metaAhorroKwh",
+          "responsable"
+        ],
+        "title": "CrearPlanAccionRequestDTO"
+      },
       "CrearTokenMcpRequestDTO": {
         "properties": {
           "nombre": {
@@ -17086,6 +17600,78 @@
           "frecuencias"
         ],
         "title": "HistogramaPotenciaResponseDTO"
+      },
+      "HitoPlanAccionRequestDTO": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Titulo"
+          },
+          "fechaObjetivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaobjetivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo"
+        ],
+        "title": "HitoPlanAccionRequestDTO"
+      },
+      "HitoPlanAccionResponseDTO": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "completado": {
+            "type": "boolean",
+            "title": "Completado"
+          },
+          "fechaObjetivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaobjetivo"
+          },
+          "completadoEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completadoen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "titulo",
+          "completado"
+        ],
+        "title": "HitoPlanAccionResponseDTO"
       },
       "InterruptorCabeceraDTO": {
         "properties": {
@@ -19792,6 +20378,109 @@
         },
         "type": "object",
         "title": "PerfilLineaBaseDTO"
+      },
+      "PlanAccionResponseDTO": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "plantaId": {
+            "type": "string",
+            "title": "Plantaid"
+          },
+          "organizacionId": {
+            "type": "string",
+            "title": "Organizacionid"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "descripcion": {
+            "type": "string",
+            "title": "Descripcion"
+          },
+          "metaAhorroKwh": {
+            "type": "number",
+            "title": "Metaahorrokwh"
+          },
+          "responsable": {
+            "type": "string",
+            "title": "Responsable"
+          },
+          "fechaInicio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechainicio"
+          },
+          "fechaObjetivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fechaobjetivo"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "PROPUESTO",
+              "EN_EJECUCION",
+              "VERIFICADO"
+            ],
+            "title": "Estado"
+          },
+          "hitos": {
+            "items": {
+              "$ref": "#/components/schemas/HitoPlanAccionResponseDTO"
+            },
+            "type": "array",
+            "title": "Hitos"
+          },
+          "ahorroVerificadoKwh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ahorroverificadokwh"
+          },
+          "creadoEn": {
+            "type": "string",
+            "title": "Creadoen"
+          },
+          "actualizadoEn": {
+            "type": "string",
+            "title": "Actualizadoen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "plantaId",
+          "organizacionId",
+          "titulo",
+          "descripcion",
+          "metaAhorroKwh",
+          "responsable",
+          "estado",
+          "creadoEn",
+          "actualizadoEn"
+        ],
+        "title": "PlanAccionResponseDTO"
       },
       "PlanCreateDTO": {
         "properties": {
