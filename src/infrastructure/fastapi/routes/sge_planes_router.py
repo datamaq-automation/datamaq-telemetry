@@ -19,6 +19,7 @@ from src.application.use_cases.gestionar_planes_accion_sge import (
     CrearPlanAccionUseCase,
     ListarPlanesAccionPorPlantaUseCase,
 )
+from src.domain.auth.rbac import POLITICA_ESCRITURA_SGE, evaluar_acceso
 from src.domain.sge.ports import RepositorioPlanesAccionSgePort
 from src.domain.telemetria.ports import RepositorioOrganizacionesPort
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
@@ -31,7 +32,7 @@ from src.infrastructure.settings.config import get_settings
 
 
 def _exigir_rol_escritura_sge(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if get_settings().AUTH_REQUIRED and claims.get("rol") in ("invitado", "invitado_global"):
+    if get_settings().AUTH_REQUIRED and not evaluar_acceso(claims, POLITICA_ESCRITURA_SGE):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="permiso_insuficiente")
     return claims
 
