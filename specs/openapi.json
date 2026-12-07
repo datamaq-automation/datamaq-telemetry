@@ -9605,6 +9605,160 @@
         }
       }
     },
+    "/api/v1/sge/plantas/{planta_id}/reporte-ejecutivo": {
+      "get": {
+        "tags": [
+          "SGE - ISO 50001"
+        ],
+        "summary": "Generar reporte ejecutivo ISO 50001 exportable en JSON o PDF (#344)",
+        "operationId": "obtener_reporte_ejecutivo_iso50001_api_v1_sge_plantas__planta_id__reporte_ejecutivo_get",
+        "parameters": [
+          {
+            "name": "planta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planta Id"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "pdf"
+              ],
+              "type": "string",
+              "description": "Formato de exportación: json o pdf",
+              "default": "json",
+              "title": "Formato"
+            },
+            "description": "Formato de exportación: json o pdf"
+          },
+          {
+            "name": "unidades_producidas",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0.0,
+              "description": "Unidades producidas en el período",
+              "default": 1000.0,
+              "title": "Unidades Producidas"
+            },
+            "description": "Unidades producidas en el período"
+          },
+          {
+            "name": "horas_periodo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0.0,
+              "description": "Duración del período en horas",
+              "default": 720.0,
+              "title": "Horas Periodo"
+            },
+            "description": "Duración del período en horas"
+          },
+          {
+            "name": "energia_real_kwh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0.0,
+              "description": "Energía activa real consumida (kWh)",
+              "default": 0.0,
+              "title": "Energia Real Kwh"
+            },
+            "description": "Energía activa real consumida (kWh)"
+          },
+          {
+            "name": "linea_base_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identificador de EnB congelada (opcional)",
+              "title": "Linea Base Id"
+            },
+            "description": "Identificador de EnB congelada (opcional)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReporteEjecutivoIso50001DTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios": {
       "post": {
         "tags": [
@@ -21537,6 +21691,55 @@
         "title": "ReporteConsumoPeriodoResponseDTO",
         "description": "DTO para el reporte consolidado de consumo energético y segregación por franjas horarias."
       },
+      "ReporteEjecutivoIso50001DTO": {
+        "properties": {
+          "plantaId": {
+            "type": "string",
+            "title": "Plantaid"
+          },
+          "plantaNombre": {
+            "type": "string",
+            "title": "Plantanombre"
+          },
+          "generadoEn": {
+            "type": "string",
+            "title": "Generadoen"
+          },
+          "norma": {
+            "type": "string",
+            "title": "Norma",
+            "default": "ISO 50001:2018 / ISO 50006:2014"
+          },
+          "lineasBase": {
+            "items": {
+              "$ref": "#/components/schemas/LineaBaseResponseDTO"
+            },
+            "type": "array",
+            "title": "Lineasbase"
+          },
+          "ahorrosCusum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AhorrosCusumResponseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planesAccion": {
+            "$ref": "#/components/schemas/ResumenPlanesAccionDTO"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plantaId",
+          "plantaNombre",
+          "generadoEn",
+          "planesAccion"
+        ],
+        "title": "ReporteEjecutivoIso50001DTO"
+      },
       "RequestPasswordChangeCodeRequest": {
         "properties": {
           "password_actual": {
@@ -22051,6 +22254,51 @@
           "es_virtual"
         ],
         "title": "ResumenNodoUnifilarDTO"
+      },
+      "ResumenPlanesAccionDTO": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "propuestos": {
+            "type": "integer",
+            "title": "Propuestos"
+          },
+          "enEjecucion": {
+            "type": "integer",
+            "title": "Enejecucion"
+          },
+          "verificados": {
+            "type": "integer",
+            "title": "Verificados"
+          },
+          "metaAhorroTotalKwh": {
+            "type": "number",
+            "title": "Metaahorrototalkwh"
+          },
+          "ahorroVerificadoTotalKwh": {
+            "type": "number",
+            "title": "Ahorroverificadototalkwh"
+          },
+          "planes": {
+            "items": {
+              "$ref": "#/components/schemas/PlanAccionResponseDTO"
+            },
+            "type": "array",
+            "title": "Planes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "propuestos",
+          "enEjecucion",
+          "verificados",
+          "metaAhorroTotalKwh",
+          "ahorroVerificadoTotalKwh"
+        ],
+        "title": "ResumenPlanesAccionDTO"
       },
       "ResumenProduccionResponseDTO": {
         "properties": {
