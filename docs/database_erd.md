@@ -1406,6 +1406,7 @@ erDiagram
 | `created_at` | `DATETIME` | - | No |
 
 **Índices:**
+- `idx_telemetry_inst_covering_power`: (`device_id`, `recorded_at`, `total_active_power`, `total_power_factor`)
 - `idx_telemetry_inst_dev_time`: (`device_id`, `recorded_at`)
 - `idx_telemetry_inst_time`: (`recorded_at`)
 
