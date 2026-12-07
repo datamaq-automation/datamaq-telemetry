@@ -151,6 +151,13 @@ class TelemetryInstantaneousModel(Base):
     __table_args__ = (
         Index("idx_telemetry_inst_dev_time", "device_id", "recorded_at"),
         Index("idx_telemetry_inst_time", "recorded_at"),
+        Index(
+            "idx_telemetry_inst_covering_power",
+            "device_id",
+            "recorded_at",
+            "total_active_power",
+            "total_power_factor",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
