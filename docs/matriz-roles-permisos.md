@@ -1,7 +1,7 @@
 <!-- Generado por scripts/generate_matriz_roles.py. No editar a mano: regenerar. -->
 # Matriz de roles y permisos (generada desde el código)
 
-Endpoints analizados: **133**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
+Endpoints analizados: **134**. Roles válidos (`ROLES_VALIDOS`): `operador`, `superadmin`.
 
 Cómo se lee: "Roles que pasan" es lo que deja el guard de rol que la ruta declara (evaluado con la condición real del guard). Si la columna "Chequeo manual" dice `sí`, el cuerpo de la ruta o de una dependencia propia compara el rol o usa `ROLES_ACCESO_GLOBAL`: ese recorte no está en la columna y hay que leer la ruta para saberlo.
 
@@ -128,6 +128,7 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | POST | `/api/v1/sge/plantas/{planta_id}/planes-accion` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sge_planes_router.py:crear_plan_accion` |
 | PATCH | `/api/v1/sge/plantas/{planta_id}/planes-accion/{plan_id}/estado` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sge_planes_router.py:actualizar_estado_plan_accion` |
 | PATCH | `/api/v1/sge/plantas/{planta_id}/planes-accion/{plan_id}/hitos/{hito_id}` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sge_planes_router.py:actualizar_hito_plan_accion` |
+| GET | `/api/v1/sge/plantas/{planta_id}/reporte-ejecutivo` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sge_planes_router.py:obtener_reporte_ejecutivo_iso50001` |
 | POST | `/api/v1/system/purge` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/system_router.py:trigger_purge` |
 | GET | `/api/v1/system/ws-status` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/system_router.py:websocket_status` |
 | GET | `/api/v1/telemetria/alerts/{device_id}` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/telemetria_router.py:get_alerts_history` |
