@@ -506,6 +506,23 @@ erDiagram
         datetime created_at
     }
 
+    SGE_PLANES_ACCION {
+        string id PK
+        string planta_id
+        string organizacion_id
+        string titulo
+        string descripcion
+        float meta_ahorro_kwh
+        string responsable
+        date fecha_inicio
+        date fecha_objetivo
+        string estado
+        json hitos_json
+        float ahorro_verificado_kwh
+        datetime creado_en
+        datetime actualizado_en
+    }
+
     TELEMETRIA_ANOMALIAS {
         bigint id PK
         string device_id FK
@@ -1233,6 +1250,29 @@ erDiagram
 
 **Índices:**
 - `idx_scheduled_stops_machine_range`: (`machine_id`, `start_at`, `end_at`)
+
+### Tabla `sge_planes_accion`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `planta_id` | `VARCHAR(64)` | - | No |
+| `organizacion_id` | `VARCHAR(36)` | - | No |
+| `titulo` | `VARCHAR(200)` | - | No |
+| `descripcion` | `TEXT` | - | No |
+| `meta_ahorro_kwh` | `FLOAT` | - | No |
+| `responsable` | `VARCHAR(150)` | - | No |
+| `fecha_inicio` | `DATE` | - | Sí |
+| `fecha_objetivo` | `DATE` | - | Sí |
+| `estado` | `VARCHAR(30)` | - | No |
+| `hitos_json` | `JSON` | - | No |
+| `ahorro_verificado_kwh` | `FLOAT` | - | Sí |
+| `creado_en` | `DATETIME` | - | No |
+| `actualizado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_sge_planes_org`: (`organizacion_id`)
+- `idx_sge_planes_planta_estado`: (`planta_id`, `estado`)
 
 ### Tabla `telemetria_anomalias`
 
