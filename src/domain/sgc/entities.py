@@ -5,6 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
+from src.domain.sgc.calibracion_ti import (
+    ChecklistVerificacionSgc,
+    ParametrosCalibracionTI,
+    RegistroCambioCalibracionTI,
+    TrazabilidadCalibracionTIService,
+)
 from src.domain.sgc.exceptions import (
     HomologacionBloqueadaError,
     PuestaEnServicioInvalidaError,
@@ -71,6 +77,8 @@ class PuestaEnServicio:
     estado: EstadoPuestaEnServicio = EstadoPuestaEnServicio.PLANIFICADA
     no_conformidades: tuple[NoConformidadMetrologica, ...] = ()
     historial: tuple[TransicionEstadoSgc, ...] = ()
+    calibracion_ti: ParametrosCalibracionTI | None = None
+    checklist: ChecklistVerificacionSgc | None = None
     creada_en: datetime = datetime(2026, 1, 1, tzinfo=timezone.utc)
     actualizada_en: datetime = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -106,6 +114,15 @@ class PuestaEnServicio:
         if estado_destino == EstadoPuestaEnServicio.HOMOLOGADA and self.tiene_no_conformidades_abiertas:
             abiertas = ", ".join(nc.codigo for nc in self.no_conformidades_abiertas)
             raise HomologacionBloqueadaError(f"Homologación bloqueada: existen no conformidades abiertas ({abiertas}).")
+        if (
+            estado_destino == EstadoPuestaEnServicio.HOMOLOGADA
+            and self.checklist is not None
+            and not self.checklist.esta_completo_obligatorios
+        ):
+            pendientes = ", ".join(item.codigo for item in self.checklist.items_obligatorios_pendientes)
+            raise HomologacionBloqueadaError(
+                f"Homologación bloqueada: ítems obligatorios del checklist sin verificar ({pendientes})."
+            )
 
         marca = en or datetime.now(timezone.utc)
         evento = TransicionEstadoSgc(
@@ -145,3 +162,34 @@ class PuestaEnServicio:
         if not encontrada:
             raise PuestaEnServicioInvalidaError(f"No se encontró una no conformidad abierta con código '{codigo}'.")
         return replace(self, no_conformidades=tuple(actualizadas))
+
+    def actualizar_checklist(self, checklist: ChecklistVerificacionSgc) -> PuestaEnServicio:
+        """Asocia o actualiza el checklist de verificación física/TI."""
+        if self.estado == EstadoPuestaEnServicio.HOMOLOGADA:
+            raise TransicionSgcInvalidaError("No se puede modificar el checklist de una puesta en servicio HOMOLOGADA.")
+        return replace(self, checklist=checklist)
+
+    def registrar_calibracion_ti(
+        self,
+        calibracion: ParametrosCalibracionTI,
+        actor: str,
+        motivo: str = "Calibración TI en puesta en servicio",
+        orden_cambio_id: str | None = None,
+        en: datetime | None = None,
+    ) -> tuple[PuestaEnServicio, RegistroCambioCalibracionTI]:
+        """Registra calibración TI y genera registro de trazabilidad para auditoria_cambios_ti."""
+        if self.estado == EstadoPuestaEnServicio.HOMOLOGADA and not (orden_cambio_id and orden_cambio_id.strip()):
+            raise TransicionSgcInvalidaError(
+                "No se puede alterar una calibración HOMOLOGADA sin una orden de cambio documentada."
+            )
+        marca = en or datetime.now(timezone.utc)
+        motivo_efectivo = f"[{orden_cambio_id.strip()}] {motivo}" if orden_cambio_id else motivo
+        registro = TrazabilidadCalibracionTIService.generar_registro_auditoria(
+            device_id=self.orden_trabajo.dispositivo_id,
+            calibracion_nueva=calibracion,
+            usuario=actor,
+            motivo=motivo_efectivo,
+            calibracion_anterior=self.calibracion_ti,
+            timestamp=marca,
+        )
+        return replace(self, calibracion_ti=calibracion, actualizada_en=marca), registro
