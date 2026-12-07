@@ -27,6 +27,7 @@ erDiagram
     DEVICES ||--o{ PRODUCCION_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
     DEVICES ||--o{ TELEMETRY_ENERGY : "FK_device_id"
+    DEVICES ||--o{ TELEMETRY_WARM_ROLLUPS : "FK_device_id"
     DEVICES ||--o{ TRANSICIONES_CONECTIVIDAD_AUTOMATE : "FK_device_id"
     FACILITIES ||--o{ ACTIVOS_UNIFILAR : "FK_planta_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
@@ -603,6 +604,19 @@ erDiagram
         decimal thd_i_total_porcentaje
         boolean es_dato_confiable
         datetime created_at
+    }
+
+    TELEMETRY_WARM_ROLLUPS {
+        bigint id PK
+        string device_id FK
+        string granularidad
+        datetime bucket_inicio
+        float p_avg_w
+        float p_max_w
+        float kwh_sum
+        float fp_avg
+        int muestras
+        datetime actualizado_en
     }
 
     TOKENS_ACCESO_PERSONAL {
@@ -1394,6 +1408,25 @@ erDiagram
 **Índices:**
 - `idx_telemetry_inst_dev_time`: (`device_id`, `recorded_at`)
 - `idx_telemetry_inst_time`: (`recorded_at`)
+
+### Tabla `telemetry_warm_rollups`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `granularidad` | `VARCHAR(10)` | - | No |
+| `bucket_inicio` | `DATETIME` | - | No |
+| `p_avg_w` | `FLOAT` | - | No |
+| `p_max_w` | `FLOAT` | - | No |
+| `kwh_sum` | `FLOAT` | - | No |
+| `fp_avg` | `FLOAT` | - | Sí |
+| `muestras` | `INTEGER` | - | No |
+| `actualizado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_warm_dev_gran_time`: (`device_id`, `granularidad`, `bucket_inicio`)
+- `uq_warm_dev_gran_bucket` (UNIQUE): (`device_id`, `granularidad`, `bucket_inicio`)
 
 ### Tabla `tokens_acceso_personal`
 
