@@ -1,8 +1,8 @@
 """src/infrastructure/fastapi/routes/sge_planes_router.py — Endpoints PDCA de Planes de Acción SGE (#343)."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from src.application.dtos.plan_accion_dto import (
     ActualizarEstadoPlanAccionRequestDTO,
@@ -11,6 +11,8 @@ from src.application.dtos.plan_accion_dto import (
     EstadoPlanAccionDTO,
     PlanAccionResponseDTO,
 )
+from src.application.dtos.reporte_ejecutivo_sge_dto import ReporteEjecutivoIso50001DTO
+from src.application.use_cases.generar_reporte_ejecutivo_sge import GenerarReporteEjecutivoIso50001UseCase
 from src.application.use_cases.gestionar_planes_accion_sge import (
     ActualizarEstadoPlanAccionUseCase,
     ActualizarHitoPlanAccionUseCase,
@@ -24,6 +26,7 @@ from src.infrastructure.fastapi.dependencies_sge import get_planes_accion_sge_re
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.fastapi.routes.sge_router import get_organizaciones_repository
+from src.infrastructure.pdf.generador_reporte_iso50001 import generar_pdf_reporte_iso50001
 from src.infrastructure.settings.config import get_settings
 
 
@@ -113,5 +116,42 @@ def actualizar_hito_plan_accion(
 ) -> PlanAccionResponseDTO:
     try:
         return ActualizarHitoPlanAccionUseCase(repo_planes).ejecutar(planta_id, plan_id, hito_id, dto)
+    except Exception as exc:
+        raise manejar_error_http(exc) from exc
+
+
+@router.get(
+    "/plantas/{planta_id}/reporte-ejecutivo",
+    dependencies=[Depends(resolver_planta_permitida)],
+    response_model=ReporteEjecutivoIso50001DTO,
+    response_model_by_alias=True,
+    summary="Generar reporte ejecutivo ISO 50001 exportable en JSON o PDF (#344)",
+)
+def obtener_reporte_ejecutivo_iso50001(
+    planta_id: str,
+    repo_planes: Annotated[RepositorioPlanesAccionSgePort, Depends(get_planes_accion_sge_repository)],
+    repo_org: Annotated[RepositorioOrganizacionesPort, Depends(get_organizaciones_repository)],
+    formato: Literal["json", "pdf"] = Query(default="json", description="Formato de exportación: json o pdf"),
+    unidades_producidas: float = Query(default=1000.0, ge=0.0, description="Unidades producidas en el período"),
+    horas_periodo: float = Query(default=720.0, gt=0.0, description="Duración del período en horas"),
+    energia_real_kwh: float = Query(default=0.0, ge=0.0, description="Energía activa real consumida (kWh)"),
+    linea_base_id: str | None = Query(default=None, description="Identificador de EnB congelada (opcional)"),
+) -> ReporteEjecutivoIso50001DTO | Response:
+    try:
+        reporte = GenerarReporteEjecutivoIso50001UseCase(repo_org, repo_planes).ejecutar(
+            planta_id=planta_id,
+            unidades_producidas=unidades_producidas,
+            horas_periodo=horas_periodo,
+            energia_real_kwh=energia_real_kwh,
+            linea_base_id=linea_base_id,
+        )
+        if formato == "pdf":
+            pdf_bytes = generar_pdf_reporte_iso50001(reporte)
+            return Response(
+                content=pdf_bytes,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f'attachment; filename="reporte-iso50001-{planta_id}.pdf"'},
+            )
+        return reporte
     except Exception as exc:
         raise manejar_error_http(exc) from exc
