@@ -35,6 +35,8 @@ from src.domain.sge.exceptions import (
     CapacitacionNoAutorizadaParaRolError,
     CapacitacionYaRegistradaError,
     DominioSgeException,
+    HitoPlanAccionNoEncontradoError,
+    PlanAccionNoEncontradoError,
     RolNoAutorizadoParaPrevisualizacionError,
 )
 from src.domain.telemetria.exceptions import (
@@ -64,28 +66,29 @@ _ERRORES_OCR: dict[type[Exception], tuple[int, dict[str, str]]] = {
 
 _ERRORES_POR_TIPO = {**_ERRORES_CAMBIO_CONTRASENA, **_ERRORES_OCR}
 
+_TIPOS_NOT_FOUND = (
+    DispositivoNoEncontradoError,
+    AlertaNoEncontradaError,
+    PlantaNoEncontradaError,
+    MaquinaNoEncontradaError,
+    EventoDisponibilidadNoEncontradoError,
+    CargaNoEncontradaError,
+    CampanaNoEncontradaError,
+    IntervaloActividadNoEncontradoError,
+    ArticuloSgeNoEncontradoError,
+    HitoPlanAccionNoEncontradoError,
+    NodoUnifilarNoEncontradoError,
+    PlanAccionNoEncontradoError,
+    UsuarioNoEncontradoError,
+)
+
 
 class ErrorPresenter:
     """Presenter agnóstico de transporte para mapear excepciones a estructuras de error y códigos HTTP."""
 
     @staticmethod
     def presentar_excepcion(exc: Exception) -> tuple[int, dict[str, Any]]:
-        if isinstance(
-            exc,
-            (
-                DispositivoNoEncontradoError,
-                AlertaNoEncontradaError,
-                PlantaNoEncontradaError,
-                MaquinaNoEncontradaError,
-                EventoDisponibilidadNoEncontradoError,
-                CargaNoEncontradaError,
-                CampanaNoEncontradaError,
-                IntervaloActividadNoEncontradoError,
-                ArticuloSgeNoEncontradoError,
-                NodoUnifilarNoEncontradoError,
-                UsuarioNoEncontradoError,
-            ),
-        ):
+        if isinstance(exc, _TIPOS_NOT_FOUND):
             return 404, {"error": "NotFound", "mensaje": exc.mensaje}
         elif isinstance(
             exc,

@@ -23,3 +23,19 @@ class CapacitacionNoAutorizadaParaRolError(DominioSgeException):
 
 class CapacitacionYaRegistradaError(DominioSgeException):
     """El usuario ya tiene registrado un acuse para esta capacitación."""
+
+
+class PlanAccionNoEncontradoError(DominioSgeException):
+    """El plan de acción energético solicitado no existe."""
+
+
+class HitoPlanAccionNoEncontradoError(DominioSgeException):
+    """El hito del plan de acción energético solicitado no existe."""
+
+
+class TransicionPdcaInvalidaError(DominioSgeException):
+    """La transición de estado solicitada no respeta el ciclo PDCA."""
+
+
+class PlanAccionInvalidoError(DominioSgeException):
+    """Los datos del plan de acción energético son inválidos."""
