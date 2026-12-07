@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from fastapi import Depends, HTTPException
 
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
+from src.domain.auth.rbac import TieneRol, evaluar_acceso
 from src.domain.auth.services import roles_de_acceso_global
 from src.domain.telemetria.exceptions import PlantaNoEncontradaError
 from src.infrastructure.fastapi.auth_dependencies import (
@@ -61,7 +62,7 @@ def resolver_plantas_permitidas_ws(app: Any, claims: dict[str, Any]) -> frozense
     - Otro rol sin filas explícitas (acceso global a su org): None.
     - Claim `sub` ausente o vacío, o error al resolver: frozenset() (fail-closed, nunca None).
     """
-    if claims.get("rol") == "superadmin":
+    if evaluar_acceso(claims, TieneRol(frozenset({"superadmin"}))):
         return None
 
     usuario_id = claims.get("sub")
