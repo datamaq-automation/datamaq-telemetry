@@ -506,6 +506,20 @@ erDiagram
         datetime created_at
     }
 
+    SGC_PUESTAS_EN_SERVICIO {
+        string id PK
+        string orden_trabajo_id
+        string planta_id
+        string dispositivo_id
+        string responsable
+        datetime fecha_programada
+        string estado
+        json datos_json
+        string sha256_acta
+        datetime creada_en
+        datetime actualizada_en
+    }
+
     SGE_PLANES_ACCION {
         string id PK
         string planta_id
@@ -1250,6 +1264,26 @@ erDiagram
 
 **Índices:**
 - `idx_scheduled_stops_machine_range`: (`machine_id`, `start_at`, `end_at`)
+
+### Tabla `sgc_puestas_en_servicio`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `orden_trabajo_id` | `VARCHAR(64)` | - | No |
+| `planta_id` | `VARCHAR(64)` | - | No |
+| `dispositivo_id` | `VARCHAR(64)` | - | No |
+| `responsable` | `VARCHAR(150)` | - | No |
+| `fecha_programada` | `DATETIME` | - | No |
+| `estado` | `VARCHAR(40)` | - | No |
+| `datos_json` | `JSON` | - | No |
+| `sha256_acta` | `VARCHAR(64)` | - | Sí |
+| `creada_en` | `DATETIME` | - | No |
+| `actualizada_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_sgc_puestas_dispositivo`: (`dispositivo_id`)
+- `idx_sgc_puestas_planta_estado`: (`planta_id`, `estado`)
 
 ### Tabla `sge_planes_accion`
 
