@@ -12,11 +12,12 @@ from sqlalchemy.pool import StaticPool
 
 from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
 from src.domain.telemetria.value_objects import Corriente, FactorPotencia, PotenciaActiva, Tension
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, FacilityModel, OrganizationModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel, OrganizationModel
 from src.infrastructure.sqlalchemy.repositories.telemetria_cqrs_repository import (
     MySQLTelemetriaReadRepository,
     MySQLTelemetriaWriteRepository,
 )
+from tests.helpers.esquema import crear_esquema
 
 
 def generar_lote_sintetico(device_id: str, cantidad: int, inicio: datetime) -> list[LecturaInstantanea]:
@@ -49,7 +50,7 @@ def generar_lote_sintetico(device_id: str, cantidad: int, inicio: datetime) -> l
 
 def _crear_db_benchmark() -> Session:
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     db = sessionmaker(bind=engine, autoflush=False, autocommit=False)()
     db.add(OrganizationModel(id="org-b", nombre="Org Bench"))
     db.add(FacilityModel(id="fac-b", organization_id="org-b", name="Planta Bench"))

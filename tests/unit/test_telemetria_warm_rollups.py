@@ -13,14 +13,15 @@ from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
 from src.domain.telemetria.ports_cqrs import LecturaAnaliticaPlana
 from src.domain.telemetria.servicios.rollup_telemetria import RollupTelemetriaService
 from src.domain.telemetria.value_objects import Corriente, FactorPotencia, PotenciaActiva, Tension
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, FacilityModel, OrganizationModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel, OrganizationModel
 from src.infrastructure.sqlalchemy.repositories.telemetria_cqrs_repository import MySQLTelemetriaWriteRepository
 from src.infrastructure.sqlalchemy.repositories.telemetria_warm_repository import MySQLTelemetriaWarmRepository
+from tests.helpers.esquema import crear_esquema
 
 
 def _crear_db_warm() -> Session:
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     db = sessionmaker(bind=engine, autoflush=False, autocommit=False)()
     db.add(OrganizationModel(id="org-w", nombre="Org Warm"))
     db.add(FacilityModel(id="fac-w", organization_id="org-w", name="Planta Warm"))
