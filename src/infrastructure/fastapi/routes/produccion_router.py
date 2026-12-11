@@ -18,7 +18,7 @@ from src.application.use_cases.registrar_lectura_proceso import RegistrarLectura
 from src.domain.produccion.ports import RepositorioVariablesProcesoPort
 from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_escritura
 from src.infrastructure.fastapi.dependencies_produccion import get_resumen_produccion_use_case
-from src.infrastructure.fastapi.device_ownership import verificar_propiedad_maquina
+from src.infrastructure.fastapi.device_ownership import verificar_maquina_de_lectura, verificar_propiedad_maquina
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 
 _repo_proceso_singleton: RepositorioVariablesProcesoPort = InMemoryVariablesProcesoRepository()
@@ -64,7 +64,7 @@ def obtener_resumen_produccion(
     response_model_by_alias=True,
     status_code=status.HTTP_201_CREATED,
     summary="Ingestar lectura de sensórica de proceso (sensor inductivo de corte o metros)",
-    dependencies=[Depends(requiere_rol_escritura)],
+    dependencies=[Depends(requiere_rol_escritura), Depends(verificar_maquina_de_lectura)],
 )
 def registrar_lectura(
     dto: LecturaProcesoRequestDTO,

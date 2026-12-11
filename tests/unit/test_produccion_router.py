@@ -16,6 +16,7 @@ from src.infrastructure.fastapi.dependencies import get_usuarios_repository
 from src.infrastructure.fastapi.routes.produccion_router import (
     get_registrar_lectura_use_case,
     get_variables_proceso_repository,
+    verificar_maquina_de_lectura,
 )
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import get_settings
@@ -46,6 +47,8 @@ def client_proceso(repo_proceso):
 
     app.dependency_overrides[get_variables_proceso_repository] = lambda: repo_proceso
     app.dependency_overrides[get_registrar_lectura_use_case] = lambda: RegistrarLecturaProcesoUseCase(repo_proceso)
+
+    app.dependency_overrides[verificar_maquina_de_lectura] = lambda: None
 
     return TestClient(app)
 
