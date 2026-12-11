@@ -22,7 +22,7 @@ Domicilio Postal
 CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
 Ringu GONNET
 NIR 0 3512065 01 01/12/2024 Domicilio del suministro
-Condición Fiscal: Resp. inscripto CUIT:30707619089 Cond. Ing Br.: Contr. Exento
+Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
 Indique el número resaltado del renglón superior al momento de
 efectuar un reclamo ante nuestras oficinas comerciales
 Nº CESP: 35489005515808 Vto.: 07/12/2024 CIIU: 210102
@@ -103,7 +103,7 @@ Domicilio Postal
 CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
 Ringu GONNET
 NIR 0 3512065 01 01/01/2024 Domicilio del suministro
-Condición Fiscal: Resp. inscripto CUIT:30707619089 Cond. Ing Br.: Contr. Exento
+Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
 Indique el número resaltado del renglón superior al momento de
 efectuar un reclamo ante nuestras oficinas comerciales
 Nº CESP: 34529005018003 Vto.: 07/01/2024 CIIU: 210102
@@ -184,7 +184,7 @@ Domicilio Postal
 CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
 Ringu GONNET
 NIR 0 3512065 01 01/03/2024 Domicilio del suministro
-Condición Fiscal: Resp. inscripto CUIT:30707619089 Cond. Ing Br.: Contr. Exento
+Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
 Indique el número resaltado del renglón superior al momento de
 efectuar un reclamo ante nuestras oficinas comerciales
 Nº CESP: 35099005105506 Vto.: 07/03/2024 CIIU: 210102
@@ -270,7 +270,7 @@ Domicilio Postal
 CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
 Ringu GONNET
 NIR 0 3512065 01 01/03/2024 Domicilio del suministro
-Condición Fiscal: Resp. inscripto CUIT:30707619089 Cond. Ing Br.: Contr. Exento
+Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
 Indique el número resaltado del renglón superior al momento de
 efectuar un reclamo ante nuestras oficinas comerciales
 Nº CESP: 35099005105506 Vto.: 07/03/2024 CIIU: 210102

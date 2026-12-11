@@ -71,7 +71,7 @@ Verificado leyendo el código de `app-datamaq` el 2026-09-28, sin modificarlo.
 
 ```bash
 # Desde una máquina en la tailnet: resolver el dominio a la IP Tailscale del VPS
-curl --resolve api.datamaq.com.ar:443:100.93.233.48 \
+curl --resolve api.datamaq.com.ar:443:192.0.2.48 \
   https://api.datamaq.com.ar/openapi.json -o openapi.json
 
 # Por SSH al VPS: Uvicorn escucha en localhost

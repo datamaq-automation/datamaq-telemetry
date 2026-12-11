@@ -71,7 +71,7 @@ class FakeBuffer:
 def _use_case(lecturas: list[LecturaInstantanea], buffer: FakeBuffer | None = None):
     repo_disp = MagicMock()
     repo_disp.obtener_por_id.return_value = Dispositivo(
-        id=DEV_ID, device_uid=MacAddress("D48C49F03564"), nombre="Medidor nav"
+        id=DEV_ID, device_uid=MacAddress("D48C49005301"), nombre="Medidor nav"
     )
     repo = FakeRepoTelemetria(lecturas)
     # Sin repo de organizaciones el dispositivo no tiene suscripción: corte de retención = now - 14 d.

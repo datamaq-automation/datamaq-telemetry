@@ -149,7 +149,7 @@ def test_login_con_2fa_y_dispositivo_confiable_valido_omite_2fa(token_service):
     contrasena_hash = hash_service.generar_hash("password123")
     usuario = UsuarioAuth(
         id="u-1",
-        usuario="operador@madygraf.com",
+        usuario="operador@cliente-delta.example",
         hash_contrasena=contrasena_hash,
         totp_enabled=True,
         totp_secret="TESTSECRET",
@@ -180,7 +180,7 @@ def test_login_con_2fa_y_dispositivo_confiable_valido_omite_2fa(token_service):
         repo_dispositivos=repo_dispositivos,
     )
 
-    dto = LoginRequestDTO(usuario="operador@madygraf.com", contrasena="password123")
+    dto = LoginRequestDTO(usuario="operador@cliente-delta.example", contrasena="password123")
     resultado = use_case.login(
         dto,
         device_token=raw_secret,
@@ -201,7 +201,7 @@ def test_login_con_2fa_dispositivo_invalido_o_diferente_red_exige_2fa(token_serv
     contrasena_hash = hash_service.generar_hash("password123")
     usuario = UsuarioAuth(
         id="u-1",
-        usuario="operador@madygraf.com",
+        usuario="operador@cliente-delta.example",
         hash_contrasena=contrasena_hash,
         totp_enabled=True,
         totp_secret="TESTSECRET",
@@ -232,7 +232,7 @@ def test_login_con_2fa_dispositivo_invalido_o_diferente_red_exige_2fa(token_serv
         repo_dispositivos=repo_dispositivos,
     )
 
-    dto = LoginRequestDTO(usuario="operador@madygraf.com", contrasena="password123")
+    dto = LoginRequestDTO(usuario="operador@cliente-delta.example", contrasena="password123")
 
     # Caso 1: Sin cookie -> Exige 2FA
     res1 = use_case.login(dto, device_token=None, ip_origen="192.168.1.100")
@@ -253,7 +253,7 @@ def test_login_con_2fa_dispositivo_invalido_o_diferente_red_exige_2fa(token_serv
 def test_verificar_2fa_con_recordar_dispositivo(token_service, totp_service, cifrador):
     usuario = UsuarioAuth(
         id="u-1",
-        usuario="operador@madygraf.com",
+        usuario="operador@cliente-delta.example",
         hash_contrasena="hash",
         totp_enabled=True,
         totp_secret=cifrador.cifrar("JBSWY3DPEHPK3PXP"),
@@ -270,7 +270,7 @@ def test_verificar_2fa_con_recordar_dispositivo(token_service, totp_service, cif
         repo_dispositivos=repo_dispositivos,
     )
 
-    mfa_token = token_service.generar_mfa("u-1", "operador@madygraf.com", ahora_utc() + timedelta(minutes=5))
+    mfa_token = token_service.generar_mfa("u-1", "operador@cliente-delta.example", ahora_utc() + timedelta(minutes=5))
     codigo_valido = pyotp.TOTP("JBSWY3DPEHPK3PXP").now()
 
     dto = Verificar2FARequestDTO(

@@ -27,8 +27,8 @@ from src.domain.telemetria.value_objects import (
 
 def _crear_dispositivo_constituyentes() -> Dispositivo:
     return Dispositivo(
-        id="D48C49F035A8",
-        device_uid=MacAddress("D4:8C:49:F0:35:A8"),
+        id="D48C49005303",
+        device_uid=MacAddress("D4:8C:49:00:53:03"),
         nombre="Medidor General Los Constituyentes",
         modelo="Powermeter Trifásico",
         planta_id="6a182b0f-6406-4bc2-adf3-a4d2754198af",
@@ -64,7 +64,7 @@ def _crear_lectura_con_ti_duplicado() -> LecturaInstantanea:
     )
     return LecturaInstantanea(
         id=10,
-        dispositivo_id="D48C49F035A8",
+        dispositivo_id="D48C49005303",
         registrado_en=datetime.now(timezone.utc),
         fase_r=fase_r,
         fase_s=fase_s,
@@ -89,7 +89,7 @@ def test_supresion_alertas_fp_cuando_hay_tis_duplicados():
     # Lectura 1: registra anomalía en ventana
     ProcesadorAlertasIngesta.procesar_alertas(
         dispositivo=dispositivo,
-        mac_raw="D4:8C:49:F0:35:A8",
+        mac_raw="D4:8C:49:00:53:03",
         lectura=lectura,
         recorded_at=ahora,
         repo_telemetria=repo_mock,
@@ -100,7 +100,7 @@ def test_supresion_alertas_fp_cuando_hay_tis_duplicados():
     # Lectura 2: persistencia confirmada
     ProcesadorAlertasIngesta.procesar_alertas(
         dispositivo=dispositivo,
-        mac_raw="D4:8C:49:F0:35:A8",
+        mac_raw="D4:8C:49:00:53:03",
         lectura=lectura,
         recorded_at=ahora + timedelta(seconds=4),
         repo_telemetria=repo_mock,
@@ -129,7 +129,7 @@ def _crear_lectura_limpia_fp_optimo() -> LecturaInstantanea:
     )
     return LecturaInstantanea(
         id=20,
-        dispositivo_id="D48C49F035A8",
+        dispositivo_id="D48C49005303",
         registrado_en=datetime.now(timezone.utc),
         fase_r=fase,
         fase_s=fase,
@@ -167,7 +167,7 @@ def test_no_autoresuelve_bajo_fp_si_hay_anomalia_ti():
 
     ProcesadorAlertasIngesta.procesar_alertas(
         dispositivo=dispositivo,
-        mac_raw="D4:8C:49:F0:35:A8",
+        mac_raw="D4:8C:49:00:53:03",
         lectura=lectura_con_anomalia,
         recorded_at=ahora,
         repo_telemetria=repo_mock,
@@ -212,7 +212,7 @@ def test_autoresuelve_bajo_fp_con_medicion_limpia_y_fp_optimo():
 
     ProcesadorAlertasIngesta.procesar_alertas(
         dispositivo=dispositivo,
-        mac_raw="D4:8C:49:F0:35:A8",
+        mac_raw="D4:8C:49:00:53:03",
         lectura=lectura_limpia,
         recorded_at=ahora,
         repo_telemetria=repo_mock,

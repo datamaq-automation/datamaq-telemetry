@@ -22,7 +22,7 @@ def test_monitorear_salud_dispositivos_detecta_corte_y_auto_resuelve():
     repo_dev = MockDispositivosRepo()
     repo_tel = MockTelemetriaRepo()
 
-    mac_str = "F8B3B7C0BBB0"
+    mac_str = "F8B3B7005307"
     mac = MacAddress(mac_str)
 
     usecase_ingesta = IngestarTelemetriaUseCase(
@@ -90,7 +90,7 @@ def test_evaluar_conectividad_inestable_wifi():
     repo_dev = MockDispositivosRepo()
     repo_tel = MockTelemetriaRepo()
 
-    mac_str = "F8B3B7C0BBB0"
+    mac_str = "F8B3B7005307"
     mac_vo = MacAddress(mac_str)
     usecase_ingesta = IngestarTelemetriaUseCase(
         repo_dispositivos=repo_dev,
@@ -113,7 +113,7 @@ def test_evaluar_conectividad_inestable_wifi():
         "device_info": {"mac": mac_str, "model": "SmartPlus"},
         "timestamp": ahora.isoformat(),
         "wifi": {"rssi": -85, "quality": 30},
-        "ip": "201.212.226.86",
+        "ip": "198.51.100.86",
         "uptime": 1200,
     }
     usecase_ingesta.ejecutar(f"m/wifi/{mac_str}/status", payload_status_degradado)

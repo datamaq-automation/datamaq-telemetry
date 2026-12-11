@@ -149,8 +149,8 @@ class TestRegistrarOrganizacionUseCase:
         dto = RegistrarOrganizacionDTO(
             id="org_durax",
             nombre="Cristal Avellaneda",
-            cuit="30-70857948-9",
-            email_contacto="energia@durax.com.ar",
+            cuit="30-00000015-5",
+            email_contacto="energia@cliente-alfa.example",
             telefono_contacto="+54 11 4200-1234",
             es_cooperativa=True,
         )
@@ -159,8 +159,8 @@ class TestRegistrarOrganizacionUseCase:
 
         assert res.id == "org_durax"
         assert res.nombre == "Cristal Avellaneda"
-        assert res.cuit == "30-70857948-9"
-        assert res.email_contacto == "energia@durax.com.ar"
+        assert res.cuit == "30-00000015-5"
+        assert res.email_contacto == "energia@cliente-alfa.example"
         assert res.es_cooperativa is True
         assert fake_uow.committed is True
         assert fake_uow.organizaciones.obtener_por_id("org_durax") is not None
@@ -175,8 +175,8 @@ class TestRegistrarOrganizacionUseCase:
 
     def test_falla_cuit_duplicado(self, fake_uow: FakeUnitOfWork):
         use_case = RegistrarOrganizacionUseCase(fake_uow)
-        dto1 = RegistrarOrganizacionDTO(id="org_1", nombre="Org 1", cuit="30-70857948-9")
-        dto2 = RegistrarOrganizacionDTO(id="org_2", nombre="Org 2", cuit="30708579489")
+        dto1 = RegistrarOrganizacionDTO(id="org_1", nombre="Org 1", cuit="30-00000015-5")
+        dto2 = RegistrarOrganizacionDTO(id="org_2", nombre="Org 2", cuit="30000000155")
         use_case.ejecutar(dto1)
 
         with pytest.raises(OrganizacionDuplicadaError, match="Ya existe una organización registrada con el CUIT"):

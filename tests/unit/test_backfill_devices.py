@@ -25,7 +25,7 @@ YAML_TEST = """organizaciones:
         nombre: Planta 1
         medidores:
           - id: med-1
-            device_uid: "D4:8C:49:F0:35:A8"
+            device_uid: "D4:8C:49:00:53:03"
             medidor_id: 0
             dispositivo_id: "dev-1"
             fases_con_ti: "R,S"
@@ -33,7 +33,7 @@ YAML_TEST = """organizaciones:
             orden_fases: ["R", "S", "T"]
             invertido: false
           - id: med-2
-            device_uid: "EC:C9:FF:B5:7F:20"
+            device_uid: "EC:C9:FF:00:53:05"
             medidor_id: 0
             dispositivo_id: "dev-2"
             fases_con_ti: "R,S"
@@ -103,14 +103,14 @@ def test_backfill_puebla_columnas_correctamente_e_idempotente(tmp_path: Path) ->
 
         dev1 = DeviceModel(
             id="dev-1",
-            device_uid="D4:8C:49:F0:35:A8",
+            device_uid="D4:8C:49:00:53:03",
             medidor_id=0,
             facility_id="planta-1",
             name="Medidor 1",
         )
         dev2 = DeviceModel(
             id="dev-2",
-            device_uid="ECC9FFB57F20",  # Sin dos puntos para probar matching flexible
+            device_uid="ECC9FF005305",  # Sin dos puntos para probar matching flexible
             medidor_id=0,
             facility_id="planta-1",
             name="Medidor 2",

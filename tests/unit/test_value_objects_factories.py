@@ -17,17 +17,17 @@ from src.domain.telemetria.value_objects import (
 
 class TestMacAddressFactory:
     def test_desde_texto_formato_estandar(self):
-        mac = MacAddress.desde_texto("ec:c9:ff:b5:7f:20")
-        assert mac.valor == "ECC9FFB57F20"
-        assert mac.formateada() == "EC:C9:FF:B5:7F:20"
+        mac = MacAddress.desde_texto("ec:c9:ff:00:53:05")
+        assert mac.valor == "ECC9FF005305"
+        assert mac.formateada() == "EC:C9:FF:00:53:05"
 
     def test_desde_texto_con_guiones_y_espacios(self):
-        mac = MacAddress.desde_texto("  EC-C9-FF-B5-7F-20  ")
-        assert mac.valor == "ECC9FFB57F20"
+        mac = MacAddress.desde_texto("  EC-C9-FF-00-53-05  ")
+        assert mac.valor == "ECC9FF005305"
 
     def test_desde_texto_con_puntos(self):
-        mac = MacAddress.desde_texto("ecc9.ffb5.7f20")
-        assert mac.valor == "ECC9FFB57F20"
+        mac = MacAddress.desde_texto("ecc9.ff00.5305")
+        assert mac.valor == "ECC9FF005305"
 
     def test_desde_texto_invalido_lanza_error(self):
         with pytest.raises(MacAddressInvalidaError):

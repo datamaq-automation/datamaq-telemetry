@@ -63,7 +63,7 @@ def test_procesar_pregunta_asistente_aislamiento_y_sin_alucinaciones():
     gestor_dispositivos.listar_dispositivos.return_value = [
         DispositivoResponseDTO(
             id="dev-usina",
-            device_uid="F8B3B7C0BBB0",
+            device_uid="F8B3B7005307",
             nombre="Trafo Usina",
             esta_activo=True,
             estado="ONLINE",

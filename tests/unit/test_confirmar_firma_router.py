@@ -19,7 +19,7 @@ from src.infrastructure.fastapi.device_ownership import verificar_propiedad_disp
 from src.infrastructure.fastapi.routes.cargas_router import verificar_acceso_a_carga
 from src.infrastructure.fastapi.server import create_app
 
-MEDIDOR_ID = "d48c49f0-3564-4000-8000-000000000001"
+MEDIDOR_ID = "d48c4900-5301-4000-8000-000000000001"
 AHORA = datetime(2026, 11, 21, 12, 0, tzinfo=timezone.utc)
 RUTA = "/api/v1/cargas/carga-1/firma/confirmar"
 

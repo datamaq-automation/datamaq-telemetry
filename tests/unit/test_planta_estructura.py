@@ -403,7 +403,7 @@ def test_routes_unifilar_y_layout(api_test_client):
                 nombre="Acometida General",
                 tipo=TipoNodoUnifilar.ACOMETIDA,
                 tension_nominal_v=380.0,
-                device_id="D48C49F03564",
+                device_id="D48C49005301",
                 capacidad_nominal_kva=500.0,
             )
         ],
@@ -429,7 +429,7 @@ def test_routes_unifilar_y_layout(api_test_client):
         DispositivoLayout(
             id="lay-1",
             planta_id="plant-test",
-            device_id="D48C49F03564",
+            device_id="D48C49005301",
             zona_id="z-1",
             posicion=PosicionLayout(x_porcentaje=15.0, y_porcentaje=22.0),
         )
@@ -439,7 +439,7 @@ def test_routes_unifilar_y_layout(api_test_client):
     res_get_layout = client.get("/api/v1/planta/layout")
     assert res_get_layout.status_code == 200
     assert len(res_get_layout.json()["zonas"]) == 1
-    assert res_get_layout.json()["dispositivos"][0]["device_id"] == "D48C49F03564"
+    assert res_get_layout.json()["dispositivos"][0]["device_id"] == "D48C49005301"
 
     # 6. GET /api/v1/planta/areas
     res_get_areas = client.get("/api/v1/planta/areas")
