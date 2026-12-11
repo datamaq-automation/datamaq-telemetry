@@ -33,14 +33,14 @@ ORG_YML = """organizaciones:
         nombre: Planta de prueba
         medidores:
           - id: medidor-1
-            device_uid: "EC:C9:FF:B5:7F:20"
+            device_uid: "EC:C9:FF:00:53:05"
             correccion_angular_fases: "R:0,S:15"
             orden_fases: [S, R, T]
             invertido: true
 """
 
 DEVICE_ID = "medidor-1"
-MAC = "EC:C9:FF:B5:7F:20"
+MAC = "EC:C9:FF:00:53:05"
 
 
 class _RepoBaseFake:

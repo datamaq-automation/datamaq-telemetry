@@ -20,7 +20,7 @@ def _crear_device_model(
     return DeviceModel(
         id=id,
         facility_id="fac-001",
-        device_uid="8C8C291C3FB4",
+        device_uid="8C8C29005309",
         medidor_id=0,
         serial_number="SN-123",
         name="Medidor La Matanza",
@@ -67,7 +67,7 @@ def test_guardar_no_reduce_last_seen_at():
 
     disp = Dispositivo(
         id="dev-001",
-        device_uid=MacAddress("8C8C291C3FB4"),
+        device_uid=MacAddress("8C8C29005309"),
         nombre="Medidor La Matanza",
         estado=EstadoDispositivo.ONLINE,
         visto_por_ultima_vez=t_antiguo,

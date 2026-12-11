@@ -137,7 +137,7 @@ def test_listener_descarta_el_eco_conf_com_antes_de_la_ingesta():
 def test_listener_descarta_keepalive_pro15_antes_de_la_ingesta():
     listener = _listener_falso()
     for payload in (b"", b"1", b"ping"):
-        msg = MagicMock(topic="pro15/8C8C291C3FB4/ka", payload=payload)
+        msg = MagicMock(topic="pro15/8C8C29005309/ka", payload=payload)
         with patch("src.infrastructure.paho_mqtt.mqtt_listener.logger") as logger:
             listener._on_message(None, None, msg)
         listener._executor.submit.assert_not_called()

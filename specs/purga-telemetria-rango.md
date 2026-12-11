@@ -6,7 +6,7 @@ Dotar al flujo de purga de un modo de **corte por timestamp explícito** además
 de la retención por días vigente. Necesario para el saneamiento de producción
 del 2026-09-01: eliminar la telemetría **mock** (historial de prueba de la UI)
 persistida en `datamaq_telemetry` antes de que el medidor real `Powermeter-3564`
-(`D48C49F03564`) comenzara a publicar, **sin** tocar los datos reales.
+(`D48C49005301`) comenzara a publicar, **sin** tocar los datos reales.
 
 **Frontera verificada en producción (UTC):** el primer registro real es
 `2026-09-01 21:40:04`. Todo lo anterior es mock:

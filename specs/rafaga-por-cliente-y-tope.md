@@ -71,7 +71,7 @@ si el tope sigue lleno se omite. La ventana es en memoria del proceso: supone un
 
 El cliente tiene que decir qué mira. Propuesta de protocolo, mínima:
 
-- Mensaje entrante `{"type": "subscribe", "device_uids": ["ECC9FFB45488", ...]}`: reemplaza la suscripción anterior
+- Mensaje entrante `{"type": "subscribe", "device_uids": ["ECC9FF005306", ...]}`: reemplaza la suscripción anterior
   de esa conexión.
 - Mensaje entrante `{"type": "unsubscribe"}`: vacía la suscripción.
 - Sin mensaje de suscripción, la conexión **no suma alcance de equipos** (no renueva nada). Esta es la decisión D1: si

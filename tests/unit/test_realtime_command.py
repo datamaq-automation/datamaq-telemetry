@@ -36,12 +36,12 @@ def test_activar_tiempo_real_dispositivo_publica_comando():
     mock_info = MagicMock()
     listener.client.publish.return_value = mock_info
 
-    resultado = listener.activar_tiempo_real_dispositivo("D48C49F03564", segundos=90)
+    resultado = listener.activar_tiempo_real_dispositivo("D48C49005301", segundos=90)
     assert resultado is True
     listener.client.publish.assert_called_once()
     args, _ = listener.client.publish.call_args
     topico, payload_str = args
-    assert topico == "m/wifi/D48C49F03564/conf/com"
+    assert topico == "m/wifi/D48C49005301/conf/com"
     assert '"set": "realtime_sync_mode"' in payload_str
     assert '"time_s": 90' in payload_str
 
@@ -61,7 +61,7 @@ def test_endpoint_activar_tiempo_real():
     mock_uc = MagicMock()
     mock_disp = MagicMock()
     mock_disp.id = "disp-1"
-    mock_disp.device_uid = "D48C49F03564"
+    mock_disp.device_uid = "D48C49005301"
     mock_uc.obtener_dispositivo_de_organizacion.return_value = mock_disp
 
     app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "user-test", "rol": "operador", "org": "org-1"}
@@ -74,7 +74,7 @@ def test_endpoint_activar_tiempo_real():
     data = resp.json()
     assert data["status"] == "ok"
     assert data["tiempo_real_activado"] is True
-    assert data["device_uid"] == "D48C49F03564"
+    assert data["device_uid"] == "D48C49005301"
 
 
 def test_renovar_modo_tiempo_real_medidores_itera_dispositivos():
@@ -275,7 +275,7 @@ async def test_subscribe_entrante_actualiza_alcance():
     server.active_websockets.clear()
     ws = AsyncMock()
     ws.receive_text.side_effect = [
-        json.dumps({"action": "subscribe", "device_uid": "ECC9FFB45488"}),
+        json.dumps({"action": "subscribe", "device_uid": "ECC9FF005306"}),
         asyncio.CancelledError(),
     ]
     cliente = ConnectedClient(websocket=ws, organizacion_id="org-a", es_superadmin=False)
@@ -286,9 +286,9 @@ async def test_subscribe_entrante_actualiza_alcance():
     except asyncio.CancelledError:
         pass
 
-    assert "ECC9FFB45488" in cliente.suscripciones
+    assert "ECC9FF005306" in cliente.suscripciones
     alcance = alcance_de_clientes(server.active_websockets)
-    assert "ECC9FFB45488" in alcance.dispositivos
+    assert "ECC9FF005306" in alcance.dispositivos
     server.active_websockets.clear()
 
 
@@ -300,13 +300,13 @@ def test_cliente_que_cierra_quita_alcance():
         websocket=ws,
         organizacion_id="org-a",
         es_superadmin=False,
-        suscripciones={"ECC9FFB45488"},
+        suscripciones={"ECC9FF005306"},
     )
     _registrar_cliente_ws(cliente, "127.0.0.1")
-    assert "ECC9FFB45488" in alcance_de_clientes(server.active_websockets).dispositivos
+    assert "ECC9FF005306" in alcance_de_clientes(server.active_websockets).dispositivos
 
     _desconectar_cliente_ws(cliente, "127.0.0.1", "ws_cliente_desconectado")
-    assert "ECC9FFB45488" not in alcance_de_clientes(server.active_websockets).dispositivos
+    assert "ECC9FF005306" not in alcance_de_clientes(server.active_websockets).dispositivos
     server.active_websockets.clear()
 
 
@@ -318,11 +318,11 @@ def test_log_de_renovacion_limitada():
     listener = MagicMock()
     listener.activar_tiempo_real_dispositivo.return_value = True
 
-    alcance = AlcanceTiempoReal(dispositivos=frozenset({"ECC9FFB45488"}))
+    alcance = AlcanceTiempoReal(dispositivos=frozenset({"ECC9FF005306"}))
     mock_db = MagicMock()
     disp = Dispositivo(
         id="d1",
-        device_uid=MacAddress("ECC9FFB45488"),
+        device_uid=MacAddress("ECC9FF005306"),
         nombre="d1",
         visto_por_ultima_vez=datetime.now(timezone.utc),
     )
@@ -345,5 +345,5 @@ def test_log_de_renovacion_limitada():
     llamadas_limitadas = [call for call in logger.info.call_args_list if call[0][0] == "realtime_renovacion_limitada"]
     assert len(llamadas_limitadas) >= 1
     _, kwargs = llamadas_limitadas[0]
-    assert kwargs.get("uid") == "ECC9FFB45488"
+    assert kwargs.get("uid") == "ECC9FF005306"
     assert kwargs.get("motivo") == "suscripcion"

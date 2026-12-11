@@ -32,9 +32,9 @@ from src.domain.telemetria.value_objects import (
 
 
 def test_mac_address_valida():
-    mac = MacAddress("d4:8c:49:f0:35:64")
-    assert mac.valor == "D48C49F03564"
-    assert mac.formateada() == "D4:8C:49:F0:35:64"
+    mac = MacAddress("d4:8c:49:00:53:01")
+    assert mac.valor == "D48C49005301"
+    assert mac.formateada() == "D4:8C:49:00:53:01"
 
 
 def test_mac_address_invalida():

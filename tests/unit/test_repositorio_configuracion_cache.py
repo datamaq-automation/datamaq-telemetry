@@ -9,7 +9,7 @@ from src.application.services.repositorio_configuracion_dispositivo import (
 )
 from tests.helpers.esquema import crear_esquema
 
-MAC = "D4:8C:49:F0:35:A8"
+MAC = "D4:8C:49:00:53:03"
 CONFIG = ConfiguracionCalibracionDispositivo(orden_fases="S-R-T", invertido=True, polaridad_ti={"R": False})
 
 
@@ -106,7 +106,7 @@ def test_cargador_sql_lee_columnas_y_normaliza_mac():
         s.commit()
 
     cargar = crear_cargador_sql(lambda: Session(engine))
-    cfg = cargar("D48C49F035A8", 0)
+    cfg = cargar("D48C49005303", 0)
     assert cfg is not None and cfg.orden_fases == "S-R-T" and cfg.invertido is True
     assert cargar("FFFFFFFFFFFF", 0) is None
 

@@ -28,12 +28,12 @@ alcance con recepción reciente (`publico_recientemente`, `alcance_tiempo_real.p
 
 Consulta sobre `datamaq_telemetry` local, solo lectura. Es una copia de desarrollo, no producción.
 
-- `D48C49F03564` (Powermeter-3564): 14 registros, del 2026-09-01 al 2026-09-13.
-- `ECC9FFB45488` (Trafo arriba, UPP): 2 registros, 2026-09-11 19:21:40 y 2026-09-12 19:21:41.
-- `D48C49F03724` (Trafo abajo, UPP): 2 registros, 2026-09-11 19:22:23 y 2026-09-12 19:22:24.
+- `D48C49005301` (Powermeter-3564): 14 registros, del 2026-09-01 al 2026-09-13.
+- `ECC9FF005306` (Trafo arriba, UPP): 2 registros, 2026-09-11 19:21:40 y 2026-09-12 19:21:41.
+- `D48C49005304` (Trafo abajo, UPP): 2 registros, 2026-09-11 19:22:23 y 2026-09-12 19:22:24.
 
 Los cuatro registros de UPP tienen `wifi_sta.enabled = true` y `connected = true`, con IP `192.168.0.x`. El SSID es
-`TP-Link_Extender` en `ECC9FFB45488` y `D926_WINGLE_9E29` en `D48C49F03724`.
+`TP-Link_Extender` en `ECC9FF005306` y `D926_WINGLE_9E29` en `D48C49005304`.
 
 **Conclusión:** `status` llega de forma esporádica (un par de veces por día, o menos), no cada 30 o 60 s. Un dato de
 medio que dependa de `status` tiene que sobrevivir a días sin mensajes.
@@ -135,7 +135,7 @@ de `medio_visto_en`.
 - **D3 — Respuesta en 4G.** Propuesta 409 con motivo. ¿Prefiere otro código?
 - **D4 — Ahorro en el equipo.** ¿Solo servidor (propuesta) o también comandos `conf/com` para cambiar el equipo? Si es
   lo segundo, requiere autorización explícita y `MQTT_COMANDOS_HABILITADOS` en `true` en el ambiente que corresponda.
-- **D5 — Estado de UPP.** Confirmar con DevOps o con el dueño el medio actual de `ECC9FFB45488` y `D48C49F03724`. El
+- **D5 — Estado de UPP.** Confirmar con DevOps o con el dueño el medio actual de `ECC9FF005306` y `D48C49005304`. El
   repo no lo confirma: el último `status` local es de 2026-09-12.
 - **D6 — Cuándo.** Esta regla se activa con el release de telemetry a `main`, que el dueño decide, o antes en `develop`.
 

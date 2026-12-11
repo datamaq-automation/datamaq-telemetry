@@ -31,11 +31,11 @@ HORA = datetime(2026, 10, 29, 10, 0, tzinfo=timezone.utc)
 
 
 def test_uid_desde_topico_normaliza_y_rechaza_tópicos_ajenos():
-    assert uid_desde_topico("m/wifi/ECC9FFB45488/inst") == "ECC9FFB45488"
-    assert uid_desde_topico("m/wifi/ec:c9:ff:b5:7f:20/acc") == "ECC9FFB57F20"
+    assert uid_desde_topico("m/wifi/ECC9FF005306/inst") == "ECC9FF005306"
+    assert uid_desde_topico("m/wifi/ec:c9:ff:00:53:05/acc") == "ECC9FF005305"
     assert uid_desde_topico("auto24v4m/ABC/inst") is None
     assert uid_desde_topico("m/wifi/") is None
-    assert normalizar_uid("d4-8c-49-f0-37-24") == "D48C49F03724"
+    assert normalizar_uid("d4-8c-49-00-53-04") == "D48C49005304"
 
 
 def test_hora_inicio_trunca_a_la_hora_utc():
@@ -44,28 +44,28 @@ def test_hora_inicio_trunca_a_la_hora_utc():
 
 def test_acumulador_suma_por_equipo_y_hora_y_extraer_vacia():
     acum = AcumuladorConsumoHorario()
-    acum.registrar("ECC9FFB45488", 100, datetime(2026, 10, 29, 10, 1, tzinfo=timezone.utc))
-    acum.registrar("ECC9FFB45488", 50, datetime(2026, 10, 29, 10, 59, tzinfo=timezone.utc))
-    acum.registrar("ECC9FFB45488", 70, datetime(2026, 10, 29, 11, 0, tzinfo=timezone.utc))
-    acum.registrar("D48C49F03724", 10, datetime(2026, 10, 29, 10, 5, tzinfo=timezone.utc))
+    acum.registrar("ECC9FF005306", 100, datetime(2026, 10, 29, 10, 1, tzinfo=timezone.utc))
+    acum.registrar("ECC9FF005306", 50, datetime(2026, 10, 29, 10, 59, tzinfo=timezone.utc))
+    acum.registrar("ECC9FF005306", 70, datetime(2026, 10, 29, 11, 0, tzinfo=timezone.utc))
+    acum.registrar("D48C49005304", 10, datetime(2026, 10, 29, 10, 5, tzinfo=timezone.utc))
 
     datos = acum.extraer()
 
-    assert datos[("ECC9FFB45488", HORA)] == ContadorConsumo(mensajes=2, bytes_payload=150)
-    assert datos[("D48C49F03724", HORA)] == ContadorConsumo(mensajes=1, bytes_payload=10)
+    assert datos[("ECC9FF005306", HORA)] == ContadorConsumo(mensajes=2, bytes_payload=150)
+    assert datos[("D48C49005304", HORA)] == ContadorConsumo(mensajes=1, bytes_payload=10)
     assert len(datos) == 3
     assert acum.extraer() == {}
 
 
 def test_fusionar_devuelve_lo_no_persistido_sin_perder_mensajes():
     acum = AcumuladorConsumoHorario()
-    acum.registrar("ECC9FFB45488", 100, HORA)
+    acum.registrar("ECC9FF005306", 100, HORA)
     pendiente = acum.extraer()
-    acum.registrar("ECC9FFB45488", 30, HORA)
+    acum.registrar("ECC9FF005306", 30, HORA)
 
     acum.fusionar(pendiente)
 
-    assert acum.extraer()[("ECC9FFB45488", HORA)] == ContadorConsumo(mensajes=2, bytes_payload=130)
+    assert acum.extraer()[("ECC9FF005306", HORA)] == ContadorConsumo(mensajes=2, bytes_payload=130)
 
 
 def _listener_con_contador_real(monkeypatch) -> tuple[MQTTListener, list[int]]:
@@ -93,12 +93,12 @@ def test_agregado_de_una_hora_coincide_con_la_suma_de_mensajes_del_log(monkeypat
 
     with patch.object(mqtt_listener, "datetime", reloj):
         for payload in payloads:
-            listener._on_message(None, None, MagicMock(topic="m/wifi/ECC9FFB45488/inst", payload=payload))
+            listener._on_message(None, None, MagicMock(topic="m/wifi/ECC9FF005306/inst", payload=payload))
         # Un tópico ajeno al equipo se loguea pero no suma a ningún equipo.
         listener._on_message(None, None, MagicMock(topic="auto24v4m/X/inst", payload=b'{"a": 1}'))
 
     datos = listener._consumo.extraer()
-    contador = datos[("ECC9FFB45488", HORA)]
+    contador = datos[("ECC9FF005306", HORA)]
     assert contador.mensajes == len(payloads) == 4
     assert contador.bytes_payload == sum(len(p) for p in payloads)
     assert contador.bytes_payload == sum(logueados[:4])
@@ -109,7 +109,7 @@ def test_mensaje_descartado_por_tamano_no_suma(monkeypatch):
     listener, logueados = _listener_con_contador_real(monkeypatch)
     listener.settings = MagicMock(MQTT_MAX_PAYLOAD_BYTES=5)
 
-    listener._on_message(None, None, MagicMock(topic="m/wifi/ECC9FFB45488/inst", payload=b'{"demasiado": 1}'))
+    listener._on_message(None, None, MagicMock(topic="m/wifi/ECC9FF005306/inst", payload=b'{"demasiado": 1}'))
 
     assert listener._consumo.extraer() == {}
     assert logueados == []
@@ -123,25 +123,25 @@ def sesion_sqlite():
 
 
 def test_sumar_consumo_acumula_sobre_la_misma_fila(sesion_sqlite):
-    sumar_consumo(sesion_sqlite, {("ECC9FFB45488", HORA): ContadorConsumo(2, 150)})
-    sumar_consumo(sesion_sqlite, {("ECC9FFB45488", HORA): ContadorConsumo(1, 20)})
+    sumar_consumo(sesion_sqlite, {("ECC9FF005306", HORA): ContadorConsumo(2, 150)})
+    sumar_consumo(sesion_sqlite, {("ECC9FF005306", HORA): ContadorConsumo(1, 20)})
 
-    filas = consultar_consumo(sesion_sqlite, "ECC9FFB45488", HORA, datetime(2026, 10, 29, 11, tzinfo=timezone.utc))
+    filas = consultar_consumo(sesion_sqlite, "ECC9FF005306", HORA, datetime(2026, 10, 29, 11, tzinfo=timezone.utc))
 
     assert [(f.mensajes, f.bytes_payload) for f in filas] == [(3, 170)]
 
 
 def test_consulta_respeta_rango_y_normaliza_uid(sesion_sqlite):
-    sumar_consumo(sesion_sqlite, {("ECC9FFB45488", HORA): ContadorConsumo(1, 10)})
+    sumar_consumo(sesion_sqlite, {("ECC9FF005306", HORA): ContadorConsumo(1, 10)})
     repo = RepositorioConsumoMqttSqlAlchemy(sesion_sqlite)
 
     caso = ConsultarConsumoMqttUseCase(repo)
-    resp = caso.ejecutar("ec:c9:ff:b4:54:88", HORA, datetime(2026, 10, 29, 11, tzinfo=timezone.utc))
+    resp = caso.ejecutar("ec:c9:ff:00:53:06", HORA, datetime(2026, 10, 29, 11, tzinfo=timezone.utc))
     fuera = caso.ejecutar(
-        "ECC9FFB45488", datetime(2026, 10, 29, 11, tzinfo=timezone.utc), datetime(2026, 10, 29, 12, tzinfo=timezone.utc)
+        "ECC9FF005306", datetime(2026, 10, 29, 11, tzinfo=timezone.utc), datetime(2026, 10, 29, 12, tzinfo=timezone.utc)
     )
 
-    assert resp.device_uid == "ECC9FFB45488"
+    assert resp.device_uid == "ECC9FF005306"
     assert (resp.total_mensajes, resp.total_bytes_payload) == (1, 10)
     assert "No es el consumo del chip" in resp.nota
     assert fuera.horas == []
@@ -150,4 +150,4 @@ def test_consulta_respeta_rango_y_normaliza_uid(sesion_sqlite):
 def test_desde_posterior_a_hasta_se_rechaza():
     repo = MagicMock()
     with pytest.raises(ValueError):
-        ConsultarConsumoMqttUseCase(repo).ejecutar("ECC9FFB45488", HORA, HORA)
+        ConsultarConsumoMqttUseCase(repo).ejecutar("ECC9FF005306", HORA, HORA)
