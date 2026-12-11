@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -17,6 +17,7 @@ from src.domain.sgc.calibracion_ti import ChecklistVerificacionSgc
 from src.domain.sgc.entities import PuestaEnServicio
 from src.domain.sgc.value_objects import EstadoPuestaEnServicio, OrdenTrabajoSgc
 from src.infrastructure.cli.datamaq_cli import main as cli_main
+from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.fastapi.routes.sgc_router import router as sgc_router
@@ -45,6 +46,7 @@ def _crear_app_test(db: Session, rol: str = "operador", client_id: str | None = 
         claims["client_id"] = client_id
     app.dependency_overrides[get_usuario_actual] = lambda: claims
     app.dependency_overrides[resolver_planta_permitida] = lambda planta_id: planta_id
+    app.dependency_overrides[get_acceso_plantas_use_case] = lambda: MagicMock()
     return TestClient(app)
 
 
