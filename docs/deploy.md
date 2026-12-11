@@ -212,7 +212,7 @@ DEPLOY_BACKUP_DIR=/var/lib/datamaq-telemetry-backups/staging \
 unset GH_TOKEN
 ```
 
-Producción va después, con la misma secuencia, una vez hecho el release `develop` → `main` y con un tag sobre `main`.
+Producción va después, con la misma secuencia, una vez hecho el release (`release/AAAA-MM-DD` → `main`, ver `CONTRIBUTING.md`) y con un tag sobre `main`.
 
 Los dumps anteriores a este cambio conservan sus permisos: revisarlos una vez a mano.
 
