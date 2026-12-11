@@ -15,6 +15,7 @@ from src.application.use_cases.registrar_lectura_proceso import RegistrarLectura
 from src.application.use_cases.reportar_consumo_periodo import ReportarConsumoPeriodoUseCase
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.dependencies import get_usuarios_repository
+from src.infrastructure.fastapi.device_ownership import verificar_maquina_de_lectura
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.fastapi.routes.analitica_router import (
     get_consultar_analitica_planta_use_case,
@@ -75,6 +76,7 @@ class TestMultiTenantProduccionRouter:
         app.dependency_overrides[get_usuarios_repository] = lambda: mock_repo_usuarios
         app.dependency_overrides[get_variables_proceso_repository] = lambda: repo_proceso
         app.dependency_overrides[get_registrar_lectura_use_case] = lambda: RegistrarLecturaProcesoUseCase(repo_proceso)
+        app.dependency_overrides[verificar_maquina_de_lectura] = lambda: None
         return TestClient(app)
 
     def test_rol_sin_escritura_es_rechazado_con_403(self, client_produccion):

@@ -6,6 +6,7 @@ import structlog
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from src.application.dtos.produccion_dto import LecturaProcesoRequestDTO
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
 from src.domain.telemetria.exceptions import MacAddressInvalidaError, PlantaNoEncontradaError
 from src.domain.telemetria.services import debe_recibir_evento
@@ -278,3 +279,13 @@ def verificar_propiedad_evento_disponibilidad(
                 )
             except PlantaNoEncontradaError as err:
                 raise HTTPException(status_code=404, detail="evento_no_encontrado") from err
+
+
+def verificar_maquina_de_lectura(
+    dto: LecturaProcesoRequestDTO,
+    claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
+    db: Annotated[Session, Depends(get_db_session)],
+    acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
+) -> None:
+    """La máquina viaja en el cuerpo: mismas reglas de propiedad que las rutas /maquinas/{maquina_id}."""
+    verificar_propiedad_maquina(claims, db, acceso_plantas, dto.maquina_id)

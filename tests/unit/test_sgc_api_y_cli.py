@@ -18,7 +18,7 @@ from src.domain.sgc.entities import PuestaEnServicio
 from src.domain.sgc.value_objects import EstadoPuestaEnServicio, OrdenTrabajoSgc
 from src.infrastructure.cli.datamaq_cli import main as cli_main
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_usuario_actual
+from src.infrastructure.fastapi.dependencies import get_dispositivos_repository, get_usuario_actual
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.fastapi.routes.sgc_router import router as sgc_router
 from src.infrastructure.sqlalchemy.database import get_db_session
@@ -47,6 +47,9 @@ def _crear_app_test(db: Session, rol: str = "operador", client_id: str | None = 
     app.dependency_overrides[get_usuario_actual] = lambda: claims
     app.dependency_overrides[resolver_planta_permitida] = lambda planta_id: planta_id
     app.dependency_overrides[get_acceso_plantas_use_case] = lambda: MagicMock()
+    repo_dispositivos = MagicMock()
+    repo_dispositivos.obtener_por_id.return_value = MagicMock(planta_id="planta-1")
+    app.dependency_overrides[get_dispositivos_repository] = lambda: repo_dispositivos
     return TestClient(app)
 
 
