@@ -48,7 +48,7 @@ El certificado del broker es Let's Encrypt para `CN=mqtt.datamaq.com.ar`; **se r
 |---|---|---|
 | `8883` | Expuesto, TLS | **Sí, es el único** |
 | `1883` | El broker lo escucha solo en `127.0.0.1` | No |
-| `8884` | El VPS lo redirige a `8883`, pero desde afuera no llegaba nada al 2026-12-05 (causa sin confirmar; datamaq-automation/datamaq#246) | No |
+| `8884` | No: la redirección del VPS a `8883` se retiró el 2026-12-05 (datamaq-automation/0-datamaq-orquestador#248) | No |
 | `443` | No es un puerto del broker | No |
 
 El `8884` del perfil `powermeter_official` es el del broker del fabricante, no el de Datamaq.

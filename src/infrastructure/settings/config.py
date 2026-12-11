@@ -45,7 +45,7 @@ class Settings(AjustesAutomate, BaseSettings):
 
     # MQTT
     MQTT_BROKER_HOST: str = "127.0.0.1"
-    MQTT_BROKER_PORT: int = 8884
+    MQTT_BROKER_PORT: int = 8883
     MQTT_USERNAME: str = ""
     MQTT_PASSWORD: str = ""
     MQTT_CLIENT_ID: str = "datamaq-telemetry-backend"
