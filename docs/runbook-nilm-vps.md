@@ -91,7 +91,8 @@ Notas:
 
 **Cómo usa el pipeline esas credenciales.** `Settings` de telemetry lee primero las variables de entorno y después
 el `.env` del repo. Por eso la credencial de NILM va en `/etc/datamaq-nilm/nilm.env` (640, `root:datamaq`) como
-`DB_USER` y `DB_PASSWORD`, y el service la toma con `EnvironmentFile`. El `.env` de la API no se usa para el timer.
+`DB_USER` y `DB_PASSWORD`, y el service la toma con `EnvironmentFile`. Del `.env` de la API sale el resto de la
+configuración; si faltan esas dos variables, el pipeline corre con el usuario de la API sin avisar.
 **Decisión pendiente del dueño:** si se acepta que la credencial viva en `nilm.env` de la VPS, o si prefiere otro
 mecanismo. Este documento no la decide.
 
