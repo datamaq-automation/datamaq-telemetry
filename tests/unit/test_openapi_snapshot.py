@@ -23,6 +23,9 @@ def _sin_variantes_de_version(nodo: object) -> object:
     """Quita solo lo que cambia entre la versión del lock y las nuevas sin cambiar la API (#398).
 
     FastAPI 0.167 agrega `format: binary` junto a `contentMediaType` en la subida de archivos.
+
+    TEMPORAL: al actualizar `requirements.lock` a estas versiones, regenerar `specs/openapi.json` y borrar esta función,
+    `PATRON_DECIMAL_PYDANTIC` y su test.
     """
     if isinstance(nodo, list):
         return [_sin_variantes_de_version(v) for v in nodo]
