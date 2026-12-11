@@ -30,7 +30,7 @@ Este documento explica cómo usar los scripts de diagnóstico para validar si la
 **Salida:**
 
 ```
-Diagnóstico de TI para TGBT Trafo 2 (ECC9FFB57F20)
+Diagnóstico de TI para TGBT Trafo 2 (ECC9FF005305)
 Período: 2026-09-26 17:06 a 2026-09-27 17:06 (24h)
 Registros analizados: 1440
 Fases con TI: R,S
@@ -92,7 +92,7 @@ Recomendación: R,S,T (Score: 0.9876)
 {
   "dispositivo": {
     "id": "c91713f1-0621-4a33-9279-c5327a317d96",
-    "uid": "ECC9FFB57F20",
+    "uid": "ECC9FF005305",
     "ubicacion": "TGBT Trafo 2"
   },
   "propuesta": {

@@ -60,8 +60,8 @@ Archivo: `tests/unit/test_inmediatez_ws.py`.
 ```gherkin
 Dado un dispositivo 1P2W con fases_con_ti "R" registrado
 Y un payload compacto {"t":1788303000,"n":"R","v":227.7,"i":0.9,"p":147,"q":-51}
-Cuando ejecuto "m/wifi/D48C49F03564/inst"
-Entonces el publicador recibe EXACTAMENTE un evento en "m/wifi/D48C49F03564/inst"
+Cuando ejecuto "m/wifi/D48C49005301/inst"
+Entonces el publicador recibe EXACTAMENTE un evento en "m/wifi/D48C49005301/inst"
 Y ese evento es el DTO (tiene "fase_r" con voltage_V==227.7, current_A==0.9, net_active_power_W==147.0)
 Y no es el payload crudo (no contiene la clave "n" en la raíz)
 ```

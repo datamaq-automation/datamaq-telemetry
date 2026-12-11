@@ -66,7 +66,7 @@ class _RepoTelem:
 def _dispositivo_monofasico() -> Dispositivo:
     return Dispositivo(
         id="dev-mono",
-        device_uid=MacAddress("D48C49F03564"),
+        device_uid=MacAddress("D48C49005301"),
         nombre="Powermeter-Mono",
         tipo_instalacion="CONSUMO",
         fases_con_ti="R",
@@ -77,7 +77,7 @@ def _dispositivo_monofasico() -> Dispositivo:
 def _dispositivo_trifasico() -> Dispositivo:
     return Dispositivo(
         id="dev-tri",
-        device_uid=MacAddress("F8B3B7C0BF2C"),
+        device_uid=MacAddress("F8B3B7005308"),
         nombre="Powermeter-Tri",
         tipo_instalacion="CONSUMO",
         fases_con_ti="R,S,T",
@@ -140,7 +140,7 @@ def test_energyio_se_guarda_como_prioritario():
     use_case = IngestarTelemetriaUseCase(repo_disp, repo_telem)
 
     payload = {"t": 1789300338, "ae_imp": 168.94, "ae_exp": 0.01}
-    use_case.ejecutar("m/wifi/D48C49F03564/energyio", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/energyio", payload)
 
     assert len(repo_telem.energias) == 1
     acumulado, prioritario = repo_telem.energias[0]
@@ -155,7 +155,7 @@ def test_acc_se_guarda_como_respaldo_no_prioritario():
     use_case = IngestarTelemetriaUseCase(repo_disp, repo_telem)
 
     payload = {"t": 1789300338, "f": [{"n": "R", "a": 166.43}]}
-    use_case.ejecutar("m/wifi/D48C49F03564/acc", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/acc", payload)
 
     assert len(repo_telem.energias) == 1
     acumulado, prioritario = repo_telem.energias[0]
@@ -173,7 +173,7 @@ def test_acc_de_dispositivo_monofasico_ignora_fases_sin_ti_en_la_ingesta_real():
         "t": 1789300338,
         "f": [{"n": "R", "a": 166.43}, {"n": "S", "a": 1.51}, {"n": "T", "a": 0.37}],
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/acc", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/acc", payload)
 
     acumulado, _ = repo_telem.energias[0]
     assert acumulado.energia_activa_neta is not None
@@ -190,7 +190,7 @@ def test_acc_de_dispositivo_trifasico_suma_las_tres_fases_en_la_ingesta_real():
         "t": 1789300338,
         "f": [{"n": "R", "a": 166.43}, {"n": "S", "a": 1.51}, {"n": "T", "a": 0.37}],
     }
-    use_case.ejecutar("m/wifi/F8B3B7C0BF2C/acc", payload)
+    use_case.ejecutar("m/wifi/F8B3B7005308/acc", payload)
 
     acumulado, _ = repo_telem.energias[0]
     assert acumulado.energia_activa_neta is not None
@@ -206,8 +206,8 @@ def test_energyio_dentro_de_la_ventana_no_se_persiste_dos_veces():
     repo_telem = _RepoTelem()
     use_case = IngestarTelemetriaUseCase(repo_disp, repo_telem, granularidad_segundos=300)
 
-    use_case.ejecutar("m/wifi/D48C49F03564/energyio", {"t": 1789300000, "ae_imp": 100.0})
-    use_case.ejecutar("m/wifi/D48C49F03564/energyio", {"t": 1789300002, "ae_imp": 100.02})  # +2s, misma ventana
+    use_case.ejecutar("m/wifi/D48C49005301/energyio", {"t": 1789300000, "ae_imp": 100.0})
+    use_case.ejecutar("m/wifi/D48C49005301/energyio", {"t": 1789300002, "ae_imp": 100.02})  # +2s, misma ventana
 
     assert len(repo_telem.energias) == 1
     acumulado, _ = repo_telem.energias[0]
@@ -220,8 +220,8 @@ def test_energyio_fuera_de_la_ventana_se_persiste_de_nuevo():
     repo_telem = _RepoTelem()
     use_case = IngestarTelemetriaUseCase(repo_disp, repo_telem, granularidad_segundos=300)
 
-    use_case.ejecutar("m/wifi/D48C49F03564/energyio", {"t": 1789300000, "ae_imp": 100.0})
-    use_case.ejecutar("m/wifi/D48C49F03564/energyio", {"t": 1789300301, "ae_imp": 105.0})  # +301s
+    use_case.ejecutar("m/wifi/D48C49005301/energyio", {"t": 1789300000, "ae_imp": 100.0})
+    use_case.ejecutar("m/wifi/D48C49005301/energyio", {"t": 1789300301, "ae_imp": 105.0})  # +301s
 
     assert len(repo_telem.energias) == 2
 
@@ -234,8 +234,8 @@ def test_acc_y_energyio_tienen_ventanas_de_throttle_independientes():
     repo_telem = _RepoTelem()
     use_case = IngestarTelemetriaUseCase(repo_disp, repo_telem, granularidad_segundos=300)
 
-    use_case.ejecutar("m/wifi/D48C49F03564/acc", {"t": 1789300000, "f": [{"n": "R", "a": 100.0}]})
-    use_case.ejecutar("m/wifi/D48C49F03564/energyio", {"t": 1789300002, "ae_imp": 100.5})
+    use_case.ejecutar("m/wifi/D48C49005301/acc", {"t": 1789300000, "f": [{"n": "R", "a": 100.0}]})
+    use_case.ejecutar("m/wifi/D48C49005301/energyio", {"t": 1789300002, "ae_imp": 100.5})
 
     assert len(repo_telem.energias) == 2
     fuentes = {acumulado.fuente for acumulado, _ in repo_telem.energias}

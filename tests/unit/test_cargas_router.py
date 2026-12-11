@@ -42,7 +42,7 @@ from src.infrastructure.fastapi.routes.cargas_router import (
 )
 from src.infrastructure.fastapi.server import create_app
 
-MEDIDOR_ID = "d48c49f0-3564-4000-8000-000000000001"
+MEDIDOR_ID = "d48c4900-5301-4000-8000-000000000001"
 AHORA = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
 
 

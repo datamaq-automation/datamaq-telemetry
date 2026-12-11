@@ -59,8 +59,8 @@ class TestOrganizacionRepository:
         org = Organizacion(
             id="org_durax",
             nombre="Cristal Avellaneda",
-            cuit=CUIT("30-70857948-9"),
-            email_contacto=EmailContacto("energia@durax.com.ar"),
+            cuit=CUIT("30-00000015-5"),
+            email_contacto=EmailContacto("energia@cliente-alfa.example"),
             telefono_contacto="+54 11 4200-0000",
             es_cooperativa=True,
         )
@@ -72,13 +72,13 @@ class TestOrganizacionRepository:
         assert recuperada is not None
         assert recuperada.id == "org_durax"
         assert recuperada.nombre == "Cristal Avellaneda"
-        assert recuperada.cuit == CUIT("30-70857948-9")
-        assert recuperada.email_contacto == EmailContacto("energia@durax.com.ar")
+        assert recuperada.cuit == CUIT("30-00000015-5")
+        assert recuperada.email_contacto == EmailContacto("energia@cliente-alfa.example")
         assert recuperada.es_cooperativa is True
 
     def test_obtener_por_cuit(self, db_session: Session):
         repo = MySQLOrganizacionesRepository(db_session)
-        cuit = CUIT("30-70857948-9")
+        cuit = CUIT("30-00000015-5")
         org = Organizacion(id="org_1", nombre="Empresa Test", cuit=cuit)
         repo.guardar(org)
         db_session.commit()

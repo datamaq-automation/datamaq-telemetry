@@ -85,7 +85,7 @@ def test_rotar_fase_fasorial_matematica_fase_s_orden_fases_120():
 def test_parsear_instantanea_con_correccion_angular_dispositivo():
     dispositivo = Dispositivo(
         id="364",
-        device_uid=MacAddress("D4:8C:49:F0:35:A8"),
+        device_uid=MacAddress("D4:8C:49:00:53:03"),
         nombre="Planta San Martín - Trafo1",
         correccion_angular_fases="R:-60,S:60",
     )
@@ -129,7 +129,7 @@ def test_mapeo_dto_propaga_angulo_correccion_fases():
 
     dispositivo = Dispositivo(
         id="364",
-        device_uid=MacAddress("D4:8C:49:F0:35:A8"),
+        device_uid=MacAddress("D4:8C:49:00:53:03"),
         nombre="Planta San Martín - Trafo1",
         correccion_angular_fases="R:-60,S:180",
     )

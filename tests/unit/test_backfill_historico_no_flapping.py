@@ -19,7 +19,7 @@ from src.domain.telemetria.value_objects import (
 from tests.fakes.telemetria import FakeDispositivosRepo as MockDispositivosRepo
 from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
-MAC_PRO15 = "8C8C291C3FB4"
+MAC_PRO15 = "8C8C29005309"
 REGLA_900 = ReglaAlertaConectividad(timeout_segundos=900)
 
 

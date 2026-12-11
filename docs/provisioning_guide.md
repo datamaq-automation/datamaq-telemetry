@@ -35,7 +35,7 @@ Por lo tanto, **todo medidor debe configurarse así y no hay alternativa válida
 | Certificado CA | **ISRG Root X1** (Let's Encrypt) — [`isrg_root_x1.pem`](../isrg_root_x1.pem) en la raíz del repo |
 | Usuario MQTT | `datamaq_device` |
 | Contraseña MQTT | la clave de `datamaq_device`, que **no** es la de `MQTT_PASSWORD` del `.env` (esa es la de `datamaq-backend`, desde el hardening del 2026-11-03). Se entrega fuera del repo (**no se versiona**). |
-| Client ID | la MAC del equipo, mayúsculas sin separadores (ej. `D48C49F03564`) |
+| Client ID | la MAC del equipo, mayúsculas sin separadores (ej. `D48C49005301`) |
 | Keepalive Wi-Fi | `30` s |
 
 El certificado del broker es Let's Encrypt para `CN=mqtt.datamaq.com.ar`; **se renueva cada 90 días**, así que el host configurado en el medidor debe ser el dominio, nunca la IP (con IP falla la validación del nombre).
@@ -157,7 +157,7 @@ Desde el navegador en `http://192.168.4.1/home.html`:
    * **Broker Host:** `mqtt.datamaq.com.ar`
    * **Puerto:** `8883`
    * **Seguridad:** `TLS-SERVER-AUTH`
-   * **Client ID:** la MAC del equipo (ej. `D48C49F03564`)
+   * **Client ID:** la MAC del equipo (ej. `D48C49005301`)
    * **Usuario:** `datamaq_device`
    * **Contraseña:** la clave de `datamaq_device` (no la de `MQTT_PASSWORD` del `.env` de producción, que es la de `datamaq-backend`)
 3. Sección **Certificado CA MQTT:** pegar el contenido de `isrg_root_x1.pem`.
@@ -177,14 +177,14 @@ Desde el navegador en `http://192.168.4.1/home.html`:
 ./scripts/logs.sh --mqtt --device
 
 # Un equipo puntual
-./scripts/logs.sh --mqtt --device D48C49F03564
+./scripts/logs.sh --mqtt --device D48C49005301
 ```
 
 Una conexión sana se ve así:
 
 ```
 <epoch>: New connection from <IP pública del cliente> on port 8883.
-<epoch>: New client connected from <IP> as D48C49F03564 (p2, c1, k30, u'datamaq_device').
+<epoch>: New client connected from <IP> as D48C49005301 (p2, c1, k30, u'datamaq_device').
 ```
 
 ---

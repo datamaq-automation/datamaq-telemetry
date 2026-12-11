@@ -73,7 +73,7 @@ def test_base_caida_luego_recupera_sin_perdida(monkeypatch):
 
     # 1. Simular envío de 5 lecturas con BD caída
     for i in range(5):
-        topico = f"m/wifi/D48C49F0356{i}/inst"
+        topico = f"m/wifi/D48C49FF000{i}/inst"
         payload = {"potencia": 1000 + i}
         listener._procesar_mensaje(topico, payload)
 
@@ -91,7 +91,7 @@ def test_base_caida_luego_recupera_sin_perdida(monkeypatch):
     assert recuperados == 5
     assert len(listener.buffer) == 0
     assert len(mensajes_procesados_exitosamente) == 5
-    assert [p[0] for p in mensajes_procesados_exitosamente] == [f"m/wifi/D48C49F0356{i}/inst" for i in range(5)]
+    assert [p[0] for p in mensajes_procesados_exitosamente] == [f"m/wifi/D48C49FF000{i}/inst" for i in range(5)]
 
 
 def test_buffer_lleno_descarta_mas_antiguo_y_registra_descarte(monkeypatch):

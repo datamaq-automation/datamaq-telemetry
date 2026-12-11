@@ -104,11 +104,11 @@ def test_campo_con_nombre_sensible_sigue_redactado(salida):
 
 def test_un_mensaje_normal_no_se_altera(salida):
     salida.iniciar()
-    get_logger("probe").info("medidor_conectado", dispositivo="EC:C9:FF:B5:7F:20", potencia_kw=12.5)
+    get_logger("probe").info("medidor_conectado", dispositivo="EC:C9:FF:00:53:05", potencia_kw=12.5)
 
     texto = salida()
     assert "medidor_conectado" in texto
-    assert "EC:C9:FF:B5:7F:20" in texto
+    assert "EC:C9:FF:00:53:05" in texto
     assert "12.5" in texto
 
 

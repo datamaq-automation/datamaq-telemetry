@@ -63,7 +63,7 @@ def _crear_lectura_constituyentes() -> LecturaInstantanea:
     )
     return LecturaInstantanea(
         id=2,
-        dispositivo_id="D48C49F035A8",
+        dispositivo_id="D48C49005303",
         registrado_en=datetime.now(timezone.utc),
         fase_r=fase_r,
         fase_s=fase_s,
@@ -86,7 +86,7 @@ def test_diagnostico_instalacion_ti_duplicado_y_desconectado():
     diag = EvaluadorDiagnosticoInstalacionService.evaluar_diagnostico(
         lectura,
         fases_con_ti=["R", "S", "T"],
-        dispositivo_id="D48C49F035A8",
+        dispositivo_id="D48C49005303",
     )
     assert diag.estado_metrologico == EstadoMetrologicoLectura.DEGRADADO
     assert diag.fases_validas == ("S",)

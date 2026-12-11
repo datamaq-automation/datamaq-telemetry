@@ -93,7 +93,7 @@ Por directiva de arquitectura del ecosistema DataMaq:
 * **Formato del Mensaje:**
 ```json
 {
-  "topic": "m/wifi/D48C49F03564/inst",
+  "topic": "m/wifi/D48C49005301/inst",
   "data": {
     "t": 1787447872,
     "f": [
@@ -194,7 +194,7 @@ export interface TelemetriaLatestResponseDTO {
 ```
 
 ### 4.2 Endpoint `GET /api/v1/telemetria/latest/{device_id}`
-* `{device_id}` acepta polimórficamente UUID (`725dfb4c-...`) o dirección MAC (`D48C49F03564` / `d4:8c:49:f0:35:64`).
+* `{device_id}` acepta polimórficamente UUID (`725dfb4c-...`) o dirección MAC (`D48C49005301` / `d4:8c:49:00:53:01`).
 * **Ejemplo de Respuesta JSON:**
 ```json
 {

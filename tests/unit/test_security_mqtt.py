@@ -78,7 +78,7 @@ def test_listener_descarta_payload_grande(monkeypatch):
     logger_fake = _LoggerFake()
     listener = _listener(monkeypatch, settings, logger_fake)
 
-    listener._on_message(None, None, _Msg("m/wifi/D48C49F03564/inst", b"x" * 200))
+    listener._on_message(None, None, _Msg("m/wifi/D48C49005301/inst", b"x" * 200))
 
     assert any(e[0] == "mqtt_payload_descartado" for e in logger_fake.eventos)
 

@@ -242,22 +242,22 @@ class TestResolverContextoEvento:
 
     def test_pro15_inst_extrae_la_mac_del_segmento_1(self):
         # Pro15 publica pro15/{MAC}/{sub}/v1: la MAC es el segmento 1, no el subtópico (segmento 2).
-        ResolvedorDispositivoIngesta._device_cache["8C8C291C3FB4"] = _FakeDispositivoConPlanta(planta_id="planta-p")
+        ResolvedorDispositivoIngesta._device_cache["8C8C29005309"] = _FakeDispositivoConPlanta(planta_id="planta-p")
         ResolvedorDispositivoIngesta._organizacion_cache["planta-p"] = "org-p"
 
-        assert _resolver_contexto_evento("pro15/8C8C291C3FB4/inst/v1") == ("org-p", "planta-p")
+        assert _resolver_contexto_evento("pro15/8C8C29005309/inst/v1") == ("org-p", "planta-p")
 
     def test_pro15_ka_extrae_la_mac_del_segmento_1(self):
-        ResolvedorDispositivoIngesta._device_cache["8C8C291C3FB4"] = _FakeDispositivoConPlanta(planta_id="planta-p")
+        ResolvedorDispositivoIngesta._device_cache["8C8C29005309"] = _FakeDispositivoConPlanta(planta_id="planta-p")
         ResolvedorDispositivoIngesta._organizacion_cache["planta-p"] = "org-p"
 
-        assert _resolver_contexto_evento("pro15/8C8C291C3FB4/ka") == ("org-p", "planta-p")
+        assert _resolver_contexto_evento("pro15/8C8C29005309/ka") == ("org-p", "planta-p")
 
     def test_pro15_con_mac_con_separadores_se_normaliza(self):
-        ResolvedorDispositivoIngesta._device_cache["8C8C291C3FB4"] = _FakeDispositivoConPlanta(planta_id="planta-p")
+        ResolvedorDispositivoIngesta._device_cache["8C8C29005309"] = _FakeDispositivoConPlanta(planta_id="planta-p")
         ResolvedorDispositivoIngesta._organizacion_cache["planta-p"] = "org-p"
 
-        assert _resolver_contexto_evento("pro15/8C:8C:29:1C:3F:B4/inst/v1") == ("org-p", "planta-p")
+        assert _resolver_contexto_evento("pro15/8C:8C:29:00:53:09/inst/v1") == ("org-p", "planta-p")
 
     def test_pro15_sin_mac_valida_falla_cerrado(self):
         # Un subtópico no debe pasar como MAC: "inst" no es MAC y el resultado es (None, None).

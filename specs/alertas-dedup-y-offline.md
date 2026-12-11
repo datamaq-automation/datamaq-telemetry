@@ -11,7 +11,7 @@ Diagnóstico de solo lectura en producción (2026-10-11):
 - Los medidores sin datos (Durax desde las 14:10 y Hogar desde las 18:40 del 11/10) siguen `ONLINE`.
 
 **Fuera de alcance (decisión del dueño):** el texto del mensaje de acción y las alertas de los dispositivos
-desactivados (SmartPlus #1, `F8B3B7C0BBB0`).
+desactivados (SmartPlus #1, `F8B3B7005307`).
 
 ## 2. Dominio & Puertos
 

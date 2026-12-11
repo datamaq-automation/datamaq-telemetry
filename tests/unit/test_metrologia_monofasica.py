@@ -81,7 +81,7 @@ class _RepoTelem:
 def _dispositivo_monofasico() -> Dispositivo:
     return Dispositivo(
         id="dev-mono",
-        device_uid=MacAddress("D48C49F03564"),
+        device_uid=MacAddress("D48C49005301"),
         nombre="Powermeter-Mono",
         tipo_instalacion="1P2W",
         fases_con_ti="R",
@@ -150,7 +150,7 @@ def test_ingesta_compacto_raiz_n_sin_replica():
 
     payload = {"t": 1788303000, "n": "R", "v": 227.7, "i": 0.9, "p": 147, "q": -51}
 
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload)
 
     assert len(repo_telem.instantaneas) == 1
     inst = repo_telem.instantaneas[0]
@@ -183,7 +183,7 @@ def test_ingesta_monofasico_sanea_fases_sin_ti_y_anula_metricas():
         ],
     }
 
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload)
 
     assert len(repo_telem.instantaneas) == 1
     inst = repo_telem.instantaneas[0]
@@ -223,8 +223,8 @@ def test_ingesta_monofasico_no_genera_alerta_desbalance():
     }
 
     # Dos lecturas consecutivas: en trifásico el filtro de persistencia confirmaría la alerta
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload)
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload)
 
     assert not [a for a in repo_telem.alertas if a.tipo_alerta == "DESBALANCE_TENSION"]
 

@@ -12,7 +12,7 @@ from src.domain.telemetria.servicios.identificador_medidor import parsear_identi
 from src.domain.telemetria.servicios.pro15_payload import device_info_pro15_a_formato_ingesta
 from src.domain.telemetria.value_objects import MacAddress
 
-MAC = "8C8C291C3FB4"
+MAC = "8C8C29005309"
 
 
 def _repo_vacio() -> MagicMock:
@@ -97,9 +97,9 @@ def test_topico_generico_con_pro15_sigue_ignorado():
 @pytest.mark.parametrize(
     "texto, mac, medidor",
     [
-        ("8C8C291C3FB4", "8C8C291C3FB4", 0),
-        ("8C8C291C3FB4_1", "8C8C291C3FB4", 1),
-        ("8c:8c:29:1c:3f:b4_1", "8C8C291C3FB4", 1),
+        ("8C8C29005309", "8C8C29005309", 0),
+        ("8C8C29005309_1", "8C8C29005309", 1),
+        ("8c:8c:29:00:53:09_1", "8C8C29005309", 1),
     ],
 )
 def test_identificador_medidor_acepta_mac_y_medidor(texto, mac, medidor):
@@ -108,7 +108,7 @@ def test_identificador_medidor_acepta_mac_y_medidor(texto, mac, medidor):
     assert ident.medidor_id == medidor
 
 
-@pytest.mark.parametrize("texto", ["8C8C291C3FB4_x", "8C8C291C3FB4_1_2", "ZZZZ_1", "8C8C291C3FB4-1"])
+@pytest.mark.parametrize("texto", ["8C8C29005309_x", "8C8C29005309_1_2", "ZZZZ_1", "8C8C29005309-1"])
 def test_identificador_medidor_rechaza_formas_invalidas(texto):
     with pytest.raises(MacAddressInvalidaError):
         parsear_identificador_medidor(texto)
