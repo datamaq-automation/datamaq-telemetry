@@ -16,17 +16,18 @@ from src.domain.telemetria.value_objects import (
     PotenciaReactiva,
     Tension,
 )
-from src.infrastructure.sqlalchemy.models import Base, DeviceModel, FacilityModel, OrganizationModel
+from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel, OrganizationModel
 from src.infrastructure.sqlalchemy.repositories.telemetria_cqrs_repository import (
     MySQLTelemetriaReadRepository,
     MySQLTelemetriaWriteRepository,
 )
 from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
+from tests.helpers.esquema import crear_esquema
 
 
 def _crear_sesion_con_dispositivo() -> Session:
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     db = sessionmaker(bind=engine, autoflush=False, autocommit=False)()
     db.add(OrganizationModel(id="org-1", nombre="Org Test"))
     db.add(FacilityModel(id="fac-1", organization_id="org-1", name="Planta Test"))
