@@ -227,6 +227,13 @@ def test_ci_nightly_schedule_y_pytest_randomly():
     assert "publicar_step_summary.py" in contenido, "ci-nightly debe publicar en Step Summary (#398)"
 
 
+def test_ci_nightly_instala_dev_sin_restriccion_contra_el_lock():
+    """#451: con "-c requirements.lock" pip falla ("Constraints cannot have extras") y no instala nada."""
+    contenido = CI_NIGHTLY_YML.read_text(encoding="utf-8")
+    assert "grep -v '^-c ' requirements-dev.txt" in contenido
+    assert "-r requirements-dev.txt" not in contenido.split("run: |", 1)[1].split("benchmark-latencia", 1)[0]
+
+
 def test_ci_yml_sin_cache_ni_artefactos_de_actions():
     """Issue #396 (CI-3): ci.yml no debe usar actions/cache, upload-artifact ni cache: pip en setup-python."""
     contenido = CI_YML.read_text(encoding="utf-8")
