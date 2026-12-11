@@ -234,6 +234,15 @@ def test_ci_nightly_instala_dev_sin_restriccion_contra_el_lock():
     assert "-r requirements-dev.txt" not in contenido.split("run: |", 1)[1].split("benchmark-latencia", 1)[0]
 
 
+def test_ci_nightly_instala_en_un_venv_nuevo_por_corrida():
+    """#398: en el Python persistente del runner pip da por buenas las versiones viejas y no prueba las nuevas."""
+    instalacion = CI_NIGHTLY_YML.read_text(encoding="utf-8").split("run: |", 1)[1].split("- name:", 1)[0]
+    assert 'rm -rf "$VENV_DIR"' in instalacion
+    assert 'python3 -m venv "$VENV_DIR"' in instalacion
+    assert '>> "$GITHUB_PATH"' in instalacion
+    assert "--break-system-packages" not in instalacion
+
+
 def test_ci_yml_sin_cache_ni_artefactos_de_actions():
     """Issue #396 (CI-3): ci.yml no debe usar actions/cache, upload-artifact ni cache: pip en setup-python."""
     contenido = CI_YML.read_text(encoding="utf-8")
