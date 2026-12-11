@@ -7,6 +7,7 @@ from datetime import datetime
 import pyotp
 import qrcode
 import qrcode.image.svg
+from pyotp.totp import TOTP
 
 from src.domain.auth.ports import ServicioTOTPPort
 
@@ -22,7 +23,7 @@ class PyOtpService(ServicioTOTPPort):
         if not codigo_limpio:
             return False, None
         try:
-            totp = pyotp.TOTP(secreto)
+            totp = TOTP(secreto)
             ahora = datetime.now()
             timecode_actual = totp.timecode(ahora)
             for i in range(-ventana_valida, ventana_valida + 1):
@@ -38,7 +39,7 @@ class PyOtpService(ServicioTOTPPort):
         return valido
 
     def generar_uri(self, usuario: str, secreto: str, emisor: str = "DataMaq") -> str:
-        totp = pyotp.TOTP(secreto)
+        totp = TOTP(secreto)
         return totp.provisioning_uri(name=usuario, issuer_name=emisor)
 
     def generar_qr_svg(self, uri: str) -> str:
