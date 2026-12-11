@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 
 from src.domain.sge.entities import ArticuloSge, FacturaDistribuidora, RegistroCapacitacionSge
+from src.domain.sge.plan_accion import PlanAccionEnergetico
 
 
 class ParserFacturaDistribuidoraPort(ABC):
@@ -55,4 +56,23 @@ class RepositorioRegistroCapacitacionesSgePort(ABC):
     @abstractmethod
     def listar_todos(self) -> list[RegistroCapacitacionSge]:
         """Retorna todas las capacitaciones registradas para auditoría."""
+        ...
+
+
+class RepositorioPlanesAccionSgePort(ABC):
+    """Puerto para la persistencia y consulta de planes de acción energéticos (ISO 50001 §6.2)."""
+
+    @abstractmethod
+    def guardar(self, plan: PlanAccionEnergetico) -> PlanAccionEnergetico:
+        """Persiste o actualiza un plan de acción energético."""
+        ...
+
+    @abstractmethod
+    def obtener_por_id(self, plan_id: str) -> PlanAccionEnergetico | None:
+        """Obtiene un plan de acción por su identificador único."""
+        ...
+
+    @abstractmethod
+    def listar_por_planta(self, planta_id: str, estado: str | None = None) -> list[PlanAccionEnergetico]:
+        """Lista los planes de acción de una planta, filtrando opcionalmente por estado PDCA."""
         ...

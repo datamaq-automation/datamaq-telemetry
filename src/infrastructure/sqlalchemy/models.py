@@ -151,6 +151,13 @@ class TelemetryInstantaneousModel(Base):
     __table_args__ = (
         Index("idx_telemetry_inst_dev_time", "device_id", "recorded_at"),
         Index("idx_telemetry_inst_time", "recorded_at"),
+        Index(
+            "idx_telemetry_inst_covering_power",
+            "device_id",
+            "recorded_at",
+            "total_active_power",
+            "total_power_factor",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -405,6 +412,11 @@ class AuditLogModel(Base):
     # Metadatos del Cambio (Diff seguro — PROHIBIDO registrar passwords o secrets)
     metadatos: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
+    # Encadenamiento criptográfico inmutable (#349, ISO 27001 A.8.15)
+    secuencia: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    hash_anterior: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hash_registro: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+
     __table_args__ = (
         Index("idx_audit_actor_fecha", "actor_usuario_id", "registrado_en"),
         Index("idx_audit_recurso", "recurso_tipo", "recurso_id"),
@@ -494,8 +506,17 @@ from src.infrastructure.sqlalchemy.models_maquinas import (  # noqa: E402, F401 
     MachineModel,
     ScheduledStopModel,
 )
+from src.infrastructure.sqlalchemy.models_sgc import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    PuestaEnServicioModel,
+)
+from src.infrastructure.sqlalchemy.models_sge import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    PlanAccionEnergeticoModel,
+)
 from src.infrastructure.sqlalchemy.models_tokens_mcp import (  # noqa: E402, F401  # tras Base (evita ciclo)
     TokenAccesoPersonalModel,
+)
+from src.infrastructure.sqlalchemy.models_warm import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    TelemetryWarmRollupModel,
 )
 from src.infrastructure.sqlalchemy.oauth_models import (  # noqa: E402, F401  # re-export tras definir Base (evita ciclo)
     OAuthClientModel,

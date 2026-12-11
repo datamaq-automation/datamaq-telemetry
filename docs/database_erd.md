@@ -27,6 +27,7 @@ erDiagram
     DEVICES ||--o{ PRODUCCION_AUTOMATE : "FK_device_id"
     DEVICES ||--o{ TELEMETRIA_ANOMALIAS : "FK_device_id"
     DEVICES ||--o{ TELEMETRY_ENERGY : "FK_device_id"
+    DEVICES ||--o{ TELEMETRY_WARM_ROLLUPS : "FK_device_id"
     DEVICES ||--o{ TRANSICIONES_CONECTIVIDAD_AUTOMATE : "FK_device_id"
     FACILITIES ||--o{ ACTIVOS_UNIFILAR : "FK_planta_id"
     FACILITIES ||--o{ DEVICES : "FK_facility_id"
@@ -95,6 +96,9 @@ erDiagram
         string recurso_tipo
         string recurso_id
         json metadatos
+        int secuencia
+        string hash_anterior
+        string hash_registro
     }
 
     AUDITORIA_CAMBIO_CONTRASENA {
@@ -503,6 +507,37 @@ erDiagram
         datetime created_at
     }
 
+    SGC_PUESTAS_EN_SERVICIO {
+        string id PK
+        string orden_trabajo_id
+        string planta_id
+        string dispositivo_id
+        string responsable
+        datetime fecha_programada
+        string estado
+        json datos_json
+        string sha256_acta
+        datetime creada_en
+        datetime actualizada_en
+    }
+
+    SGE_PLANES_ACCION {
+        string id PK
+        string planta_id
+        string organizacion_id
+        string titulo
+        string descripcion
+        float meta_ahorro_kwh
+        string responsable
+        date fecha_inicio
+        date fecha_objetivo
+        string estado
+        json hitos_json
+        float ahorro_verificado_kwh
+        datetime creado_en
+        datetime actualizado_en
+    }
+
     TELEMETRIA_ANOMALIAS {
         bigint id PK
         string device_id FK
@@ -569,6 +604,19 @@ erDiagram
         decimal thd_i_total_porcentaje
         boolean es_dato_confiable
         datetime created_at
+    }
+
+    TELEMETRY_WARM_ROLLUPS {
+        bigint id PK
+        string device_id FK
+        string granularidad
+        datetime bucket_inicio
+        float p_avg_w
+        float p_max_w
+        float kwh_sum
+        float fp_avg
+        int muestras
+        datetime actualizado_en
     }
 
     TOKENS_ACCESO_PERSONAL {
@@ -684,6 +732,9 @@ erDiagram
 | `recurso_tipo` | `VARCHAR(50)` | - | Sí |
 | `recurso_id` | `VARCHAR(100)` | - | Sí |
 | `metadatos` | `JSON` | - | Sí |
+| `secuencia` | `INTEGER` | - | Sí |
+| `hash_anterior` | `VARCHAR(64)` | - | Sí |
+| `hash_registro` | `VARCHAR(64)` | - | Sí |
 
 **Índices:**
 - `idx_audit_actor_fecha`: (`actor_usuario_id`, `registrado_en`)
@@ -691,7 +742,9 @@ erDiagram
 - `ix_audit_logs_accion`: (`accion`)
 - `ix_audit_logs_actor_usuario_id`: (`actor_usuario_id`)
 - `ix_audit_logs_categoria`: (`categoria`)
+- `ix_audit_logs_hash_registro`: (`hash_registro`)
 - `ix_audit_logs_recurso_id`: (`recurso_id`)
+- `ix_audit_logs_secuencia`: (`secuencia`)
 
 ### Tabla `auditoria_cambio_contrasena`
 
@@ -1226,6 +1279,49 @@ erDiagram
 **Índices:**
 - `idx_scheduled_stops_machine_range`: (`machine_id`, `start_at`, `end_at`)
 
+### Tabla `sgc_puestas_en_servicio`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `orden_trabajo_id` | `VARCHAR(64)` | - | No |
+| `planta_id` | `VARCHAR(64)` | - | No |
+| `dispositivo_id` | `VARCHAR(64)` | - | No |
+| `responsable` | `VARCHAR(150)` | - | No |
+| `fecha_programada` | `DATETIME` | - | No |
+| `estado` | `VARCHAR(40)` | - | No |
+| `datos_json` | `JSON` | - | No |
+| `sha256_acta` | `VARCHAR(64)` | - | Sí |
+| `creada_en` | `DATETIME` | - | No |
+| `actualizada_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_sgc_puestas_dispositivo`: (`dispositivo_id`)
+- `idx_sgc_puestas_planta_estado`: (`planta_id`, `estado`)
+
+### Tabla `sge_planes_accion`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `planta_id` | `VARCHAR(64)` | - | No |
+| `organizacion_id` | `VARCHAR(36)` | - | No |
+| `titulo` | `VARCHAR(200)` | - | No |
+| `descripcion` | `TEXT` | - | No |
+| `meta_ahorro_kwh` | `FLOAT` | - | No |
+| `responsable` | `VARCHAR(150)` | - | No |
+| `fecha_inicio` | `DATE` | - | Sí |
+| `fecha_objetivo` | `DATE` | - | Sí |
+| `estado` | `VARCHAR(30)` | - | No |
+| `hitos_json` | `JSON` | - | No |
+| `ahorro_verificado_kwh` | `FLOAT` | - | Sí |
+| `creado_en` | `DATETIME` | - | No |
+| `actualizado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_sge_planes_org`: (`organizacion_id`)
+- `idx_sge_planes_planta_estado`: (`planta_id`, `estado`)
+
 ### Tabla `telemetria_anomalias`
 
 | Columna | Tipo SQL | Clave / Restricción | Nullable |
@@ -1310,8 +1406,28 @@ erDiagram
 | `created_at` | `DATETIME` | - | No |
 
 **Índices:**
+- `idx_telemetry_inst_covering_power`: (`device_id`, `recorded_at`, `total_active_power`, `total_power_factor`)
 - `idx_telemetry_inst_dev_time`: (`device_id`, `recorded_at`)
 - `idx_telemetry_inst_time`: (`recorded_at`)
+
+### Tabla `telemetry_warm_rollups`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | **PRIMARY KEY** | No |
+| `device_id` | `VARCHAR(36)` | FK -> `devices.id` | No |
+| `granularidad` | `VARCHAR(10)` | - | No |
+| `bucket_inicio` | `DATETIME` | - | No |
+| `p_avg_w` | `FLOAT` | - | No |
+| `p_max_w` | `FLOAT` | - | No |
+| `kwh_sum` | `FLOAT` | - | No |
+| `fp_avg` | `FLOAT` | - | Sí |
+| `muestras` | `INTEGER` | - | No |
+| `actualizado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_warm_dev_gran_time`: (`device_id`, `granularidad`, `bucket_inicio`)
+- `uq_warm_dev_gran_bucket` (UNIQUE): (`device_id`, `granularidad`, `bucket_inicio`)
 
 ### Tabla `tokens_acceso_personal`
 

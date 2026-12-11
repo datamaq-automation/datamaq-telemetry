@@ -17,7 +17,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 ALEMBIC_INI = RAIZ / "alembic.ini"
 ENV_PY = RAIZ / "alembic" / "env.py"
 REVISION_INICIAL = "209ce0774d59"
-REVISION_HEAD = "f5a6b7c8d9e0"
+REVISION_HEAD = "d9e0f1a2b3c4"
 
 TABLAS_MODELO = {
     "plans",
@@ -34,6 +34,7 @@ TABLAS_MODELO = {
     "audit_logs",
     "auditoria_configuracion_dispositivos",
     "activos_unifilar",
+    "sge_planes_accion",
 }
 
 

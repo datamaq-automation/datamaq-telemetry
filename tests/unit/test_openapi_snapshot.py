@@ -15,6 +15,36 @@ from src.infrastructure.fastapi.server import create_app
 
 RAIZ = Path(__file__).resolve().parents[2]
 SNAPSHOT_OPENAPI_PATH = RAIZ / "specs" / "openapi.json"
+# Regex con la que Pydantic 2.13 documenta un `Decimal` recibido o devuelto como texto; 2.14 ya no la publica.
+PATRON_DECIMAL_PYDANTIC = r"^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$"
+
+
+def _sin_variantes_de_version(nodo: object) -> object:
+    """Quita solo lo que cambia entre la versión del lock y las nuevas sin cambiar la API (#398).
+
+    FastAPI 0.167 agrega `format: binary` junto a `contentMediaType` en la subida de archivos.
+
+    TEMPORAL: al actualizar `requirements.lock` a estas versiones, regenerar `specs/openapi.json` y borrar esta función,
+    `PATRON_DECIMAL_PYDANTIC` y su test.
+    """
+    if isinstance(nodo, list):
+        return [_sin_variantes_de_version(v) for v in nodo]
+    if not isinstance(nodo, dict):
+        return nodo
+    limpio = {k: _sin_variantes_de_version(v) for k, v in nodo.items()}
+    if "contentMediaType" in limpio and limpio.get("format") == "binary":
+        del limpio["format"]
+    if limpio.get("pattern") == PATRON_DECIMAL_PYDANTIC:
+        del limpio["pattern"]
+    return limpio
+
+
+def test_normalizacion_quita_solo_las_variantes_conocidas():
+    archivo = {"type": "string", "contentMediaType": "application/octet-stream", "format": "binary"}
+    assert _sin_variantes_de_version(archivo) == {"type": "string", "contentMediaType": "application/octet-stream"}
+    assert _sin_variantes_de_version([{"type": "string", "pattern": PATRON_DECIMAL_PYDANTIC}]) == [{"type": "string"}]
+    otros = {"format": "binary", "pattern": "^[a-z]+$"}
+    assert _sin_variantes_de_version(otros) == otros
 
 
 def test_openapi_snapshot_coincide_con_app_actual():
@@ -31,6 +61,8 @@ def test_openapi_snapshot_coincide_con_app_actual():
     app = create_app()
     actual_data = json.loads(json.dumps(app.openapi()))
 
+    snapshot_data = _sin_variantes_de_version(snapshot_data)
+    actual_data = _sin_variantes_de_version(actual_data)
     resultado = comparar_esquemas_openapi(snapshot_data, actual_data)
 
     mensaje_error = ""

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from scripts.archivar_particiones_frias import archivar_particion
@@ -86,11 +87,6 @@ def test_mysql_convert_tz_y_bucketizacion_unix_timestamp(mysql_session: Session)
             fuente="energyio",
         )
     )
-    por_dia = repo.listar_ultimos_acumulados_por_periodo(
-        dev_id, desde=t0 - timedelta(days=1), granularidad="day", zona="America/Argentina/Buenos_Aires"
-    )
-    assert len(por_dia) == 1
-
     mysql_session.add(
         TelemetryInstantaneousModel(
             device_id=dev_id, recorded_at=t0, total_active_power=Decimal("1500.00"), es_dato_confiable=True
@@ -102,6 +98,19 @@ def test_mysql_convert_tz_y_bucketizacion_unix_timestamp(mysql_session: Session)
         [dev_id], t0 - timedelta(minutes=5), t0 + timedelta(minutes=5), bucket_segundos=300
     )
     assert buckets == [1500.0]
+
+    if (
+        mysql_session.execute(text("SELECT CONVERT_TZ(NOW(), 'UTC', 'America/Argentina/Buenos_Aires')")).scalar()
+        is None
+    ):
+        pytest.skip(
+            "Tablas de zona horaria de MySQL no cargadas (mysql_tzinfo_to_sql); omitiendo prueba de CONVERT_TZ (#387)."
+        )
+
+    por_dia = repo.listar_ultimos_acumulados_por_periodo(
+        dev_id, desde=t0 - timedelta(days=1), granularidad="day", zona="America/Argentina/Buenos_Aires"
+    )
+    assert len(por_dia) == 1
 
 
 @pytest.mark.mysql
