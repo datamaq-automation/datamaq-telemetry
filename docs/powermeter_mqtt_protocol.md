@@ -19,7 +19,7 @@ Este documento detalla el protocolo de comunicación MQTT implementado por los m
 └─────────────────────────┘              └─────────────────────────┘
 ```
 
-* **Client ID:** Identificador único basado en la dirección MAC del ESP32 en mayúsculas sin separadores (ej: `D48C49F03564`).
+* **Client ID:** Identificador único basado en la dirección MAC del ESP32 en mayúsculas sin separadores (ej: `D48C49005301`).
 * **QoS por defecto:** `1` (At least once).
 * **Keepalive:** `30` segundos (vía Wi-Fi) / `60` segundos (vía Móvil/4G).
 * **Clean Session:** `true`.
@@ -133,7 +133,7 @@ El backend procesa de forma transparente dos estructuras de payload:
     "dbm": -58,
     "ssid": "Planta_Industrial_1",
     "ip": "192.168.1.150",
-    "mac": "D4:8C:49:F0:35:64"
+    "mac": "D4:8C:49:00:53:01"
   },
   "device_info": {
     "serial_number": "377",

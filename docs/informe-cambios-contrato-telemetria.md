@@ -163,7 +163,7 @@ tipado; sí conviene revisar cualquier `.toFixed()` o formateo que asuma número
 
 ## 6. Antes y después, con datos reales
 
-Medidor `D48C49F03564`, lectura del `2026-09-01 23:20 UTC`.
+Medidor `D48C49005301`, lectura del `2026-09-01 23:20 UTC`.
 
 **Antes:**
 

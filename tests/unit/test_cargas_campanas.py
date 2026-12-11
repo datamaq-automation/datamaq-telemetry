@@ -30,7 +30,7 @@ from tests.fakes.cargas import FakeCampanasRepo as MockCampanasRepo
 from tests.fakes.cargas import FakeCargasRepo as MockCargasRepo
 from tests.helpers.automate import MEDIDOR_CASA
 
-UID = "D48C49F03564"
+UID = "D48C49005301"
 AHORA = datetime(2026, 9, 4, 15, 0, tzinfo=timezone.utc)
 
 

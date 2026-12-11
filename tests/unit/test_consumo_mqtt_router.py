@@ -22,7 +22,7 @@ HORA_2 = datetime(2026, 10, 29, 11, 0, tzinfo=timezone.utc)
 def mock_use_case():
     uc = MagicMock()
     uc.ejecutar.return_value = ConsumoMqttResponseDTO(
-        device_uid="ECC9FFB45488",
+        device_uid="ECC9FF005306",
         desde=HORA_1,
         hasta=datetime(2026, 10, 29, 12, 0, tzinfo=timezone.utc),
         total_mensajes=3,
@@ -45,7 +45,7 @@ def test_consultar_consumo_mqtt_superadmin_exitoso(mock_use_case):
     response = client.get(
         "/api/v1/telemetria/consumo-mqtt",
         params={
-            "device_uid": "ECC9FFB45488",
+            "device_uid": "ECC9FF005306",
             "desde": "2026-10-29T10:00:00Z",
             "hasta": "2026-10-29T12:00:00Z",
         },
@@ -53,7 +53,7 @@ def test_consultar_consumo_mqtt_superadmin_exitoso(mock_use_case):
 
     assert response.status_code == 200
     data = response.json()
-    assert data["device_uid"] == "ECC9FFB45488"
+    assert data["device_uid"] == "ECC9FF005306"
     assert data["total_mensajes"] == 3
     assert data["total_bytes_payload"] == 180
     assert len(data["horas"]) == 2
@@ -69,7 +69,7 @@ def test_consultar_consumo_mqtt_requiere_superadmin_rechaza_operador():
     response = client.get(
         "/api/v1/telemetria/consumo-mqtt",
         params={
-            "device_uid": "ECC9FFB45488",
+            "device_uid": "ECC9FF005306",
             "desde": "2026-10-29T10:00:00Z",
             "hasta": "2026-10-29T12:00:00Z",
         },
@@ -88,7 +88,7 @@ def test_consultar_consumo_mqtt_desde_mayor_o_igual_a_hasta_devuelve_400():
     response = client.get(
         "/api/v1/telemetria/consumo-mqtt",
         params={
-            "device_uid": "ECC9FFB45488",
+            "device_uid": "ECC9FF005306",
             "desde": "2026-10-29T12:00:00Z",
             "hasta": "2026-10-29T10:00:00Z",
         },

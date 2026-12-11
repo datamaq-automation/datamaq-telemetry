@@ -28,8 +28,8 @@ class TestOrganizacionAggregate:
     """Pruebas del agregado Organizacion."""
 
     def test_creacion_exitosa(self):
-        cuit = CUIT("30-70857948-9")
-        email = EmailContacto("admin@durax.com.ar")
+        cuit = CUIT("30-00000015-5")
+        email = EmailContacto("admin@cliente-alfa.example")
         org = Organizacion(
             id="org_1",
             nombre="Cristal Avellaneda",

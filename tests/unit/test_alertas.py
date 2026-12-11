@@ -167,7 +167,7 @@ def test_resolver_alerta_con_publicador_y_repo_dispositivos():
 
     # Mock un dispositivo que devuelve un device_uid
     dispositivo_mock = MagicMock()
-    dispositivo_mock.device_uid.valor = "ECC9FFB45488"
+    dispositivo_mock.device_uid.valor = "ECC9FF005306"
     repo_dispositivos_mock.obtener_por_id.return_value = dispositivo_mock
 
     use_case = GestionarAlertasUseCase(repo_telem, publicador=publicador_mock, repo_dispositivos=repo_dispositivos_mock)
@@ -192,7 +192,7 @@ def test_resolver_alerta_con_publicador_y_repo_dispositivos():
     assert resuelta_dto.esta_resuelta is True
     publicador_mock.publicar_telemetria_en_vivo.assert_called_once()
     call_args = publicador_mock.publicar_telemetria_en_vivo.call_args
-    assert "m/wifi/ECC9FFB45488/alertas" in str(call_args)
+    assert "m/wifi/ECC9FF005306/alertas" in str(call_args)
 
 
 def test_listar_alertas_filtro_planta_aislamiento_entre_plantas():

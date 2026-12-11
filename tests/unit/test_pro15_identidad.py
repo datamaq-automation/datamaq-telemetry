@@ -10,7 +10,7 @@ from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorD
 from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
 from src.domain.telemetria.value_objects import MacAddress
 
-MAC = "8C8C291C3FB4"
+MAC = "8C8C29005309"
 AHORA = datetime(2026, 11, 3, 12, 0, tzinfo=timezone.utc)
 
 

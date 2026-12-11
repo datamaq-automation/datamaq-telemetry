@@ -1,8 +1,8 @@
 """src/domain/telemetria/servicios/identificador_medidor.py — identificador de medidor en las rutas.
 
 Formas aceptadas para un dispositivo buscado por MAC:
-- ``8C8C291C3FB4``    → MAC, medidor 0 (equipos de un solo medidor).
-- ``8C8C291C3FB4_1``  → MAC + medidor 1 (Pro15 con varios medidores).
+- ``8C8C29005309``    → MAC, medidor 0 (equipos de un solo medidor).
+- ``8C8C29005309_1``  → MAC + medidor 1 (Pro15 con varios medidores).
 
 Se usa "_" y no "-" porque MacAddress normaliza y quita los "-" como separadores (un "-1" se confundiría
 con una MAC mal escrita). Los ids internos (UUID) se buscan antes por id y no pasan por acá.

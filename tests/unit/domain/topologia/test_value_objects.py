@@ -42,9 +42,9 @@ class TestCUIT:
         # 3 0 7 0 8 5 7 9 4 8
         # 5 4 3 2 7 6 5 4 3 2
         # 15 + 0 + 21 + 0 + 56 + 30 + 35 + 36 + 12 + 16 = 221
-        # 221 % 11 = 1 -> DV = 9 -> 30-70857948-9
-        cuit = CUIT("30-70857948-9")
-        assert cuit.valor == "30708579489"
+        # 221 % 11 = 1 -> DV = 9 -> 30-00000015-5
+        cuit = CUIT("30-00000015-5")
+        assert cuit.valor == "30000000155"
 
     def test_cuit_largo_invalido(self):
         with pytest.raises(CuitInvalidoError, match="exactamente 11 dígitos"):
@@ -61,7 +61,7 @@ class TestCUIT:
     def test_cuit_es_inmutable(self):
         cuit = CUIT("20123456786")
         with pytest.raises(AttributeError):
-            cuit.valor = "30708579489"  # type: ignore
+            cuit.valor = "30000000155"  # type: ignore
 
 
 class TestEmailContacto:

@@ -120,7 +120,7 @@ def _homoglifos(texto):
     Una passphrase WPA2 se deriva de sus bytes: un homóglifo (p. ej. GREEK CAPITAL LETTER MU,
     U+039C, en lugar de la `M` ASCII) produce un PSK distinto y la asociación falla en silencio,
     sin ninguna pista visual. Es exactamente lo que dejó fuera de línea al medidor
-    `D48C49F03564` (ver la documentación operativa, en repo privado).
+    `D48C49005301` (ver la documentación operativa, en repo privado).
     """
     return [(i, unicodedata.name(c, "?"), hex(ord(c))) for i, c in enumerate(texto) if not c.isascii()]
 

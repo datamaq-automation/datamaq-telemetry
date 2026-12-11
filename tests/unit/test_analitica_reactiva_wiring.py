@@ -53,7 +53,7 @@ def _lectura_fp_bajo() -> LecturaInstantanea:
 def _dispositivo_monofasico_exento() -> Dispositivo:
     return Dispositivo(
         id="dev-mono",
-        device_uid=MacAddress("D48C49F03564"),
+        device_uid=MacAddress("D48C49005301"),
         nombre="Powermeter-Mono",
         categoria_tarifaria="T1-R",
         penalizacion_reactiva_aplica=False,

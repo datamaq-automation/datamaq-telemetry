@@ -488,7 +488,7 @@ def test_procesador_alertas_ingesta_tis_en_misma_fase():
     ahora = datetime.now(timezone.utc)
     dispositivo = Dispositivo(
         id="dev-constituyentes-1",
-        device_uid=MacAddress("D4:8C:49:F0:35:A8"),
+        device_uid=MacAddress("D4:8C:49:00:53:03"),
         nombre="Sala Trafo 1",
         tipo_instalacion="CONSUMO",
         fases_con_ti="R,S",
@@ -527,7 +527,7 @@ def test_procesador_alertas_ingesta_tis_en_misma_fase():
     # Muestra 1: registrar en ventana de persistencia
     ProcesadorAlertasIngesta.procesar_alertas(
         dispositivo=dispositivo,
-        mac_raw="D4:8C:49:F0:35:A8",
+        mac_raw="D4:8C:49:00:53:03",
         lectura=lectura_misma_fase,
         recorded_at=ahora,
         repo_telemetria=repo_mock,
@@ -539,7 +539,7 @@ def test_procesador_alertas_ingesta_tis_en_misma_fase():
     ahora_2 = ahora + timedelta(seconds=4)
     ProcesadorAlertasIngesta.procesar_alertas(
         dispositivo=dispositivo,
-        mac_raw="D4:8C:49:F0:35:A8",
+        mac_raw="D4:8C:49:00:53:03",
         lectura=lectura_misma_fase,
         recorded_at=ahora_2,
         repo_telemetria=repo_mock,
@@ -584,7 +584,7 @@ def test_procesador_alertas_ingesta_tis_en_misma_fase():
 
     ProcesadorAlertasIngesta.procesar_alertas(
         dispositivo=dispositivo,
-        mac_raw="D4:8C:49:F0:35:A8",
+        mac_raw="D4:8C:49:00:53:03",
         lectura=lectura_corregida,
         recorded_at=ahora,
         repo_telemetria=repo_mock,

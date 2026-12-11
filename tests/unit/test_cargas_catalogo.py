@@ -23,8 +23,8 @@ from src.domain.cargas.value_objects import (
     PatronOperacion,
 )
 
-MEDIDOR_CASA = "d48c49f0-3564-4000-8000-000000000001"
-OTRO_MEDIDOR = "d48c49f0-3564-4000-8000-000000000002"
+MEDIDOR_CASA = "d48c4900-5301-4000-8000-000000000001"
+OTRO_MEDIDOR = "d48c4900-5301-4000-8000-000000000002"
 
 
 class MockCargasRepo(RepositorioCargasPort):

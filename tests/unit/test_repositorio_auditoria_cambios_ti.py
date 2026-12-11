@@ -23,7 +23,7 @@ def db() -> Session:
     session.add(
         DeviceModel(
             id=DEVICE_ID,
-            device_uid="EC:C9:FF:B5:7F:20",
+            device_uid="EC:C9:FF:00:53:05",
             name="Powermeter 369",
             tag_location="TGBT Trafo 2",
             ct_phase_angle_offsets="R:-60,S:0",

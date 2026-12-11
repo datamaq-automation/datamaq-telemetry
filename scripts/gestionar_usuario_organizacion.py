@@ -25,7 +25,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Gestión e inspección de asignación de usuarios a organizaciones y plantas."
     )
-    parser.add_argument("--usuario", required=True, help="Email o nombre de usuario (ej: marcelosoruco22@gmail.com)")
+    parser.add_argument("--usuario", required=True, help="Email o nombre de usuario (ej: usuario@example.com)")
     parser.add_argument(
         "--org-id", help="UUID de la organización a vincular (ej: 20857cb6-eff2-4bd4-8cb9-36e4c63bcee3)"
     )
