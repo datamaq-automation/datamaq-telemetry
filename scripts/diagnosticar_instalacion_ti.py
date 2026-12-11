@@ -12,7 +12,7 @@ Uso:
   .venv/bin/python scripts/diagnosticar_instalacion_ti.py --simular --ir 286.6 --is 286.5 --fpr 0.02 --fps 0.85 --fases R,S
 
   # Modo Conectado a Base de Datos (Inspección de últimas lecturas):
-  .venv/bin/python scripts/diagnosticar_instalacion_ti.py --mac D48C49F035A8 --muestras 5
+  .venv/bin/python scripts/diagnosticar_instalacion_ti.py --mac D48C49005303 --muestras 5
 """
 
 from __future__ import annotations
@@ -335,7 +335,7 @@ def main() -> int:
         description="Auditoría metrológica y diagnóstico de instalación de Transformadores de Corriente (TIs)"
     )
     parser.add_argument("--simular", action="store_true", help="Ejecutar en modo simulación con parámetros de terminal")
-    parser.add_argument("--mac", type=str, help="Dirección MAC del medidor (ej. D48C49F035A8)")
+    parser.add_argument("--mac", type=str, help="Dirección MAC del medidor (ej. D48C49005303)")
     parser.add_argument("--dispositivo-id", type=str, help="UUID del dispositivo")
     parser.add_argument("--fases", type=str, default="R,S,T", help="Fases equipadas con TI (ej. R,S o R,S,T)")
     parser.add_argument("--tipo-instalacion", type=str, default="CONSUMO", choices=["CONSUMO", "GENERACION_FV"])

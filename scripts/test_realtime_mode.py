@@ -42,8 +42,8 @@ def main() -> None:
     parser.add_argument(
         "--device-uid",
         "-d",
-        default="D48C49F03564",
-        help="UID o MAC del medidor (default: D48C49F03564)",
+        default="D48C49005301",
+        help="UID o MAC del medidor (default: D48C49005301)",
     )
     parser.add_argument(
         "--action",
