@@ -21,8 +21,8 @@ from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.fastapi.routes.sgc_router import router as sgc_router
 from src.infrastructure.sqlalchemy.database import get_db_session
-from src.infrastructure.sqlalchemy.models import Base
 from src.infrastructure.sqlalchemy.repositories.sgc_puestas_repository import MySQLPuestasEnServicioRepository
+from tests.helpers.esquema import crear_esquema
 
 
 def _crear_sesion_sqlite() -> Session:
@@ -31,7 +31,7 @@ def _crear_sesion_sqlite() -> Session:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine)
+    crear_esquema(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     return factory()
 
