@@ -56,6 +56,6 @@ ver `LICENSE`). Al contribuir, aceptás que tu aporte se distribuya bajo esa lic
 No se pide un CLA. Cada commit lleva la línea `Signed-off-by`, que certifica el
 [Developer Certificate of Origin 1.1](https://developercertificate.org/): que escribiste el cambio, o que tenés
 derecho a aportarlo, bajo la licencia del proyecto. Se agrega con `git commit -s`, y el nombre y el email tienen que
-coincidir con los del autor del commit. El CI rechaza los commits sin `Signed-off-by` (CI-8).
+coincidir con los del autor del commit. Todavía no hay un control automático en CI.
 
-La marca "DataMaq" y su logo no están cubiertos por la licencia: ver `TRADEMARKS.md`.
+La marca, los contenidos y los datos no están cubiertos por la licencia: ver `README.md` y `TRADEMARKS.md`.

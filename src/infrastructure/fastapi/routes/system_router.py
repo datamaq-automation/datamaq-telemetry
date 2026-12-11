@@ -250,15 +250,19 @@ def health_build(
     """Retorna información de la versión construida.
 
     Público / Anónimo: expone version semántica ('1.0.0') y status ('ok').
-    Autorizado (JWT o X-Observability-Token): expone además commit y rama.
+    Autorizado (JWT o X-Observability-Token): expone además commit y rama, y el enlace al código apunta a ese commit.
     """
     if not verificar_observador_autorizado(request, settings, repo_tokens, repo_usuarios):
-        return BuildInfoResponseDTO(version="1.0.0", status="ok")
+        return BuildInfoResponseDTO(version="1.0.0", status="ok", codigo_fuente=settings.CODIGO_FUENTE_URL)
 
     info = _leer_build_info(settings.ruta_build_info)
+    enlace = settings.CODIGO_FUENTE_URL
+    if info["commit"] != VALOR_BUILD_DESCONOCIDO:
+        enlace = f"{enlace.rstrip('/')}/tree/{info['commit']}"
     return BuildInfoResponseDTO(
         version="1.0.0",
         status="ok",
+        codigo_fuente=enlace,
         commit=info["commit"],
         rama=info["rama"],
     )
