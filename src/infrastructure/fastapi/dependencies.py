@@ -153,7 +153,7 @@ def get_rate_limiter() -> RateLimiterService:
 
 def get_telemetria_use_case(
     db: Annotated[Session, Depends(get_db_session)],
-    settings: Annotated[Settings, Depends(get_settings_dep)] | None = None,
+    settings: Annotated[Settings | None, Depends(get_settings_dep)] = None,
 ) -> ConsultarTelemetriaUseCase:
     return ConsultarTelemetriaUseCase(
         MySQLTelemetriaRepository(db),
