@@ -39,12 +39,20 @@ jobs:
           python-version: '3.12'
 
       - name: Instalar desde requirements.txt y requirements-dev.txt con pytest-randomly (#398, #384)
-        # --break-system-packages requerido por PEP 668 en el Python administrado por uv en el runner autoalojado.
+        # Venv nuevo y descartable: en el Python persistente del runner pip da por buenas las versiones ya instaladas.
         run: |
-          python -m pip install --break-system-packages --upgrade pip setuptools
+          # El gauntlet prefiere un .venv del workspace; con uno presente no se probarían las dependencias frescas.
+          if [ -e .venv ]; then echo "ERROR: hay un .venv en el workspace del runner."; exit 1; fi
+          VENV_DIR="$RUNNER_TEMP/nightly-venv"
+          rm -rf "$VENV_DIR"
+          python3 -m venv "$VENV_DIR"
+          "$VENV_DIR/bin/python" -m pip install --upgrade pip setuptools
           # Sin la línea "-c requirements.lock": pip no admite extras en las restricciones y fijaría versiones del lock.
           grep -v '^-c ' requirements-dev.txt > "$RUNNER_TEMP/requirements-dev-frescas.txt"
-          python -m pip install --break-system-packages -r requirements.txt -r "$RUNNER_TEMP/requirements-dev-frescas.txt" pytest-randomly
+          "$VENV_DIR/bin/python" -m pip install -r requirements.txt -r "$RUNNER_TEMP/requirements-dev-frescas.txt" pytest-randomly
+          "$VENV_DIR/bin/python" -m pip freeze
+          echo "$VENV_DIR/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$VENV_DIR" >> "$GITHUB_ENV"
 
       - name: Correr gauntlet unificado (scripts/gauntlet.sh, #378, #383, #398)
         run: bash scripts/gauntlet.sh
