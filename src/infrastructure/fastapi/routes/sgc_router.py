@@ -17,8 +17,9 @@ from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPl
 from src.application.use_cases.gestionar_puesta_en_servicio import GestionarPuestaEnServicioUseCase
 from src.domain.auth.rbac import POLITICA_ESCRITURA, POLITICA_SUPERADMIN, evaluar_acceso
 from src.domain.sgc.exceptions import DominioSgcException, HomologacionBloqueadaError, PuestaEnServicioInvalidaError
+from src.domain.telemetria.ports import RepositorioDispositivosPort
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_usuario_actual
+from src.infrastructure.fastapi.dependencies import get_dispositivos_repository, get_usuario_actual
 from src.infrastructure.fastapi.dependencies_sgc import get_sgc_use_case
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.pdf.generador_acta_sgc import generar_pdf_acta_homologacion
@@ -53,6 +54,16 @@ def _exigir_acceso_puesta(
 _ACCESO_PUESTA = [Depends(_exigir_acceso_puesta)]
 
 
+def _exigir_dispositivo_de_planta(
+    planta_id_resuelto: Annotated[str, Depends(resolver_planta_permitida)],
+    body: CrearPuestaEnServicioRequestDTO,
+    repo: Annotated[RepositorioDispositivosPort, Depends(get_dispositivos_repository)],
+) -> None:
+    dispositivo = repo.obtener_por_id(body.dispositivo_id)
+    if dispositivo is None or dispositivo.planta_id != planta_id_resuelto:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="dispositivo_no_encontrado")
+
+
 def _actor_desde_claims(claims: dict[str, Any]) -> str:
     return str(claims.get("email") or claims.get("sub") or "sistema")
 
@@ -84,6 +95,7 @@ def listar_puestas_en_servicio(
     "/plantas/{planta_id}/puestas",
     response_model=PuestaEnServicioResponseDTO,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(_exigir_permiso_sgc), Depends(_exigir_dispositivo_de_planta)],
 )
 def crear_puesta_en_servicio(
     planta_id_resuelto: Annotated[str, Depends(resolver_planta_permitida)],
