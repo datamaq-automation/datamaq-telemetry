@@ -29,6 +29,7 @@ from src.application.use_cases.gestionar_disponibilidad import (
 from src.application.use_cases.ingesta.capturador_campana import (
     CapturadorCampanaIngesta,
 )
+from src.application.use_cases.ingesta.casillero_persistencia import abre_casillero_nuevo
 from src.application.use_cases.ingesta.procesador_alertas_ingesta import (
     ProcesadorAlertasIngesta,
 )
@@ -207,6 +208,11 @@ class IngestarTelemetriaUseCase:
         self.procesador_instantaneas = ProcesadorLecturasInstantaneas()
         self._harmonics = IngestarHarmonicsThdUseCase(repo_telemetria, granularidad_segundos, logger)
 
+    def _es_casillero_nuevo(self, clave: str, recorded_at: datetime) -> bool:
+        with self._lock:
+            ultima = self._ultimas_persistencias.get(clave)
+        return abre_casillero_nuevo(ultima, recorded_at, self.granularidad_segundos)
+
     def _parse_timestamp(self, ts_val: Any) -> datetime:
         return TelemetriaPayloadParser.parse_timestamp(ts_val)
 
@@ -363,13 +369,7 @@ class IngestarTelemetriaUseCase:
             logger=self.logger,
         )
 
-        debe_persistir = True
-        if self.granularidad_segundos > 0:
-            with self._lock:
-                ultima = self._ultimas_persistencias.get(dispositivo.id)
-                if ultima is not None and (recorded_at - ultima).total_seconds() < self.granularidad_segundos:
-                    debe_persistir = False
-
+        debe_persistir = self._es_casillero_nuevo(dispositivo.id, recorded_at)
         if debe_persistir:
             self.repo_telemetria.guardar_instantanea(lectura)
             with self._lock:
@@ -419,13 +419,8 @@ class IngestarTelemetriaUseCase:
         # llega primero en la ventana "gana el turno" y descarta al otro aunque
         # sea el prioritario (D1) el que quedó afuera — la prioridad la resuelve
         # guardar_energia en el momento en que SÍ llega a persistir, no acá.
-        debe_persistir = True
         clave_throttle = f"{dispositivo.id}:energia:{fuente}"
-        if self.granularidad_segundos > 0:
-            with self._lock:
-                ultima = self._ultimas_persistencias.get(clave_throttle)
-                if ultima is not None and (recorded_at - ultima).total_seconds() < self.granularidad_segundos:
-                    debe_persistir = False
+        debe_persistir = self._es_casillero_nuevo(clave_throttle, recorded_at)
 
         if debe_persistir:
             # D1: energyio (registro total del equipo) prioriza sobre acc (suma de
