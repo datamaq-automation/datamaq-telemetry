@@ -95,7 +95,9 @@ def test_dry_run_no_modifica_bd(db_session: Session):
     assert res["guardados"] == 0
 
     # Precedencia estricta: dry_run=True con forzar=True no debe persistir
-    res_conflicto = ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=True, forzar=True, session=db_session)
+    res_conflicto = ejecutar_migracion(
+        data_dir="tests/fixtures/data_sintetica", dry_run=True, forzar=True, session=db_session
+    )
     assert res_conflicto["guardados"] == 0
 
     assert db_session.query(OrganizationModel).count() == 0
@@ -133,7 +135,9 @@ def test_verificador_paridad_detecta_paridad_total(db_session: Session):
     from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
     ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=False, forzar=True, session=db_session)
-    sembrar_activos_unifilar(db_session, YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"), dry_run=False)
+    sembrar_activos_unifilar(
+        db_session, YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"), dry_run=False
+    )
 
     es_par, discrepancias = verificar_paridad(data_dir="tests/fixtures/data_sintetica", session=db_session)
     assert es_par is True
@@ -146,7 +150,9 @@ def test_verificador_paridad_detecta_discrepancia_intencional(db_session: Sessio
     from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
     ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=False, forzar=True, session=db_session)
-    sembrar_activos_unifilar(db_session, YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"), dry_run=False)
+    sembrar_activos_unifilar(
+        db_session, YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"), dry_run=False
+    )
 
     # Introducir discrepancia intencional
     primera_org = db_session.query(OrganizationModel).first()
