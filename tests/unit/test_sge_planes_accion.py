@@ -18,7 +18,7 @@ from src.domain.sge.exceptions import (
 from src.domain.sge.plan_accion import HitoPlanAccion, PlanAccionEnergetico
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_usuarios_repository
+from src.infrastructure.fastapi.dependencies import get_organizaciones_repository, get_usuarios_repository
 from src.infrastructure.fastapi.dependencies_sge import get_planes_accion_sge_repository
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import get_settings
@@ -26,9 +26,9 @@ from src.infrastructure.sqlalchemy.repositories.planes_accion_sge_repository imp
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 from tests.helpers.esquema import crear_esquema
 
-PLANTA_DURAX_ID = "c64fd625-0037-4caa-b68a-800e8e0ee548"
-ORG_DURAX_ID = "cf82b4be-0798-4beb-8978-2a27612d5761"
-PLANTA_UPP_ID = "4f68f653-a604-4834-8154-31f938248572"
+PLANTA_DURAX_ID = "22222222-2222-4222-8222-222222222221"
+ORG_DURAX_ID = "11111111-1111-4111-8111-111111111111"
+PLANTA_UPP_ID = "44444444-4444-4444-8444-444444444441"
 
 
 def _crear_token(rol: str, organizacion_id: str = ORG_DURAX_ID) -> str:
@@ -141,8 +141,10 @@ def client_sge_planes():
 
     repo_accesos = MagicMock()
     repo_accesos.listar_por_usuario.return_value = []
+    repo_yaml = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
+    app.dependency_overrides[get_organizaciones_repository] = lambda: repo_yaml
     app.dependency_overrides[get_acceso_plantas_use_case] = lambda: GestionarAccesoPlantasUseCase(
-        repo_accesos, YamlOrganizacionesRepository()
+        repo_accesos, repo_yaml
     )
 
     def _override_repo():
