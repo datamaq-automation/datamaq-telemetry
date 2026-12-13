@@ -47,3 +47,15 @@ Decisión completa: `decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-me
 - Tests unitarios con cobertura ≥ 85 % y tests de integración en verde.
 - Los `__init__.py` de `src/` y `tests/` quedan en 0 bytes.
 - Imports absolutos (`from src....`), nunca relativos.
+
+## Licencia y Developer Certificate of Origin (DCO)
+
+El código se publica bajo la licencia **GNU Affero General Public License v3.0 o posterior** (`AGPL-3.0-or-later`,
+ver `LICENSE`). Al contribuir, aceptás que tu aporte se distribuya bajo esa licencia.
+
+No se pide un CLA. Cada commit lleva la línea `Signed-off-by`, que certifica el
+[Developer Certificate of Origin 1.1](https://developercertificate.org/): que escribiste el cambio, o que tenés
+derecho a aportarlo, bajo la licencia del proyecto. Se agrega con `git commit -s`, y el nombre y el email tienen que
+coincidir con los del autor del commit. Todavía no hay un control automático en CI.
+
+La marca, los contenidos y los datos no están cubiertos por la licencia: ver `README.md` y `TRADEMARKS.md`.

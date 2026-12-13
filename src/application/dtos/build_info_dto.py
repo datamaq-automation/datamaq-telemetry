@@ -8,5 +8,6 @@ class BuildInfoResponseDTO(BaseModel):
 
     version: str = "1.0.0"
     status: str = "ok"
+    codigo_fuente: str
     commit: str | None = None
     rama: str | None = None
