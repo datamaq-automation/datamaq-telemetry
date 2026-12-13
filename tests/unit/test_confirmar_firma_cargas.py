@@ -151,3 +151,23 @@ def test_carga_inexistente_falla() -> None:
 
     with pytest.raises(CargaNoEncontradaError):
         GestionarCargasUseCase(repo).confirmar_firma("no-existe", SIN_AJUSTES)
+
+
+def test_confirmar_una_propuesta_inactiva_la_activa() -> None:
+    carga = _carga(firma=_firma(OrigenFirma.INFERIDA))
+    carga.activa = False
+    repo = CargasEnMemoria(carga)
+
+    resultado = GestionarCargasUseCase(repo).confirmar_firma(carga.id, ConfirmarFirmaRequestDTO())
+
+    assert resultado.carga.activa is True
+    assert repo.obtener_por_id(carga.id).activa is True
+
+
+def test_reconfirmar_no_reactiva_una_carga_desactivada() -> None:
+    carga = _carga(firma=_firma(OrigenFirma.CONFIRMADA))
+    carga.activa = False
+
+    resultado = GestionarCargasUseCase(CargasEnMemoria(carga)).confirmar_firma(carga.id, ConfirmarFirmaRequestDTO())
+
+    assert resultado.carga.activa is False
