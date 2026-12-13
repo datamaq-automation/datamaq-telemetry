@@ -10,6 +10,10 @@ from src.domain.automate.entities import LecturaVariableAutomate
 from src.domain.automate.ports import RepositorioLecturasVariableAutomatePort
 from src.infrastructure.sqlalchemy.models_automate import LecturaVariableAutomateModel as Modelo
 
+# Instantes anteriores a la ventana que se cargan para conocer el máximo del contador antes de contar (#603): un
+# retroceso que dure más que esto antes del inicio se toma como base.
+INSTANTES_PREVIOS = 500
+
 
 def _a_entidad(f: Modelo) -> LecturaVariableAutomate:
     return LecturaVariableAutomate(f.device_id, f.variable_id, f.t_utc, f.valor, f.recibido_en, f.hora_confiable)
@@ -58,7 +62,7 @@ class MySQLLecturasVariableAutomateRepository(RepositorioLecturasVariableAutomat
             .filter(*de_la_variable, Modelo.t_utc < desde)
             .distinct()
             .order_by(Modelo.t_utc.desc())
-            .limit(2)
+            .limit(INSTANTES_PREVIOS)
             .all()
         )
         inicio = anteriores[-1][0] if anteriores else desde
