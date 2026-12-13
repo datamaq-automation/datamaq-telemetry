@@ -9,33 +9,33 @@ from src.infrastructure.yaml.repositories.organizaciones_repository import YamlO
 
 
 def test_dispositivo_area_id_and_nodo_unifilar_id_mapping():
-    yaml_repo = YamlOrganizacionesRepository(data_dir="data")
+    yaml_repo = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
     mock_dev_repo = MagicMock()
 
-    durax_dev1 = Dispositivo(
-        id="51048a93-f1f3-4283-a708-24cbd39c7192",
-        device_uid=MacAddress("51:04:8a:93:f1:f3"),
+    alfa_dev1 = Dispositivo(
+        id="aaaaaaaa-0000-4000-8000-000000000001",
+        device_uid=MacAddress("AA:00:00:00:00:01"),
         nombre="SmartPlus Trifásico #1",
-        planta_id="c64fd625-0037-4caa-b68a-800e8e0ee548",
+        planta_id="22222222-2222-4222-8222-222222222221",
     )
-    durax_dev2 = Dispositivo(
-        id="b5f4bcd6-b017-4796-bb3d-efcfb50dc8f0",
-        device_uid=MacAddress("b5:f4:bc:d6:b0:17"),
+    alfa_dev2 = Dispositivo(
+        id="aaaaaaaa-0000-4000-8000-000000000002",
+        device_uid=MacAddress("AA:00:00:00:00:02"),
         nombre="Powermeter-BF2C",
-        planta_id="c64fd625-0037-4caa-b68a-800e8e0ee548",
+        planta_id="22222222-2222-4222-8222-222222222221",
     )
-    mock_dev_repo.listar.return_value = [durax_dev1, durax_dev2]
+    mock_dev_repo.listar.return_value = [alfa_dev1, alfa_dev2]
 
     use_case = GestionarDispositivosUseCase(
         repo_dispositivos=mock_dev_repo,
         repo_organizaciones=yaml_repo,
     )
 
-    dtos = use_case.listar_dispositivos(planta_id="c64fd625-0037-4caa-b68a-800e8e0ee548")
+    dtos = use_case.listar_dispositivos(planta_id="22222222-2222-4222-8222-222222222221")
 
     assert len(dtos) == 2
-    assert dtos[0].area_id == "zone-durax-principal-sala-trafo-1"
-    assert dtos[0].nodo_unifilar_id == "node-durax-principal-tgbt-4"
+    assert dtos[0].area_id == "zone-alfa-principal-sala-trafo-1"
+    assert dtos[0].nodo_unifilar_id == "node-alfa-principal-tgbt-4"
 
-    assert dtos[1].area_id == "zone-durax-principal-sala-trafo-2"
-    assert dtos[1].nodo_unifilar_id == "node-durax-principal-tgbt-5"
+    assert dtos[1].area_id == "zone-alfa-principal-sala-trafo-2"
+    assert dtos[1].nodo_unifilar_id == "node-alfa-principal-tgbt-5"

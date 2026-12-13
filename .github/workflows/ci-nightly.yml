@@ -1,5 +1,8 @@
 name: CI Nightly
 
+permissions:
+  contents: read
+
 # Job programado semanalmente que detecta breaking changes de dependencias antes de que lleguen a producción.
 # Decisión 2026-11-27 (#398 / CI-5): schedule semanal en el runner propio datamaq-ci con pytest-randomly.
 # Instala desde requirements.txt (no .lock) para testear versiones más nuevas.

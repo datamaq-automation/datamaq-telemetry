@@ -1,0 +1,20 @@
+DataMaq Telemetry
+Copyright (C) 2026 DataMaq Automation
+
+Este software utiliza componentes de código abierto de terceros. A continuación
+se resumen las principales dependencias de tiempo de ejecución y sus licencias
+declaradas (todas compatibles con GNU AGPL-3.0-or-later):
+
+- FastAPI / Starlette / Uvicorn / Pydantic — MIT / BSD-3-Clause
+- SQLAlchemy / Alembic / PyMySQL — MIT
+- paho-mqtt — EPL-2.0 OR BSD-3-Clause
+- certifi — MPL-2.0
+- cryptography — Apache-2.0 OR BSD-3-Clause
+- pypdfium2 (incluye binarios de PDFium) — BSD-3-Clause / Apache-2.0
+- pdfplumber / pdfminer.six — MIT
+- pytesseract — Apache-2.0
+- reportlab — BSD-3-Clause
+- qrcode — BSD-3-Clause
+- structlog — MIT OR Apache-2.0
+- PyYAML / PyJWT / PyOTP / python-dotenv / httpx — MIT / BSD-3-Clause
+- python-multipart / APScheduler — Apache-2.0 / MIT
