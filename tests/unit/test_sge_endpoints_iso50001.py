@@ -10,14 +10,15 @@ from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPl
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
 from src.infrastructure.fastapi.dependencies import get_usuarios_repository
+from src.infrastructure.fastapi.routes.sge_router import get_organizaciones_repository
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import get_settings
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
-PLANTA_DURAX_ID = "c64fd625-0037-4caa-b68a-800e8e0ee548"
-ORG_DURAX_ID = "cf82b4be-0798-4beb-8978-2a27612d5761"
-PLANTA_UPP_ID = "4f68f653-a604-4834-8154-31f938248572"
-ORG_UPP_ID = "edebb9a0-85e5-4bde-a370-e64bd9b9608c"
+PLANTA_DURAX_ID = "22222222-2222-4222-8222-222222222221"
+ORG_DURAX_ID = "11111111-1111-4111-8111-111111111111"
+PLANTA_UPP_ID = "44444444-4444-4444-8444-444444444441"
+ORG_UPP_ID = "33333333-3333-4333-8333-333333333331"
 
 
 def _crear_token(rol: str, exp_minutos: int = 60, organizacion_id: str = ORG_DURAX_ID) -> str:
@@ -48,8 +49,10 @@ def client():
     # Política de acceso real contra el YAML, sin asignaciones: no depende de MySQL.
     repo_accesos = MagicMock()
     repo_accesos.listar_por_usuario.return_value = []
+    repo_yaml = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
+    app.dependency_overrides[get_organizaciones_repository] = lambda: repo_yaml
     app.dependency_overrides[get_acceso_plantas_use_case] = lambda: GestionarAccesoPlantasUseCase(
-        repo_accesos, YamlOrganizacionesRepository()
+        repo_accesos, repo_yaml
     )
     with TestClient(app) as test_client:
         yield test_client
@@ -108,7 +111,7 @@ def test_endpoint_ahorros_cusum(client):
     assert resp.status_code == 200
     data = resp.json()
     assert data["plantaId"] == PLANTA_DURAX_ID
-    assert data["lineaBaseId"] == "enb-durax-usina-2026"
+    assert data["lineaBaseId"] == "enb-alfa-usina-2025"
     assert "ahorroTotalKwh" in data
     assert "puntosCusum" in data
     assert len(data["puntosCusum"]) >= 1
@@ -127,12 +130,12 @@ def test_endpoint_lineas_base_gitops(client):
     assert isinstance(data, list)
     assert len(data) >= 1
     enb = data[0]
-    assert enb["id"] == "enb-durax-usina-2026"
+    assert enb["id"] == "enb-alfa-usina-2025"
     # La nomenclatura de datamaq-data nombra los nodos "<Ubicación> — <Función>".
     assert enb["nodoNombre"].startswith("TGBT Usina")
     assert enb["secReferenciaKwhUnidad"] == 0.125
     assert enb["potenciaBaseKw"] == 15.0
-    assert enb["autorizadoPor"] == "admin@durax.com.ar"
+    assert enb["autorizadoPor"] == "admin@alfa.example"
     assert enb["activa"] is True
 
 

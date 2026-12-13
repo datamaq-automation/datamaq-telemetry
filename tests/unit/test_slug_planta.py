@@ -66,5 +66,5 @@ def test_verificar_slugs_planta_no_reporta_colision_entre_organizaciones_distint
 
 
 def test_verificar_slugs_planta_con_yaml_real():
-    resultado = verificar_slugs_planta(YamlOrganizacionesRepository(data_dir="data"))
+    resultado = verificar_slugs_planta(YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"))
     assert resultado["colisiones"] == 0

@@ -53,9 +53,9 @@ def test_parsear_nodo_unifilar_sin_potencia_contratada():
 
 
 def test_carga_desde_organizaciones_yml_real():
-    repo = YamlOrganizacionesRepository(data_dir="data")
-    nodos_durax = repo.obtener_nodos_unifilar("c64fd625-0037-4caa-b68a-800e8e0ee548")
-    acometida_durax = next((n for n in nodos_durax if n.id == "node-durax-principal-acometida-1"), None)
-    assert acometida_durax is not None
-    assert acometida_durax.potencia_contratada_punta_kw == 848.4
-    assert acometida_durax.potencia_contratada_fuera_punta_kw == 848.4
+    repo = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
+    nodos_alfa = repo.obtener_nodos_unifilar("22222222-2222-4222-8222-222222222221")
+    acometida_alfa = next((n for n in nodos_alfa if n.id == "node-alfa-principal-acometida-1"), None)
+    assert acometida_alfa is not None
+    assert acometida_alfa.potencia_contratada_punta_kw == 848.4
+    assert acometida_alfa.potencia_contratada_fuera_punta_kw == 848.4
