@@ -1,0 +1,57 @@
+"""tests/unit/test_persistencia_por_casillero.py — #599: una lectura persistida por casillero de `granularidad_segundos`."""
+
+import pytest
+
+from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
+from tests.unit.test_energia_fuente_y_prioridad import _dispositivo_monofasico, _limpiar_caches, _RepoDisp, _RepoTelem
+
+PAYLOADS = {"energyio": {"ae_imp": 100.0}, "inst": {}}
+BASE = 1_789_300_200  # múltiplo de 300
+
+
+class _RepoTelemConInstantaneas(_RepoTelem):
+    def __init__(self):
+        super().__init__()
+        self.instantaneas: list = []
+
+    def guardar_instantanea(self, lectura) -> None:
+        self.instantaneas.append(lectura)
+
+
+@pytest.fixture(params=sorted(PAYLOADS))
+def persistidas(request):
+    """Ingesta la serie por la ruta de energía o de instantáneas y devuelve los timestamps que llegaron a la base."""
+    ruta = request.param
+
+    def _persistidas(timestamps: list[int]) -> list[int]:
+        _limpiar_caches()
+        repo_telem = _RepoTelemConInstantaneas()
+        use_case = IngestarTelemetriaUseCase(
+            _RepoDisp(_dispositivo_monofasico()), repo_telem, granularidad_segundos=300
+        )
+        for t in timestamps:
+            use_case.ejecutar(f"m/wifi/D48C49005301/{ruta}", {"t": t, **PAYLOADS[ruta]})
+        filas = [a for a, _ in repo_telem.energias] if ruta == "energyio" else repo_telem.instantaneas
+        return [int(fila.registrado_en.timestamp()) for fila in filas]
+
+    return _persistidas
+
+
+def test_un_dia_cada_cinco_minutos_con_un_segundo_de_jitter_no_pierde_lecturas(persistidas):
+    # Hora en :00 o :01, así que hay intervalos de 299 s, 300 s y 301 s
+    timestamps = [BASE + i * 300 + (1 if i % 3 == 0 else 0) for i in range(288)]
+
+    assert persistidas(timestamps) == timestamps
+
+
+def test_mensajes_cada_dos_segundos_persisten_uno_por_casillero(persistidas):
+    timestamps = list(range(BASE, BASE + 3600, 2))
+
+    assert persistidas(timestamps) == [BASE + i * 300 for i in range(12)]
+
+
+def test_lectura_atrasada_no_duplica_filas(persistidas):
+    # La atrasada del casillero en curso y la de uno anterior no agregan filas, ni mueven la referencia
+    timestamps = [BASE, BASE + 300, BASE + 299, BASE + 10, BASE + 302, BASE + 600]
+
+    assert persistidas(timestamps) == [BASE, BASE + 300, BASE + 600]
