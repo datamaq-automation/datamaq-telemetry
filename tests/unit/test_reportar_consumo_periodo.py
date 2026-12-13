@@ -86,12 +86,12 @@ def test_camino_feliz_con_franjas_acumuladores_energia():
     repo_org = MagicMock()
     repo_tel = MagicMock()
 
-    planta = Planta(id="planta-upp", organizacion_id="org-1", nombre="UPP")
+    planta = Planta(id="planta-beta", organizacion_id="org-1", nombre="BETA")
     repo_org.obtener_planta_por_id.return_value = planta
 
     acometida = NodoUnifilar(
         id="nodo-acometida",
-        planta_id="planta-upp",
+        planta_id="planta-beta",
         nombre="Acometida MT",
         tipo=TipoNodoUnifilar.ACOMETIDA,
         tension_nominal_v=13200.0,
@@ -120,13 +120,13 @@ def test_camino_feliz_con_franjas_acumuladores_energia():
 
     use_case = ReportarConsumoPeriodoUseCase(repo_org, repo_tel)
     res = use_case.ejecutar(
-        planta_id="planta-upp",
+        planta_id="planta-beta",
         periodo_desde=t0,
         periodo_hasta=t3_punta,
     )
 
     assert isinstance(res, ReporteConsumoPeriodoResponseDTO)
-    assert res.planta_id == "planta-upp"
+    assert res.planta_id == "planta-beta"
     assert res.estado_franjas == "configuradas"
     assert res.distribuidora == "edelap"
     assert res.tarifa == "T5"
@@ -144,12 +144,12 @@ def test_camino_feliz_con_franjas_instantaneas():
     repo_org = MagicMock()
     repo_tel = MagicMock()
 
-    planta = Planta(id="planta-upp", organizacion_id="org-1", nombre="UPP")
+    planta = Planta(id="planta-beta", organizacion_id="org-1", nombre="BETA")
     repo_org.obtener_planta_por_id.return_value = planta
 
     acometida = NodoUnifilar(
         id="nodo-acometida",
-        planta_id="planta-upp",
+        planta_id="planta-beta",
         nombre="Acometida MT",
         tipo=TipoNodoUnifilar.ACOMETIDA,
         tension_nominal_v=13200.0,
@@ -191,7 +191,7 @@ def test_camino_feliz_con_franjas_instantaneas():
 
     use_case = ReportarConsumoPeriodoUseCase(repo_org, repo_tel)
     res = use_case.ejecutar(
-        planta_id="planta-upp",
+        planta_id="planta-beta",
         periodo_desde=t0,
         periodo_hasta=t1,
     )
@@ -208,12 +208,12 @@ def test_planta_capacidad_unica_sin_franjas():
     repo_org = MagicMock()
     repo_tel = MagicMock()
 
-    planta = Planta(id="planta-durax", organizacion_id="org-2", nombre="Durax")
+    planta = Planta(id="planta-alfa", organizacion_id="org-2", nombre="Alfa")
     repo_org.obtener_planta_por_id.return_value = planta
 
     acometida = NodoUnifilar(
-        id="nodo-durax",
-        planta_id="planta-durax",
+        id="nodo-alfa",
+        planta_id="planta-alfa",
         nombre="Acometida MT",
         tipo=TipoNodoUnifilar.ACOMETIDA,
         tension_nominal_v=13200.0,
@@ -221,7 +221,7 @@ def test_planta_capacidad_unica_sin_franjas():
         categoria_tarifaria="T3-MT",
         esquema_potencia="capacidad_unica",
         capacidad_convenida_kw=848.4,
-        device_id="dev-durax",
+        device_id="dev-alfa",
     )
     repo_org.obtener_nodos_unifilar.return_value = [acometida]
 
@@ -229,12 +229,12 @@ def test_planta_capacidad_unica_sin_franjas():
     t1 = datetime(2026, 10, 2, 0, 0, tzinfo=timezone.utc)
 
     repo_tel.listar_energias.return_value = [
-        _crear_acumulado("dev-durax", t0, 5000.0, 1000.0),
-        _crear_acumulado("dev-durax", t1, 6200.0, 1300.0),
+        _crear_acumulado("dev-alfa", t0, 5000.0, 1000.0),
+        _crear_acumulado("dev-alfa", t1, 6200.0, 1300.0),
     ]
 
     use_case = ReportarConsumoPeriodoUseCase(repo_org, repo_tel)
-    res = use_case.ejecutar(planta_id="planta-durax", periodo_desde=t0, periodo_hasta=t1)
+    res = use_case.ejecutar(planta_id="planta-alfa", periodo_desde=t0, periodo_hasta=t1)
 
     assert res.estado_franjas == "franjas_no_configuradas"
     assert res.energia_activa_total_kwh == 1200.0

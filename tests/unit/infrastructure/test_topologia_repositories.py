@@ -57,8 +57,8 @@ class TestOrganizacionRepository:
     def test_guardar_y_obtener_por_id(self, db_session: Session):
         repo = MySQLOrganizacionesRepository(db_session)
         org = Organizacion(
-            id="org_durax",
-            nombre="Cristal Avellaneda",
+            id="org_alfa",
+            nombre="Planta Norte",
             cuit=CUIT("30-00000015-5"),
             email_contacto=EmailContacto("energia@cliente-alfa.example"),
             telefono_contacto="+54 11 4200-0000",
@@ -68,10 +68,10 @@ class TestOrganizacionRepository:
         repo.guardar(org)
         db_session.commit()
 
-        recuperada = repo.obtener_por_id("org_durax")
+        recuperada = repo.obtener_por_id("org_alfa")
         assert recuperada is not None
-        assert recuperada.id == "org_durax"
-        assert recuperada.nombre == "Cristal Avellaneda"
+        assert recuperada.id == "org_alfa"
+        assert recuperada.nombre == "Planta Norte"
         assert recuperada.cuit == CUIT("30-00000015-5")
         assert recuperada.email_contacto == EmailContacto("energia@cliente-alfa.example")
         assert recuperada.es_cooperativa is True

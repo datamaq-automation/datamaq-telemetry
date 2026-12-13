@@ -1,6 +1,6 @@
 """tests/unit/test_produccion_automate.py — Contador de producción del Automate persistido (issue #291, punto 2).
 
-Cada flanco del canal de producción (P1 en Madygraf: bolsas) guarda el total acumulado en base. El total sigue
+Cada flanco del canal de producción (P1 en Delta: bolsas) guarda el total acumulado en base. El total sigue
 después de un reinicio del proceso, y un contactor nunca cuenta como producción.
 """
 
