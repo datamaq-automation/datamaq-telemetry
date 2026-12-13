@@ -114,7 +114,7 @@ def _sembrar_datos_sensibles(db: Session) -> None:
             token_hash="hash_confiable_real_prod_1234",
             nombre_dispositivo="MacBook Carlos",
             user_agent="Mozilla/5.0 RealProd",
-            ip_origen="190.12.34.56",
+            ip_origen="198.51.100.56",
             expira_en=ahora + timedelta(days=30),
             revocado=False,
         )
@@ -218,7 +218,7 @@ def _sembrar_datos_sensibles(db: Session) -> None:
             id="aud-1",
             actor_usuario_id="usr-1",
             actor_email="carlos.perez@papelerareal.com.ar",
-            actor_ip="190.12.34.56",
+            actor_ip="198.51.100.56",
             actor_user_agent="Mozilla/5.0 RealProd",
             categoria="auth",
             accion="login",
@@ -228,7 +228,7 @@ def _sembrar_datos_sensibles(db: Session) -> None:
     db.add(
         AuditoriaChangeContraseniaModel(
             usuario_id="usr-1",
-            ip="190.12.34.56",
+            ip="198.51.100.56",
             user_agent="Mozilla/5.0 RealProd",
             estado="ok",
         )
@@ -246,7 +246,7 @@ def _sembrar_datos_sensibles(db: Session) -> None:
             usuario_id="usr-1",
             organizacion_id="org-1",
             consentimiento_otorgado=True,
-            ip_address="190.12.34.56",
+            ip_address="198.51.100.56",
             user_agent="Mozilla/5.0 RealProd",
         )
     )

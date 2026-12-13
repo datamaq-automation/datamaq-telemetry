@@ -78,7 +78,7 @@ class _Publicador:
 def _dispositivo_monofasico() -> Dispositivo:
     return Dispositivo(
         id="dev-mono",
-        device_uid=MacAddress("D48C49F03564"),
+        device_uid=MacAddress("D48C49005301"),
         nombre="Powermeter-Mono",
         tipo_instalacion="1P2W",
         fases_con_ti="R",
@@ -99,9 +99,9 @@ def test_broadcast_inst_publica_dto_normalizado_para_root_n():
 
     payload = {"t": 1788303000, "n": "R", "v": 227.7, "i": 0.9, "p": 147, "q": -51}
 
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload)
 
-    eventos_inst = [d for t, d in pub.eventos if t == "m/wifi/D48C49F03564/inst"]
+    eventos_inst = [d for t, d in pub.eventos if t == "m/wifi/D48C49005301/inst"]
     assert len(eventos_inst) == 1
     dto = eventos_inst[0]
 

@@ -133,7 +133,7 @@ class _RepoTelemetriaFakeSoloDb(RepositorioTelemetriaPort):
 def test_recarga_de_pagina_recupera_lectura_en_vivo_no_persistida_todavia():
     # El buffer es global: se vacía antes para que los conteos exactos no dependan de otros tests.
     global_telemetria_buffer.limpiar()
-    dispositivo = Dispositivo(id="dev-e2e-1", device_uid=MacAddress("D48C49F03564"), nombre="Medidor E2E")
+    dispositivo = Dispositivo(id="dev-e2e-1", device_uid=MacAddress("D48C49005301"), nombre="Medidor E2E")
 
     # "BD": solo tiene la lectura de hace 4 minutos (la última que pasó el downsampling de 300s).
     persistida = LecturaInstantanea(
@@ -167,7 +167,7 @@ def test_recarga_de_pagina_recupera_lectura_en_vivo_no_persistida_todavia():
         # llama publicar_telemetria_en_vivo(topico, dto_normalizado) en el broadcaster global.
         # Todavía no pasaron 300s, así que esta lectura NO está (ni estaría) en la "BD".
         global_event_broadcaster.publicar_telemetria_en_vivo(
-            "m/wifi/D48C49F03564/inst",
+            "m/wifi/D48C49005301/inst",
             {
                 "dispositivo_id": "dev-e2e-1",
                 "registrado_en": "2026-09-02T12:03:00Z",

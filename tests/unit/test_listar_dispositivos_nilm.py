@@ -15,7 +15,7 @@ from src.domain.cargas.value_objects import (
 AHORA = datetime(2026, 11, 21, 12, 0, tzinfo=timezone.utc)
 DISP_A = "a01b1642-ed29-4c3e-a793-f57de09504f8"
 DISP_B = "ce7e5a9a-c5e8-4936-be9a-a2057ccf8b4c"
-DISP_C = "d48c49f0-3564-4000-8000-000000000001"
+DISP_C = "d48c4900-5301-4000-8000-000000000001"
 
 
 def _firma(origen: OrigenFirma | None) -> FirmaCarga | None:

@@ -10,8 +10,11 @@
 4. Abrir el PR hacia `develop` con el resumen del gauntlet local en el cuerpo. Se mergea solo con el CI en verde
    (`gh pr checks`) y con la rama al día (ver abajo).
    La plantilla de PR es la del repo padre (`datamaq-automation/datamaq`, `.github/PULL_REQUEST_TEMPLATE.md`). Este repo no tiene una propia.
-5. Release: abrir el PR `develop` → `main`. Ese PR también corre el CI; se mergea solo con el CI en verde
-   (verificar con `gh pr checks`). El merge a `main` no despliega: el deploy a producción es manual, por DevOps
+5. Release: crear `release/AAAA-MM-DD` desde `develop` y abrir el PR `release/AAAA-MM-DD` → `main`; **nunca** desde
+   `develop`, porque el borrado automático de la rama de origen la eliminaría (decisión
+   2026-12-11_release-desde-rama-release, repo padre). Si el release necesita un arreglo, va a `develop` y la rama se
+   vuelve a crear. Ese PR también corre el CI; se mergea solo con el CI en verde (verificar con `gh pr checks`) y con
+   autorización del dueño. El merge a `main` no despliega: el deploy a producción es manual, por DevOps
    con confirmación del dueño (decisión 2026-11-21_deploys-manuales-por-devops, repo padre).
 
 ## Rama al día antes de mergear

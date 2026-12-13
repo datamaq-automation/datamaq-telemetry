@@ -9,7 +9,7 @@ from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
 def _crear_dispositivo() -> Dispositivo:
     return Dispositivo(
         id="dev-test-monotono",
-        device_uid=MacAddress("8C8C291C3FB4"),
+        device_uid=MacAddress("8C8C29005309"),
         nombre="Smart Pro15 La Matanza",
         estado=EstadoDispositivo.OFFLINE,
         visto_por_ultima_vez=None,

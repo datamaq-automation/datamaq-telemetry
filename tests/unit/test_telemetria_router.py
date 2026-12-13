@@ -30,7 +30,7 @@ from src.infrastructure.fastapi.device_ownership import verificar_propiedad_disp
 from src.infrastructure.fastapi.server import create_app
 
 AHORA = datetime(2026, 9, 12, 10, 0, 0, tzinfo=timezone.utc)
-DEV_ID = "d48c49f0-3564-4000-8000-000000000001"
+DEV_ID = "d48c4900-5301-4000-8000-000000000001"
 
 
 def _medicion_fase_dto(**kwargs) -> MedicionFaseDTO:

@@ -251,14 +251,14 @@ def test_ingestar_telemetria_instantanea():
         "total": {"net_active_power_W": 2.4, "power_factor": 0.16},
     }
 
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload)
 
     assert len(repo_disp.dispositivos) == 1
     assert len(repo_telem.instantaneas) == 1
     assert any(log[1] == "nuevo_dispositivo_registrado" for log in mock_logger.logs)
 
     consultar_uc = ConsultarTelemetriaUseCase(repo_telem, repo_disp)
-    res = consultar_uc.obtener_ultima_telemetria("D48C49F03564")
+    res = consultar_uc.obtener_ultima_telemetria("D48C49005301")
     assert res.instantanea is not None
     assert res.instantanea.fase_r.voltage_V == 226.9
     assert res.instantanea.potencia_activa_total_W == 2.4
@@ -284,7 +284,7 @@ def test_ingestar_telemetria_compacta_inst():
         ],
     }
 
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload)
 
     assert len(repo_telem.instantaneas) == 1
     inst = repo_telem.instantaneas[0]
@@ -308,7 +308,7 @@ def test_ingestar_telemetria_compacta_deriva_potencia_aparente_y_fp():
     repo_telem = MockTelemetriaRepo()
     use_case = IngestarTelemetriaUseCase(repo_disp, repo_telem, logger=MockLogger())
 
-    # Valores reales medidos por el SmartPlus D48C49F03564
+    # Valores reales medidos por el SmartPlus D48C49005301
     payload = {
         "t": 1788302700,
         "a": 0,
@@ -319,7 +319,7 @@ def test_ingestar_telemetria_compacta_deriva_potencia_aparente_y_fp():
         ],
     }
 
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload)
 
     inst = repo_telem.instantaneas[0]
     assert inst.fase_r.potencia_aparente is not None
@@ -369,7 +369,7 @@ def test_ingestar_telemetria_compacta_acc():
         ],
     }
 
-    use_case.ejecutar("m/wifi/D48C49F03564/acc", payload)
+    use_case.ejecutar("m/wifi/D48C49005301/acc", payload)
 
     assert len(repo_telem.energias) == 1
     acc = repo_telem.energias[0]
@@ -396,7 +396,7 @@ def test_ingestar_telemetria_calcula_y_persiste_desbalance_vur():
         "total": {"net_active_power_W": 660.0},
     }
     # Lectura 1: se calcula y persiste desbalance, el filtro espera confirmación
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload_1)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload_1)
 
     assert len(repo_telem.instantaneas) == 1
     inst = repo_telem.instantaneas[0]
@@ -407,7 +407,7 @@ def test_ingestar_telemetria_calcula_y_persiste_desbalance_vur():
 
     # Comprobar consulta DTO
     consultar_uc = ConsultarTelemetriaUseCase(repo_telem, repo_disp)
-    res = consultar_uc.obtener_ultima_telemetria("D48C49F03564")
+    res = consultar_uc.obtener_ultima_telemetria("D48C49005301")
     assert res.instantanea is not None
     assert res.instantanea.desbalance_tension_porcentaje == 4.55
     assert res.instantanea.voltage_linea_V is not None
@@ -422,7 +422,7 @@ def test_ingestar_telemetria_calcula_y_persiste_desbalance_vur():
         "phase_t": {"voltage_V": 210.0, "current_A": 1.0, "net_active_power_W": 210.0},
         "total": {"net_active_power_W": 660.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload_2)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload_2)
 
     # Comprobar generación de alerta de desbalance crítico
     alertas = repo_telem.listar_alertas()
@@ -446,7 +446,7 @@ def test_ingestar_telemetria_filtro_persistencia_transitorio():
         "phase_s": {"voltage_V": 195.0, "current_A": 10.0, "net_active_power_W": 1950.0},
         "phase_t": {"voltage_V": 195.0, "current_A": 10.0, "net_active_power_W": 1950.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload_transitorio)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload_transitorio)
 
     # 1 sola lectura: el filtro anti-falsos positivos bloquea la alerta
     assert len(repo_telem.listar_alertas()) == 0
@@ -458,7 +458,7 @@ def test_ingestar_telemetria_filtro_persistencia_transitorio():
         "phase_s": {"voltage_V": 220.0, "current_A": 1.0, "net_active_power_W": 220.0},
         "phase_t": {"voltage_V": 220.0, "current_A": 1.0, "net_active_power_W": 220.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload_normal)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload_normal)
     assert len(repo_telem.listar_alertas()) == 0
 
     # Paquete 3 (t=10s): Nueva subtensión (lectura 1 del nuevo episodio)
@@ -468,7 +468,7 @@ def test_ingestar_telemetria_filtro_persistencia_transitorio():
         "phase_s": {"voltage_V": 194.0, "current_A": 1.0, "net_active_power_W": 194.0},
         "phase_t": {"voltage_V": 194.0, "current_A": 1.0, "net_active_power_W": 194.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload_sub_1)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload_sub_1)
     assert len(repo_telem.listar_alertas()) == 0
 
     # Paquete 4 (t=11s): Subtensión continua (lectura 2 consecutiva) -> DISPARA alerta
@@ -478,7 +478,7 @@ def test_ingestar_telemetria_filtro_persistencia_transitorio():
         "phase_s": {"voltage_V": 194.0, "current_A": 1.0, "net_active_power_W": 194.0},
         "phase_t": {"voltage_V": 194.0, "current_A": 1.0, "net_active_power_W": 194.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload_sub_2)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload_sub_2)
 
     alertas_tension = [a for a in repo_telem.listar_alertas() if a.tipo_alerta == "BAJA_TENSION"]
     assert len(alertas_tension) == 1
@@ -500,7 +500,7 @@ def test_consultar_telemetria_granularidad_y_bucketing():
 
     dev = Dispositivo(
         id="dev-bucket",
-        device_uid=MacAddress("D48C49F03564"),
+        device_uid=MacAddress("D48C49005301"),
         nombre="Medidor Bucket",
     )
     repo_disp.guardar(dev)
@@ -623,7 +623,7 @@ def test_listar_instantaneas_antepone_lecturas_del_buffer_en_vivo():
     repo_disp = MockDispositivosRepo()
     repo_telem = MockTelemetriaRepo()
 
-    dev = Dispositivo(id="dev-buffer", device_uid=MacAddress("D48C49F03564"), nombre="Medidor Buffer")
+    dev = Dispositivo(id="dev-buffer", device_uid=MacAddress("D48C49005301"), nombre="Medidor Buffer")
     repo_disp.guardar(dev)
 
     persistida = LecturaInstantanea(
@@ -703,7 +703,7 @@ def test_jerarquia_falta_fase_inhibe_desbalance():
         "phase_s": {"voltage_V": 10.0, "current_A": 0.0, "net_active_power_W": 0.0},
         "phase_t": {"voltage_V": 220.0, "current_A": 10.0, "net_active_power_W": 2200.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload_corte_1)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload_corte_1)
 
     payload_corte_2 = {
         "timestamp": 1767377901,
@@ -711,7 +711,7 @@ def test_jerarquia_falta_fase_inhibe_desbalance():
         "phase_s": {"voltage_V": 10.0, "current_A": 0.0, "net_active_power_W": 0.0},
         "phase_t": {"voltage_V": 220.0, "current_A": 10.0, "net_active_power_W": 2200.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", payload_corte_2)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", payload_corte_2)
 
     alertas = repo_telem.listar_alertas()
     tipos = [a.tipo_alerta for a in alertas]
@@ -738,8 +738,8 @@ def test_autodespeje_alertas_y_websocket_broadcast():
         "phase_s": {"voltage_V": 192.0, "current_A": 5.0, "net_active_power_W": 960.0},
         "phase_t": {"voltage_V": 192.0, "current_A": 5.0, "net_active_power_W": 960.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", p1)
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", p2)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", p1)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", p2)
 
     assert len(repo_telem.listar_alertas(solo_abiertas=True)) == 1
 
@@ -750,7 +750,7 @@ def test_autodespeje_alertas_y_websocket_broadcast():
         "phase_s": {"voltage_V": 220.0, "current_A": 5.0, "net_active_power_W": 1100.0},
         "phase_t": {"voltage_V": 220.0, "current_A": 5.0, "net_active_power_W": 1100.0},
     }
-    use_case.ejecutar("m/wifi/D48C49F03564/inst", p_normal)
+    use_case.ejecutar("m/wifi/D48C49005301/inst", p_normal)
 
     assert len(repo_telem.listar_alertas(solo_abiertas=True)) == 0
     alerta_resuelta = repo_telem.listar_alertas()[0]
@@ -759,8 +759,8 @@ def test_autodespeje_alertas_y_websocket_broadcast():
 
     # Verificar que se emitió el evento de resolución en vivo
     topicos = [t for t, _ in pub.eventos]
-    assert "m/wifi/D48C49F03564/alertas" in topicos
-    ultimo_evento = [d for t, d in pub.eventos if t == "m/wifi/D48C49F03564/alertas"][-1]
+    assert "m/wifi/D48C49005301/alertas" in topicos
+    ultimo_evento = [d for t, d in pub.eventos if t == "m/wifi/D48C49005301/alertas"][-1]
     assert ultimo_evento["esta_resuelta"] is True
     assert ultimo_evento["duracion_segundos"] == 20.0
 
@@ -812,7 +812,7 @@ def test_actualizar_dispositivo_campos_metrologia_y_patch():
     repo_org = MockOrgRepo()
     dev = Dispositivo(
         id="dev-123",
-        device_uid=MacAddress("D48C49F03564"),
+        device_uid=MacAddress("D48C49005301"),
         nombre="Medidor Original",
         numero_serie="SN-OLD-001",
         tipo_instalacion="CONSUMO",

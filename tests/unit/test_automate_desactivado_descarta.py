@@ -15,7 +15,7 @@ from src.infrastructure.sqlalchemy.models import DeviceModel
 from src.infrastructure.sqlalchemy.repositories.dispositivos_repository import MySQLDispositivosRepository
 from tests.helpers.esquema import crear_esquema
 
-MAC = "D48C49F03564"
+MAC = "D48C49005301"
 HACE_UNA_HORA = datetime.now(timezone.utc) - timedelta(hours=1)
 
 

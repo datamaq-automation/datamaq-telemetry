@@ -93,7 +93,7 @@ Para garantizar consistencia entre el backend (`datamaq-telemetry`) y el fronten
 * **Valores Económicos:**
   * Moneda local argentina: `_ars` (ej. `penalizacion_estimada_ars`, `precio_mensual_ars`).
 * **Identificadores Polimórficos:**
-  * El parámetro `{device_id}` en rutas REST acepta indistintamente UUID v4 (`725dfb4c-...`) o dirección MAC del hardware (`D48C49F03564` o `d4:8c:49:f0:35:64`).
+  * El parámetro `{device_id}` en rutas REST acepta indistintamente UUID v4 (`725dfb4c-...`) o dirección MAC del hardware (`D48C49005301` o `d4:8c:49:00:53:01`).
 * **Semántica de Métodos HTTP:**
   * `PATCH`: Modificación parcial de metrología/configuración (`/api/v1/dispositivos/{id}`) o resolución de estados (`/api/v1/alertas/{id}/resolver`).
   * `PUT`: Sobreescritura idempotente de árboles (ej. `/api/v1/plantas/{id}/unifilar`, `/api/v1/plantas/{id}/layout`).

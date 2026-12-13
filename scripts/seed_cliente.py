@@ -14,8 +14,8 @@ Uso:
   .venv/bin/python scripts/seed_cliente.py \\
     --org-nombre "Vajillas Durax S.A." \\
     --planta-nombre "Planta Principal Durax" \\
-    --usuario "instrumental@vajillasdurax.com.ar" \\
-    --password-env DURAX_PASSWORD \\
+    --usuario "instrumental@cliente-alfa.example" \\
+    --password-env CLIENTE_PASSWORD \\
     --dispositivo "AA:BB:CC:DD:EE:01" "SmartPlus Trifásico #1" \\
     --dispositivo "AA:BB:CC:DD:EE:02" "SmartPlus Trifásico #2"
 
@@ -23,7 +23,7 @@ Para un medidor ya registrado sin planta asignada:
   .venv/bin/python scripts/seed_cliente.py \\
     --org-nombre "Datamaq Uso Interno" \\
     --planta-nombre "Domicilio Agustín" \\
-    --asignar-dispositivo-existente D48C49F03564
+    --asignar-dispositivo-existente D48C49005301
 """
 
 from __future__ import annotations

@@ -23,8 +23,8 @@ from src.infrastructure.sqlalchemy.repositories.dispositivos_repository import M
 from tests.fakes.telemetria import FakeTelemetriaRepo
 from tests.helpers.esquema import crear_esquema
 
-MAC = "D48C49F03564"
-OTRA_MAC = "D48C49F03565"
+MAC = "D48C49005301"
+OTRA_MAC = "D48C49005302"
 AHORA = datetime.now(timezone.utc)
 
 

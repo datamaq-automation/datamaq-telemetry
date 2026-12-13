@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS `facility_device_layouts` (
 CREATE TABLE IF NOT EXISTS `devices` (
     `id` VARCHAR(36) NOT NULL,
     `facility_id` VARCHAR(36) DEFAULT NULL,
-    `device_uid` VARCHAR(64) NOT NULL, -- MAC Address o Client ID (ej: D48C49F03564)
+    `device_uid` VARCHAR(64) NOT NULL, -- MAC Address o Client ID (ej: D48C49005301)
     `serial_number` VARCHAR(64) DEFAULT NULL,
     `name` VARCHAR(100) NOT NULL DEFAULT 'Nuevo Dispositivo',
     `model` VARCHAR(50) DEFAULT 'SmartPlus',

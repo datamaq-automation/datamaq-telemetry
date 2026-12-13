@@ -190,7 +190,7 @@ def test_404_negocio_no_loguea_ruta_no_encontrada():
     ],
 )
 def test_sonda_sospechosa_loguea_sonda_y_no_ruta_no_encontrada(ruta_sonda: str):
-    client = TestClient(_app_con_middleware(), client=("136.69.200.122", 50000), raise_server_exceptions=False)
+    client = TestClient(_app_con_middleware(), client=("203.0.113.122", 50000), raise_server_exceptions=False)
     with capture_logs() as logs:
         respuesta = client.get(ruta_sonda)
 
@@ -199,7 +199,7 @@ def test_sonda_sospechosa_loguea_sonda_y_no_ruta_no_encontrada(ruta_sonda: str):
     assert sondas, f"No se registró el evento sonda_sospechosa para {ruta_sonda}"
     assert sondas[0]["path"] == ruta_sonda
     assert sondas[0]["metodo"] == "GET"
-    assert sondas[0]["ip"] == "136.69.200.122"
+    assert sondas[0]["ip"] == "203.0.113.122"
     assert "request_id" in sondas[0]
 
     rutas_normales = [ev for ev in logs if ev.get("event") == "ruta_no_encontrada"]

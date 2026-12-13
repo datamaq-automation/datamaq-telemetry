@@ -13,10 +13,13 @@ from src.application.dtos.sgc_dto import (
     RegistrarCalibracionTIRequestDTO,
     ValidarLecturaSgcRequestDTO,
 )
+from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
 from src.application.use_cases.gestionar_puesta_en_servicio import GestionarPuestaEnServicioUseCase
-from src.domain.auth.rbac import POLITICA_ESCRITURA, evaluar_acceso
+from src.domain.auth.rbac import POLITICA_ESCRITURA, POLITICA_SUPERADMIN, evaluar_acceso
 from src.domain.sgc.exceptions import DominioSgcException, HomologacionBloqueadaError, PuestaEnServicioInvalidaError
-from src.infrastructure.fastapi.dependencies import get_usuario_actual
+from src.domain.telemetria.ports import RepositorioDispositivosPort
+from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
+from src.infrastructure.fastapi.dependencies import get_dispositivos_repository, get_usuario_actual
 from src.infrastructure.fastapi.dependencies_sgc import get_sgc_use_case
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.pdf.generador_acta_sgc import generar_pdf_acta_homologacion
@@ -27,6 +30,38 @@ def _exigir_permiso_sgc(claims: Annotated[dict[str, Any], Depends(get_usuario_ac
     if get_settings().AUTH_REQUIRED and not evaluar_acceso(claims, POLITICA_ESCRITURA):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="permiso_insuficiente")
     return claims
+
+
+def _exigir_acceso_puesta(
+    puesta_id: str,
+    claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
+    acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
+    use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
+) -> None:
+    """Misma regla de planta que listar y crear. Ajena e inexistente responden igual."""
+    no_encontrada = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="puesta_no_encontrada")
+    puesta = use_case.obtener(puesta_id)
+    if puesta is None:
+        raise no_encontrada
+    if evaluar_acceso(claims, POLITICA_SUPERADMIN):
+        return
+    try:
+        resolver_planta_permitida(claims, acceso_plantas, puesta.planta_id)
+    except HTTPException as exc:
+        raise no_encontrada from exc
+
+
+_ACCESO_PUESTA = [Depends(_exigir_acceso_puesta)]
+
+
+def _exigir_dispositivo_de_planta(
+    planta_id_resuelto: Annotated[str, Depends(resolver_planta_permitida)],
+    body: CrearPuestaEnServicioRequestDTO,
+    repo: Annotated[RepositorioDispositivosPort, Depends(get_dispositivos_repository)],
+) -> None:
+    dispositivo = repo.obtener_por_id(body.dispositivo_id)
+    if dispositivo is None or dispositivo.planta_id != planta_id_resuelto:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="dispositivo_no_encontrado")
 
 
 def _actor_desde_claims(claims: dict[str, Any]) -> str:
@@ -60,6 +95,7 @@ def listar_puestas_en_servicio(
     "/plantas/{planta_id}/puestas",
     response_model=PuestaEnServicioResponseDTO,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(_exigir_permiso_sgc), Depends(_exigir_dispositivo_de_planta)],
 )
 def crear_puesta_en_servicio(
     planta_id_resuelto: Annotated[str, Depends(resolver_planta_permitida)],
@@ -74,7 +110,7 @@ def crear_puesta_en_servicio(
         raise _traducir_error_sgc(exc) from exc
 
 
-@router.get("/puestas/{puesta_id}", response_model=PuestaEnServicioResponseDTO)
+@router.get("/puestas/{puesta_id}", response_model=PuestaEnServicioResponseDTO, dependencies=_ACCESO_PUESTA)
 def obtener_puesta_en_servicio(
     puesta_id: str,
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
@@ -85,7 +121,7 @@ def obtener_puesta_en_servicio(
     return res
 
 
-@router.patch("/puestas/{puesta_id}/estado", response_model=PuestaEnServicioResponseDTO)
+@router.patch("/puestas/{puesta_id}/estado", response_model=PuestaEnServicioResponseDTO, dependencies=_ACCESO_PUESTA)
 def avanzar_estado_puesta(
     puesta_id: str,
     body: AvanzarEstadoSgcRequestDTO,
@@ -98,7 +134,9 @@ def avanzar_estado_puesta(
         raise _traducir_error_sgc(exc) from exc
 
 
-@router.post("/puestas/{puesta_id}/calibracion-ti", response_model=PuestaEnServicioResponseDTO)
+@router.post(
+    "/puestas/{puesta_id}/calibracion-ti", response_model=PuestaEnServicioResponseDTO, dependencies=_ACCESO_PUESTA
+)
 def registrar_calibracion_ti_puesta(
     puesta_id: str,
     body: RegistrarCalibracionTIRequestDTO,
@@ -111,7 +149,7 @@ def registrar_calibracion_ti_puesta(
         raise _traducir_error_sgc(exc) from exc
 
 
-@router.post("/puestas/{puesta_id}/validar-metrologia")
+@router.post("/puestas/{puesta_id}/validar-metrologia", dependencies=_ACCESO_PUESTA)
 def validar_metrologia_puesta(
     puesta_id: str,
     body: ValidarLecturaSgcRequestDTO,
@@ -132,7 +170,7 @@ def validar_metrologia_puesta(
     }
 
 
-@router.get("/puestas/{puesta_id}/acta")
+@router.get("/puestas/{puesta_id}/acta", dependencies=_ACCESO_PUESTA)
 def descargar_acta_homologacion(
     puesta_id: str,
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],

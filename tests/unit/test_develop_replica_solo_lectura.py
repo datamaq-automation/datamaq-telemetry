@@ -72,15 +72,15 @@ def _listener_con_settings(monkeypatch, **flags) -> MQTTListener:
 def test_comandos_apagados_no_publican_ni_siquiera_la_renovacion(monkeypatch):
     listener = _listener_con_settings(monkeypatch, comandos=False)
 
-    assert listener.publicar_comando("m/wifi/ECC9FFB45488/conf/com", {"set": "realtime_sync_mode"}) is False
-    assert listener.activar_tiempo_real_dispositivo("ECC9FFB45488", segundos=120) is False
+    assert listener.publicar_comando("m/wifi/ECC9FF005306/conf/com", {"set": "realtime_sync_mode"}) is False
+    assert listener.activar_tiempo_real_dispositivo("ECC9FF005306", segundos=120) is False
     listener.client.publish.assert_not_called()
 
 
 def test_comandos_habilitados_publican(monkeypatch):
     listener = _listener_con_settings(monkeypatch, comandos=True)
 
-    assert listener.publicar_comando("m/wifi/ECC9FFB45488/conf/com", {"set": "x"}) is True
+    assert listener.publicar_comando("m/wifi/ECC9FF005306/conf/com", {"set": "x"}) is True
     listener.client.publish.assert_called_once()
 
 

@@ -6,7 +6,7 @@
 ## 1. Objetivo y Contexto
 
 Todo `harmonics` descartado tiene que dejar una línea en el journal con el motivo. Así, la próxima prueba de campo
-de Hogar (`D48C49F03564`, fw V1.3.0) muestra por sí sola si falló el parser o la ventana.
+de Hogar (`D48C49005301`, fw V1.3.0) muestra por sí sola si falló el parser o la ventana.
 
 El 2026-10-09 el único `harmonics` de Hogar llegó 369 s después de la última fila persistida de `inst`. Quedó fuera de
 la ventana de 360 s (`granularidad + 60 s`) y no se guardó. Los dos descartes posibles (`harmonics_sin_thd_valido` y

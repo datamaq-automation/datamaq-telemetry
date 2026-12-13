@@ -18,7 +18,7 @@ from src.infrastructure.fastapi.server import create_app
 
 AHORA = datetime(2026, 9, 12, 10, 0, 0, tzinfo=timezone.utc)
 RESUELTA_EN = datetime(2026, 9, 12, 11, 30, 0, tzinfo=timezone.utc)
-MEDIDOR_ID = "d48c49f0-3564-4000-8000-000000000001"
+MEDIDOR_ID = "d48c4900-5301-4000-8000-000000000001"
 
 
 def _alerta_response_dto(**kwargs) -> AlertaResponseDTO:

@@ -16,7 +16,7 @@ cuenta genérica de solo lectura, **sin organización asignada**. Hoy, al pedido
 scoping por organización, se la reutilizó y modificó:
 
 1. **Se le asignó una organización** ("Hogar (medidor doméstico)") que solo contiene
-   un dispositivo (`D48C49F03564`).
+   un dispositivo (`D48C49005301`).
 2. **Se le rotó la contraseña.** La contraseña anterior ya no es válida.
 
 Si el frontend (código, `.env` de staging, demos, tests e2e, documentación interna)

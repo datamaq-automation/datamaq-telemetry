@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from src.domain.cargas.entities import Carga
 
-MEDIDOR_CASA = "d48c49f0-3564-4000-8000-000000000001"
+MEDIDOR_CASA = "d48c4900-5301-4000-8000-000000000001"
 
 
 def contactor_de_prueba(canal: int = 3) -> Carga:

@@ -22,7 +22,7 @@ from src.domain.telemetria.value_objects import EnergiaActiva, EstadoDispositivo
 
 T0 = datetime(2026, 11, 14, 12, 0, 0, tzinfo=timezone.utc)
 EPOCH_T0 = int(T0.timestamp())
-MAC = "D48C49F03564"
+MAC = "D48C49005301"
 DISPOSITIVO_ID = "dev-trafo2"
 PASO_MUESTRA_S = 60
 
