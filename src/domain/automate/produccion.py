@@ -13,7 +13,8 @@ from itertools import groupby
 from src.domain.automate.entities import LecturaVariableAutomate
 
 # Una baja a menos de esta fracción del valor anterior se toma como reinicio desde cero; una baja menor, como
-# un retroceso (p. ej. memoria retentiva atrasada), que no se cuenta para no sumar el total entero otra vez.
+# un retroceso (p. ej. memoria retentiva atrasada), que no se cuenta ni baja la referencia: se vuelve a sumar
+# recién cuando el contador supera el máximo anterior.
 FRACCION_MAXIMA_DE_REINICIO = 0.5
 
 
@@ -49,23 +50,29 @@ def calcular_produccion(lecturas: Iterable[LecturaVariableAutomate], desde: date
     unidades = 0.0
     reinicios = retrocesos = contadas = comparadas = 0
     base: PuntoContador | None = None
-    previo: float | None = None
+    referencia: float | None = None  # máximo desde el último reinicio: un retroceso no la baja (#603)
+    anterior = 0.0
     for lectura in _en_secuencia(lecturas):
         valor = lectura.valor
-        if lectura.t_utc >= desde:
-            contadas += 1
-        if lectura.t_utc < desde or previo is None:
+        dentro = lectura.t_utc >= desde
+        contadas += dentro
+        if referencia is None:
+            referencia = valor
             base = PuntoContador(valor, lectura.t_utc)
         else:
-            comparadas += 1
-            if valor >= previo:
-                unidades += valor - previo
-            elif valor < previo * FRACCION_MAXIMA_DE_REINICIO:
-                reinicios += 1
-                unidades += valor
+            comparadas += dentro
+            if valor >= referencia:
+                unidades += valor - referencia if dentro else 0
+                referencia = valor
+            elif valor < referencia * FRACCION_MAXIMA_DE_REINICIO:
+                reinicios += dentro
+                unidades += valor if dentro else 0
+                referencia = valor
             else:
-                retrocesos += 1
-        previo = valor
+                retrocesos += dentro and valor < anterior
+            if not dentro and referencia == valor:
+                base = PuntoContador(valor, lectura.t_utc)
+        anterior = valor
     return ProduccionDerivada(unidades if comparadas else None, reinicios, retrocesos, contadas, base)
 
 
