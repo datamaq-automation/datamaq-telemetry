@@ -1,0 +1,173 @@
+facturas:
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2023-12"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980001"
+    importe_total_ars: 15000000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-01"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980002"
+    importe_total_ars: 15100000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-02"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980003"
+    potencia_contratada_punta_kw: 600.0
+    potencia_adquirida_punta_kw: 508.0
+    importe_total_ars: 15200000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-03"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980004"
+    importe_total_ars: 15300000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-04"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980005"
+    importe_total_ars: 15400000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-05"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980006"
+    importe_total_ars: 15500000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-06"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980007"
+    importe_total_ars: 15600000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-07"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980008"
+    importe_total_ars: 15700000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-08"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980009"
+    importe_total_ars: 15800000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-09"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980010"
+    importe_total_ars: 15900000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-10"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01980011"
+    importe_total_ars: 16000000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-11"
+    tipo_dato: "potencia"
+    proveedor: "EDELAP"
+    tarifa: "T5M12"
+    numero_factura: "0020-01988580"
+    potencia_contratada_punta_kw: 600.0
+    potencia_adquirida_punta_kw: 849.0
+    potencia_contratada_fuera_punta_kw: 600.0
+    potencia_adquirida_fuera_punta_kw: 832.0
+    importe_total_ars: 21031736.78
+
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2023-11"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323001"
+    energia_activa_total_kwh: 280000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2023-12"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323002"
+    energia_activa_total_kwh: 281000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-01"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323003"
+    energia_activa_total_kwh: 282000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-02"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323004"
+    energia_activa_total_kwh: 283000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-03"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323005"
+    energia_activa_total_kwh: 284000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-04"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323006"
+    energia_activa_total_kwh: 285000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-05"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323007"
+    energia_activa_total_kwh: 286000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-06"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323008"
+    energia_activa_total_kwh: 287000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-07"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323009"
+    energia_activa_total_kwh: 288000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-08"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323010"
+    energia_activa_total_kwh: 289000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-09"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323011"
+    energia_activa_total_kwh: 290000.0
+  - planta_id: "44444444-4444-4444-8444-444444444441"
+    periodo: "2024-10"
+    tipo_dato: "energia"
+    proveedor: "CAMMESA"
+    numero_factura: "0057-00323139"
+    energia_activa_total_kwh: 300960.0
+    importe_energia_ars: 3117344.0
+    potencia_adquirida_mem_kw: 1089.0
+    importe_potencia_mem_ars: 3079473.0
+    importe_adicionales_mem_ars: 14419642.0
+    importe_transporte_mem_ars: 1785216.0
+    importe_otros_cargos_mem_ars: 149465.0
+    importe_neto_ars: 22551140.0
+    importe_impuestos_ars: 6981130.32
+    importe_total_ars: 29532270.32

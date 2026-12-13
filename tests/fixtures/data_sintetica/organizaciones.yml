@@ -8,9 +8,11 @@ organizaciones:
         zona_horaria: "America/Argentina/Buenos_Aires"
         zonas:
           - id: "zone-alfa-principal-sala-trafo-1"
-            nombre: "Sala Trafo 1"
+            nombre: "Nave Principal — Sala Trafo 1"
+            coordenadas: {x: 0.0, y: 0.0, ancho: 10.0, alto: 10.0}
           - id: "zone-alfa-principal-sala-trafo-2"
-            nombre: "Sala Trafo 2"
+            nombre: "Nave Principal — Sala Trafo 2"
+            coordenadas: {x: 10.0, y: 0.0, ancho: 10.0, alto: 10.0}
         nodos_unifilar:
           - id: "node-alfa-principal-acometida-1"
             nombre: "Subestación — Acometida MT 13.2 kV"
@@ -48,7 +50,7 @@ organizaciones:
               potencia_nominal_kva: 1000.0
               grupo_conexion: "Dyn11"
           - id: "node-alfa-principal-tgbt-4"
-            nombre: "Usina — TGBT Principal"
+            nombre: "TGBT Usina — Tablero Principal"
             tipo: "tgbt"
             padre_id: "node-alfa-principal-transformacion-2"
             zona_id: "zone-alfa-principal-sala-trafo-1"
@@ -60,6 +62,21 @@ organizaciones:
             interruptor_cabecera:
               tag: "Q0-USINA"
               in_a: 1600.0
+            lineas_base:
+              - id: "enb-alfa-usina-2025"
+                nombre: "EnB Usina 2025"
+                anio_base: 2025
+                pendiente_kwh_por_unidad: 12.5
+                carga_base_kw: 45.0
+                sec_referencia_kwh_unidad: 0.125
+                potencia_base_kw: 15.0
+                periodo_referencia_desde: "2025-01-01"
+                periodo_referencia_hasta: "2025-12-31"
+                congelada_en: "2026-01-01"
+                autorizado_por: "admin@alfa.example"
+                activa: true
+                r2: 0.94
+                unidad_produccion: "unidades"
           - id: "node-alfa-principal-tgbt-5"
             nombre: "Horno — TGBT Secundario"
             tipo: "tgbt"
@@ -100,7 +117,8 @@ organizaciones:
         zona_horaria: "America/Argentina/Buenos_Aires"
         zonas:
           - id: "zone-alfa-sur-sala-1"
-            nombre: "Sala Sur 1"
+            nombre: "Planta Sur — Sala 1"
+            coordenadas: {x: 0.0, y: 0.0, ancho: 10.0, alto: 10.0}
         nodos_unifilar:
           - id: "node-alfa-sur-acometida-1"
             nombre: "Subestación Sur — Acometida MT"
@@ -149,7 +167,8 @@ organizaciones:
         zona_horaria: "America/Argentina/Buenos_Aires"
         zonas:
           - id: "zone-beta-centro-tablero-1"
-            nombre: "Tablero Central"
+            nombre: "Nave Centro — Tablero Central"
+            coordenadas: {x: 0.0, y: 0.0, ancho: 10.0, alto: 10.0}
         nodos_unifilar:
           - id: "node-beta-centro-acometida-1"
             nombre: "Subestación Beta — Acometida MT"
@@ -203,7 +222,8 @@ organizaciones:
         zona_horaria: "America/Argentina/Buenos_Aires"
         zonas:
           - id: "zone-gamma-hogar-tablero-1"
-            nombre: "Tablero Hogar"
+            nombre: "Vivienda — Tablero Hogar"
+            coordenadas: {x: 0.0, y: 0.0, ancho: 10.0, alto: 10.0}
         nodos_unifilar:
           - id: "node-gamma-hogar-acometida-1"
             nombre: "Entrada Hogar — Acometida BT"

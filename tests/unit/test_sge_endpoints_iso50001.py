@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_organizaciones_repository, get_usuarios_repository
+from src.infrastructure.fastapi.dependencies import get_usuarios_repository
+from src.infrastructure.fastapi.routes.sge_router import get_organizaciones_repository
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import get_settings
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
@@ -110,7 +111,7 @@ def test_endpoint_ahorros_cusum(client):
     assert resp.status_code == 200
     data = resp.json()
     assert data["plantaId"] == PLANTA_DURAX_ID
-    assert data["lineaBaseId"] == "enb-durax-usina-2026"
+    assert data["lineaBaseId"] == "enb-alfa-usina-2025"
     assert "ahorroTotalKwh" in data
     assert "puntosCusum" in data
     assert len(data["puntosCusum"]) >= 1
@@ -129,12 +130,12 @@ def test_endpoint_lineas_base_gitops(client):
     assert isinstance(data, list)
     assert len(data) >= 1
     enb = data[0]
-    assert enb["id"] == "enb-durax-usina-2026"
+    assert enb["id"] == "enb-alfa-usina-2025"
     # La nomenclatura de datamaq-data nombra los nodos "<Ubicación> — <Función>".
     assert enb["nodoNombre"].startswith("TGBT Usina")
     assert enb["secReferenciaKwhUnidad"] == 0.125
     assert enb["potenciaBaseKw"] == 15.0
-    assert enb["autorizadoPor"] == "admin@durax.com.ar"
+    assert enb["autorizadoPor"] == "admin@alfa.example"
     assert enb["activa"] is True
 
 
