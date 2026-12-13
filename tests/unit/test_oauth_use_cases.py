@@ -55,7 +55,7 @@ class FakeUsuariosRepo(RepositorioUsuariosPort):
             hash_contrasena="hash",
             esta_activo=True,
             rol="operador",
-            organizacion_id="org-durax",
+            organizacion_id="org-alfa",
             totp_secret=None,
             totp_enabled=False,
             totp_backup_codes=None,
@@ -103,7 +103,7 @@ def test_autorizar_consentimiento_flujo_exitoso(repo):
         scope="read:telemetria read:analitica",
     )
 
-    res = uc.ejecutar(dto, usuario_id="u123", organizacion_id="org-durax")
+    res = uc.ejecutar(dto, usuario_id="u123", organizacion_id="org-alfa")
 
     assert res.code is not None
     assert res.state == "xyz123"
@@ -155,7 +155,7 @@ def test_canjear_codigo_exitoso_y_refrescar(repo, token_service, usuario_repo):
         code_challenge_method="S256",
         scope="read:telemetria",
     )
-    auth_res = auth_uc.ejecutar(auth_dto, usuario_id="u123", organizacion_id="org-durax")
+    auth_res = auth_uc.ejecutar(auth_dto, usuario_id="u123", organizacion_id="org-alfa")
 
     # Canje de code
     token_dto = OAuthTokenRequestDTO(
@@ -219,7 +219,7 @@ def test_rotacion_de_refresh_nunca_deja_la_integracion_sin_token_activo(token_se
             token_hash=hash_token("refresh-viejo"),
             client_id="claude-ai",
             user_id="u123",
-            organization_id="org-durax",
+            organization_id="org-alfa",
             scope="read:telemetria",
             expires_at=ahora + timedelta(days=30),
             revoked_at=None,
@@ -254,7 +254,7 @@ def test_rotacion_que_pierde_la_carrera_contra_la_desconexion_no_resucita_la_int
             token_hash=hash_token("refresh-viejo"),
             client_id="claude-ai",
             user_id="u123",
-            organization_id="org-durax",
+            organization_id="org-alfa",
             scope="read:telemetria",
             expires_at=ahora + timedelta(days=30),
             revoked_at=None,
@@ -344,7 +344,7 @@ def test_codigo_expirado_rechazado(repo, token_service, usuario_repo):
             code_hash=code_hash,
             client_id="claude-ai",
             user_id="u123",
-            organization_id="org-durax",
+            organization_id="org-alfa",
             redirect_uri="https://claude.ai/api/mcp/oauth_callback",
             code_challenge=calcular_code_challenge(verifier),
             code_challenge_method="S256",
@@ -417,7 +417,7 @@ def test_reuso_de_refresh_rotado_revoca_toda_la_integracion(token_service, usuar
             token_hash=hash_token("refresh-viejo"),
             client_id="claude-ai",
             user_id="u123",
-            organization_id="org-durax",
+            organization_id="org-alfa",
             scope="read:telemetria",
             expires_at=ahora + timedelta(days=30),
             revoked_at=None,

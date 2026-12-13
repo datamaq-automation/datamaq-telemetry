@@ -103,7 +103,7 @@ def test_registros_sin_acumulado_se_omiten():
     assert resultado[0].energia_activa_neta_kwh is None
 
 
-def test_dia_que_absorbe_un_hueco_queda_marcado_caso_durax():
+def test_dia_que_absorbe_un_hueco_queda_marcado_caso_alfa():
     """#18: el contador de 51048a93 saltó +19 780,5 kWh el 14/09 a las 07:30 ARG después de 149 399 s (41,5 h) sin
     datos. El 13/09 no tiene ningún acumulado: la barra del 14/09 incluye ese día y no es el consumo de un solo día."""
     ultimo_antes = datetime(2026, 9, 14, 7, 30, tzinfo=ARG) - timedelta(seconds=149_399)

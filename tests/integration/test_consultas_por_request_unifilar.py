@@ -1,7 +1,7 @@
 """tests/integration/test_consultas_por_request_unifilar.py — Consultas por request de resumen e histórico del unifilar (#14).
 
 Fija cuántas consultas SQL y cuántos parseos de data/ hace cada request para una acometida MT con 2 medidores
-frontera (el caso de Durax). Antes del fix: resumen 26 consultas + 42 parseos; histórico con referencia 17 + 36.
+frontera (el caso de Alfa). Antes del fix: resumen 26 consultas + 42 parseos; histórico con referencia 17 + 36.
 Si una de estas cifras sube, alguien volvió a resolver lo mismo por cada medidor: revisar antes de actualizar.
 """
 

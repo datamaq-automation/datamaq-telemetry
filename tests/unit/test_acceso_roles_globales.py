@@ -17,8 +17,8 @@ ORG_A = "org-a"
 ORG_B = "org-b"
 PLANTAS = [
     Planta(id="pa1", organizacion_id=ORG_A, nombre="Casa"),
-    Planta(id="pb1", organizacion_id=ORG_B, nombre="Durax"),
-    Planta(id="pb2", organizacion_id=ORG_B, nombre="UPP"),
+    Planta(id="pb1", organizacion_id=ORG_B, nombre="Alfa"),
+    Planta(id="pb2", organizacion_id=ORG_B, nombre="BETA"),
 ]
 
 

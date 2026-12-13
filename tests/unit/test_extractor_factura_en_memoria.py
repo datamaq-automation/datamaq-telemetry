@@ -137,7 +137,7 @@ def test_extrae_identificadores_importes_exceso_y_factor_de_potencia_del_fixture
 
     resultado = modulo.ExtractorFacturaEnMemoria().extraer(b"PDF real simulado por fixture")
 
-    assert resultado.titular_suministro == "COOP UNION PAPELERA PLATENSE LIMITADA"
+    assert resultado.titular_suministro == "COOP CLIENTE BETA LIMITADA"
     assert resultado.numero_suministro == "0-3512065-01"
     assert resultado.numero_cesp == "35489005515808"
     assert resultado.importe_potencia_ars == pytest.approx(13666250.37)

@@ -101,7 +101,7 @@ def test_dimensionador_fp_alto_sin_recomendacion():
 
     with patch("src.application.use_cases.consultar_analitica_planta.calcular_historico", return_value=puntos):
         use_case = ConsultarAnaliticaPlantaUseCase(consultar_telemetria=mock_consultar)
-        resultado = use_case.obtener_banco_capacitores(planta_id="planta-upp", periodo_dias=30)
+        resultado = use_case.obtener_banco_capacitores(planta_id="planta-beta", periodo_dias=30)
 
     # Validaciones: FP alto → sin recomendación
     assert resultado.fp_promedio == 0.996

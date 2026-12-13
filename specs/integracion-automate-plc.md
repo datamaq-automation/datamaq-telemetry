@@ -111,7 +111,8 @@ valores del payload.
 - Ventana `[desde, hasta)`. Cada incremento se asigna a la lectura posterior; las ventanas contiguas suman
   exacto.
 - Baja a menos de la mitad del valor anterior: reinicio desde cero, se suma el valor nuevo y se cuenta en
-  `reinicios`. Baja menor: `retrocesos`, no suma.
+  `reinicios`. Baja menor: `retrocesos`, no suma ni baja la referencia: vuelve a sumar recién al superar el máximo
+  anterior (#603). Si el equipo sigue contando desde el valor atrasado, ese tramo queda sin contar.
 - Clave única `(dispositivo, variable, t, valor)`: dos valores distintos en el mismo segundo se guardan los
   dos y se ordenan de forma determinista (primero los que continúan la cuenta, de menor a mayor).
 - `produccion_automate` (conteo por flancos de `inst/io`) no se toca y **no se suma** a la producción por
@@ -224,5 +225,5 @@ más alta recibida; una `t` posterior a la consulta no entra en `hoy`.
 ### 6.3 Supuestos
 
 - Que el contador 101 corresponda al sensor de P1 no está verificado.
-- El dueño confirmó que el sensor de P1 de la línea de MadyGraf da un pulso por bolsa: esa máquina puede
+- El dueño confirmó que el sensor de P1 de la línea de Delta da un pulso por bolsa: esa máquina puede
   declararse en `bolsas`. No vale para otras. No está verificado contra conteo físico (datamaq#247).

@@ -1,6 +1,6 @@
 """tests/unit/test_dispositivo_offline_por_inactividad.py — Estado OFFLINE por inactividad (#19).
 
-El monitor de salud existía pero nada lo invocaba: Durax y Hogar seguían ONLINE horas después de su último dato.
+El monitor de salud existía pero nada lo invocaba: Alfa y Hogar seguían ONLINE horas después de su último dato.
 """
 
 from datetime import datetime, timedelta, timezone

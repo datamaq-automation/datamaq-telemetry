@@ -2,7 +2,7 @@
 
 Implementaciones de ParserFacturaDistribuidoraPort con la librería `pdfplumber` (pure-Python,
 sin binarios de sistema). Ver `specs/factura-distribuidora.md` §2.1/§2.2 para la justificación
-de la elección y el detalle del caso real (UPP: potencia de EdeLAP, energía de CAMMESA).
+de la elección y el detalle del caso real (BETA: potencia de EdeLAP, energía de CAMMESA).
 
 Nota de diseño (sesión 2026-09-24, segunda pasada): se verificaron 3 facturas reales —dos de
 EdeLAP (períodos 2023-12 y 2024-11, mismo cliente) y una de CAMMESA (período 2024-01)— leyendo
@@ -226,7 +226,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
 
     Produce siempre `tipo_dato="potencia"`: la potencia y, si la factura la informa, la energía
     registrada por el medidor (`energia_registrada_*`, `energia_reactiva_*`). Nunca energía
-    facturada (`energia_activa_*` en `None`): la de UPP la factura CAMMESA en un documento aparte
+    facturada (`energia_activa_*` en `None`): la de BETA la factura CAMMESA en un documento aparte
     (`ParserFacturaEnergiaCammesa`). Decisión 2026-09-28, D1 a D3.
     """
 
@@ -270,7 +270,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
         importe_potencia, importe_neto, importe_impuestos = _extraer_importes_edelap(texto)
 
         # El PDF real trae "Vencimientos Recargo\n1º 10/12/2024 21.031.736,78" (verificado con las
-        # 11 facturas de UPP 2023-12..2024-11); se tolera también el "1º2º" pegado en la cabecera.
+        # 11 facturas de BETA 2023-12..2024-11); se tolera también el "1º2º" pegado en la cabecera.
         vencimiento_m = re.search(
             r"Vencimientos Recargo\s*1[ºo°]\s*(?:2[ºo°]\s*)?\d{2}/\d{2}/\d{4}\s+([\d.]+,\d{2})", texto
         )

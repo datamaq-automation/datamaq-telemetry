@@ -64,7 +64,7 @@ def test_sin_energia_padre_explicita_usa_la_factura_mas_reciente():
 
 
 def test_sin_energia_padre_explicita_ignora_documentos_de_potencia():
-    """UPP: EdeLAP (potencia) y CAMMESA (energía) conviven en el histórico — el fallback debe
+    """BETA: EdeLAP (potencia) y CAMMESA (energía) conviven en el histórico — el fallback debe
     tomar solo el de energía, no el primero de la lista sin filtrar."""
     repo = _repo([_factura_potencia("2026-08"), _factura_energia("2026-08", 1000.0)])
     use_case = ConsultarBalanceEnergiaUseCase(repo_organizaciones=repo)

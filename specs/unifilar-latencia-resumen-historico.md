@@ -8,7 +8,7 @@
 `GET …/unifilar/nodos/{nodo}/resumen` y `…/resumen/historico` tienen que responder en menos de 3 s (p95) para una
 acometida con 2 dispositivos frontera, y cada request tiene que dejar su duración en el journal.
 
-Producción (2026-10-11), acometida de Durax: `resumen` p50 5,7 s y p95 10,0 s; `historico` p50 3,7 s y p95 8,0 s. El
+Producción (2026-10-11), acometida de Alfa: `resumen` p50 5,7 s y p95 10,0 s; `historico` p50 3,7 s y p95 8,0 s. El
 navegador corta a los 10 s (499 en nginx). Ninguna consulta aparece en el slow log. Los endpoints son síncronos y el
 pool tiene 12 conexiones, en 2 vCPU compartidas con el worker MQTT.
 
@@ -40,9 +40,9 @@ Sin DTOs nuevos. Causas encontradas y cambios:
 ## 5. Criterios del Gauntlet
 
 - **Local (criterio de cierre):** consultas y parseos por request, antes y después, con el perfilador sobre SQLite
-  (2 medidores × 35 días a 5 min, acometida de Durax con el YAML real). Los milisegundos locales son indicativos.
+  (2 medidores × 35 días a 5 min, acometida de Alfa con el YAML real). Los milisegundos locales son indicativos.
 - `./scripts/pre-push.sh` en verde con `APP_ENV=test`.
-- **Post-deploy (lo verifica el padre):** p95 de `duracion_ms` < 3 s en los dos endpoints para la acometida de Durax,
+- **Post-deploy (lo verifica el padre):** p95 de `duracion_ms` < 3 s en los dos endpoints para la acometida de Alfa,
   medido con `http_request_completado`.
 
 | Request | Consultas SQL | Parseos de data/ | Tiempo local |

@@ -22,7 +22,7 @@ Bienvenido al centro de documentación técnica del backend de telemetría de en
   - **Metrología 2-TI:** `PATCH /api/v1/dispositivos/{id}` (`fases_con_ti`, `tipo_instalacion`).
   - **Topología Unifilar y Layout 2D:** `/api/v1/planta/unifilar` y `/api/v1/planta/layout`.
 * 📄 [`docs/informe-cambios-contrato-facturas.md`](informe-cambios-contrato-facturas.md)  
-  *Informe de Cambios de Contrato — Facturas de la distribuidora (2026-09-28):* sin cambios de forma; cambian los datos de UPP (12 facturas EDELAP reales, sin documentos de energía) y la semántica de `potenciaAdquirida*Kw` (demanda registrada). Incluye los pendientes del frontend (404 por slug en Facturas) y cómo leer `/openapi.json` por Tailscale o SSH.
+  *Informe de Cambios de Contrato — Facturas de la distribuidora (2026-09-28):* sin cambios de forma; cambian los datos de BETA (12 facturas EDELAP reales, sin documentos de energía) y la semántica de `potenciaAdquirida*Kw` (demanda registrada). Incluye los pendientes del frontend (404 por slug en Facturas) y cómo leer `/openapi.json` por Tailscale o SSH.
 
 ---
 
@@ -35,7 +35,7 @@ Bienvenido al centro de documentación técnica del backend de telemetría de en
 * 📄 [`docs/informe-cambios-contrato-telemetria.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/informe-cambios-contrato-telemetria.md)  
   *Informe de Cambios de Contrato (backend → frontend):* Handoff del saneamiento de la API de telemetría — timestamps con offset explícito, estado `SIN_DATOS` en los enums normativos, potencia aparente unificada en $S = V \cdot I$, y umbrales de carga mínima para desbalance de corriente y dimensionamiento de reactiva. Incluye antes/después con datos reales, los contratos TypeScript actualizados y la deuda de contrato pendiente.
 * 📄 `docs/informe-respuesta-tgbt-permisos-planta.md` (documentación operativa en repo privado)  
-  *Respuesta al informe de delegación del frontend (2026-09-13):* el nivel TGBT no requería migración (la topología vive en el YAML ISA-95, `tipo: tgbt` ya existía) — se declaran los TGBT reales de Durax y UPP y se cierra el vocabulario de `tipo`; `user_facility_access` + `GET /auth/me` con `plantas[]`/`planta_activa_id` y política por rol; `nombre_maquina` en el unifilar. Incluye lo que rompe al frontend y su checklist.
+  *Respuesta al informe de delegación del frontend (2026-09-13):* el nivel TGBT no requería migración (la topología vive en el YAML ISA-95, `tipo: tgbt` ya existía) — se declaran los TGBT reales de Alfa y BETA y se cierra el vocabulario de `tipo`; `user_facility_access` + `GET /auth/me` con `plantas[]`/`planta_activa_id` y política por rol; `nombre_maquina` en el unifilar. Incluye lo que rompe al frontend y su checklist.
 * 📄 `docs/troubleshooting-conectividad-dispositivos.md` (documentación operativa en repo privado)  
   *Diagnóstico de Conectividad de Medidores:* Árbol de decisión para separar fallo de Wi-Fi vs. fallo de broker, playbook de comandos (log de Mosquitto, barrido de LAN, prueba end-to-end con `mosquitto_pub`, `status.json` del equipo) y bitácora del incidente del 2026-09-01.
 * 📄 [`docs/deteccion-anomalias-fases-y-polaridad.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/deteccion-anomalias-fases-y-polaridad.md)  
