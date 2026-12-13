@@ -10,7 +10,7 @@ def _crear_dispositivo() -> Dispositivo:
     return Dispositivo(
         id="dev-test-monotono",
         device_uid=MacAddress("8C8C29005309"),
-        nombre="Smart Pro15 La Matanza",
+        nombre="Smart Pro15 Cliente Gamma",
         estado=EstadoDispositivo.OFFLINE,
         visto_por_ultima_vez=None,
     )

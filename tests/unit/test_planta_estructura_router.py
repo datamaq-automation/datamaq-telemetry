@@ -323,16 +323,16 @@ def test_get_areas_estadisticas_default_exitoso():
 def test_get_areas_estadisticas_by_planta_exitoso():
     client, mock_use_case = _cliente()
     mock_use_case.obtener_areas_estadisticas.return_value = {
-        "planta_id": "planta-durax",
+        "planta_id": "planta-alfa",
         "superficie_total_m2": 9000.0,
         "areas": [],
     }
 
-    response = client.get("/api/v1/plantas/planta-durax/areas")
+    response = client.get("/api/v1/plantas/planta-alfa/areas")
 
     assert response.status_code == 200
-    mock_use_case.obtener_areas_estadisticas.assert_called_once_with(planta_id="planta-durax", organizacion_id="org-1")
-    assert response.json()["planta_id"] == "planta-durax"
+    mock_use_case.obtener_areas_estadisticas.assert_called_once_with(planta_id="planta-alfa", organizacion_id="org-1")
+    assert response.json()["planta_id"] == "planta-alfa"
 
 
 # ============================================================================

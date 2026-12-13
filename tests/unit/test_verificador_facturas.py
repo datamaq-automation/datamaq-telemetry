@@ -55,7 +55,7 @@ def test_periodo_duplicado_en_la_misma_planta_es_invalido():
 
 
 def test_mismo_periodo_con_distinto_tipo_dato_no_es_duplicado():
-    """UPP: EdeLAP factura potencia y CAMMESA factura energía del mismo período — no es
+    """BETA: EdeLAP factura potencia y CAMMESA factura energía del mismo período — no es
     un duplicado, son dos documentos distintos."""
     repo = _repo(
         [

@@ -40,7 +40,7 @@ class ConsultarBalanceEnergiaUseCase:
 
         # Si se pasa energia_padre_kwh explícito, se usa directo. Si no, se busca el documento
         # de energía (tipo_dato="energia") más reciente de la planta — puede venir de un
-        # proveedor distinto al de potencia (ej. UPP: CAMMESA factura energía, EdeLAP potencia,
+        # proveedor distinto al de potencia (ej. BETA: CAMMESA factura energía, EdeLAP potencia,
         # ver FacturaDistribuidora en domain/sge/entities.py). Sin facturas de energía cargadas,
         # cae al comportamiento anterior (0.0).
         if energia_padre_kwh is not None:

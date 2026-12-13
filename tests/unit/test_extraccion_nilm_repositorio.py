@@ -16,7 +16,7 @@ from src.infrastructure.sqlalchemy.repositories.cargas_repository import (
 )
 from tests.helpers.esquema import crear_esquema
 
-DISPOSITIVO = "dev-upp-arriba"
+DISPOSITIVO = "dev-beta-arriba"
 OTRO = "dev-otro"
 DESDE = datetime(2026, 11, 21, 3, 0, tzinfo=timezone.utc)
 HASTA = datetime(2026, 11, 22, 3, 0, tzinfo=timezone.utc)

@@ -147,8 +147,8 @@ class TestRegistrarOrganizacionUseCase:
     def test_registro_exitoso_completo(self, fake_uow: FakeUnitOfWork):
         use_case = RegistrarOrganizacionUseCase(fake_uow)
         dto = RegistrarOrganizacionDTO(
-            id="org_durax",
-            nombre="Cristal Avellaneda",
+            id="org_alfa",
+            nombre="Planta Norte",
             cuit="30-00000015-5",
             email_contacto="energia@cliente-alfa.example",
             telefono_contacto="+54 11 4200-1234",
@@ -157,13 +157,13 @@ class TestRegistrarOrganizacionUseCase:
 
         res = use_case.ejecutar(dto)
 
-        assert res.id == "org_durax"
-        assert res.nombre == "Cristal Avellaneda"
+        assert res.id == "org_alfa"
+        assert res.nombre == "Planta Norte"
         assert res.cuit == "30-00000015-5"
         assert res.email_contacto == "energia@cliente-alfa.example"
         assert res.es_cooperativa is True
         assert fake_uow.committed is True
-        assert fake_uow.organizaciones.obtener_por_id("org_durax") is not None
+        assert fake_uow.organizaciones.obtener_por_id("org_alfa") is not None
 
     def test_falla_id_duplicado(self, fake_uow: FakeUnitOfWork):
         use_case = RegistrarOrganizacionUseCase(fake_uow)

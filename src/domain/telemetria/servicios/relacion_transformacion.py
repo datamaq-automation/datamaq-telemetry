@@ -75,7 +75,7 @@ def derivar_relacion_transformacion(nodo: NodoUnifilar, nodos_frontera: list[Nod
 
     1. Nodo consultado en BT → 1.0. Su ``relacion_tension_kv`` de placa, si la
        declara, es un dato del equipo (nameplate), no una instrucción de escalar
-       este nodo (caso Durax: un transformador medido en su propia barra BT).
+       este nodo (caso Alfa: un transformador medido en su propia barra BT).
     2. Frontera heterogénea o vacía → 1.0, con advertencia.
     3. Cociente de nominales ≈ 1 → 1.0: los medidores frontera ya están en MT,
        así que la placa no aplica aunque esté declarada.

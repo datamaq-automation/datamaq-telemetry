@@ -40,13 +40,13 @@ def test_tarifa_edesur_t3_mt_2025_07_carga_los_valores_escritos_a_mano(base_migr
     assert len(filas) == 1
     distribuidora, tarifa, periodo, fuente, vigencia, importe, csc = filas[0]
     assert (distribuidora, tarifa, periodo) == ("Edesur", "T3 MT", "2025-07")
-    assert fuente == "Cristal Avellaneda - EDESUR/2025-07.pdf"
+    assert fuente.endswith(" - EDESUR/2025-07.pdf")
     assert str(vigencia) == "2025-07-01"
     assert float(importe) == pytest.approx(3521212.94)
     assert float(csc) == pytest.approx(848.40)
 
 
-def test_facturas_verificadas_cargan_durax_y_upp_con_sus_valores(base_migrada):
+def test_facturas_verificadas_cargan_alfa_y_beta_con_sus_valores(base_migrada):
     _, engine = base_migrada
     with engine.connect() as conn:
         filas = conn.execute(
@@ -57,15 +57,15 @@ def test_facturas_verificadas_cargan_durax_y_upp_con_sus_valores(base_migrada):
         ).all()
     por_clave = {(f[0], f[1]): f for f in filas}
 
-    durax = por_clave[("c64fd625-0037-4caa-b68a-800e8e0ee548", "2025-07")]
-    assert float(durax[2]) == pytest.approx(930.00)
-    assert durax[3] is None and durax[4] is None and durax[5] is None
+    alfa = por_clave[("c64fd625-0037-4caa-b68a-800e8e0ee548", "2025-07")]
+    assert float(alfa[2]) == pytest.approx(930.00)
+    assert alfa[3] is None and alfa[4] is None and alfa[5] is None
 
-    upp_2024 = por_clave[("4f68f653-a604-4834-8154-31f938248572", "2024-08")]
-    assert [float(upp_2024[3]), float(upp_2024[4]), float(upp_2024[5])] == pytest.approx([0.431, 0.438, 0.426])
+    beta_2024 = por_clave[("4f68f653-a604-4834-8154-31f938248572", "2024-08")]
+    assert [float(beta_2024[3]), float(beta_2024[4]), float(beta_2024[5])] == pytest.approx([0.431, 0.438, 0.426])
 
-    upp_2023 = por_clave[("4f68f653-a604-4834-8154-31f938248572", "2023-12")]
-    assert [float(upp_2023[3]), float(upp_2023[4]), float(upp_2023[5])] == pytest.approx([0.483, 0.492, 0.481])
+    beta_2023 = por_clave[("4f68f653-a604-4834-8154-31f938248572", "2023-12")]
+    assert [float(beta_2023[3]), float(beta_2023[4]), float(beta_2023[5])] == pytest.approx([0.483, 0.492, 0.481])
     assert len(filas) == 3
 
 

@@ -79,10 +79,10 @@ def test_parsear_relacion_placa_kv_devuelve_none_si_no_es_interpretable(valor):
 
 
 def test_nodo_bt_no_escala_aunque_declare_placa():
-    """No-regresión de feca8e7 (caso Durax): un transformador de 380 V declara su
+    """No-regresión de feca8e7 (caso Alfa): un transformador de 380 V declara su
     relación de placa pero se mide en su propia barra BT; ese dato es nameplate,
     no una instrucción de escalar ESTE nodo."""
-    nodo = _nodo("trafo-durax", 380.0, TipoNodoUnifilar.TRANSFORMADOR, placa="13.2/0.4")
+    nodo = _nodo("trafo-alfa", 380.0, TipoNodoUnifilar.TRANSFORMADOR, placa="13.2/0.4")
     frontera = [_nodo("tgbt", 380.0, device_id="dev-1")]
 
     relacion = derivar_relacion_transformacion(nodo, frontera)
@@ -93,8 +93,8 @@ def test_nodo_bt_no_escala_aunque_declare_placa():
 
 
 def test_nodo_mt_sin_placa_usa_el_cociente_de_nominales_del_arbol():
-    """Caso `nodo-durax-acometida-mt`: 13.2 kV sin `relacion_tension_kv` declarada."""
-    nodo = _nodo("acometida-durax", 13200.0, TipoNodoUnifilar.ACOMETIDA)
+    """Caso `nodo-alfa-acometida-mt`: 13.2 kV sin `relacion_tension_kv` declarada."""
+    nodo = _nodo("acometida-alfa", 13200.0, TipoNodoUnifilar.ACOMETIDA)
     frontera = [_nodo("tgbt-1", 380.0, device_id="dev-1"), _nodo("tgbt-2", 380.0, device_id="dev-2")]
 
     relacion = derivar_relacion_transformacion(nodo, frontera)
@@ -105,9 +105,9 @@ def test_nodo_mt_sin_placa_usa_el_cociente_de_nominales_del_arbol():
 
 
 def test_nodo_mt_con_placa_coherente_prefiere_la_placa():
-    """Caso `nodo-upp-acometida-mt`: la placa (33.0) queda dentro de la tolerancia
+    """Caso `nodo-beta-acometida-mt`: la placa (33.0) queda dentro de la tolerancia
     frente al cociente del árbol (34.74) y gana por ser el turns ratio real."""
-    nodo = _nodo("acometida-upp", 13200.0, TipoNodoUnifilar.ACOMETIDA, placa="13.2/0.4")
+    nodo = _nodo("acometida-beta", 13200.0, TipoNodoUnifilar.ACOMETIDA, placa="13.2/0.4")
     frontera = [_nodo("tgbt", 380.0, device_id="dev-1")]
 
     relacion = derivar_relacion_transformacion(nodo, frontera)

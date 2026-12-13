@@ -23,7 +23,7 @@ def _crear_device_model(
         device_uid="8C8C29005309",
         medidor_id=0,
         serial_number="SN-123",
-        name="Medidor La Matanza",
+        name="Medidor Cliente Gamma",
         model="Smart Pro15",
         estado=estado,
         last_seen_at=last_seen_at,
@@ -68,7 +68,7 @@ def test_guardar_no_reduce_last_seen_at():
     disp = Dispositivo(
         id="dev-001",
         device_uid=MacAddress("8C8C29005309"),
-        nombre="Medidor La Matanza",
+        nombre="Medidor Cliente Gamma",
         estado=EstadoDispositivo.ONLINE,
         visto_por_ultima_vez=t_antiguo,
     )

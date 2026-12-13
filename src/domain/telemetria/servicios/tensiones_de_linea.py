@@ -14,7 +14,7 @@ def magnitud_tension_canonica(nivel_tension: str) -> MagnitudTension:
     cada fase, y es la que reportan los medidores.
 
     En MT la red de distribución es trifásica de tres conductores y el primario de
-    los transformadores va en triángulo (los de Durax declaran ``Dyn11``: D =
+    los transformadores va en triángulo (los de Alfa declaran ``Dyn11``: D =
     triángulo del lado de mayor tensión, yn = estrella con neutro del lado de
     menor tensión). Sin neutro accesible, la tensión fase-neutro es una referencia
     a un neutro virtual, no algo que exista en bornes: lo real son las tensiones

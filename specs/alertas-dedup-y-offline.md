@@ -6,9 +6,9 @@
 
 Diagnóstico de solo lectura en producción (2026-10-11):
 
-- Durax tiene 127 `SOBRECOMPENSACION_REACTIVA` abiertas. Un medidor (`…BF2C`) acumula 116 abiertas a la vez del
+- Alfa tiene 127 `SOBRECOMPENSACION_REACTIVA` abiertas. Un medidor (`…BF2C`) acumula 116 abiertas a la vez del
   mismo tipo: cada detección abría una alerta nueva en vez de actualizar la que ya estaba abierta.
-- Los medidores sin datos (Durax desde las 14:10 y Hogar desde las 18:40 del 11/10) siguen `ONLINE`.
+- Los medidores sin datos (Alfa desde las 14:10 y Hogar desde las 18:40 del 11/10) siguen `ONLINE`.
 
 **Fuera de alcance (decisión del dueño):** el texto del mensaje de acción y las alertas de los dispositivos
 desactivados (SmartPlus #1, `F8B3B7005307`).

@@ -57,7 +57,7 @@ el arranque, advierte y no bloquea (`src/infrastructure/yaml/verificador_unifila
 ## 4. Matriz de Pruebas (RED Suite)
 
 `tests/unit/test_slug_planta.py` (nuevo):
-- `generar_slug_planta`: minúsculas + espacios (`"Planta Principal UPP"` → `"planta-principal-upp"`),
+- `generar_slug_planta`: minúsculas + espacios (`"Planta Principal BETA"` → `"planta-principal-beta"`),
   acentos y caracteres no alfanuméricos (`"Planta San Martín (Sur)"` →
   `"planta-san-martin-sur"`), guiones repetidos/espacios de punta colapsados.
 - `Planta`: deriva el slug del nombre si no se declara; respeta el slug declarado aunque no coincida

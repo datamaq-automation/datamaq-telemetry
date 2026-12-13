@@ -26,9 +26,9 @@ def _facturas_sinteticas_edesur_t3() -> list[FacturaDistribuidora]:
         facturas.append(
             FacturaDistribuidora(
                 distribuidora="edesur",
-                organizacion_id="durax",
-                planta_id="durax_avellaneda",
-                acometida_id="node-acometida-durax",
+                organizacion_id="alfa",
+                planta_id="alfa_norte",
+                acometida_id="node-acometida-alfa",
                 periodo_facturacion=f"2025-{mes:02d}",
                 csc_kw=Decimal("848.4"),
                 adquirida_kw=Decimal(str(dem)),
@@ -56,9 +56,9 @@ def _facturas_sinteticas_edelap_por_franja() -> list[FacturaDistribuidora]:
         facturas.append(
             FacturaDistribuidora(
                 distribuidora="edelap",
-                organizacion_id="upp",
-                planta_id="upp_la_plata",
-                acometida_id="node-acometida-upp",
+                organizacion_id="beta",
+                planta_id="beta_sur",
+                acometida_id="node-acometida-beta",
                 periodo_facturacion=f"2025-{mes:02d}",
                 csc_kw=Decimal("800.0"),
                 adquirida_kw=Decimal(str(p_punta)),
@@ -74,22 +74,22 @@ def _facturas_sinteticas_edelap_por_franja() -> list[FacturaDistribuidora]:
     return facturas
 
 
-def test_recomendar_csc_durax_edesur_t3():
-    facturas_durax = _facturas_sinteticas_edesur_t3()
+def test_recomendar_csc_alfa_edesur_t3():
+    facturas_alfa = _facturas_sinteticas_edesur_t3()
 
     mock_repo_facturas = MagicMock()
-    mock_repo_facturas.listar_por_planta.return_value = facturas_durax
+    mock_repo_facturas.listar_por_planta.return_value = facturas_alfa
 
     mock_repo_org = MagicMock()
     mock_repo_org.obtener_planta_por_id.return_value = Planta(
-        id="durax_avellaneda",
-        organizacion_id="durax",
-        nombre="Durax Avellaneda",
+        id="alfa_norte",
+        organizacion_id="alfa",
+        nombre="Alfa Avellaneda",
     )
     mock_repo_org.obtener_nodos_unifilar.return_value = [
         NodoUnifilar(
-            id="node-acometida-durax",
-            planta_id="durax_avellaneda",
+            id="node-acometida-alfa",
+            planta_id="alfa_norte",
             nombre="Acometida MT",
             tipo=TipoNodoUnifilar.ACOMETIDA,
             tension_nominal_v=13200.0,
@@ -100,9 +100,9 @@ def test_recomendar_csc_durax_edesur_t3():
     ]
 
     use_case = RecomendarCapacidadConvenidaUseCase(mock_repo_facturas, mock_repo_org)
-    resultado = use_case.ejecutar("durax_avellaneda")
+    resultado = use_case.ejecutar("alfa_norte")
 
-    assert resultado.planta_id == "durax_avellaneda"
+    assert resultado.planta_id == "alfa_norte"
     assert resultado.distribuidora == "edesur"
     assert resultado.esquema_potencia == "capacidad_unica"
     assert resultado.csc_actual_kw == 848.4
@@ -112,22 +112,22 @@ def test_recomendar_csc_durax_edesur_t3():
     assert "Escenario Técnico Sugerido" in resultado.descargo_legal
 
 
-def test_recomendar_csc_upp_edelap_por_franja():
-    facturas_upp = _facturas_sinteticas_edelap_por_franja()
+def test_recomendar_csc_beta_edelap_por_franja():
+    facturas_beta = _facturas_sinteticas_edelap_por_franja()
 
     mock_repo_facturas = MagicMock()
-    mock_repo_facturas.listar_por_planta.return_value = facturas_upp
+    mock_repo_facturas.listar_por_planta.return_value = facturas_beta
 
     mock_repo_org = MagicMock()
     mock_repo_org.obtener_planta_por_id.return_value = Planta(
-        id="upp_la_plata",
-        organizacion_id="upp",
-        nombre="UPP La Plata",
+        id="beta_sur",
+        organizacion_id="beta",
+        nombre="BETA La Plata",
     )
     mock_repo_org.obtener_nodos_unifilar.return_value = [
         NodoUnifilar(
-            id="node-acometida-upp",
-            planta_id="upp_la_plata",
+            id="node-acometida-beta",
+            planta_id="beta_sur",
             nombre="Acometida MT",
             tipo=TipoNodoUnifilar.ACOMETIDA,
             tension_nominal_v=13200.0,
@@ -139,9 +139,9 @@ def test_recomendar_csc_upp_edelap_por_franja():
     ]
 
     use_case = RecomendarCapacidadConvenidaUseCase(mock_repo_facturas, mock_repo_org)
-    resultado = use_case.ejecutar("upp_la_plata")
+    resultado = use_case.ejecutar("beta_sur")
 
-    assert resultado.planta_id == "upp_la_plata"
+    assert resultado.planta_id == "beta_sur"
     assert resultado.distribuidora == "edelap"
     assert resultado.esquema_potencia == "por_franja"
     assert resultado.csc_recomendada_punta_kw is not None
