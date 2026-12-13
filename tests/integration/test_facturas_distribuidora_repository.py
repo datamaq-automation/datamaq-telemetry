@@ -31,8 +31,8 @@ def session():
 def _crear_factura(**kwargs) -> FacturaDistribuidora:
     defaults = {
         "distribuidora": "edesur",
-        "organizacion_id": "durax",
-        "planta_id": "durax_avellaneda",
+        "organizacion_id": "alfa",
+        "planta_id": "alfa_norte",
         "acometida_id": "acometida_principal",
         "periodo_facturacion": "2024-01",
         "numero_liquidacion": "LIQ-001",
@@ -65,11 +65,11 @@ def test_guardar_nueva_factura_y_obtener(session):
     assert guardada.distribuidora == "edesur"
     assert guardada.periodo_facturacion == "2024-01"
 
-    recuperada = repo.obtener_por_planta_y_periodo("durax_avellaneda", "2024-01")
+    recuperada = repo.obtener_por_planta_y_periodo("alfa_norte", "2024-01")
     assert recuperada is not None
     assert recuperada.id == guardada.id
-    assert recuperada.organizacion_id == "durax"
-    assert recuperada.planta_id == "durax_avellaneda"
+    assert recuperada.organizacion_id == "alfa"
+    assert recuperada.planta_id == "alfa_norte"
     assert recuperada.acometida_id == "acometida_principal"
     assert recuperada.total_facturado_ars == Decimal("2420000.00")
     assert recuperada.csc_kw == Decimal("848.40")
@@ -104,7 +104,7 @@ def test_guardar_actualiza_existente_idempotente(session):
     assert guardada_2.id == original_id
     assert guardada_2.total_facturado_ars == Decimal("2200000.00")
 
-    recuperada = repo.obtener_por_planta_y_periodo("durax_avellaneda", "2024-05")
+    recuperada = repo.obtener_por_planta_y_periodo("alfa_norte", "2024-05")
     assert recuperada is not None
     assert recuperada.id == original_id
     assert recuperada.total_facturado_ars == Decimal("2200000.00")
@@ -140,10 +140,8 @@ def test_obtener_por_planta_y_periodo_distintas_acometidas(session):
     repo.guardar(f_principal)
     repo.guardar(f_secundaria)
 
-    rec_principal = repo.obtener_por_planta_y_periodo("durax_avellaneda", "2024-06", acometida_id="acometida_principal")
-    rec_secundaria = repo.obtener_por_planta_y_periodo(
-        "durax_avellaneda", "2024-06", acometida_id="acometida_secundaria"
-    )
+    rec_principal = repo.obtener_por_planta_y_periodo("alfa_norte", "2024-06", acometida_id="acometida_principal")
+    rec_secundaria = repo.obtener_por_planta_y_periodo("alfa_norte", "2024-06", acometida_id="acometida_secundaria")
 
     assert rec_principal is not None and rec_principal.total_facturado_ars == Decimal("2000000.00")
     assert rec_secundaria is not None and rec_secundaria.total_facturado_ars == Decimal("1000000.00")

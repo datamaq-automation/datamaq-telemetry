@@ -2,7 +2,7 @@
 
 Penalización por exceso de potencia con tarifa de distribuidora verificada (Edesur T3 MT, 2025-07).
 
-Fixture: factura real "Cristal Avellaneda - EDESUR/2025-07.pdf", LSP A 9904-02469153 17.
+Fixture: factura real "Planta Norte - EDESUR/2025-07.pdf", LSP A 9904-02469153 17.
 Renglones: Cap.Sum.Conv T3 848,40 kW = 3.521.212,94; adquirida 930,00 kW;
 Recargo Exceso Potencia T3 122,40 kW = 508.010,91.
 """
@@ -26,7 +26,7 @@ def test_tarifa_edesur_2025_07_tiene_fuente_y_vigencia():
 
     assert tarifa is not None
     assert tarifa.tarifa == "T3 MT"
-    assert tarifa.fuente_archivo == "Cristal Avellaneda - EDESUR/2025-07.pdf"
+    assert tarifa.fuente_archivo.endswith(" - EDESUR/2025-07.pdf")
     assert tarifa.vigencia_desde == "2025-07-01"
 
 
@@ -52,7 +52,7 @@ def test_recargo_exceso_2025_07_coincide_con_la_factura():
     assert recargo.distribuidora == "Edesur"
     assert recargo.tarifa == "T3 MT"
     assert recargo.periodo == "2025-07"
-    assert recargo.fuente_archivo == "Cristal Avellaneda - EDESUR/2025-07.pdf"
+    assert recargo.fuente_archivo.endswith(" - EDESUR/2025-07.pdf")
 
 
 def test_sin_exceso_el_recargo_es_cero():

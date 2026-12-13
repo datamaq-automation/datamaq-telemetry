@@ -16,7 +16,7 @@ from src.domain.telemetria.value_objects import (
 def test_esquema_acometida_y_nodo_unifilar():
     nodo_acometida = NodoUnifilar(
         id="node-acometida-test",
-        planta_id="planta-durax",
+        planta_id="planta-alfa",
         nombre="Acometida MT",
         tipo=TipoNodoUnifilar.ACOMETIDA,
         tension_nominal_v=13200.0,
@@ -32,7 +32,7 @@ def test_esquema_acometida_y_nodo_unifilar():
 
     nodo_trafo = NodoUnifilar(
         id="node-trafo-test",
-        planta_id="planta-durax",
+        planta_id="planta-alfa",
         nombre="Transformador 1",
         tipo=TipoNodoUnifilar.TRANSFORMADOR,
         tension_nominal_v=380.0,
@@ -59,7 +59,7 @@ def test_estrategia_edesur_sin_exceso():
 
 
 def test_estrategia_edesur_exceso_menor_o_igual_50_porciento():
-    # Caso Durax liquidación real julio 2025:
+    # Caso Alfa liquidación real julio 2025:
     # CSC = 848.40 kW, Adquirida = 930.00 kW
     # Exceso = 81.60 kW <= 424.20 kW (50% CSC)
     # p_csc = 508010.91 / (1.5 * 81.60) = 4150.415931...

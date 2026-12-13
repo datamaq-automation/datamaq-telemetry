@@ -519,11 +519,11 @@ def test_e2_organizations_queda_como_suscripcion_con_backfill(tmp_path, monkeypa
 
     command.upgrade(cfg, "o9p0q1r2s3t4")
     with engine.begin() as conn:
-        # Durax existía con el valor viejo (nunca se leía de acá); Hogar no existía.
+        # Alfa existía con el valor viejo (nunca se leía de acá); Hogar no existía.
         conn.execute(
             text(
                 "INSERT INTO organizations (id, name, free_tier_mode, created_at, updated_at) "
-                "VALUES ('cf82b4be-0798-4beb-8978-2a27612d5761', 'Durax', 'VITRINA_ANONIMA', "
+                "VALUES ('cf82b4be-0798-4beb-8978-2a27612d5761', 'Alfa', 'VITRINA_ANONIMA', "
                 "'2026-01-01', '2026-01-01')"
             )
         )
