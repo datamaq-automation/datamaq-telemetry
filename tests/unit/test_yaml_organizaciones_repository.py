@@ -267,9 +267,9 @@ dispositivos:
 
 
 def test_obtener_instalacion_medidor_los_constituyentes():
-    repo = YamlOrganizacionesRepository()
+    repo = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
     # Debe resolver por UUID
-    inst_uuid = repo.obtener_instalacion_medidor("7434647d-5b87-4d4e-b4a5-a0d351315f0a")
+    inst_uuid = repo.obtener_instalacion_medidor("bbbbbbbb-0000-4000-8000-000000000001")
     assert inst_uuid is not None
     assert inst_uuid.correccion_angular_fases == "R:-60,S:60"
     assert inst_uuid.fases_con_ti == "R,S"
@@ -285,8 +285,7 @@ def test_obtener_instalacion_medidor_los_constituyentes():
     assert inst_mac.correccion_angular_fases == "R:-60,S:60"
 
     # Trafo 2 (2do medidor): R:-60,S:0 y fases R,S.
-    # Calibrado contra el banco fijo (2026-10-29, datamaq-automation/datamaq#89, D1).
-    inst_trafo2 = repo.obtener_instalacion_medidor("c91713f1-0621-4a33-9279-c5327a317d96")
+    inst_trafo2 = repo.obtener_instalacion_medidor("bbbbbbbb-0000-4000-8000-000000000002")
     assert inst_trafo2 is not None
     assert inst_trafo2.correccion_angular_fases == "R:-60,S:0"
     assert inst_trafo2.fases_con_ti == "R,S"
@@ -297,33 +296,33 @@ def test_obtener_instalacion_medidor_los_constituyentes():
 
 
 def test_obtener_instalacion_medidor_clientes_industriales_y_hogar():
-    repo = YamlOrganizacionesRepository()
+    repo = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
 
     # Hogar monofásico
-    hogar = repo.obtener_instalacion_medidor("2812d2af-b1cf-4daa-a379-40102fdb152d")
+    hogar = repo.obtener_instalacion_medidor("dddddddd-0000-4000-8000-000000000001")
     assert hogar is not None
     assert hogar.fases_con_ti == "R"
     assert hogar.tipo_instalacion == "CONSUMO"
     assert hogar.tag_ubicacion == "Tablero Principal Hogar"
 
-    # Durax TGBT Usina y Horno
-    durax_usina = repo.obtener_instalacion_medidor("51048a93-f1f3-4283-a708-24cbd39c7192")
-    assert durax_usina is not None
-    assert durax_usina.fases_con_ti == "R,S,T"
-    assert durax_usina.tag_ubicacion == "TGBT Usina"
+    # Planta Norte Alfa TGBT Usina y Horno
+    alfa_usina = repo.obtener_instalacion_medidor("aaaaaaaa-0000-4000-8000-000000000001")
+    assert alfa_usina is not None
+    assert alfa_usina.fases_con_ti == "R,S,T"
+    assert alfa_usina.tag_ubicacion == "TGBT Usina"
 
-    durax_horno = repo.obtener_instalacion_medidor("b5f4bcd6-b017-4796-bb3d-efcfb50dc8f0")
-    assert durax_horno is not None
-    assert durax_horno.fases_con_ti == "R,S,T"
-    assert durax_horno.tag_ubicacion == "TGBT Horno"
+    alfa_horno = repo.obtener_instalacion_medidor("aaaaaaaa-0000-4000-8000-000000000002")
+    assert alfa_horno is not None
+    assert alfa_horno.fases_con_ti == "R,S,T"
+    assert alfa_horno.tag_ubicacion == "TGBT Horno"
 
-    # UPP TGBT Arriba y Abajo
-    upp_arriba = repo.obtener_instalacion_medidor("a01b1642-ed29-4c3e-a793-f57de09504f8")
-    assert upp_arriba is not None
-    assert upp_arriba.fases_con_ti == "R,S,T"
-    assert upp_arriba.tag_ubicacion == "TGBT Arriba"
+    # Planta Centro Beta TGBT Arriba y Abajo
+    beta_arriba = repo.obtener_instalacion_medidor("cccccccc-0000-4000-8000-000000000001")
+    assert beta_arriba is not None
+    assert beta_arriba.fases_con_ti == "R,S,T"
+    assert beta_arriba.tag_ubicacion == "TGBT Arriba"
 
-    upp_abajo = repo.obtener_instalacion_medidor("ce7e5a9a-c5e8-4936-be9a-a2057ccf8b4c")
-    assert upp_abajo is not None
-    assert upp_abajo.fases_con_ti == "R,S,T"
-    assert upp_abajo.tag_ubicacion == "TGBT Abajo"
+    beta_abajo = repo.obtener_instalacion_medidor("cccccccc-0000-4000-8000-000000000002")
+    assert beta_abajo is not None
+    assert beta_abajo.fases_con_ti == "R,S,T"
+    assert beta_abajo.tag_ubicacion == "TGBT Abajo"

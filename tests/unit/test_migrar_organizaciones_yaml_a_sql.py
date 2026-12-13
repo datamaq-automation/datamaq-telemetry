@@ -28,7 +28,7 @@ def db_session():
         from src.infrastructure.sqlalchemy.models import DeviceModel
         from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
-        repo_yaml = YamlOrganizacionesRepository(data_dir="data")
+        repo_yaml = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
         dev_ids_seen = set()
         for raw in repo_yaml._cargar_organizaciones_raw():
             for p in raw.get("plantas", []):
@@ -74,7 +74,7 @@ def db_session():
 
 def test_transformar_datos_yaml_extrae_entidades_validas():
     """Verifica que la transformación extraiga organizaciones y plantas desde data/."""
-    organizaciones, plantas = transformar_datos_yaml(data_dir="data")
+    organizaciones, plantas = transformar_datos_yaml(data_dir="tests/fixtures/data_sintetica")
     assert len(organizaciones) >= 1
     assert len(plantas) >= 1
 
@@ -91,11 +91,11 @@ def test_transformar_datos_yaml_extrae_entidades_validas():
 
 def test_dry_run_no_modifica_bd(db_session: Session):
     """Verifica que el modo simulación (--dry-run) no escriba cambios en base de datos."""
-    res = ejecutar_migracion(data_dir="data", dry_run=True, forzar=False, session=db_session)
+    res = ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=True, forzar=False, session=db_session)
     assert res["guardados"] == 0
 
     # Precedencia estricta: dry_run=True con forzar=True no debe persistir
-    res_conflicto = ejecutar_migracion(data_dir="data", dry_run=True, forzar=True, session=db_session)
+    res_conflicto = ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=True, forzar=True, session=db_session)
     assert res_conflicto["guardados"] == 0
 
     assert db_session.query(OrganizationModel).count() == 0
@@ -105,13 +105,13 @@ def test_dry_run_no_modifica_bd(db_session: Session):
 def test_migracion_idempotente_dos_corridas_sin_duplicados(db_session: Session):
     """Verifica que ejecutar el proceso ETL dos veces seguidas no duplique registros."""
     # Corrida 1
-    res1 = ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
+    res1 = ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=False, forzar=True, session=db_session)
     assert res1["guardados"] > 0
     total_orgs_1 = db_session.query(OrganizationModel).count()
     total_plantas_1 = db_session.query(FacilityModel).count()
 
     # Corrida 2 (idempotencia)
-    res2 = ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
+    res2 = ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=False, forzar=True, session=db_session)
     total_orgs_2 = db_session.query(OrganizationModel).count()
     total_plantas_2 = db_session.query(FacilityModel).count()
 
@@ -132,10 +132,10 @@ def test_verificador_paridad_detecta_paridad_total(db_session: Session):
     from scripts.seed_activos_unifilar_desde_yaml import sembrar_activos_unifilar
     from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
-    ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
-    sembrar_activos_unifilar(db_session, YamlOrganizacionesRepository(data_dir="data"), dry_run=False)
+    ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=False, forzar=True, session=db_session)
+    sembrar_activos_unifilar(db_session, YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"), dry_run=False)
 
-    es_par, discrepancias = verificar_paridad(data_dir="data", session=db_session)
+    es_par, discrepancias = verificar_paridad(data_dir="tests/fixtures/data_sintetica", session=db_session)
     assert es_par is True
     assert len(discrepancias) == 0
 
@@ -145,8 +145,8 @@ def test_verificador_paridad_detecta_discrepancia_intencional(db_session: Sessio
     from scripts.seed_activos_unifilar_desde_yaml import sembrar_activos_unifilar
     from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 
-    ejecutar_migracion(data_dir="data", dry_run=False, forzar=True, session=db_session)
-    sembrar_activos_unifilar(db_session, YamlOrganizacionesRepository(data_dir="data"), dry_run=False)
+    ejecutar_migracion(data_dir="tests/fixtures/data_sintetica", dry_run=False, forzar=True, session=db_session)
+    sembrar_activos_unifilar(db_session, YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"), dry_run=False)
 
     # Introducir discrepancia intencional
     primera_org = db_session.query(OrganizationModel).first()
@@ -154,6 +154,6 @@ def test_verificador_paridad_detecta_discrepancia_intencional(db_session: Sessio
     primera_org.nombre = "Nombre Corrupto Test"
     db_session.commit()
 
-    es_par, discrepancias = verificar_paridad(data_dir="data", session=db_session)
+    es_par, discrepancias = verificar_paridad(data_dir="tests/fixtures/data_sintetica", session=db_session)
     assert es_par is False
     assert any("nombre difiere" in d for d in discrepancias)

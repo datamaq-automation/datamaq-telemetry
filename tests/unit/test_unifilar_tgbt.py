@@ -127,10 +127,10 @@ def test_obtener_unifilar_sin_nodos_medidos_no_consulta_maquinas():
 
 @pytest.mark.parametrize(
     "planta_id",
-    ["c64fd625-0037-4caa-b68a-800e8e0ee548", "4f68f653-a604-4834-8154-31f938248572"],  # Durax, UPP
+    ["22222222-2222-4222-8222-222222222221", "44444444-4444-4444-8444-444444444441"],
 )
 def test_yaml_plantas_industriales_miden_en_el_tgbt(planta_id: str):
-    nodos = YamlOrganizacionesRepository(data_dir="data").obtener_nodos_unifilar(planta_id)
+    nodos = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica").obtener_nodos_unifilar(planta_id)
     arbol = ArbolUnifilarService(nodos)
     arbol.validar()
 
@@ -210,11 +210,11 @@ def test_arbol_unifilar_es_nodo_pasante():
 
 
 def test_yaml_durax_incluye_metadatos_placa_y_layout():
-    repo = YamlOrganizacionesRepository(data_dir="data")
-    nodos = repo.obtener_nodos_unifilar("c64fd625-0037-4caa-b68a-800e8e0ee548")
+    repo = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
+    nodos = repo.obtener_nodos_unifilar("22222222-2222-4222-8222-222222222221")
     por_id = {n.id: n for n in nodos}
 
-    acometida = por_id["node-durax-principal-acometida-1"]
+    acometida = por_id["node-alfa-principal-acometida-1"]
     assert acometida.coordenadas is not None
     assert acometida.coordenadas.orientacion == "horizontal"
     assert acometida.metadatos_placa is not None
@@ -222,13 +222,13 @@ def test_yaml_durax_incluye_metadatos_placa_y_layout():
     assert acometida.interruptor_cabecera is not None
     assert acometida.interruptor_cabecera.tag == "QM-01"
 
-    trafo_usina = por_id["node-durax-principal-transformacion-2"]
+    trafo_usina = por_id["node-alfa-principal-transformacion-2"]
     assert trafo_usina.es_pasante is True
     assert trafo_usina.metadatos_placa is not None
     assert trafo_usina.metadatos_placa.potencia_nominal_kva == 1000.0
     assert trafo_usina.metadatos_placa.grupo_conexion == "Dyn11"
 
-    tgbt_usina = por_id["node-durax-principal-tgbt-4"]
+    tgbt_usina = por_id["node-alfa-principal-tgbt-4"]
     assert tgbt_usina.es_pasante is False
     assert tgbt_usina.metadatos_placa is not None
     assert tgbt_usina.metadatos_placa.trafo_asociado_kva == 1000.0
@@ -238,12 +238,12 @@ def test_yaml_durax_incluye_metadatos_placa_y_layout():
 
 
 def test_obtener_unifilar_marca_trafos_pasantes():
-    use_case = GestionarPlantaEstructuraUseCase(YamlOrganizacionesRepository(data_dir="data"))
-    unifilar = use_case.obtener_unifilar("c64fd625-0037-4caa-b68a-800e8e0ee548")
+    use_case = GestionarPlantaEstructuraUseCase(YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"))
+    unifilar = use_case.obtener_unifilar("22222222-2222-4222-8222-222222222221")
     por_id = {n.id: n for n in unifilar.nodos}
 
-    assert por_id["node-durax-principal-acometida-1"].es_pasante is False
-    assert por_id["node-durax-principal-transformacion-2"].es_pasante is True
-    assert por_id["node-durax-principal-transformacion-3"].es_pasante is True
-    assert por_id["node-durax-principal-tgbt-4"].es_pasante is False
-    assert por_id["node-durax-principal-tgbt-5"].es_pasante is False
+    assert por_id["node-alfa-principal-acometida-1"].es_pasante is False
+    assert por_id["node-alfa-principal-transformacion-2"].es_pasante is True
+    assert por_id["node-alfa-principal-transformacion-3"].es_pasante is True
+    assert por_id["node-alfa-principal-tgbt-4"].es_pasante is False
+    assert por_id["node-alfa-principal-tgbt-5"].es_pasante is False

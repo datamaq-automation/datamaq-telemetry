@@ -18,8 +18,8 @@ from src.infrastructure.yaml.repositories.organizaciones_repository import YamlO
 
 
 def _nodos_mt_con_frontera_bt():
-    """(planta_id, nodo, nodos_frontera) de cada nodo MT medido desde BT en el YAML real."""
-    repo = YamlOrganizacionesRepository()
+    """(planta_id, nodo, nodos_frontera) de cada nodo MT medido desde BT en el YAML sintético."""
+    repo = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
     casos = []
     for planta in repo.listar_plantas():
         nodos = repo.obtener_nodos_unifilar(planta.id)
