@@ -1,7 +1,7 @@
 """src/infrastructure/fastapi/vigilancia_conectividad.py — Marca OFFLINE los dispositivos que dejaron de publicar (#19).
 
 `MonitorearSaludDispositivosUseCase` existía desde 2026-09-12 pero nada lo invocaba: ningún medidor pasaba nunca a
-OFFLINE (Durax y Hogar seguían ONLINE horas después de su último dato). Este bucle lo corre cada 60 s dentro del
+OFFLINE (Alfa y Hogar seguían ONLINE horas después de su último dato). Este bucle lo corre cada 60 s dentro del
 lifespan de la API.
 
 Supone un solo proceso, como el listener MQTT y `_loop_campanas_activas`: la unit de systemd arranca uvicorn con

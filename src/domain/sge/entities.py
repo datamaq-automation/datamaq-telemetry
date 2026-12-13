@@ -68,7 +68,7 @@ class FacturaDistribuidora:
     nunca por API: ver `decisions/2026-09-24_factura-distribuidora-yaml.md`.
 
     Potencia y energía pueden venir facturadas por proveedores DISTINTOS en la misma planta:
-    confirmado por el dueño que UPP recibe la potencia de EdeLAP y la energía de CAMMESA en dos
+    confirmado por el dueño que BETA recibe la potencia de EdeLAP y la energía de CAMMESA en dos
     PDFs separados del mismo período (ver `specs/factura-distribuidora.md` §1, nota 2026-09-24).
     Por eso cada instancia es un documento (`tipo_dato`), no "el período completo" — dos
     instancias con el mismo `planta_id` y `periodo` pero distinto `tipo_dato` representan el
@@ -79,7 +79,7 @@ class FacturaDistribuidora:
     (`energia_registrada_*`, `energia_reactiva_*`); nunca energía facturada (decisión
     `2026-09-28_energia-registrada-edelap.md`, D1 a D3). La registrada es la lectura del medidor de
     la distribuidora; la facturada (`energia_activa_*`) es la que cobra quien vende la energía
-    (UPP: CAMMESA). Por eso `energia_facturada_kwh` no mira los campos de registrada.
+    (BETA: CAMMESA). Por eso `energia_facturada_kwh` no mira los campos de registrada.
 
     Potencia y su valor van discriminados Punta / Fuera de Punta porque así factura la
     distribuidora en tarifas de Media Tensión (confirmado con una factura real EDELAP,
