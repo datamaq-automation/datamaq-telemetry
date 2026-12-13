@@ -113,11 +113,16 @@ El archivo no se versiona y tiene permisos 640. No pegar su contenido en tickets
 
 ## 6. Instalar (con confirmación del dueño en `datamaq-vps`)
 
+**`datamaq-nilm.timer` no se habilita hasta que exista al menos una firma `CONFIRMADA`**
+(datamaq-automation/0-datamaq-orquestador#208: hoy `loads` está vacía). Hasta entonces se copian y verifican las
+unidades, sin ejecutar la línea `systemctl enable --now`.
+
 ```bash
 sudo cp /var/www/datamaq-telemetry/deploy/systemd/datamaq-nilm.service /etc/systemd/system/
 sudo cp /var/www/datamaq-telemetry/deploy/systemd/datamaq-nilm.timer   /etc/systemd/system/
 sudo systemd-analyze verify /etc/systemd/system/datamaq-nilm.service /etc/systemd/system/datamaq-nilm.timer
 sudo systemctl daemon-reload
+# Solo con una firma CONFIRMADA (ver arriba):
 sudo systemctl enable --now datamaq-nilm.timer
 systemctl list-timers datamaq-nilm.timer
 ```

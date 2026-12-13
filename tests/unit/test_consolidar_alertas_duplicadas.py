@@ -24,7 +24,7 @@ def db() -> Iterator[Session]:
     sesion = sessionmaker(bind=engine)()
     sesion.add_all(
         [
-            DeviceModel(id="bf2c", device_uid="AA0000BF2C", name="Durax"),
+            DeviceModel(id="bf2c", device_uid="AA0000BF2C", name="Alfa"),
             DeviceModel(id="bbb0", device_uid="F8B3B7005307", name="SmartPlus #1", esta_activo=False),
         ]
     )

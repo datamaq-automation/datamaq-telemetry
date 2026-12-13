@@ -65,7 +65,7 @@ correcciones del punto físico y de `formatearEnergia`.
 ### 2. Dominio & Puertos
 
 **Certezas adicionales verificadas en esta sesión** (`extract_text()` de los 12 PDFs de
-`data/Papelera platense - EDELAP/`, 2023-12 a 2024-11):
+`data/Cliente Beta - EDELAP/`, 2023-12 a 2024-11):
 
 - Las 12 facturas traen las 6 filas de lectura de energía del medidor 241609298 con marca `R`, y en
   las 12 la suma punta + resto + valle de la activa coincide exacto con el "Total de energía

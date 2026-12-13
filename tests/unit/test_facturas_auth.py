@@ -56,7 +56,7 @@ def _token(rol: str) -> str:
         usuario="facturas_test@datamaq.com",
         expira_en=datetime.now(timezone.utc) + timedelta(hours=1),
         rol=rol,
-        organizacion_id="org_durax_1",
+        organizacion_id="org_alfa_1",
     )
 
 

@@ -33,7 +33,7 @@ def test_obtener_optimizacion_csc_exito():
 
     mock_use_case = MagicMock()
     mock_use_case.ejecutar.return_value = OptimizacionCSCResponseDTO(
-        planta_id="durax_avellaneda",
+        planta_id="alfa_norte",
         distribuidora="edesur",
         esquema_potencia="capacidad_unica",
         csc_actual_kw=848.4,
@@ -47,15 +47,15 @@ def test_obtener_optimizacion_csc_exito():
     )
 
     app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "user-1", "rol": "superadmin"}
-    app.dependency_overrides[resolver_planta_permitida] = lambda: "durax_avellaneda"
+    app.dependency_overrides[resolver_planta_permitida] = lambda: "alfa_norte"
     app.dependency_overrides[get_recomendar_capacidad_convenida_use_case] = lambda: mock_use_case
 
     try:
         client = TestClient(app)
-        res = client.get("/api/v1/analitica/optimizacion-csc/durax_avellaneda")
+        res = client.get("/api/v1/analitica/optimizacion-csc/alfa_norte")
         assert res.status_code == 200
         data = res.json()
-        assert data["plantaId"] == "durax_avellaneda"
+        assert data["plantaId"] == "alfa_norte"
         assert data["distribuidora"] == "edesur"
         assert data["esquemaPotencia"] == "capacidad_unica"
         assert data["cscActualKw"] == 848.4

@@ -424,7 +424,7 @@ class EnergiaAgregada:
 
     ``periodos_sin_datos_previos`` cuenta los periodos completos sin ningún acumulado entre el
     anterior con dato y este: el delta de este periodo incluye también el consumo de esos periodos
-    (#18: el 14/09 de Durax sumó 19 780 kWh de 41,5 h sin datos). 0 en el caso normal.
+    (#18: el 14/09 de Alfa sumó 19 780 kWh de 41,5 h sin datos). 0 en el caso normal.
     """
 
     periodo: date

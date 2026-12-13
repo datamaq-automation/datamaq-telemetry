@@ -11,7 +11,7 @@ R.N.P.S.P. Nro. 180
 202411 0020-01988580
 Período Nº de Factura
 EMPRESA DISTRIBUIDORA LA PLATA S.A.
-COOP UNION PAPELERA PLATENSE LIMITADA
+COOP CLIENTE BETA LIMITADA
 Diagonal 80 Nro 1001 I.V.A.: Responsable Inscripto
 Titular del Suministro
 Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
@@ -19,7 +19,7 @@ Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
 Remite Sucursal: CITY BELL
 Domicilio Postal
 14 364 1896 CITY BELL - Tel.: 4722923
-CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
+CALLE FICTICIA s/n . Esq 1 Fondo a 2 / Union Cliente Beta
 Ringu GONNET
 NIR 0 3512065 01 01/12/2024 Domicilio del suministro
 Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
@@ -92,7 +92,7 @@ R.N.P.S.P. Nro. 180
 202312 0020-01719216
 Período Nº de Factura
 EMPRESA DISTRIBUIDORA LA PLATA S.A.
-COOP UNION PAPELERA PLATENSE LIMITADA
+COOP CLIENTE BETA LIMITADA
 Diagonal 80 Nro 1001 I.V.A.: Responsable Inscripto
 Titular del Suministro
 Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
@@ -100,7 +100,7 @@ Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
 Remite Sucursal: CITY BELL
 Domicilio Postal
 14 364 1896 CITY BELL - Tel.: 4722923
-CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
+CALLE FICTICIA s/n . Esq 1 Fondo a 2 / Union Cliente Beta
 Ringu GONNET
 NIR 0 3512065 01 01/01/2024 Domicilio del suministro
 Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
@@ -173,7 +173,7 @@ R.N.P.S.P. Nro. 180
 202402 0020-01766800
 Período Nº de Factura
 EMPRESA DISTRIBUIDORA LA PLATA S.A.
-COOP UNION PAPELERA PLATENSE LIMITADA
+COOP CLIENTE BETA LIMITADA
 Diagonal 80 Nro 1001 I.V.A.: Responsable Inscripto
 Titular del Suministro
 Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
@@ -181,7 +181,7 @@ Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
 Remite Sucursal: CITY BELL
 Domicilio Postal
 14 364 1896 CITY BELL - Tel.: 4722923
-CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
+CALLE FICTICIA s/n . Esq 1 Fondo a 2 / Union Cliente Beta
 Ringu GONNET
 NIR 0 3512065 01 01/03/2024 Domicilio del suministro
 Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
@@ -259,7 +259,7 @@ R.N.P.S.P. Nro. 180
 202402 0020-01766800
 Período Nº de Factura
 EMPRESA DISTRIBUIDORA LA PLATA S.A.
-COOP UNION PAPELERA PLATENSE LIMITADA
+COOP CLIENTE BETA LIMITADA
 Diagonal 80 Nro 1001 I.V.A.: Responsable Inscripto
 Titular del Suministro
 Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
@@ -267,7 +267,7 @@ Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
 Remite Sucursal: CITY BELL
 Domicilio Postal
 14 364 1896 CITY BELL - Tel.: 4722923
-CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
+CALLE FICTICIA s/n . Esq 1 Fondo a 2 / Union Cliente Beta
 Ringu GONNET
 NIR 0 3512065 01 01/03/2024 Domicilio del suministro
 Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
