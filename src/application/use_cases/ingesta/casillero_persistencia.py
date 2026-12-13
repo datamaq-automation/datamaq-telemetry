@@ -1,4 +1,6 @@
-"""Regla de downsampling de la ingesta: una lectura persistida por casillero de reloj (#599).
+"""src/application/use_cases/ingesta/casillero_persistencia.py — Downsampling de la ingesta por casillero (#599).
+
+Se persiste una lectura por casillero de reloj.
 
 No se exige una separación mínima entre lecturas: con la hora en :00/:01, o con un mensaje demorado, llegan lecturas a
 menos de `granularidad_segundos` de la anterior y se perderían.
