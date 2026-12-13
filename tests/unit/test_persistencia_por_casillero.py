@@ -3,19 +3,12 @@
 import pytest
 
 from src.application.use_cases.ingestar_telemetria import IngestarTelemetriaUseCase
-from tests.unit.test_energia_fuente_y_prioridad import _dispositivo_monofasico, _limpiar_caches, _RepoDisp, _RepoTelem
+from src.domain.telemetria.entities import Dispositivo
+from src.domain.telemetria.value_objects import EstadoDispositivo, MacAddress
+from tests.fakes.telemetria import FakeDispositivosRepo, FakeTelemetriaRepo
 
 PAYLOADS = {"energyio": {"ae_imp": 100.0}, "inst": {}}
 BASE = 1_789_300_200  # múltiplo de 300
-
-
-class _RepoTelemConInstantaneas(_RepoTelem):
-    def __init__(self):
-        super().__init__()
-        self.instantaneas: list = []
-
-    def guardar_instantanea(self, lectura) -> None:
-        self.instantaneas.append(lectura)
 
 
 @pytest.fixture(params=sorted(PAYLOADS))
@@ -24,14 +17,22 @@ def persistidas(request):
     ruta = request.param
 
     def _persistidas(timestamps: list[int]) -> list[int]:
-        _limpiar_caches()
-        repo_telem = _RepoTelemConInstantaneas()
-        use_case = IngestarTelemetriaUseCase(
-            _RepoDisp(_dispositivo_monofasico()), repo_telem, granularidad_segundos=300
+        IngestarTelemetriaUseCase.limpiar_estado()
+        repo_disp = FakeDispositivosRepo()
+        repo_disp.guardar(
+            Dispositivo(
+                id="dev-mono",
+                device_uid=MacAddress("D48C49005301"),
+                nombre="Powermeter-Mono",
+                fases_con_ti="R",
+                estado=EstadoDispositivo.ONLINE,
+            )
         )
+        repo_telem = FakeTelemetriaRepo()
+        use_case = IngestarTelemetriaUseCase(repo_disp, repo_telem, granularidad_segundos=300)
         for t in timestamps:
             use_case.ejecutar(f"m/wifi/D48C49005301/{ruta}", {"t": t, **PAYLOADS[ruta]})
-        filas = [a for a, _ in repo_telem.energias] if ruta == "energyio" else repo_telem.instantaneas
+        filas = repo_telem.energias if ruta == "energyio" else repo_telem.instantaneas
         return [int(fila.registrado_en.timestamp()) for fila in filas]
 
     return _persistidas
