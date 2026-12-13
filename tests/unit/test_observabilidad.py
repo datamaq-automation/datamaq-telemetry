@@ -255,6 +255,7 @@ def test_readiness_endpoint_retorna_200_cuando_ok(monkeypatch):
     monkeypatch.setattr(
         sys_mod, "verificar_estado_migraciones", lambda: {"sincronizado": True, "current_rev": "h1", "head_rev": "h1"}
     )
+    monkeypatch.setattr(sys_mod, "_validar_datamaq_data", lambda: {"valido": True})
 
     app = FastAPI()
     app.include_router(system_router)
