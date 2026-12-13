@@ -19,8 +19,8 @@ from src.domain.telemetria.value_objects import (
     TipoNodoUnifilar,
 )
 
-PLANTA_ID = "planta-durax"
-ORG_ID = "org-durax"
+PLANTA_ID = "planta-alfa"
+ORG_ID = "org-alfa"
 DEV_1 = "dev-trafo-1"
 DEV_2 = "dev-trafo-2"
 
@@ -53,7 +53,7 @@ def _lectura(dispositivo_id: str, vatios: float, var: float | None = None) -> Le
 @pytest.fixture
 def use_case():
     repo_org = MagicMock()
-    repo_org.obtener_planta_por_id.return_value = Planta(id=PLANTA_ID, organizacion_id=ORG_ID, nombre="Durax")
+    repo_org.obtener_planta_por_id.return_value = Planta(id=PLANTA_ID, organizacion_id=ORG_ID, nombre="Alfa")
     repo_org.obtener_nodos_unifilar.return_value = [
         _nodo("mt", TipoNodoUnifilar.ACOMETIDA),
         _nodo("trafo-1", TipoNodoUnifilar.TRANSFORMADOR, parent_id="mt", device_id=DEV_1),
@@ -193,7 +193,7 @@ def _lectura_con_fases(dispositivo_id: str, v_ln: float) -> LecturaInstantanea:
 
 
 def test_resumen_nodo_mt_sin_placa_escala_el_agregado_al_nivel_del_nodo(use_case):
-    """Reproduce `nodo-durax-acometida-mt`: acometida de 13.2 kV que NO declara
+    """Reproduce `nodo-alfa-acometida-mt`: acometida de 13.2 kV que NO declara
     `relacion_tension_kv`, con dos medidores frontera en la barra de 380 V.
 
     Antes de derivar la relación del árbol, el resumen devolvía nivel_tension="MT"
@@ -223,7 +223,7 @@ def test_resumen_nodo_mt_sin_placa_escala_el_agregado_al_nivel_del_nodo(use_case
 
 
 def test_resumen_nodo_mt_con_placa_coherente_usa_la_relacion_de_placa(use_case):
-    """Caso UPP: la acometida MT declara "13.2/0.4" (relación de transformación de
+    """Caso BETA: la acometida MT declara "13.2/0.4" (relación de transformación de
     placa, a=33). Es coherente con el cociente del árbol (34.74) y tiene prioridad
     por ser el turns ratio real del equipo."""
     acometida = _nodo("mt", TipoNodoUnifilar.ACOMETIDA)
@@ -285,9 +285,9 @@ def test_resumen_nodo_bt_marca_la_fase_neutro_como_canonica(use_case):
 
 
 def test_resumen_no_escala_nodo_bt_aunque_declare_relacion_tension_kv(use_case):
-    """Reproduce el caso Durax end-to-end: un nodo BT con relacion_tension_kv de
+    """Reproduce el caso Alfa end-to-end: un nodo BT con relacion_tension_kv de
     placa no debe alterar el agregado_por_fase (sin escalado, factor 1.0)."""
-    nodo_bt_con_placa = _nodo("trafo-durax", TipoNodoUnifilar.TRANSFORMADOR, device_id=DEV_1)
+    nodo_bt_con_placa = _nodo("trafo-alfa", TipoNodoUnifilar.TRANSFORMADOR, device_id=DEV_1)
     nodo_bt_con_placa.tension_nominal_v = 380.0
     nodo_bt_con_placa.metadatos_placa = MetadatosPlaca(relacion_tension_kv="13.2/0.4")
     use_case.repo_organizaciones.obtener_nodos_unifilar.return_value = [nodo_bt_con_placa]
@@ -295,7 +295,7 @@ def test_resumen_no_escala_nodo_bt_aunque_declare_relacion_tension_kv(use_case):
         DEV_1: _lectura(DEV_1, 1000.0),
     }.get(dev_id)
 
-    resumen = use_case.resumen(PLANTA_ID, "trafo-durax", organizacion_id=ORG_ID)
+    resumen = use_case.resumen(PLANTA_ID, "trafo-alfa", organizacion_id=ORG_ID)
 
     assert resumen.nivel_tension == "BT"
     assert resumen.potencia_activa_total_w == 1000.0

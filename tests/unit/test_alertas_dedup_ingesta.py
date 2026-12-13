@@ -1,6 +1,6 @@
 """tests/unit/test_alertas_dedup_ingesta.py — La ingesta actualiza la alerta abierta en vez de abrir otra (#19).
 
-Antes, cada detección que pasaba el filtro de persistencia abría una alerta nueva: un medidor de Durax acumuló
+Antes, cada detección que pasaba el filtro de persistencia abría una alerta nueva: un medidor de Alfa acumuló
 116 SOBRECOMPENSACION_REACTIVA abiertas a la vez.
 """
 

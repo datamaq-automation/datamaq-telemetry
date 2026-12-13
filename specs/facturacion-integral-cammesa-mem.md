@@ -43,7 +43,7 @@ Evolucionar el parser de CAMMESA, el modelo de dominio y los casos de uso en `da
 - Mappers: `src/application/mappers/sge_mapper.py:factura_to_dto`.
 - Caso de uso: `src/application/use_cases/consultar_costo_estimado.py:57-84`.
 - Repositorio y validador YAML: `src/infrastructure/yaml/verificador_facturas.py` y `src/infrastructure/yaml/repositories/organizaciones_repository.py`.
-- PDFs reales: `data/Papelera platense - CAMMESA/*.pdf` (12 archivos verificados).
+- PDFs reales: `data/Cliente Beta - CAMMESA/*.pdf` (12 archivos verificados).
 
 ---
 
@@ -114,7 +114,7 @@ Evolucionar el parser de CAMMESA, el modelo de dominio y los casos de uso en `da
 
 2. **Infraestructura (`tests/unit/test_parser_factura_distribuidora.py`):**
    - Test unitario sintético con palabras reales de CAMMESA simuladas.
-   - Test con los 12 PDFs reales de CAMMESA (`data/Papelera platense - CAMMESA/*.pdf`):
+   - Test con los 12 PDFs reales de CAMMESA (`data/Cliente Beta - CAMMESA/*.pdf`):
      - Verifica que para cada factura se extrae `potencia_adquirida_mem_kw`, `importe_potencia_mem_ars`, `importe_adicionales_mem_ars`, `importe_transporte_mem_ars`, `importe_neto_ars`, `importe_impuestos_ars` e `importe_total_ars`.
      - Verifica que la suma de partidas (`importe_energia_ars + importe_potencia_mem_ars + importe_adicionales_mem_ars + importe_transporte_mem_ars + importe_otros_cargos_mem_ars`) cuadra exactamente con `importe_neto_ars` (tolerancia < 1.0 ARS).
      - Verifica que `importe_neto_ars + importe_impuestos_ars` cuadra con `importe_total_ars` (tolerancia < 1.0 ARS).

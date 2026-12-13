@@ -32,14 +32,14 @@ class TestOrganizacionAggregate:
         email = EmailContacto("admin@cliente-alfa.example")
         org = Organizacion(
             id="org_1",
-            nombre="Cristal Avellaneda",
+            nombre="Planta Norte",
             cuit=cuit,
             email_contacto=email,
             telefono_contacto="+54 11 4200-0000",
             es_cooperativa=True,
         )
         assert org.id == "org_1"
-        assert org.nombre == "Cristal Avellaneda"
+        assert org.nombre == "Planta Norte"
         assert org.cuit == cuit
         assert org.es_cooperativa is True
 

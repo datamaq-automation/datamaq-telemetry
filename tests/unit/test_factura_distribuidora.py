@@ -284,7 +284,7 @@ def test_campos_desglose_cammesa_opcionales_por_defecto():
 
 
 def test_valor_energia_integral_ars_kwh_calculo_correcto():
-    # Caso real UPP 2024-10:
+    # Caso real BETA 2024-10:
     # 300.960 kWh demandados, neto $ 22.551.140,00 -> $ 74.93068846... / kWh
     factura = _factura(
         energia_activa_total_kwh=300960.0,

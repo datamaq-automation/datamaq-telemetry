@@ -12,8 +12,8 @@ en el YAML y crea lo que sí es transaccional:
 
 Uso:
   .venv/bin/python scripts/seed_cliente.py \\
-    --org-nombre "Vajillas Durax S.A." \\
-    --planta-nombre "Planta Principal Durax" \\
+    --org-nombre "Cliente Alfa S.A." \\
+    --planta-nombre "Planta Principal Alfa" \\
     --usuario "instrumental@cliente-alfa.example" \\
     --password-env CLIENTE_PASSWORD \\
     --dispositivo "AA:BB:CC:DD:EE:01" "SmartPlus Trifásico #1" \\

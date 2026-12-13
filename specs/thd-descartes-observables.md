@@ -51,7 +51,7 @@ Sin cambios. `parsear_thd_harmonics` (dominio) y `RepositorioTelemetriaPort.actu
 
 ## 6. Notas de implementación
 
-- `907b7d3` (`test(unifilar)`, Durax 848,4 kW) tenía el mismo diff (blob `6ebe3d3→a744567`) que `a25a90f`, que ya
+- `907b7d3` (`test(unifilar)`, Alfa 848,4 kW) tenía el mismo diff (blob `6ebe3d3→a744567`) que `a25a90f`, que ya
   está en `origin/main` (PR #4). Al rebasear la rama sobre `origin/main` git lo descartó como ya aplicado. La rama
   ya no lo lleva.
 - Verificación en producción (la hace el padre): con Hogar reconfigurado, el journal muestra filas con THD
