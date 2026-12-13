@@ -18,9 +18,24 @@ jobs:
     name: Gauntlet (integridad, ruff, pyright, unit, cobertura, integración)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_ci_password
+          MYSQL_DATABASE: datamaq_ci
+          MYSQL_USER: datamaq_ci
+          MYSQL_PASSWORD: datamaq_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -proot_ci_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     env:
       APP_ENV: test
-      # Apagado hasta que exista datamaq_ci (#399): se enciende con la variable del repo, sin tocar código.
+      MYSQL_TEST_URL: mysql+pymysql://datamaq_ci:datamaq_ci_password@127.0.0.1:3306/datamaq_ci
       MYSQL_TEST_OBLIGATORIO: ${{ vars.MYSQL_TEST_OBLIGATORIO || '0' }}
     steps:
       - name: Checkout
