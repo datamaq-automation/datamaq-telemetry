@@ -44,7 +44,7 @@ Por directiva de arquitectura del ecosistema DataMaq:
   "organizacion_id": "cf82b4be-0798-4beb-8978-2a27612d5761",
   "organizacion_nombre": null,
   "plantas": [
-    { "id": "c64fd625-…", "nombre": "Planta Principal Durax", "organizacion_id": "cf82b4be-…", "puede_cambiar": false }
+    { "id": "c64fd625-…", "nombre": "Planta Principal Alfa", "organizacion_id": "cf82b4be-…", "puede_cambiar": false }
   ],
   "planta_activa_id": "c64fd625-…"
 }

@@ -30,8 +30,8 @@ Dónde está hoy (verificado en `origin/develop`):
 - **El servidor no sabe qué mira el cliente.** `server.py:451-456` `_bucle_recepcion_ws` solo procesa
   `ping`. No hay mensaje de suscripción: el WebSocket no transmite a qué dispositivos se suscribió la vista.
 
-Incidente de referencia: `incidentes/2026-10-29_upp-cuota-datos-agotada.md`. Según el issue, el 29/10 se publicaron
-779 comandos a todas las MACs y dos equipos de UPP quedaron en ráfaga de 10:10 a 10:54. Esa cifra viene del issue y
+Incidente de referencia: `incidentes/2026-10-29_beta-cuota-datos-agotada.md`. Según el issue, el 29/10 se publicaron
+779 comandos a todas las MACs y dos equipos de BETA quedaron en ráfaga de 10:10 a 10:54. Esa cifra viene del issue y
 del incidente; no la volví a verificar en logs.
 
 ## 2. Qué se renueva y cuándo

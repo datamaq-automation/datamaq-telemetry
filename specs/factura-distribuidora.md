@@ -1,19 +1,19 @@
 # [COMPLETADO] Factura de la distribuidora como dato histórico en YAML
 
 > **Decisión aplicable:** `decisions/2026-09-24_factura-distribuidora-yaml.md` (repo padre).
-> **Traspasada a hija:** sí · **Bloque cerrado:** ✓ SÍ — UPP con EdeLAP (potencia) + CAMMESA (energía) 
+> **Traspasada a hija:** sí · **Bloque cerrado:** ✓ SÍ — BETA con EdeLAP (potencia) + CAMMESA (energía) 
 > completamente implementado, pusheado a `main` (commit `4729849`, 2026-09-24). Parsers reales 
 > verificados contra 2+ facturas cada uno. Datos en producción: 11 facturas EDELAP de potencia de
-> UPP (2023-12 a 2024-11, sin 2024-02), ninguna de energía. Ver la corrección de abajo.
+> BETA (2023-12 a 2024-11, sin 2024-02), ninguna de energía. Ver la corrección de abajo.
 >
-> **Corrección 2026-09-28 (`690b868` + datamaq-data `001771a`):** las "2 facturas UPP (2026-08)"
+> **Corrección 2026-09-28 (`690b868` + datamaq-data `001771a`):** las "2 facturas BETA (2026-08)"
 > que esta spec daba por reales no lo eran. La de EDELAP era la factura 2024-11 (mismo Nº
 > 0020-01988580 y mismo total de $ 21.031.736,78, con vencimiento 10/12/2024), cargada con el
 > período y la planta equivocados. La de CAMMESA (`CAM-2026-08-00312`) era de ejemplo, como ya
 > advertía §3, y se armó con la energía y los cargos variables de esa misma factura EDELAP.
 > Se quitaron las dos. Además, la regex del importe total no coincidía con el texto real del PDF
 > (`importe_total_ars` salía 0.0), y los fixtures del test del parser eran una reconstrucción a
-> mano que lo ocultaba. Las menciones a "la factura real de Durax" y a "2026-08 en producción"
+> mano que lo ocultaba. Las menciones a "la factura real de Alfa" y a "2026-08 en producción"
 > más abajo son registro histórico de la implementación: quedan tal cual, pero son incorrectas.
 > Los ejemplos de YAML (§2.2) y de JSON (§3) se reemplazaron por la factura 2024-11 real.
 >
@@ -26,9 +26,9 @@
 
 > **Nota 2026-09-24 (corrección de supuesto):** el diseño original de este bloque (secciones
 > abajo, ya corregidas) asumía **un solo PDF por planta por período**. Es falso: el dueño
-> confirmó que la planta UPP recibe la **potencia** facturada por **EdeLAP** y la **energía**
+> confirmó que la planta BETA recibe la **potencia** facturada por **EdeLAP** y la **energía**
 > facturada por **CAMMESA** en dos PDFs separados del mismo período — no hay un documento único
-> que traiga ambas magnitudes. Otras plantas (Eitec, Cristal Avellaneda → EDESUR; Madygraf, Los
+> que traiga ambas magnitudes. Otras plantas (Epsilon, Planta Norte → EDESUR; Delta, Los
 > Constituyentes → Edenor; El Gringo, Textiles Pigué → distribuidoras locales todavía sin
 > identificar) tendrán su propio caso cuando se les instale el medidor — puede que un solo
 > proveedor facture todo, o que se repita el patrón de dos documentos.
@@ -37,7 +37,7 @@
 > separadas por período** cuando hay dos proveedores — un único tipo `FacturaDistribuidora` con
 > un discriminador `tipo_dato: Literal["potencia", "energia"]` y un campo `proveedor`, no dos
 > clases de entidad ni una fusión de ambas en una fila. Alcance de esta iteración: **solo EdeLAP
-> (potencia) + CAMMESA (energía) para UPP**, la única planta con medidores instalados hoy; el
+> (potencia) + CAMMESA (energía) para BETA**, la única planta con medidores instalados hoy; el
 > resto de las distribuidoras queda documentado como pendiente, sin parser todavía (ver
 > "Pendientes" en §2.2).
 
@@ -151,7 +151,7 @@ class FacturaDistribuidora:
     """UN documento de facturación — potencia O energía, no ambas (ver nota 2026-09-24 en §1).
 
     Potencia y energía pueden venir facturadas por proveedores DISTINTOS en la misma planta
-    (UPP: EdeLAP potencia, CAMMESA energía). Un registro `tipo_dato="potencia"` tiene poblados
+    (BETA: EdeLAP potencia, CAMMESA energía). Un registro `tipo_dato="potencia"` tiene poblados
     los campos de potencia (los de energía quedan en None) y viceversa. Potencia y su valor van
     discriminados Punta / Fuera de Punta porque así factura la distribuidora en tarifas de Media
     Tensión (confirmado con una factura real EDELAP, tarifa T5M12)."""
@@ -247,7 +247,7 @@ cada mes; anidarlo infla el archivo de estructura con filas que no cambian la to
 ```yaml
 # data/facturas_distribuidora.yml — Histórico de facturas de la distribuidora por planta.
 # Uno o dos documentos por planta por período (decisión: decisions/2026-09-24_factura-distribuidora-yaml.md,
-# corregida el 2026-09-24 al confirmar que UPP recibe potencia y energía de proveedores
+# corregida el 2026-09-24 al confirmar que BETA recibe potencia y energía de proveedores
 # distintos). Se agrega por commit revisado (scripts/importar_factura_distribuidora.py), nunca
 # por API.
 #
@@ -271,7 +271,7 @@ facturas:
     fuente_archivo: "2024-11.pdf"
 ```
 
-Cargado en el repo con la planta Durax real (`c64fd625-0037-4caa-b68a-800e8e0ee548`, la misma que
+Cargado en el repo con la planta Alfa real (`c64fd625-0037-4caa-b68a-800e8e0ee548`, la misma que
 ya usan los tests de `linea-base`) para que el test del endpoint corra contra datos reales, mismo
 patrón que la línea de base existente en `organizaciones.yml`. `YamlOrganizacionesRepository`
 mapea un YAML legacy sin `tipo_dato` (previo a este cambio) como `"potencia"` por default, para no
@@ -288,7 +288,7 @@ filtra por `planta_id`, mapea a `FacturaDistribuidora`, ordena por `periodo` des
 **Parsers** `src/infrastructure/pdfplumber/parser_factura_distribuidora.py` (infra organizada por
 librería, como `fastapi/`, `sqlalchemy/`, `paho_mqtt/`): dos implementaciones concretas de
 `ParserFacturaDistribuidoraPort`, una por proveedor, resueltas y verificadas contra **3 facturas
-reales** de UPP (dos de EdeLAP, períodos 2023-12 y 2024-11; una de CAMMESA, período 2024-01):
+reales** de BETA (dos de EdeLAP, períodos 2023-12 y 2024-11; una de CAMMESA, período 2024-01):
 
 - `ParserFacturaPotenciaEdelap`: produce `tipo_dato="potencia"`. Usa `pdfplumber.page.extract_text()`
   con regex ancladas a etiquetas estables del layout real (confirmadas idénticas entre las dos
@@ -326,29 +326,29 @@ las 3 muestras y verifican los valores contra el PDF original a mano. Un test es
 que las dos facturas EdeLAP dan la misma potencia contratada (800/850 kW), como señal de que el
 parser generaliza y no quedó hardcodeado a una sola factura.
 
-### Pendientes (actualizado 2026-09-27 — UPP completado, otros en espera de medidor)
+### Pendientes (actualizado 2026-09-27 — BETA completado, otros en espera de medidor)
 
 #### ✅ Resueltos (2026-09-24)
 
-1. **Parser real de EdeLAP (potencia).** Verificado contra 2 facturas reales UPP de períodos 
+1. **Parser real de EdeLAP (potencia).** Verificado contra 2 facturas reales BETA de períodos 
    distintos (2023-12 y 2024-11; la que figuraba como "2026-08 en producción" era la 2024-11 mal
    fechada, ver corrección 2026-09-28 en la cabecera).
 2. **Parser de CAMMESA (energía).** Primera versión falló contra 2ª muestra (EITAR 2024-08): 
    regex sobre `extract_text()` lineal es insuficiente. Causa: valor de energía pegado a código 
    sin separador (`"0006849353,610 MWh"`). Reescrito con `page.extract_words()` por coordenadas 
-   (commit `4729849`) — ahora exacto en ambas facturas UPP y EITAR. **Lección:** no dar por buena 
+   (commit `4729849`) — ahora exacto en ambas facturas BETA y EITAR. **Lección:** no dar por buena 
    una regex con una sola muestra; pedir 2+ reales antes de cerrar, o partir directo de coordenadas.
 
 #### ⏳ Sin Fecha (esperando medidor + 2+ muestras reales)
 
-3. **EDESUR (Eitec/EITAR, Cristal Avellaneda).** 1 factura real inspeccionada (tarifa T3 MT 
+3. **EDESUR (Epsilon/EITAR, Planta Norte).** 1 factura real inspeccionada (tarifa T3 MT 
    LSP N° A 9904-02246147): tercer formato — documento único como EdeLAP, pero potencia SIN 
    Punta/Fuera Punta a nivel de cargo (solo Convenida/Adquirida), energía con nombres distintos 
    (Horas Restantes/Valle Nocturno/Horas Punta). **Decisión del dueño:** NO implementar hasta 
    EITAR tenga medidor datamaq + conseguir 2+ facturas reales. Criterio: repetir el error de 
    CAMMESA (1 muestra → fallo) sería costoso.
 
-4. **Edenor (Madygraf, Los Constituyentes), distribuidoras locales (El Gringo, Textiles Pigué).** 
+4. **Edenor (Delta, Los Constituyentes), distribuidoras locales (El Gringo, Textiles Pigué).** 
    0 muestras reales. Mismo criterio que EDESUR.
 
 #### 🔧 Prioridad Baja (confirmar alcance con app-datamaq)
@@ -435,7 +435,7 @@ Auth: Depends(get_usuario_actual) + Depends(resolver_planta_permitida)   (mismo 
 
 Payload real (JSON, camelCase — ver DTO arriba): **dos elementos por período** cuando hay dos
 proveedores, cada uno con los campos del OTRO tipo en `null`. Ejemplo con la factura EDELAP
-2024-11 real de UPP. Hoy no hay ninguna factura de energía (CAMMESA) cargada, así que UPP devuelve
+2024-11 real de BETA. Hoy no hay ninguna factura de energía (CAMMESA) cargada, así que BETA devuelve
 solo documentos `tipoDato: "potencia"`. El ejemplo anterior de CAMMESA era inventado y se quitó
 (corrección 2026-09-28):
 ```json
@@ -499,12 +499,12 @@ PDF sin campos obligatorios → `FacturaDistribuidoraIlegibleError`; PDF inexist
 
 **`tests/unit/test_verificador_facturas.py`** (6 tests): todo válido → `0` inválidas; `(período,
 tipo_dato)` duplicado en la misma planta → `1` inválida (cuenta y loguea, no lanza); **mismo
-período con distinto `tipo_dato` → válido, no es duplicado** (caso UPP: EdeLAP + CAMMESA); formato
+período con distinto `tipo_dato` → válido, no es duplicado** (caso BETA: EdeLAP + CAMMESA); formato
 de período inválido (`"agosto-2026"`) → `1` inválida; magnitud negativa → `1` inválida; planta sin
 facturas → `0` inválidas.
 
 **`tests/unit/test_sge_endpoints_iso50001.py`** (2 tests agregados a la suite existente de ese
-router): `GET .../facturas-distribuidora` contra la planta Durax real (con las dos filas —
+router): `GET .../facturas-distribuidora` contra la planta Alfa real (con las dos filas —
 potencia y energía— del mismo período agregadas en `data/facturas_distribuidora.yml`) → 200 con
 al menos 2 elementos, `tipoDato` de ambos tipos presentes, y los campos calculados esperados en
 cada uno; planta inexistente → 404 `planta_no_encontrada`.
@@ -512,7 +512,7 @@ cada uno; planta inexistente → 404 `planta_no_encontrada`.
 **`tests/unit/test_consultar_balance_energia_uc.py`** (4 tests — no existía cobertura del caso de
 uso, solo de `BalanceEnergiaService` en `test_balance_energia_sge.py`): sin `energia_padre_kwh` y
 con factura de energía → usa `energia_facturada_kwh`; **sin `energia_padre_kwh` y con un
-documento de potencia en el histórico → lo ignora, no lo confunde con energía** (caso UPP: el
+documento de potencia en el histórico → lo ignora, no lo confunde con energía** (caso BETA: el
 primero de la lista puede ser el de EdeLAP); sin `energia_padre_kwh` y sin facturas → `0.0` (no
 rompe el comportamiento anterior); `energia_padre_kwh` explícito tiene prioridad y ni siquiera
 consulta `obtener_facturas_planta`.
@@ -537,7 +537,7 @@ Todos verificados en verde tras el rediseño a dos documentos (2026-09-24):
   cosmético.
 - `pdfplumber>=0.11.0` y `reportlab>=5.0.0` (solo para el PDF de fixture del test del parser)
   agregados a `requirements.txt`, instalados y probados en `venv/`.
-- `data/facturas_distribuidora.yml` con la factura real de Durax no rompe
+- `data/facturas_distribuidora.yml` con la factura real de Alfa no rompe
   `verificar_unifilar_plantas` ni `verificar_facturas_plantas` al arrancar (probado con
   `test_endpoint_facturas_distribuidora_gitops`, que ejercita el arranque completo de la app vía
   `create_app()`).
@@ -557,7 +557,7 @@ quedó en 492 líneas.
       `src/domain/sge/entities.py::FacturaDistribuidora` — `dataclass(frozen=True)` + `@property`,
       solo stdlib. `.venv/bin/python scripts/verify_architecture.py` → `[PASS]`.
 - [x] El histórico queda versionado en git (archivo `.yml` nuevo, no en `organizaciones.yml`).
-      `data/facturas_distribuidora.yml`, con una factura real de la planta Durax.
+      `data/facturas_distribuidora.yml`, con una factura real de la planta Alfa.
 - [x] `BalanceEnergiaService`/`ConsultarBalanceEnergiaUseCase` quedan conectados a la energía
       facturada. `ConsultarBalanceEnergiaUseCase.ejecutar` usa
       `obtener_facturas_planta(planta_id)[0].energia_facturada_kwh` como default de
