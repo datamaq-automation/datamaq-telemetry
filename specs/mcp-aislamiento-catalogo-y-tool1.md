@@ -36,7 +36,7 @@ Las 8 herramientas preliminares restantes se trasladan a este archivo sin decora
 ## 3. Contrato y Especificación de Tool #1
 
 ### 3.1 Entrada
-- `planta_id: str`: Identificador lógico de la planta (ej. `"durax_avellaneda"` o UUID).
+- `planta_id: str`: Identificador lógico de la planta (ej. `"alfa_norte"` o UUID).
 - `ctx: Context | None`: Contexto FastMCP para extracción transparente del token Bearer del cliente.
 
 ### 3.2 Docstring Semántico para LLM

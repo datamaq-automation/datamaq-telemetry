@@ -224,5 +224,5 @@ más alta recibida; una `t` posterior a la consulta no entra en `hoy`.
 ### 6.3 Supuestos
 
 - Que el contador 101 corresponda al sensor de P1 no está verificado.
-- El dueño confirmó que el sensor de P1 de la línea de MadyGraf da un pulso por bolsa: esa máquina puede
+- El dueño confirmó que el sensor de P1 de la línea de Delta da un pulso por bolsa: esa máquina puede
   declararse en `bolsas`. No vale para otras. No está verificado contra conteo físico (datamaq#247).

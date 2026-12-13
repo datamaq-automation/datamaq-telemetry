@@ -23,7 +23,7 @@
 🚀 Aplicaciones:
 • Telemetry: 200 OK (commit 4bbf821 en main, Alembic 7ccf8a9bcd41)
 • Web Pública: 200 OK
-• Servicios activos: telemetry, web, eitec, cybersyn, isftn199 (5/5)
+• Servicios activos: telemetry, web, epsilon, cybersyn, isftn199 (5/5)
 • Backup Offsite: OK
 ```
 
@@ -115,7 +115,7 @@
       "errores_24h": 0,
       "warnings_24h": {}
     },
-    "eitec": {
+    "epsilon": {
       "estado": "active",
       "pid": 596,
       "memoria_mb": 32.3,

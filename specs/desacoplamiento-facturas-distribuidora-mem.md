@@ -33,7 +33,7 @@ Completar el balance contable del parser de EDELAP (`ParserFacturaPotenciaEdelap
 - `src/application/mappers/sge_mapper.py:factura_to_dto`: ya mapea ambos importes directamente a partir de la entidad.
 - `src/infrastructure/yaml/repositories/organizaciones_repository.py`: ya deserializa ambos campos opcionales del YAML.
 - `src/infrastructure/yaml/verificador_facturas.py`: ya incluye ambos campos en el esquema de validación.
-- `data/Papelera platense - EDELAP/*.pdf`: existen 12 facturas reales correspondientes a 2023-12 hasta 2024-11 con balance contable verificado al centavo.
+- `data/Cliente Beta - EDELAP/*.pdf`: existen 12 facturas reales correspondientes a 2023-12 hasta 2024-11 con balance contable verificado al centavo.
 
 **Ya hecho por el padre (no repetir):**
 - Decisión de arquitectura registrada en `decisions/2026-10-02_desacoplamiento-facturas-distribuidora-mem.md`.
@@ -82,7 +82,7 @@ Completar el balance contable del parser de EDELAP (`ParserFacturaPotenciaEdelap
 
 2. **Suite de 12 Facturas Reales de EDELAP (`tests/unit/test_parser_factura_distribuidora.py`):**
    - `test_edelap_12_facturas_reales_extraen_desglose_y_balancean`:
-     - Itera sobre los 12 PDFs en `data/Papelera platense - EDELAP/*.pdf`.
+     - Itera sobre los 12 PDFs en `data/Cliente Beta - EDELAP/*.pdf`.
      - Verifica que `importe_neto_ars` e `importe_impuestos_ars` no sean `None` y sean mayores a cero.
      - Verifica la cuadratura contable exacta: `importe_neto_ars + importe_impuestos_ars == pytest.approx(importe_total_ars, abs=1.0)`.
 
