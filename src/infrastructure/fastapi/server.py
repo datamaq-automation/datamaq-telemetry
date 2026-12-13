@@ -480,6 +480,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Datamaq Telemetry Platform API",
         description="Clean Architecture Backend para telemetría de medidores Powermeter",
         version="1.0.0",
+        license_info={
+            "name": "AGPL-3.0-or-later",
+            "url": "https://www.gnu.org/licenses/agpl-3.0.html",
+        },
         lifespan=lifespan,
         docs_url="/docs" if settings.API_EXPOSE_DOCS else None,
         redoc_url="/redoc" if settings.API_EXPOSE_DOCS else None,
