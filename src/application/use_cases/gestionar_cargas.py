@@ -146,7 +146,8 @@ class GestionarCargasUseCase:
     def confirmar_firma(self, carga_id: str, dto: ConfirmarFirmaRequestDTO) -> ResultadoConfirmacionFirma:
         """Pasa la firma de INFERIDA a CONFIRMADA: la confirma un operador, no el motor.
 
-        Solo se transiciona desde INFERIDA. Si ya está CONFIRMADA, es idempotente: devuelve la
+        Al confirmar, la carga queda activa: las propuestas por inferencia nacen inactivas y el emparejador solo usa las
+        activas (#602). Solo se transiciona desde INFERIDA. Si ya está CONFIRMADA, es idempotente: devuelve la
         carga tal cual, sin aplicar los ajustes del body. CHAPA, CAMPANA o una carga sin firma no
         se confirman (409). Los ajustes respetan la regla de la firma: la dispersión no puede
         superar a la potencia.
@@ -170,5 +171,6 @@ class GestionarCargasUseCase:
             )
 
         carga.firma = replace(firma, potencia_w=potencia_w, dispersion_w=dispersion_w, origen=OrigenFirma.CONFIRMADA)
+        carga.activa = True
         guardada = self.repo_cargas.guardar(carga)
         return ResultadoConfirmacionFirma(carga=CargaMapper.to_dto(guardada), transicion=True)
