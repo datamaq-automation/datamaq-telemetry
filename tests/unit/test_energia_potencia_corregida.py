@@ -83,10 +83,10 @@ def test_hueco_dentro_del_tope_si_se_integra():
     integrador = IntegradorEnergiaPotenciaCorregida(ancla=lambda _id: 100.0)
 
     integrador.registrar_potencia("dev", T0, 3600.0)
-    integrador.registrar_potencia("dev", T0 + timedelta(seconds=TOPE_HUECO_S), 3600.0)
+    integrador.registrar_potencia("dev", T0 + timedelta(seconds=301), 3600.0)
 
-    # 3600 W durante 300 s = 0,3 kWh
-    assert abs(integrador.energia_kwh("dev") - 100.3) < 1e-9
+    # 3600 W durante 301 s = 0,301 kWh: el jitter de 1 s sobre el período de 5 minutos no es un hueco (#599)
+    assert abs(integrador.energia_kwh("dev") - 100.301) < 1e-9
 
 
 # --- Opt-in por dispositivo ----------------------------------------------------------
