@@ -18,8 +18,9 @@ from src.domain.sge.exceptions import (
 from src.domain.sge.plan_accion import HitoPlanAccion, PlanAccionEnergetico
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_organizaciones_repository, get_usuarios_repository
+from src.infrastructure.fastapi.dependencies import get_usuarios_repository
 from src.infrastructure.fastapi.dependencies_sge import get_planes_accion_sge_repository
+from src.infrastructure.fastapi.routes.sge_router import get_organizaciones_repository
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import get_settings
 from src.infrastructure.sqlalchemy.repositories.planes_accion_sge_repository import MySQLPlanesAccionSgeRepository
