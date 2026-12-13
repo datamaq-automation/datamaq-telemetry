@@ -1,6 +1,6 @@
 """scripts/consolidar_alertas_duplicadas.py — Consolida las alertas abiertas duplicadas (#19).
 
-Antes de #19, cada detección abría una alerta nueva: un medidor de Durax acumuló 116 SOBRECOMPENSACION_REACTIVA
+Antes de #19, cada detección abría una alerta nueva: un medidor de Alfa acumuló 116 SOBRECOMPENSACION_REACTIVA
 abiertas a la vez. Por cada grupo abierto de (dispositivo, tipo, fase) con más de una alerta, deja la más antigua
 con las ocurrencias sumadas, la última detección y los valores de la detección más reciente, y resuelve las demás
 con la observación "Consolidada en la alerta #<id>".
