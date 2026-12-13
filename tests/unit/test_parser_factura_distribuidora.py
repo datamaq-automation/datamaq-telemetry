@@ -1,7 +1,7 @@
 """tests/unit/test_parser_factura_distribuidora.py — Parsers reales de facturas PDF con pdfplumber.
 
 Los fixtures de EdeLAP son la salida literal de `pdfplumber.page.extract_text()` sobre las
-facturas reales de UPP de los períodos 2023-12 y 2024-11 (mismo cliente y contrato), copiada
+facturas reales de BETA de los períodos 2023-12 y 2024-11 (mismo cliente y contrato), copiada
 sin retoques. Corrección 2026-09-28: la versión anterior era una reconstrucción a mano con un
 orden de líneas que el PDF real no tiene. Con ella, el test aceptaba una regex de vencimiento
 que fallaba contra los PDFs reales (`importe_total_ars` salía 0.0) y un `importe_potencia_ars`
@@ -23,14 +23,14 @@ from src.infrastructure.pdfplumber.parser_factura_distribuidora import (
 
 PLANTA_ID = "c64fd625-0037-4caa-b68a-800e8e0ee548"
 
-# EdeLAP, UPP, período 202411 (noviembre 2024).
+# EdeLAP, BETA, período 202411 (noviembre 2024).
 LINEAS_EDELAP_202411 = """FRANQUEO A PAGAR
 LIQUIDACION DE SERVICIOS PUBLICOS CLASE A TRANSLYF SA
 R.N.P.S.P. Nro. 180
 202411 0020-01988580
 Período Nº de Factura
 EMPRESA DISTRIBUIDORA LA PLATA S.A.
-COOP UNION PAPELERA PLATENSE LIMITADA
+COOP CLIENTE BETA LIMITADA
 Diagonal 80 Nro 1001 I.V.A.: Responsable Inscripto
 Titular del Suministro
 Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
@@ -38,7 +38,7 @@ Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
 Remite Sucursal: CITY BELL
 Domicilio Postal
 14 364 1896 CITY BELL - Tel.: 4722923
-CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
+CALLE FICTICIA s/n . Esq 1 Fondo a 2 / Union Cliente Beta
 Ringu GONNET
 NIR 0 3512065 01 01/12/2024 Domicilio del suministro
 Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
@@ -105,14 +105,14 @@ Esta factura incluye Subsidio Estado Nacional por $108151.09 Vencimientos Recarg
 2º 16/12/2024 220.404,79 21.252.141,57
 No debe abonarse en banco.""".splitlines()
 
-# EdeLAP, UPP, período 202312 (diciembre 2023) — mismo cliente/contrato, para validar estabilidad.
+# EdeLAP, BETA, período 202312 (diciembre 2023) — mismo cliente/contrato, para validar estabilidad.
 LINEAS_EDELAP_202312 = """FRANQUEO A PAGAR
 LIQUIDACION DE SERVICIOS PUBLICOS CLASE A TRANSLYF SA
 R.N.P.S.P. Nro. 180
 202312 0020-01719216
 Período Nº de Factura
 EMPRESA DISTRIBUIDORA LA PLATA S.A.
-COOP UNION PAPELERA PLATENSE LIMITADA
+COOP CLIENTE BETA LIMITADA
 Diagonal 80 Nro 1001 I.V.A.: Responsable Inscripto
 Titular del Suministro
 Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
@@ -120,7 +120,7 @@ Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
 Remite Sucursal: CITY BELL
 Domicilio Postal
 14 364 1896 CITY BELL - Tel.: 4722923
-CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
+CALLE FICTICIA s/n . Esq 1 Fondo a 2 / Union Cliente Beta
 Ringu GONNET
 NIR 0 3512065 01 01/01/2024 Domicilio del suministro
 Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
@@ -187,7 +187,7 @@ Esta factura incluye Subsidio Estado Nacional por $0 Vencimientos Recargo Import
 2º 15/01/2024 150.104,51 5.358.439,77
 No debe abonarse en banco.""".splitlines()
 
-# EdeLAP, UPP, período 202402: mes sin exceso de potencia (demanda registrada 508/529 kW, por
+# EdeLAP, BETA, período 202402: mes sin exceso de potencia (demanda registrada 508/529 kW, por
 # debajo de la contratada), con cambio de medidor (líneas de lectura duplicadas en 0), interés por
 # mora y CTT entre las líneas de potencia, y el total solo en la página 2 (la 1 lo trae enmascarado).
 LINEAS_EDELAP_202402 = """FRANQUEO A PAGAR
@@ -196,7 +196,7 @@ R.N.P.S.P. Nro. 180
 202402 0020-01766800
 Período Nº de Factura
 EMPRESA DISTRIBUIDORA LA PLATA S.A.
-COOP UNION PAPELERA PLATENSE LIMITADA
+COOP CLIENTE BETA LIMITADA
 Diagonal 80 Nro 1001 I.V.A.: Responsable Inscripto
 Titular del Suministro
 Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
@@ -204,7 +204,7 @@ Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
 Remite Sucursal: CITY BELL
 Domicilio Postal
 14 364 1896 CITY BELL - Tel.: 4722923
-CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
+CALLE FICTICIA s/n . Esq 1 Fondo a 2 / Union Cliente Beta
 Ringu GONNET
 NIR 0 3512065 01 01/03/2024 Domicilio del suministro
 Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
@@ -282,7 +282,7 @@ R.N.P.S.P. Nro. 180
 202402 0020-01766800
 Período Nº de Factura
 EMPRESA DISTRIBUIDORA LA PLATA S.A.
-COOP UNION PAPELERA PLATENSE LIMITADA
+COOP CLIENTE BETA LIMITADA
 Diagonal 80 Nro 1001 I.V.A.: Responsable Inscripto
 Titular del Suministro
 Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
@@ -290,7 +290,7 @@ Ing. Brutos: Exento Ag.Percepcion: 000-650839-6
 Remite Sucursal: CITY BELL
 Domicilio Postal
 14 364 1896 CITY BELL - Tel.: 4722923
-CAMINO CENTENARIO s/n . Esq 515 Fondo a 12 / Union Papelera Platense
+CALLE FICTICIA s/n . Esq 1 Fondo a 2 / Union Cliente Beta
 Ringu GONNET
 NIR 0 3512065 01 01/03/2024 Domicilio del suministro
 Condición Fiscal: Resp. inscripto CUIT:30000000074 Cond. Ing Br.: Contr. Exento
@@ -340,13 +340,13 @@ Esta factura incluye Subsidio Estado Nacional por $0 Vencimientos Recargo Import
 No debe abonarse en banco.""".splitlines()
 
 # CAMMESA: coordenadas (texto, x, top) verificadas con `page.extract_words()` contra dos facturas
-# reales (UPP período 2024-01 y EITAR período 2024-08, clientes distintos) — no una reconstrucción
+# reales (BETA período 2024-01 y EITAR período 2024-08, clientes distintos) — no una reconstrucción
 # de línea de texto: el parser de CAMMESA necesita palabras separadas por posición, no texto lineal
 # (ver docstring de ParserFacturaEnergiaCammesa). `top` es la distancia al borde superior de la
 # página, igual que pdfplumber; estos fixtures reproducen solo las etiquetas y valores que el
 # parser usa como ancla, en las mismas filas relativas que la factura real, no el documento
 # completo (evita commitear datos personales/impositivos reales de un cliente en el repo).
-PALABRAS_CAMMESA_UPP_202401 = [
+PALABRAS_CAMMESA_BETA_202401 = [
     ("0057-00299314", 430, 67),
     ("Periodo", 100, 197),
     ("01/01/2024", 250, 197),
@@ -635,7 +635,7 @@ def test_edelap_pdf_inexistente_lanza_ilegible(tmp_path):
 
 def test_cammesa_factura_202401_extrae_campos_reales(tmp_path):
     ruta_pdf = str(tmp_path / "cammesa_202401.pdf")
-    _generar_pdf_por_palabras(ruta_pdf, PALABRAS_CAMMESA_UPP_202401)
+    _generar_pdf_por_palabras(ruta_pdf, PALABRAS_CAMMESA_BETA_202401)
 
     factura = ParserFacturaEnergiaCammesa().parsear(ruta_pdf, PLANTA_ID)
 
@@ -655,7 +655,7 @@ def test_cammesa_factura_202401_extrae_campos_reales(tmp_path):
 
 
 def test_cammesa_factura_202408_confirma_layout_estable_entre_clientes(tmp_path):
-    """Cliente distinto (EITAR, no UPP) y período distinto: confirma que el parser generaliza
+    """Cliente distinto (EITAR, no BETA) y período distinto: confirma que el parser generaliza
     y no quedó pegado a un solo ejemplar — bug real encontrado y corregido en esta sesión: la
     versión anterior (regex sobre `extract_text()` lineal) fallaba directo contra esta factura."""
     ruta_pdf = str(tmp_path / "cammesa_202408.pdf")
@@ -683,7 +683,7 @@ def test_cammesa_pdf_inexistente_lanza_ilegible(tmp_path):
         ParserFacturaEnergiaCammesa().parsear(str(tmp_path / "no_existe.pdf"), PLANTA_ID)
 
 
-PALABRAS_CAMMESA_UPP_202410_INTEGRAL = [
+PALABRAS_CAMMESA_BETA_202410_INTEGRAL = [
     ("0057-00323139", 430, 67),
     ("Periodo", 100, 197),
     ("01/10/2024", 250, 197),
@@ -740,7 +740,7 @@ PALABRAS_CAMMESA_UPP_202410_INTEGRAL = [
 
 def test_cammesa_factura_202410_extrae_desglose_completo_con_palabras(tmp_path):
     ruta_pdf = str(tmp_path / "cammesa_202410.pdf")
-    _generar_pdf_por_palabras(ruta_pdf, PALABRAS_CAMMESA_UPP_202410_INTEGRAL)
+    _generar_pdf_por_palabras(ruta_pdf, PALABRAS_CAMMESA_BETA_202410_INTEGRAL)
 
     factura = ParserFacturaEnergiaCammesa().parsear(ruta_pdf, PLANTA_ID)
 
@@ -764,7 +764,7 @@ def test_cammesa_factura_202410_extrae_desglose_completo_con_palabras(tmp_path):
 def test_cammesa_12_facturas_reales_extraen_desglose_y_balancean():
     import glob
 
-    rutas = sorted(glob.glob("data/Papelera platense - CAMMESA/*.pdf"))
+    rutas = sorted(glob.glob("data/Cliente Beta - CAMMESA/*.pdf"))
     if not rutas:
         pytest.skip("#390: Los PDFs reales no se encuentran presentes en el entorno")
     assert len(rutas) == 12, "Deben existir exactamente 12 facturas reales de CAMMESA"
@@ -809,7 +809,7 @@ def test_cammesa_12_facturas_reales_extraen_desglose_y_balancean():
 def test_edelap_12_facturas_reales_extraen_desglose_y_balancean():
     import glob
 
-    rutas = sorted(glob.glob("data/Papelera platense - EDELAP/*.pdf"))
+    rutas = sorted(glob.glob("data/Cliente Beta - EDELAP/*.pdf"))
     if not rutas:
         pytest.skip("#390: Los PDFs reales no se encuentran presentes en el entorno")
     assert len(rutas) == 12, "Deben existir exactamente 12 facturas reales de EDELAP"
@@ -839,7 +839,7 @@ def test_edelap_sin_total_a_pagar_lanza_ilegible_en_lugar_de_total_cero(tmp_path
 
 
 def test_cammesa_sin_total_de_liquidacion_lanza_ilegible_en_lugar_de_total_cero(tmp_path):
-    palabras = [p for p in PALABRAS_CAMMESA_UPP_202401 if p[0] not in ("TOTAL", "24.627.268,27")]
+    palabras = [p for p in PALABRAS_CAMMESA_BETA_202401 if p[0] not in ("TOTAL", "24.627.268,27")]
     ruta_pdf = str(tmp_path / "cammesa_sin_total.pdf")
     _generar_pdf_por_palabras(ruta_pdf, palabras)
 
@@ -900,7 +900,7 @@ def test_edelap_con_los_formatos_validos_conserva_el_numero_de_factura_y_los_dia
 def test_cammesa_total_con_miles_mal_agrupados_lanza_ilegible_y_no_value_error(tmp_path):
     palabras = [
         ("29.53.270,32" if texto == "29.532.270,32" else texto, x, top)
-        for texto, x, top in (PALABRAS_CAMMESA_UPP_202410_INTEGRAL)
+        for texto, x, top in (PALABRAS_CAMMESA_BETA_202410_INTEGRAL)
     ]
     ruta_pdf = str(tmp_path / "cammesa_total_mal_agrupado.pdf")
     _generar_pdf_por_palabras(ruta_pdf, palabras)

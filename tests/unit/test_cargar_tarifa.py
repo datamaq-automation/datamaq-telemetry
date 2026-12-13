@@ -23,7 +23,7 @@ ARGS_BASE = [
     "--importe-capacidad", "3600000.00",
     "--csc-kw", "848.40",
     "--vigencia-desde", "2025-08-01",
-    "--fuente-archivo", "Cristal Avellaneda - EDESUR/2025-08.pdf",
+    "--fuente-archivo", "Planta Norte - EDESUR/2025-08.pdf",
     "--fuente-metodo", "transcripcion_verificada",
 ]  # fmt: skip
 

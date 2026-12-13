@@ -250,7 +250,7 @@ def test_gestionar_unifilar_use_case():
 
 def test_obtener_unifilar_con_nodo_virtual_marca_es_virtual():
     repo = MockOrganizacionesRepo()
-    repo.guardar_planta(Planta(id="plant-1", organizacion_id="org-1", nombre="Planta Durax"))
+    repo.guardar_planta(Planta(id="plant-1", organizacion_id="org-1", nombre="Planta Alfa"))
     repo.guardar_nodos_unifilar(
         "plant-1",
         [

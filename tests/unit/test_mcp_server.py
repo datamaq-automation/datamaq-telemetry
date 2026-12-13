@@ -399,11 +399,11 @@ async def test_datamaq_optimizar_capacidad_convenida():
     """Prueba la optimización de potencia CSC y el retorno del descargo legal."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/v1/analitica/optimizacion-csc/durax"
+        assert request.url.path == "/api/v1/analitica/optimizacion-csc/alfa"
         return httpx.Response(
             200,
             json={
-                "planta_id": "durax",
+                "planta_id": "alfa",
                 "distribuidora": "edesur",
                 "esquema_potencia": "capacidad_unica",
                 "capacidad_actual_kw": 848.40,
@@ -425,9 +425,9 @@ async def test_datamaq_optimizar_capacidad_convenida():
 
     set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
 
-    res = await datamaq_optimizar_capacidad_convenida("durax")
+    res = await datamaq_optimizar_capacidad_convenida("alfa")
 
-    assert res["planta_id"] == "durax"
+    assert res["planta_id"] == "alfa"
     assert res["capacidad_sugerida_kw"] == 750.00
     assert res["ahorro_anual_estimado_ars"] == 1250000.50
     assert "Res. ENRE 303/2025" in res["disclaimer_legal"]
@@ -771,11 +771,11 @@ async def test_datamaq_reportar_consumo_periodo_sin_franjas():
     """Valida reporte consolidado para planta con contrato de capacidad única o sin franjas."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/v1/analitica/consumo-periodo/planta-durax"
+        assert request.url.path == "/api/v1/analitica/consumo-periodo/planta-alfa"
         return httpx.Response(
             200,
             json={
-                "planta_id": "planta-durax",
+                "planta_id": "planta-alfa",
                 "periodo_desde": "2026-10-01T00:00:00Z",
                 "periodo_hasta": "2026-10-31T23:59:59Z",
                 "energia_activa_total_kwh": 85000.0,
@@ -794,9 +794,9 @@ async def test_datamaq_reportar_consumo_periodo_sin_franjas():
 
     set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
 
-    res = await datamaq_reportar_consumo_periodo(planta_id="planta-durax")
+    res = await datamaq_reportar_consumo_periodo(planta_id="planta-alfa")
 
-    assert res["planta_id"] == "planta-durax"
+    assert res["planta_id"] == "planta-alfa"
     assert res["estado_franjas"] == "franjas_no_configuradas"
     assert res["energia_activa_total_kwh"] == 85000.0
     assert res["energia_punta_kwh"] is None
@@ -832,7 +832,7 @@ async def test_datamaq_consultar_alertas_exito_aislamiento_y_enriquecimiento():
                 ],
             )
         if ruta == "/api/v1/alertas":
-            assert request.url.params.get("planta_id") == "planta-durax"
+            assert request.url.params.get("planta_id") == "planta-alfa"
             assert request.url.params.get("solo_abiertas") == "true"
             return httpx.Response(
                 200,
@@ -864,15 +864,15 @@ async def test_datamaq_consultar_alertas_exito_aislamiento_y_enriquecimiento():
 
     set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
 
-    res = await datamaq_consultar_alertas(planta_id="planta-durax", solo_abiertas=True)
+    res = await datamaq_consultar_alertas(planta_id="planta-alfa", solo_abiertas=True)
 
     assert len(res) == 2
     assert res[0]["id"] == 1
     assert res[0]["dispositivo_tag"] == "TGBT Principal"
-    assert res[0]["planta_id"] == "planta-durax"
+    assert res[0]["planta_id"] == "planta-alfa"
     assert res[1]["id"] == 3
     assert res[1]["dispositivo_tag"] == "Horno Fusor"
-    assert res[1]["planta_id"] == "planta-durax"
+    assert res[1]["planta_id"] == "planta-alfa"
     # dev-externo debe haber sido filtrado por aislamiento
     assert all(a["dispositivo_id"] != "dev-externo" for a in res)
 
@@ -944,12 +944,12 @@ async def test_datamaq_consultar_penalizaciones_exito_default_7_dias():
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/api/v1/analitica/penalizaciones/planta"
-        assert request.url.params.get("planta_id") == "planta-durax"
+        assert request.url.params.get("planta_id") == "planta-alfa"
         assert request.url.params.get("periodo_dias") == "7"
         return httpx.Response(
             200,
             json={
-                "planta_id": "planta-durax",
+                "planta_id": "planta-alfa",
                 "periodo_dias": 7,
                 "disponible": True,
                 "intervalos_bajo_fp_count": 42,
@@ -962,9 +962,9 @@ async def test_datamaq_consultar_penalizaciones_exito_default_7_dias():
 
     set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
 
-    res = await datamaq_consultar_penalizaciones(planta_id="planta-durax")
+    res = await datamaq_consultar_penalizaciones(planta_id="planta-alfa")
 
-    assert res["planta_id"] == "planta-durax"
+    assert res["planta_id"] == "planta-alfa"
     assert res["periodo_dias"] == 7
     assert res["disponible"] is True
     assert res["penalizacion_estimada_ars"] == 38500.0
@@ -983,7 +983,7 @@ async def test_datamaq_consultar_penalizaciones_periodo_personalizado_y_facturac
         return httpx.Response(
             200,
             json={
-                "planta_id": "planta-durax",
+                "planta_id": "planta-alfa",
                 "periodo_dias": 14,
                 "periodo_facturacion": "2026-10",
                 "disponible": True,
@@ -996,7 +996,7 @@ async def test_datamaq_consultar_penalizaciones_periodo_personalizado_y_facturac
     set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
 
     res = await datamaq_consultar_penalizaciones(
-        planta_id="planta-durax", periodo_dias=14, periodo_facturacion="2026-10"
+        planta_id="planta-alfa", periodo_dias=14, periodo_facturacion="2026-10"
     )
 
     assert params_recibidos.get("periodo_dias") == "14"
@@ -1013,12 +1013,12 @@ def test_datamaq_consultar_penalizaciones_validacion_rango_dias():
     with pytest.raises(ValueError, match=r"periodo_dias debe estar comprendido entre 1 y 30"):
         import asyncio
 
-        asyncio.run(datamaq_consultar_penalizaciones(planta_id="planta-durax", periodo_dias=0))
+        asyncio.run(datamaq_consultar_penalizaciones(planta_id="planta-alfa", periodo_dias=0))
 
     with pytest.raises(ValueError, match=r"periodo_dias debe estar comprendido entre 1 y 30"):
         import asyncio
 
-        asyncio.run(datamaq_consultar_penalizaciones(planta_id="planta-durax", periodo_dias=31))
+        asyncio.run(datamaq_consultar_penalizaciones(planta_id="planta-alfa", periodo_dias=31))
 
 
 @pytest.mark.asyncio
@@ -1450,7 +1450,7 @@ async def test_datamaq_consultar_facturas_distribuidora_sin_y_con_anio():
     """Prueba la consulta del histórico de facturas y el filtrado opcional por año."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/v1/sge/plantas/durax/facturas-distribuidora"
+        assert request.url.path == "/api/v1/sge/plantas/alfa/facturas-distribuidora"
         return httpx.Response(
             200,
             json=[
@@ -1487,16 +1487,16 @@ async def test_datamaq_consultar_facturas_distribuidora_sin_y_con_anio():
 
     set_client(httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://datamaq.local"))
 
-    todas = await datamaq_consultar_facturas_distribuidora("durax")
+    todas = await datamaq_consultar_facturas_distribuidora("alfa")
     assert len(todas) == 2
     assert todas[0]["periodo"] == "2026-09"
     assert todas[0]["total_facturado_ars"] == 5000000.00
 
-    solo_2026 = await datamaq_consultar_facturas_distribuidora("durax", anio=2026)
+    solo_2026 = await datamaq_consultar_facturas_distribuidora("alfa", anio=2026)
     assert len(solo_2026) == 1
     assert solo_2026[0]["periodo"] == "2026-09"
 
-    solo_2024 = await datamaq_consultar_facturas_distribuidora("durax", anio=2024)
+    solo_2024 = await datamaq_consultar_facturas_distribuidora("alfa", anio=2024)
     assert len(solo_2024) == 0
 
 
@@ -1511,10 +1511,10 @@ def test_datamaq_consultar_facturas_distribuidora_validaciones():
         asyncio.run(datamaq_consultar_facturas_distribuidora("   "))
 
     with pytest.raises(ValueError, match=r"anio debe ser un año calendario"):
-        asyncio.run(datamaq_consultar_facturas_distribuidora("durax", anio=1999))
+        asyncio.run(datamaq_consultar_facturas_distribuidora("alfa", anio=1999))
 
     with pytest.raises(ValueError, match=r"anio debe ser un año calendario"):
-        asyncio.run(datamaq_consultar_facturas_distribuidora("durax", anio=2101))
+        asyncio.run(datamaq_consultar_facturas_distribuidora("alfa", anio=2101))
 
 
 @pytest.mark.asyncio
