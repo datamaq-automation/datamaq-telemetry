@@ -352,7 +352,7 @@ run_stage "4" "tests_unitarios" "Tests Unitarios & Cobertura con Ramas (>=90%)" 
 run_stage "5" "tests_integracion" "Tests de Integración" "$PYTEST tests/integration -n auto -q --no-header --tb=short --junitxml=\"$REPORTS_DIR/junit-integration.xml\""
 
 # Stage 6: Reglas de Arquitectura, Diseño, Tamaño y Migraciones -> exit 16 ante fallo
-run_stage "6" "arquitectura_y_tamano" "Clean Architecture, Diseño & Migraciones" "$PYTEST tests/test_architecture.py tests/test_clean_design.py tests/test_god_components.py -q --no-header && python3 scripts/verify_architecture.py && python3 scripts/verify_code_size.py && python3 scripts/vigilar_migraciones.py"
+run_stage "6" "arquitectura_y_tamano" "Clean Architecture, Diseño, Migraciones & Licencias" "$PYTEST tests/test_architecture.py tests/test_clean_design.py tests/test_god_components.py -q --no-header && python3 scripts/verify_architecture.py && python3 scripts/verify_code_size.py && python3 scripts/vigilar_migraciones.py && python3 scripts/verify_licenses.py"
 
 END_ALL=$(_time_now)
 TOTAL_DUR_HUMAN=$(_calc_duration "$START_ALL" "$END_ALL")
