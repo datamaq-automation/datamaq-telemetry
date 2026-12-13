@@ -29,6 +29,7 @@ from src.application.use_cases.gestionar_disponibilidad import (
 from src.application.use_cases.ingesta.capturador_campana import (
     CapturadorCampanaIngesta,
 )
+from src.application.use_cases.ingesta.casillero_persistencia import abre_casillero_nuevo
 from src.application.use_cases.ingesta.procesador_alertas_ingesta import (
     ProcesadorAlertasIngesta,
 )
@@ -208,18 +209,9 @@ class IngestarTelemetriaUseCase:
         self._harmonics = IngestarHarmonicsThdUseCase(repo_telemetria, granularidad_segundos, logger)
 
     def _es_casillero_nuevo(self, clave: str, recorded_at: datetime) -> bool:
-        """Se persiste una lectura por casillero (`timestamp // granularidad`), la primera que llega (#599).
-
-        No se exige una separación mínima: con la hora en :00/:01 llegan lecturas a 299 s y se perderían. Una lectura
-        atrasada (casillero igual o anterior al último guardado) no se persiste.
-        """
-        if self.granularidad_segundos <= 0:
-            return True
         with self._lock:
             ultima = self._ultimas_persistencias.get(clave)
-        if ultima is None:
-            return True
-        return recorded_at.timestamp() // self.granularidad_segundos > ultima.timestamp() // self.granularidad_segundos
+        return abre_casillero_nuevo(ultima, recorded_at, self.granularidad_segundos)
 
     def _parse_timestamp(self, ts_val: Any) -> datetime:
         return TelemetriaPayloadParser.parse_timestamp(ts_val)
