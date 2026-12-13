@@ -47,7 +47,8 @@ def test_un_dia_cada_cinco_minutos_con_un_segundo_de_jitter_no_pierde_lecturas(p
 def test_mensajes_cada_dos_segundos_persisten_uno_por_casillero(persistidas):
     timestamps = list(range(BASE, BASE + 3600, 2))
 
-    assert persistidas(timestamps) == [BASE + i * 300 for i in range(12)]
+    # La primera dentro del margen de 5 s anterior a cada borde abre el casillero siguiente
+    assert persistidas(timestamps) == [BASE] + [BASE + i * 300 - 4 for i in range(1, 13)]
 
 
 def test_lectura_atrasada_no_duplica_filas(persistidas):
@@ -55,3 +56,16 @@ def test_lectura_atrasada_no_duplica_filas(persistidas):
     timestamps = [BASE, BASE + 300, BASE + 299, BASE + 10, BASE + 302, BASE + 600]
 
     assert persistidas(timestamps) == [BASE, BASE + 300, BASE + 600]
+
+
+def test_separaciones_menores_a_300_s_y_marcas_antes_del_borde_no_pierden_lecturas(persistidas):
+    # Una lectura demorada deja 240 s hasta la siguiente; otras marcan unos segundos antes del borde
+    timestamps = [BASE + s for s in (60, 300, 656, 900, 1196, 1499, 1795, 2100)]
+
+    assert persistidas(timestamps) == timestamps
+
+
+def test_marca_en_el_segundo_59_cuenta_para_el_casillero_siguiente(persistidas):
+    timestamps = [BASE, BASE + 299, BASE + 600]
+
+    assert persistidas(timestamps) == timestamps
