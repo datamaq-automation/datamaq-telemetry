@@ -168,6 +168,8 @@ class Settings(AjustesAutomate, BaseSettings):
 
     # Build info (#79)
     BUILD_INFO_PATH: str = "build_info.json"
+    # AGPL §13: dónde se ofrece el código a quien usa el servicio. Quien lo modifique pone acá su repositorio.
+    CODIGO_FUENTE_URL: str = "https://github.com/datamaq-automation/datamaq-telemetry"
 
     # Pricing y Presupuestos WBS (#230 / D23)
     PRICING_CONFIG_PATH: str | None = None

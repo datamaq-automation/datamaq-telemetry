@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import Settings, get_settings
 
+URL_CODIGO = "https://github.com/datamaq-automation/datamaq-telemetry"
+
 
 @pytest.fixture
 def app_with_build_file(tmp_path: Path):
@@ -89,7 +91,7 @@ def test_health_build_no_contiene_campos_extra_ni_entorno(app_with_build_file):
 
     assert response.status_code == 200
     datos = response.json()
-    assert set(datos.keys()) == {"version", "status", "commit", "rama"}
+    assert set(datos.keys()) == {"version", "status", "codigo_fuente", "commit", "rama"}
     assert "entorno" not in datos
     assert "app_env" not in datos
     assert "secreto" not in datos
@@ -105,7 +107,7 @@ def test_health_build_sin_autenticacion(app_with_build_file):
     data = response.json()
     assert "commit" not in data
     assert "rama" not in data
-    assert data == {"version": "1.0.0", "status": "ok"}
+    assert data == {"version": "1.0.0", "status": "ok", "codigo_fuente": URL_CODIGO}
 
 
 def test_health_build_campos_vacios_o_nulos(app_with_build_file):
@@ -116,3 +118,16 @@ def test_health_build_campos_vacios_o_nulos(app_with_build_file):
     assert response.status_code == 200
     assert response.json()["commit"] == "desconocido"
     assert response.json()["rama"] == "desconocido"
+
+
+def test_health_build_enlaza_el_codigo_del_commit_desplegado(app_with_build_file):
+    """AGPL §13: el usuario autorizado recibe el enlace al código de la versión que está usando."""
+    client = app_with_build_file(dict_data={"commit": "3ab7276", "rama": "main"})
+
+    assert client.get("/health/build").json()["codigo_fuente"] == f"{URL_CODIGO}/tree/3ab7276"
+
+
+def test_health_build_sin_commit_conocido_enlaza_el_repositorio(app_with_build_file):
+    client = app_with_build_file(contenido="{}")
+
+    assert client.get("/health/build").json()["codigo_fuente"] == URL_CODIGO
