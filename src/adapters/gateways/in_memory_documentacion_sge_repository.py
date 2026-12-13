@@ -20,11 +20,11 @@ _CATALOGO_INICIAL_SGE: tuple[ArticuloSge, ...] = (
     ),
     ArticuloSge(
         id="sge-pol-01",
-        titulo="Política Energética y Compromiso de Desempeño Energético Madygraf",
+        titulo="Política Energética y Compromiso de Desempeño Energético",
         categoria="politica",
         roles_permitidos=("operador", "superadmin"),
         resumen=(
-            "Declaración formal de la cooperativa Madygraf hacia la mejora continua de "
+            "Declaración formal de la organización hacia la mejora continua de "
             "la eficiencia energética y reducción de emisiones."
         ),
         puntos_clave=(

@@ -29,8 +29,8 @@ from tests.helpers.esquema import crear_esquema
 RAIZ = Path(__file__).resolve().parents[2]
 AUTOMATE_ID = "112233445566"  # el ID del Automate tal como lo recibe el script (sin separadores)
 SMARTPLUS_MAC = "AABBCCDDEE01"
-ORG = Organizacion(id="org-madygraf", nombre="Cliente Confecciones")
-PLANTA = SimpleNamespace(id="planta-madygraf", nombre="Planta Principal", organizacion_id=ORG.id)
+ORG = Organizacion(id="org-confecciones", nombre="Cliente Confecciones")
+PLANTA = SimpleNamespace(id="planta-principal", nombre="Planta Principal", organizacion_id=ORG.id)
 
 
 def _cargar_script():
