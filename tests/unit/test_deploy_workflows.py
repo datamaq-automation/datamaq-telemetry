@@ -16,9 +16,9 @@ DEPLOY_STAGING_YML = WORKFLOWS_DIR / "deploy-staging.yml"
 CI_YML = WORKFLOWS_DIR / "ci.yml"
 CI_NIGHTLY_YML = WORKFLOWS_DIR / "ci-nightly.yml"
 
-# Workflows autorizados para correr en runners de GitHub (ubuntu-latest) hasta DEV-6 (Issue #395).
-WORKFLOWS_PERMITIDOS_UBUNTU = {"deploy.yml", "deploy-staging.yml"}
-RUNNER_REQUERIDO_CI = ["self-hosted", "linux", "datamaq-ci"]
+# Todos los workflows corren en runners estándar de GitHub (ubuntu-latest) al ser repositorio público.
+WORKFLOWS_PERMITIDOS_UBUNTU = {"deploy.yml", "deploy-staging.yml", "ci.yml", "ci-nightly.yml"}
+RUNNER_REQUERIDO_CI = "ubuntu-latest"
 
 
 def _disparadores(ruta: Path) -> dict:
@@ -144,27 +144,24 @@ def _extraer_inconsistencias_runners(
 
 
 def test_ningun_workflow_de_ci_en_runners_de_github():
-    """Decisión 2026-11-21 / Issue #395: CI debe correr siempre en datamaq-ci.
-
-    Solo los workflows en WORKFLOWS_PERMITIDOS_UBUNTU pueden usar ubuntu-latest (deploys hasta DEV-6).
-    """
+    """Todos los workflows deben correr en runners estándar de GitHub (ubuntu-latest)."""
     assert WORKFLOWS_DIR.exists(), f"No existe el directorio {WORKFLOWS_DIR}"
     inconsistencias = _extraer_inconsistencias_runners(
         workflows_dir=WORKFLOWS_DIR,
-        permitidos_ubuntu=WORKFLOWS_PERMITIDOS_UBUNTU,
+        permitidos_ubuntu=set(),
         runner_requerido=RUNNER_REQUERIDO_CI,
     )
     assert not inconsistencias, "Workflows con runners no autorizados:\n" + "\n".join(inconsistencias)
 
 
 def test_vigilancia_runners_falla_si_hay_workflow_no_autorizado(tmp_path: Path):
-    """Caso de prueba negativo: el verificador debe detectar y fallar si un workflow nuevo usa ubuntu-latest."""
+    """Caso de prueba negativo: el verificador debe detectar si un workflow usa un runner distinto."""
     wf_ficticio = tmp_path / "nuevo-ci.yml"
     wf_ficticio.write_text(
         """name: Ficticio
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - run: echo hola
 """,
@@ -172,11 +169,11 @@ jobs:
     )
     inconsistencias = _extraer_inconsistencias_runners(
         workflows_dir=tmp_path,
-        permitidos_ubuntu=WORKFLOWS_PERMITIDOS_UBUNTU,
+        permitidos_ubuntu=set(),
         runner_requerido=RUNNER_REQUERIDO_CI,
     )
     assert len(inconsistencias) == 1
-    assert "nuevo-ci.yml:test usa 'runs-on: ubuntu-latest'" in inconsistencias[0]
+    assert "nuevo-ci.yml:test usa 'runs-on: self-hosted'" in inconsistencias[0]
 
 
 def test_todos_los_jobs_de_ci_tienen_timeout_minutes():
@@ -244,11 +241,10 @@ def test_ci_nightly_instala_en_un_venv_nuevo_por_corrida():
 
 
 def test_ci_yml_sin_cache_ni_artefactos_de_actions():
-    """Issue #396 (CI-3): ci.yml no debe usar actions/cache, upload-artifact ni cache: pip en setup-python."""
+    """Issue #396 (CI-3): ci.yml usa cache: pip nativo de setup-python sin actions/upload-artifact y publica Step Summary."""
     contenido = CI_YML.read_text(encoding="utf-8")
-    assert "actions/cache" not in contenido, "ci.yml no debe usar actions/cache (#396)"
     assert "actions/upload-artifact" not in contenido, "ci.yml no debe usar upload-artifact (#396)"
-    assert "cache: pip" not in contenido, "ci.yml no debe usar cache: pip en setup-python (#396)"
+    assert 'cache: "pip"' in contenido or "cache: pip" in contenido, "ci.yml debe usar cache: pip en setup-python"
     assert "publicar_step_summary.py" in contenido, "ci.yml debe publicar en Step Summary (#396)"
 
 
