@@ -24,16 +24,16 @@ ese head. `ci.yml` corre solo en `pull_request`: el gate de `scripts/deploy-loca
 dan por probado un commit solo si el head de su PR tiene el **mismo árbol**. Si la base avanzó y no se actualizó la rama,
 ese commit queda como no verificado: no se puede desplegar sin `--emergencia`.
 
-## CI/CD (decisión 2026-11-27: CI en PR a `develop` y `main`)
+## CI/CD
 
 | Workflow | Disparador | Qué hace |
 |---|---|---|
-| `ci.yml` | `pull_request` a `develop` y `main` | Gauntlet completo (integridad, ruff, pyright, unit con cobertura ≥ 85 %, integración) |
+| `ci.yml` | `pull_request` a `develop` y `main` | Gauntlet completo en `ubuntu-latest` (integridad, ruff, pyright, unit con cobertura ≥ 90 %, integración, arquitectura y licencias) |
 | `deploy.yml` | `workflow_dispatch` (manual; sin `push` a `main` desde 2026-11-21) | Deploy a producción (api, 8885) con verificación de `/health/build` y rollback |
 | `deploy-staging.yml` | `workflow_dispatch` | Deploy a staging (api-dev, 8886) desde `develop` |
-| `ci-nightly.yml` | `workflow_dispatch` | Gauntlet con dependencias frescas, antes de actualizar dependencias |
+| `ci-nightly.yml` | `workflow_dispatch` / `schedule` semanal | Gauntlet en `ubuntu-latest` con dependencias frescas, antes de actualizar dependencias |
 
-- Correr el gauntlet local antes de cada push; el CI del PR corre en el runner propio `datamaq-ci`.
+- Correr el gauntlet local antes de cada push; el CI del PR corre en runners estándar de GitHub (`ubuntu-latest`).
 - Staging y el nightly son manuales: staging una vez por tanda de cambios; el nightly antes de actualizar
   dependencias.
 - No se mergea un PR con el CI en rojo o sin terminar.

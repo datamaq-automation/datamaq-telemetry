@@ -16,22 +16,32 @@ concurrency:
 jobs:
   gauntlet:
     name: Gauntlet (integridad, ruff, pyright, unit, cobertura, integración)
-    # En repositorios públicos, bloquear PRs de forks externos para evitar RCE en runner self-hosted.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, datamaq-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_ci_password
+          MYSQL_DATABASE: datamaq_ci
+          MYSQL_USER: datamaq_ci
+          MYSQL_PASSWORD: datamaq_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -proot_ci_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     env:
       APP_ENV: test
-      # Apagado hasta que exista datamaq_ci (#399): se enciende con la variable del repo, sin tocar código.
+      MYSQL_TEST_URL: mysql+pymysql://datamaq_ci:datamaq_ci_password@127.0.0.1:3306/datamaq_ci
       MYSQL_TEST_OBLIGATORIO: ${{ vars.MYSQL_TEST_OBLIGATORIO || '0' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
-      - name: "Higiene runner: limpiar archivos no versionados de runs anteriores (#397)"
-        run: git clean -ffdx -e .venv -e data
 
       - name: "Política de PR: formato, capas y tamaño (CI-8, #213)"
         if: github.event_name == 'pull_request'
@@ -112,31 +122,18 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.lock
+            requirements-dev.lock
 
-      - name: "Entorno Python: reutilizar o crear venv por hash de locks (#396, #384)"
+      - name: Instalar dependencias determinísticas desde lockfiles (#384)
         run: |
-          LOCK_HASH=$(cat requirements.lock requirements-dev.lock 2>/dev/null | sha256sum | cut -d' ' -f1)
-          BASE_DIR="${RUNNER_TEMP:-/tmp}/datamaq-ci-venvs"
-          VENV_DIR="$BASE_DIR/$LOCK_HASH"
-          mkdir -p "$BASE_DIR"
-
-          if [ -d "$VENV_DIR" ] && [ -x "$VENV_DIR/bin/pytest" ] && [ -f "$VENV_DIR/.installed_ok" ]; then
-            echo "✓ Reutilizando venv existente en $VENV_DIR para hash $LOCK_HASH"
-          else
-            echo "→ Creando nuevo venv para hash $LOCK_HASH..."
-            rm -rf "$BASE_DIR"/*
-            python3 -m venv "$VENV_DIR"
-            "$VENV_DIR/bin/pip" install --upgrade pip
-            "$VENV_DIR/bin/pip" install -r requirements.lock
-            if [ -f "requirements-dev.lock" ]; then
-              "$VENV_DIR/bin/pip" install -r requirements-dev.lock
-            fi
-            touch "$VENV_DIR/.installed_ok"
-            echo "✓ Venv nuevo creado y preparado en $VENV_DIR"
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock
+          if [ -f "requirements-dev.lock" ]; then
+            python -m pip install -r requirements-dev.lock
           fi
-
-          echo "$VENV_DIR/bin" >> "$GITHUB_PATH"
-          echo "VIRTUAL_ENV=$VENV_DIR" >> "$GITHUB_ENV"
 
       # ---- GAUNTLET UNIFICADO (#378) ----
       - name: Gauntlet unificado (scripts/gauntlet.sh)
