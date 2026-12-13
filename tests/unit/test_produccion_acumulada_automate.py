@@ -42,7 +42,20 @@ def test_un_reinicio_del_contador_suma_lo_contado_desde_cero() -> None:
 
 def test_un_retroceso_chico_no_suma_el_total_otra_vez() -> None:
     resultado = calcular_produccion([_l(0, 1000), _l(30, 990), _l(60, 995)], BASE)
-    assert (resultado.unidades, resultado.reinicios, resultado.retrocesos) == (5, 0, 1)
+    assert (resultado.unidades, resultado.reinicios, resultado.retrocesos) == (0, 0, 1)
+
+
+@pytest.mark.parametrize(("vuelta", "esperado"), [(1000, 0), (1005, 5)])
+def test_la_recuperacion_de_un_retroceso_no_cuenta_dos_veces(vuelta: int, esperado: int) -> None:
+    assert _unidades(_l(0, 1000), _l(30, 990), _l(60, vuelta)) == esperado
+
+
+def test_un_retroceso_anterior_a_la_ventana_no_baja_la_base() -> None:
+    lecturas = (_l(0, 1000), _l(30, 990), _l(60, 1005))
+    resultado = calcular_produccion(lecturas, BASE + timedelta(seconds=45))
+
+    assert resultado.unidades == 5
+    assert resultado.base is not None and resultado.base.valor == 1000
 
 
 @pytest.mark.parametrize("primero", [5, 6])
