@@ -1,5 +1,9 @@
 name: CD Deploy Staging
 
+permissions:
+  contents: read
+  checks: read
+
 # Despliegue a staging (api-dev, 8886) a mano (workflow_dispatch), una vez por tanda de cambios.
 # Producción se despliega con deploy.yml (push a main). Requiere bootstrap previo en el VPS.
 # Decisión vigente: decisions/2026-10-27_ci-solo-en-pr-a-main.md (repo padre).

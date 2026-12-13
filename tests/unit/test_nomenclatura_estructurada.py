@@ -11,8 +11,8 @@ import yaml
 
 
 def _cargar_organizaciones() -> dict:
-    """Carga el archivo organizaciones.yml"""
-    yaml_path = Path("data/organizaciones.yml")
+    """Carga el archivo organizaciones.yml sintético de fixtures."""
+    yaml_path = Path("tests/fixtures/data_sintetica/organizaciones.yml")
     with open(yaml_path) as f:
         return yaml.safe_load(f)
 

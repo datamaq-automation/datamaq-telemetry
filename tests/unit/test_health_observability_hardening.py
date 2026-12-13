@@ -14,6 +14,8 @@ from src.infrastructure.fastapi.dependencies import get_tokens_mcp_repository, g
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import Settings, get_settings
 
+URL_CODIGO = "https://github.com/datamaq-automation/datamaq-telemetry"
+
 
 def _crear_token_usuario(settings: Settings, rol: str = "operador") -> str:
     token_service = JwtTokenService(settings.API_SECRET_KEY)
@@ -255,7 +257,7 @@ class TestHealthObservabilityPatValidation:
         response = client.get("/health/build", headers={"Authorization": "Bearer dmk_live_inventado_falso_123"})
         assert response.status_code == 200
         data = response.json()
-        assert data == {"version": "1.0.0", "status": "ok"}
+        assert data == {"version": "1.0.0", "status": "ok", "codigo_fuente": URL_CODIGO}
         assert "commit" not in data
         assert "rama" not in data
 

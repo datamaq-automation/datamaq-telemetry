@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   # Decisión 2026-11-27 (decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md, repo padre):
   # CI obligatorio en cada PR a develop y a main, en el runner datamaq-ci. No se mergea sin check verde.
@@ -13,8 +16,8 @@ concurrency:
 jobs:
   gauntlet:
     name: Gauntlet (integridad, ruff, pyright, unit, cobertura, integración)
-    # Decisión 2026-11-21 (decisions/2026-11-21_ci-en-runner-autoalojado.md): CI en el runner propio
-    # `datamaq-ci` porque la facturación de GitHub Actions bloquea los runners de GitHub.
+    # En repositorios públicos, bloquear PRs de forks externos para evitar RCE en runner self-hosted.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, datamaq-ci]
     timeout-minutes: 20
     env:
@@ -42,12 +45,9 @@ jobs:
       - name: "Guard: sin .env reales trackeados (D-2)"
         run: bash scripts/guard_secrets.sh
 
-      - name: Checkout datamaq-data (repo independiente de datos maestros)
-        uses: actions/checkout@v7
-        with:
-          repository: datamaq-automation/datamaq-data
-          ssh-key: ${{ secrets.SSH_DEPLOY_KEY_DATA }}
-          path: data
+      - name: "Guard: Developer Certificate of Origin (DCO)"
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/verify_dco.py --base "origin/${{ github.base_ref }}" --head HEAD
 
       - name: Detectar cambios de configuración (GitOps) vs código de producto
         id: changes

@@ -101,7 +101,7 @@ def test_tarifa_edesur_t3_mt_2025_07_es_la_de_los_literales(repo_memoria):
     assert tarifa.tarifa == "T3 MT"
     assert tarifa.importe_capacidad_convenida_ars == Decimal("3521212.94")
     assert tarifa.csc_kw == Decimal("848.40")
-    assert tarifa.fuente_archivo == "Cristal Avellaneda - EDESUR/2025-07.pdf"
+    assert tarifa.fuente_archivo == "Cliente Alfa - EDESUR/2025-07.pdf"
     assert tarifa.vigencia_desde == "2025-07-01"
 
 
@@ -198,7 +198,7 @@ def test_correccion_de_tarifa_con_vigencia_mas_nueva_gana(sesion_sqlite):
             distribuidora="Edesur",
             tarifa="T3 MT",
             periodo="2025-07",
-            fuente_archivo="Cristal Avellaneda - EDESUR/2025-07.pdf",
+            fuente_archivo="Cliente Alfa - EDESUR/2025-07.pdf",
             fuente_metodo="transcripcion_verificada",
             vigencia_desde=date(2025, 8, 1),
             importe_capacidad_convenida_ars=Decimal("3600000.00"),
@@ -222,7 +222,7 @@ def test_correccion_de_factura_gana_la_fila_mas_nueva(sesion_sqlite):
             distribuidora="Edesur",
             tarifa="T3 MT",
             periodo="2025-07",
-            fuente_archivo="Cristal Avellaneda - EDESUR/2025-07-correccion.pdf",
+            fuente_archivo="Cliente Alfa - EDESUR/2025-07-correccion.pdf",
             fuente_metodo="transcripcion_verificada",
             adquirida_kw=Decimal("940.00"),
         )

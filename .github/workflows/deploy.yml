@@ -1,5 +1,9 @@
 name: CD Deploy
 
+permissions:
+  contents: read
+  checks: read
+
 # CD de producción de datamaq-telemetry: despliega a producción (main, api, 8885).
 # Se dispara solo a mano (workflow_dispatch) sobre main. Staging se despliega aparte
 # (deploy-staging.yml, solo workflow_dispatch). No vuelve a correr el gauntlet: la condición es de proceso

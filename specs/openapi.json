@@ -1679,6 +1679,10 @@
             "title": "Status",
             "type": "string"
           },
+          "codigo_fuente": {
+            "type": "string",
+            "title": "Codigo Fuente"
+          },
           "version": {
             "default": "1.0.0",
             "title": "Version",
@@ -1686,7 +1690,10 @@
           }
         },
         "title": "BuildInfoResponseDTO",
-        "type": "object"
+        "type": "object",
+        "required": [
+          "codigo_fuente"
+        ]
       },
       "CalibracionDispositivoRequestDTO": {
         "properties": {
@@ -11187,7 +11194,11 @@
   "info": {
     "description": "Clean Architecture Backend para telemetría de medidores Powermeter",
     "title": "Datamaq Telemetry Platform API",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "license": {
+      "name": "AGPL-3.0-or-later",
+      "url": "https://www.gnu.org/licenses/agpl-3.0.html"
+    }
   },
   "openapi": "3.1.0",
   "paths": {
@@ -23557,7 +23568,7 @@
     },
     "/health/build": {
       "get": {
-        "description": "Retorna información de la versión construida.\n\nPúblico / Anónimo: expone version semántica ('1.0.0') y status ('ok').\nAutorizado (JWT o X-Observability-Token): expone además commit y rama.",
+        "description": "Retorna información de la versión construida.\n\nPúblico / Anónimo: expone version semántica ('1.0.0') y status ('ok').\nAutorizado (JWT o X-Observability-Token): expone además commit y rama, y el enlace al código apunta a ese commit.",
         "operationId": "health_build_health_build_get",
         "responses": {
           "200": {

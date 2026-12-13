@@ -300,3 +300,18 @@ Para más detalles, consulta la [Guía de Aprovisionamiento](file:///home/agusti
    sudo systemctl status datamaq-api
    journalctl -u datamaq-api -f
    ```
+
+---
+
+## Licencia
+
+El **código** de este repositorio (Python, migraciones, scripts, pruebas y configuración) se publica bajo la
+**GNU Affero General Public License v3.0 o posterior** (`AGPL-3.0-or-later`, ver [`LICENSE`](LICENSE)).
+
+**No** están incluidos en esa licencia y quedan con **todos los derechos reservados**:
+
+- La marca "DataMaq", sus logotipos e íconos.
+- Los textos comerciales o editoriales y las imágenes, estén en plantillas, archivos estáticos o documentación.
+- Los datos de instalaciones, organizaciones y mediciones (el repositorio de datos maestros es aparte y privado).
+
+Ver [`TRADEMARKS.md`](TRADEMARKS.md).

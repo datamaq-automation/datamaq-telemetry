@@ -21,7 +21,7 @@ def _nodo(id_: str, parent_id: str | None = None, device_id: str | None = None) 
 
 
 def test_yaml_real_del_repo_es_valido():
-    resultado = verificar_unifilar_plantas(YamlOrganizacionesRepository(data_dir="data"))
+    resultado = verificar_unifilar_plantas(YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica"))
     assert resultado["plantas"] >= 3
     assert resultado["invalidas"] == 0
 
