@@ -21,7 +21,8 @@ from src.domain.telemetria.entities import AcumuladoEnergia, Dispositivo
 from src.domain.telemetria.ports import RepositorioTelemetriaPort
 from src.domain.telemetria.value_objects import EnergiaActiva
 
-TOPE_HUECO_S = 300.0
+# Un período de 300 s más margen: un equipo que publica cada 5 minutos con la hora en :00/:01 deja intervalos de 301 s (#599).
+TOPE_HUECO_S = 310.0
 
 
 def ultima_energia_kwh(repo_telemetria: RepositorioTelemetriaPort, dispositivo_id: str) -> float | None:
