@@ -41,7 +41,7 @@ def _disparadores(ruta: Path) -> dict:
 def _extraer_health_url_deploy_yml() -> str | None:
     """Extrae la URL de health check de producción configurada en deploy.yml."""
     contenido = DEPLOY_YML.read_text(encoding="utf-8")
-    match = re.search(r'echo\s+"health_url=(https?://[^"\s]+)"\s+>>\s+"\$GITHUB_OUTPUT"', contenido)
+    match = re.search(r"DEPLOY_HEALTH_URL:\s*(https?://[^\s]+)", contenido)
     return match.group(1) if match else None
 
 
@@ -64,7 +64,7 @@ def test_deploy_yml_solo_produccion_puerto_8885():
 
     contenido = DEPLOY_YML.read_text(encoding="utf-8")
     assert ":8886/" not in contenido, "deploy.yml no debe definir el puerto de staging (va en deploy-staging.yml)"
-    assert "workflow_run" not in contenido, "deploy.yml ya no debe depender de workflow_run"
+    assert "workflow_run" not in _disparadores(DEPLOY_YML), "deploy.yml ya no debe depender de workflow_run"
 
 
 def test_deploy_yml_se_dispara_solo_a_mano():
@@ -92,17 +92,18 @@ def test_smoke_post_deploy_urls_publicas_en_workflows():
     contenido_staging = DEPLOY_STAGING_YML.read_text(encoding="utf-8")
 
     assert "https://api.datamaq.com.ar/health/ready" in contenido_prod
-    assert "https://api-dev.datamaq.com.ar/health/ready" in contenido_prod
     assert "https://api-dev.datamaq.com.ar/health/ready" in contenido_staging
     assert "scripts/smoke_post_deploy.py" in contenido_prod
     assert "scripts/smoke_post_deploy.py" in contenido_staging
+    assert "refs/heads/main" in contenido_prod
+    assert "refs/heads/develop" in contenido_staging
 
 
 def test_ci_yml_corre_en_pr_a_develop_y_main():
-    """Decisión 2026-11-27: CI obligatorio en cada PR a develop y a main (enmienda la de 2026-10-27)."""
+    """Decisión 2026-11-27: CI obligatorio en cada PR a develop y a main (y reusable vía workflow_call)."""
     disparadores = _disparadores(CI_YML)
 
-    assert set(disparadores) == {"pull_request"}
+    assert set(disparadores) == {"pull_request", "workflow_call"}
     assert disparadores["pull_request"]["branches"] == ["develop", "main"]
 
 
@@ -110,7 +111,10 @@ def test_ci_yml_cancela_el_run_anterior_de_la_misma_rama():
     """El runner corre de a un job: un push nuevo al PR cancela el run viejo en vez de encolarse."""
     datos = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))
 
-    assert datos["concurrency"] == {"group": "ci-${{ github.head_ref }}", "cancel-in-progress": True}
+    assert datos["concurrency"] == {
+        "group": "ci-${{ github.head_ref || github.ref_name }}",
+        "cancel-in-progress": True,
+    }
 
 
 def test_workflows_manuales_solo_workflow_dispatch():
@@ -133,6 +137,8 @@ def _extraer_inconsistencias_runners(
             continue
         es_permitido = yml_path.name in permitidos_ubuntu
         for job_id, job in datos["jobs"].items():
+            if "uses" in job and "runs-on" not in job:
+                continue
             runs_on = job.get("runs-on")
             if es_permitido:
                 continue
