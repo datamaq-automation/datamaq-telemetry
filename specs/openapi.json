@@ -10198,6 +10198,181 @@
         }
       }
     },
+    "/api/v1/sgc/puestas/{puesta_id}/no-conformidades/resolver": {
+      "post": {
+        "tags": [
+          "SGC - ISO 9001:2015"
+        ],
+        "summary": "Resolver No Conformidad Puesta",
+        "operationId": "resolver_no_conformidad_puesta_api_v1_sgc_puestas__puesta_id__no_conformidades_resolver_post",
+        "parameters": [
+          {
+            "name": "puesta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Puesta Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolverNoConformidadSgcRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuestaEnServicioResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sgc/plantas/{planta_id}/ordenes-cambio": {
+      "post": {
+        "tags": [
+          "SGC - ISO 9001:2015"
+        ],
+        "summary": "Crear Orden Cambio Sgc",
+        "operationId": "crear_orden_cambio_sgc_api_v1_sgc_plantas__planta_id__ordenes_cambio_post",
+        "parameters": [
+          {
+            "name": "planta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planta Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrearOrdenCambioSgcRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrdenCambioSgcResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sgc/puestas/{puesta_id}/acta": {
       "get": {
         "tags": [
@@ -15564,6 +15739,28 @@
         "title": "CostoEstimadoResponseDTO",
         "description": "Costo estimado en pesos del período de facturación en curso.\n\nEl componente de energía se calcula con datos en vivo (kWh consumidos hasta ahora en el\nperíodo) y el `$/kWh` promedio de la última factura de energía real de la planta. Cuando\nse emplea tarifa integral de CAMMESA (`valor_energia_integral_ars_kwh`), el cálculo es una\naproximación provisional según la Decisión 2026-10-14, y no constituye doble facturación con\nlos cargos de potencia de EDELAP u otra distribuidora.\n\nEl componente de potencia se calcula con los datos disponibles; si no alcanza, queda `None`\ny `motivo_potencia_sin_dato` explica por qué. Nunca se reemplaza por 0."
       },
+      "CrearOrdenCambioSgcRequestDTO": {
+        "properties": {
+          "dispositivo_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Dispositivo Id"
+          },
+          "motivo": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dispositivo_id",
+          "motivo"
+        ],
+        "title": "CrearOrdenCambioSgcRequestDTO"
+      },
       "CrearPlanAccionRequestDTO": {
         "properties": {
           "titulo": {
@@ -20836,6 +21033,45 @@
         "title": "OptimizacionCSCResponseDTO",
         "description": "Respuesta del recomendador determinista de Capacidad de Suministro Convenida (CSC)."
       },
+      "OrdenCambioSgcResponseDTO": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "planta_id": {
+            "type": "string",
+            "title": "Planta Id"
+          },
+          "dispositivo_id": {
+            "type": "string",
+            "title": "Dispositivo Id"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          },
+          "autorizado_por": {
+            "type": "string",
+            "title": "Autorizado Por"
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Creada En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "planta_id",
+          "dispositivo_id",
+          "motivo",
+          "autorizado_por",
+          "creada_en"
+        ],
+        "title": "OrdenCambioSgcResponseDTO"
+      },
       "OrganizacionResponseDTO": {
         "properties": {
           "nombre": {
@@ -21949,6 +22185,14 @@
             ],
             "title": "Calibracion Ti"
           },
+          "calibraciones_anteriores": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Calibraciones Anteriores"
+          },
           "checklist_completo": {
             "type": "boolean",
             "title": "Checklist Completo"
@@ -22628,6 +22872,28 @@
         ],
         "title": "RequestPasswordChangeCodeResponse",
         "description": "Response después de solicitar código."
+      },
+      "ResolverNoConformidadSgcRequestDTO": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Codigo"
+          },
+          "observacion": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Observacion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "observacion"
+        ],
+        "title": "ResolverNoConformidadSgcRequestDTO"
       },
       "RestablecerContrasenaDTO": {
         "properties": {
