@@ -347,7 +347,7 @@ def test_rama_explicita_develop_hace_fetch_checkout_y_merge_de_develop(deploy):
 
     assert r.returncode == 0, r.stdout + r.stderr
     llamadas = deploy.llamadas
-    assert any("fetch https://github.com/org/repo.git develop:refs/remotes/origin/develop" in c for c in llamadas)
+    assert any("fetch https://github.com/org/repo.git +develop:refs/remotes/origin/develop" in c for c in llamadas)
     assert "git checkout develop" in llamadas
     assert "git merge --ff-only origin/develop" in llamadas
     assert not any("origin/main" in c for c in llamadas)
