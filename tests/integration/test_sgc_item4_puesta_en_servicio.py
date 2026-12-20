@@ -214,6 +214,7 @@ def test_sgc_item4_nc_auditoria_traza_superadmin_y_orden_cambio(entorno_item4: t
     logs_nc = db.scalars(select(AuditLogModel).where(AuditLogModel.accion == "SGC_NC_RESUELTA")).all()
     assert len(logs_nc) == 1
     assert logs_nc[0].recurso_id == puesta_id
+    assert logs_nc[0].categoria == "SGC"
 
     # 3c: Homologar y emitir acta solo superadmin (operador recibe 403)
     assert (

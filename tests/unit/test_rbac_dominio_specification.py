@@ -156,9 +156,9 @@ class TestSpecificationRBAC:
         assert evaluar_acceso(claims_pat_por_id, POLITICA_ESCRITURA_SGE) is False
 
         # Usuarios humanos con rol permitido siguen aceptados
-        for rol in ("operador", "superadmin"):
+        for rol in ("operador", "admin", "superadmin"):
             assert evaluar_acceso({"sub": "usr-1", "rol": rol}, POLITICA_ESCRITURA_SGE) is True
-        for rol_no_permitido in ("invitado", "auditor"):
+        for rol_no_permitido in ("invitado", "auditor", "rol_nuevo", "visitante"):
             assert evaluar_acceso({"sub": "usr-2", "rol": rol_no_permitido}, POLITICA_ESCRITURA_SGE) is False
 
 
