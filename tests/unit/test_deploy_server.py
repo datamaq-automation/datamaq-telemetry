@@ -588,3 +588,26 @@ def test_los_workflows_no_mandan_los_dumps_a_un_temporal(workflow):
 
     assert "pre-migracion" not in texto
     assert "DEPLOY_BACKUP_DIR" not in texto
+
+
+def test_retencion_conserva_los_ultimos_10_dumps_pre_migracion(deploy):
+    deploy.backups.mkdir(mode=0o700)
+    base_ts = 1_700_000_000
+    creados: list[Path] = []
+    for i in range(1, 13):
+        dump = deploy.backups / f"pre_migracion_20260101_{i:06d}.sql.gz"
+        dump.write_bytes(b"dump")
+        dump.chmod(0o600)
+        os.utime(dump, (base_ts + i * 60, base_ts + i * 60))
+        creados.append(dump)
+
+    r = deploy.correr()
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    restantes = deploy.dumps()
+    assert len(restantes) == 10
+    # Los 3 más antiguos (000001..000003) deben haberse eliminado; los 9 más recientes previos permanecen.
+    for antiguo in creados[:3]:
+        assert not antiguo.exists()
+    for reciente in creados[3:]:
+        assert reciente.exists()
