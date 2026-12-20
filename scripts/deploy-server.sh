@@ -320,10 +320,10 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
             ;;
     esac
     echo "Backup: $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
-    # Retención corta: solo para el rollback inmediato de este deploy, no reemplaza
-    # el backup diario con retención larga fuera del VPS (D-6).
+    # Retención corta (últimos 10 deploys): solo para rollback inmediato sin depender de cadencia fija,
+    # no reemplaza el backup diario con retención larga fuera del VPS (D-6).
     find "$BACKUP_DIR" -maxdepth 1 -name 'pre_migracion_*.sql.gz' -printf '%T@ %p\n' \
-        | sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r rm --
+        | sort -rn | tail -n +11 | cut -d' ' -f2- | xargs -r rm --
 
     # Desde acá evaluamos migraciones y reiniciamos el servicio:
     # Se optimiza la ventana de downtime (< 2s) comprobando programáticamente si hay migraciones pendientes (#259).
