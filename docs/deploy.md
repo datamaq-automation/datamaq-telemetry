@@ -4,11 +4,13 @@ Este documento describe el procedimiento formal de despliegue a producción y st
 
 ---
 
-## 1. Política de Despliegue (Decisión 4, 2026-11-27)
+## 1. Política de Despliegue (Patrón `www-madypack`)
 
-- **Despliegues Manuales por DevOps:** El CD automático mediante GitHub Actions (`deploy.yml` y `deploy-staging.yml`) se encuentra en desuso para preservar minutos y cumplir con el principio de mínimo privilegio (no almacenar credenciales SSH de root/sudo en repositorios remotos).
-- **Ejecución Local en VPS:** Los despliegues se ejecutan directamente en la VPS mediante el script local unificado `deploy-local.sh <tag>` (o `scripts/deploy-server.sh`), garantizando el mismo código y pasos para staging y producción.
-- **Precondición de Release:** Ningún cambio llega a `main` ni se despliega sin tener el Gauntlet 7/7 en verde en el runner local `datamaq-ci` (`gh pr checks`).
+- **Despliegues Manuales vía GitHub Actions (`workflow_dispatch`):**
+  - **Staging (`.github/workflows/deploy-staging.yml`):** se dispara manualmente solo sobre `refs/heads/develop`, verifica que exista corrida verde previa de `ci.yml` para el SHA (si no, ejecuta `ci.yml` por `workflow_call`), requiere aprobación del environment `staging` y ejecuta `scripts/deploy-server.sh` + `scripts/smoke_post_deploy.py` contra `https://api-dev.datamaq.com.ar/health/ready`.
+  - **Producción (`.github/workflows/deploy.yml`):** se dispara manualmente solo sobre `refs/heads/main`, exige una etiqueta anotada `vYYYY.MM.DD` (o `vYYYY.MM.DD-N`) apuntando a `HEAD`, verifica corrida verde previa de `ci.yml` (o ejecuta `ci.yml`), requiere aprobación del environment `production` y ejecuta `scripts/deploy-server.sh` + `scripts/smoke_post_deploy.py` contra `https://api.datamaq.com.ar/health/ready`.
+- **Respaldo Local en VPS:** En caso de contingencia, los despliegues pueden ejecutarse directamente en la VPS mediante `deploy-local.sh <tag>` (o `scripts/deploy-server.sh`), manteniendo el mismo flujo y validaciones.
+- **Precondición de Release:** Ningún cambio llega a `main` ni se despliega sin tener el Gauntlet 7/7 en verde (`gh pr checks`).
 
 ---
 

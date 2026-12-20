@@ -15,6 +15,7 @@ from src.domain.telemetria.entities import (
     LogEstadoDispositivo,
 )
 from src.domain.telemetria.ports import RepositorioTelemetriaPort
+from src.domain.telemetria.ports_cqrs import RepositorioPurgaTelemetriaPort
 from src.domain.telemetria.servicios.harmonics_thd import ThdFase
 from src.domain.telemetria.value_objects import (
     LecturaPotenciaTemporal,
@@ -39,7 +40,7 @@ from src.infrastructure.sqlalchemy.repositories.telemetria_thd_actualizador impo
 )
 
 
-class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort):
+class MySQLTelemetriaRepository(ConteosPurgaSqlMixin, RepositorioTelemetriaPort, RepositorioPurgaTelemetriaPort):
     _instantanea_to_entity = staticmethod(instantanea_to_entity)
     _energia_to_entity = staticmethod(energia_to_entity)
     _alerta_to_entity = staticmethod(alerta_to_entity)

@@ -21,6 +21,7 @@ from src.domain.telemetria.ports import (
     RepositorioFacturasDistribuidoraPort,
     RepositorioTelemetriaPort,
 )
+from src.domain.telemetria.ports_cqrs import RepositorioPurgaTelemetriaPort
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
 from src.infrastructure.sqlalchemy.database import get_db_session, get_session_factory
@@ -99,6 +100,8 @@ def get_purga_use_case(
     repo_factory: Annotated[RepositorioFactoryPort, Depends(get_repositorio_factory)],
 ) -> PurgarTelemetriaExpiradaUseCase:
     repo_telem = repo_factory.telemetria()
+    if not isinstance(repo_telem, RepositorioPurgaTelemetriaPort):
+        raise TypeError("El repositorio de telemetría debe implementar RepositorioPurgaTelemetriaPort")
     logger = get_logger("purga_telemetria")
     return PurgarTelemetriaExpiradaUseCase(repo_telem, logger=logger)
 

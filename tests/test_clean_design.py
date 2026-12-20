@@ -289,9 +289,34 @@ def check_deep_inheritance(root: Path) -> list[Finding]:
 # ------------------------------------------------------------------------------
 
 
+def _recolectar_referencias_globales(root: Path) -> set[str]:
+    """Recolecta nombres referenciados en src/ y tests/ (excluyendo test_clean_design.py)."""
+    referencias: set[str] = set()
+    for base in (root / "src", root / "tests"):
+        if not base.exists():
+            continue
+        for path in _iter_py_files(base):
+            if path.name == "test_clean_design.py":
+                continue
+            tree = _parse(path)
+            if tree is None:
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Name):
+                    referencias.add(node.id)
+                elif isinstance(node, ast.Attribute):
+                    referencias.add(node.attr)
+                elif isinstance(node, ast.alias):
+                    referencias.add(node.name.split(".")[-1])
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    referencias.add(node.module.split(".")[-1])
+    return referencias
+
+
 def check_orphan_private_symbols(root: Path) -> list[Finding]:
     src_dir = root / "src"
     findings: list[Finding] = []
+    referencias_globales = _recolectar_referencias_globales(root)
 
     for path in _iter_py_files(src_dir):
         tree = _parse(path)
@@ -303,6 +328,8 @@ def check_orphan_private_symbols(root: Path) -> list[Finding]:
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 if node.name.startswith("_") and not node.name.startswith("__"):
+                    if getattr(node, "decorator_list", None):
+                        continue
                     declared[node.name] = node.lineno
 
         if not declared:
@@ -316,9 +343,7 @@ def check_orphan_private_symbols(root: Path) -> list[Finding]:
                 usage_count[node.attr] += 1
 
         for name, lineno in declared.items():
-            # La propia definición cuenta como 1 referencia (ast.Name no la captura para defs,
-            # pero por robustez exigimos 0 usos reales fuera de la firma).
-            if usage_count[name] == 0:
+            if usage_count[name] == 0 and name not in referencias_globales:
                 findings.append(
                     Finding(
                         "ORPHAN_PRIVATE_SYMBOL",
@@ -478,6 +503,30 @@ def test_linea_base_diseno_solo_puede_achicarse():
                 )
             except Exception:
                 pass
+
+
+def test_orphan_private_symbols_ignora_decorados_y_usos_cruzados(tmp_path: Path) -> None:
+    """Decorados (@model_validator) y helpers importados entre módulos no dan falso positivo;
+    los símbolos privados realmente huérfanos siguen siendo bloqueados."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "src" / "modulo.py").write_text(
+        "@decorador\n"
+        "def _validador_decorado():\n"
+        "    pass\n\n"
+        "def _helper_usado_en_test():\n"
+        "    return 1\n\n"
+        "def _realmente_huerfano():\n"
+        "    return 2\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests" / "test_uso.py").write_text(
+        "from src.modulo import _helper_usado_en_test\nassert _helper_usado_en_test() == 1\n",
+        encoding="utf-8",
+    )
+    hallazgos = check_orphan_private_symbols(tmp_path)
+    nombres = [h.name for h in hallazgos]
+    assert nombres == ["_realmente_huerfano"]
 
 
 # ==============================================================================

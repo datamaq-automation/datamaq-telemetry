@@ -12,7 +12,8 @@ from typing import Any
 from src.application.dtos.audit_dto import RegistrarAuditLogDTO
 from src.application.dtos.purga_dto import PurgaRequestDTO, PurgaResultadoDTO, PurgaSolicitudDTO
 from src.domain.telemetria.exceptions import CortePurgaFuturoError, DominioTelemetriaException
-from src.domain.telemetria.ports import LoggerPort, RepositorioTelemetriaPort
+from src.domain.telemetria.ports import LoggerPort
+from src.domain.telemetria.ports_cqrs import RepositorioPurgaTelemetriaPort
 from src.domain.telemetria.servicios.politicas_suscripcion import (
     PISO_ALERTAS_DIAS,
     PISO_ENERGIA_DIAS,
@@ -125,7 +126,7 @@ def construir_auditoria_purga(
 class PurgarTelemetriaExpiradaUseCase:
     def __init__(
         self,
-        repo_telemetria: RepositorioTelemetriaPort,
+        repo_telemetria: RepositorioPurgaTelemetriaPort,
         logger: LoggerPort | None = None,
     ) -> None:
         self.repo_telemetria = repo_telemetria

@@ -82,3 +82,37 @@ class RepositorioTelemetriaLecturaPort(ABC):
         bucket_segundos: int = 300,
     ) -> list[float]:
         """Retorna promedios de potencia agrupados por bucket temporal."""
+
+
+class RepositorioPurgaTelemetriaPort(ABC):
+    """Puerto segregado para conteo y purga de retención de telemetría expirada (#269)."""
+
+    # Conteos de la simulación de purga (datamaq#119). No abstractos: los fakes que no simulan
+    # no los implementan. Quien los llame sin implementarlos recibe NotImplementedError.
+    def contar_instantaneas_anteriores_a(self, fecha_limite: datetime) -> int:
+        raise NotImplementedError("contar_instantaneas_anteriores_a no implementado en este repositorio")
+
+    def contar_energias_anteriores_a(self, fecha_limite: datetime) -> int:
+        raise NotImplementedError("contar_energias_anteriores_a no implementado en este repositorio")
+
+    def contar_status_logs_anteriores_a(self, fecha_limite: datetime) -> int:
+        raise NotImplementedError("contar_status_logs_anteriores_a no implementado en este repositorio")
+
+    def contar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime) -> int:
+        raise NotImplementedError("contar_alertas_resueltas_anteriores_a no implementado en este repositorio")
+
+    @abstractmethod
+    def purgar_instantaneas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
+        pass
+
+    @abstractmethod
+    def purgar_energias_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
+        pass
+
+    @abstractmethod
+    def purgar_status_logs_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
+        pass
+
+    @abstractmethod
+    def purgar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
+        pass
