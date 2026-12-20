@@ -4,121 +4,63 @@ import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
 import structlog
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroadcaster
-from src.application.use_cases.ingesta.resolvedor_dispositivo import ResolvedorDispositivoIngesta
-from src.domain.telemetria.exceptions import EstructuraUnifilarInvalidaError
 from src.domain.telemetria.services import debe_recibir_evento
-from src.domain.telemetria.servicios.alcance_tiempo_real import AlcanceTiempoReal, alcance_de_clientes
-from src.domain.telemetria.servicios.pro15_payload import PREFIJO_PRO15
-from src.domain.telemetria.value_objects import MacAddress
-from src.infrastructure.auth.jwt_token_service import JwtTokenService
-from src.infrastructure.fastapi.acceso_oauth import integracion_oauth_vigente_ws
+from src.domain.telemetria.servicios.alcance_tiempo_real import AlcanceTiempoReal
 from src.infrastructure.fastapi.alarma_tuya_loop import detener_alarma_tuya, iniciar_alarma_tuya
-from src.infrastructure.fastapi.auth_cookies import ORIGENES_CORS_CYBERSYN
+from src.infrastructure.fastapi.app_wiring import registrar_middlewares_y_handlers, registrar_routers
 from src.infrastructure.fastapi.campanas_sosten import loop_campanas_activas as _loop_campanas_activas
 from src.infrastructure.fastapi.dependencies import (
-    extraer_token,
     get_mqtt_listener,
-    get_token_revocation_service,
     global_event_broadcaster,
     global_telemetria_buffer,
     registrar_mqtt_listener,
-    repo_organizaciones_resuelto,
 )
-from src.infrastructure.fastapi.duracion_requests import DuracionRequestMiddleware
-from src.infrastructure.fastapi.error_handler import manejar_404, manejar_estructura_unifilar_invalida
-from src.infrastructure.fastapi.headers_historico import HEADER_DATOS_DESDE, HEADER_POTENCIA_REFERENCIA
-from src.infrastructure.fastapi.limite_payload import LimitePayloadMiddleware
-from src.infrastructure.fastapi.middleware import (
-    NormalizarMcpRutaMiddleware,
-    RequestIdMiddleware,
-    registrar_guard_solo_lectura,
-)
-from src.infrastructure.fastapi.planta_ownership import (
-    resolver_plantas_permitidas_ws as _resolver_plantas_permitidas_ws,
-)
-from src.infrastructure.fastapi.renovacion_tiempo_real import (
-    bucle_recepcion_ws,
-    marca_renovacion,
-    renovar_modo_tiempo_real_medidores,
-)
-from src.infrastructure.fastapi.routes import disponibilidad_router as disp_mod
-from src.infrastructure.fastapi.routes.admin_router import router as admin_router
-from src.infrastructure.fastapi.routes.alertas_router import router as alertas_router
-from src.infrastructure.fastapi.routes.analitica_router import router as analitica_router
-from src.infrastructure.fastapi.routes.asistente_router import router as asistente_router
-from src.infrastructure.fastapi.routes.audit_router import router as audit_router
-from src.infrastructure.fastapi.routes.auth_router import router as auth_router
-from src.infrastructure.fastapi.routes.cargas_router import router as cargas_router
-from src.infrastructure.fastapi.routes.consumo_mqtt_router import router as consumo_mqtt_router
-from src.infrastructure.fastapi.routes.dispositivos_router import router as dispositivos_router
-from src.infrastructure.fastapi.routes.facturas_router import router as facturas_router
-from src.infrastructure.fastapi.routes.notificador_router import router as notificador_router
-from src.infrastructure.fastapi.routes.oauth_router import router as oauth_router
-from src.infrastructure.fastapi.routes.organizaciones_router import router as organizaciones_router
-from src.infrastructure.fastapi.routes.planes_router import router as planes_router
-from src.infrastructure.fastapi.routes.planta_estructura_router import router as planta_estructura_router
-from src.infrastructure.fastapi.routes.presupuestos_router import router as presupuestos_router
-from src.infrastructure.fastapi.routes.produccion_router import router as produccion_router
-from src.infrastructure.fastapi.routes.sgc_router import router as sgc_router
-from src.infrastructure.fastapi.routes.sge_planes_router import router as sge_planes_router
-from src.infrastructure.fastapi.routes.sge_router import router as sge_router
-from src.infrastructure.fastapi.routes.system_router import router as system_router
-from src.infrastructure.fastapi.routes.telemetria_router import router as telemetria_router
-from src.infrastructure.fastapi.routes.tokens_mcp_router import router as tokens_mcp_router
-from src.infrastructure.fastapi.routes.usuarios_router import router as usuarios_router
-from src.infrastructure.fastapi.security_headers import SecurityHeadersMiddleware
-from src.infrastructure.fastapi.seguridad_rutas import RateLimit404Middleware, RechazoPathInseguroMiddleware
+from src.infrastructure.fastapi.planta_ownership import resolver_plantas_permitidas_ws
+from src.infrastructure.fastapi.renovacion_tiempo_real import marca_renovacion
 from src.infrastructure.fastapi.vigencia_sesion import sesion_ws_vigente
 from src.infrastructure.fastapi.vigilancia_conectividad import loop_vigilancia_conectividad
+from src.infrastructure.fastapi.ws_live import (
+    WS_CLOSE_TOKEN_INVALIDO as _WS_CLOSE_TOKEN_INVALIDO,
+)
+from src.infrastructure.fastapi.ws_live import (
+    ConnectedClient,
+    autenticar_cliente_ws,
+    desconectar_cliente_ws,
+    recibir_mensajes_ws,
+    registrar_cliente_ws,
+    renovar_modo_tiempo_real,
+    resolver_contexto_evento,
+    resolver_organizacion_evento,
+    revalidar_sesiones_ws,
+    segmento_mac_del_topico,
+)
 from src.infrastructure.fastapi.ws_metrics import ws_metrics
 from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
-from src.infrastructure.sqlalchemy.database import get_session_factory, inicializar_base_en_lifespan
+from src.infrastructure.sqlalchemy.database import inicializar_base_en_lifespan
 from tools.mcp.server import mcp as datamaq_mcp
 
 mcp_app = datamaq_mcp.streamable_http_app()
 
 logger = get_logger("server")
 
-
-@dataclass
-class ConnectedClient:
-    """Cliente WebSocket conectado a /ws/live, con el contexto de organización de su token.
-
-    `organizacion_id` es None para superadmin (ve todo) o cuando el usuario no tiene
-    organización asociada (en ese caso, `es_superadmin` decide si ve algo: ver
-    `debe_recibir_evento`). `plantas_permitidas` acota los eventos a un conjunto de plantas;
-    None significa sin restricción dentro de su organización.
-    """
-
-    websocket: WebSocket
-    organizacion_id: str | None
-    es_superadmin: bool
-    plantas_permitidas: frozenset[str] | None = None
-    # Claims del token con el que se conectó (None si AUTH_REQUIRED está apagado). El latido los revalida (#141).
-    claims: dict[str, Any] | None = None
-    # UIDs de medidores a los que la vista en vivo de este cliente se suscribió explícitamente (#92, D1).
-    suscripciones: set[str] = field(default_factory=set)
-
-
 active_websockets: list[ConnectedClient] = []
 async_loop = None
 
-# Código de cierre de aplicación que distingue "token inválido" en /ws/live.
-# Se emite tras `accept()` para que el navegador pueda leerlo (evita el 1006 opaco).
-WS_CLOSE_TOKEN_INVALIDO = 4401
+WS_CLOSE_TOKEN_INVALIDO = _WS_CLOSE_TOKEN_INVALIDO
+_segmento_mac_del_topico = segmento_mac_del_topico
+_resolver_contexto_evento = resolver_contexto_evento
+_resolver_organizacion_evento = resolver_organizacion_evento
+_resolver_plantas_permitidas_ws = resolver_plantas_permitidas_ws
 
 
 async def manejar_excepcion_no_mapeada(request: Request, exc: Exception) -> JSONResponse:
@@ -143,58 +85,6 @@ async def manejar_excepcion_no_mapeada(request: Request, exc: Exception) -> JSON
 
 def obtener_metricas_ws() -> dict[str, Any]:
     return ws_metrics.to_dict(len(active_websockets))
-
-
-def _segmento_mac_del_topico(partes: list[str]) -> str | None:
-    """Segmento de la MAC según la familia del tópico.
-
-    Pro15 publica `pro15/{MAC}/{sub}/v1` y `pro15/{MAC}/ka`: la MAC es el segmento 1. El resto de
-    familias (`pow/.../{MAC}/{sub}`, `m/wifi/{MAC}/...`) la tienen en el segmento 2. Tomar el 2 para
-    Pro15 devolvía el subtópico (`inst`) como MAC y dejaba el evento solo para superadmin.
-    """
-    if len(partes) < 3:
-        return None
-    if partes[0] == PREFIJO_PRO15:
-        return partes[1]
-    return partes[2]
-
-
-def _resolver_contexto_evento(topico: str) -> tuple[str | None, str | None]:
-    """Resuelve (organizacion_id, planta_id) del dispositivo que originó `topico` (formato `.../{mac}/{subtopico}`).
-
-    Usa la caché en memoria de `ResolvedorDispositivoIngesta` (poblada por el worker de ingesta,
-    mismo proceso) y solo abre una sesión de DB en el cache-miss de planta->organización.
-    Cualquier fallo se trata como (None, None) (fail-closed: solo superadmin la ve).
-    """
-    try:
-        mac_raw = _segmento_mac_del_topico(topico.split("/"))
-        if mac_raw is None:
-            return None, None
-        mac_vo = MacAddress(mac_raw)
-        dispositivo = ResolvedorDispositivoIngesta._device_cache.get(mac_vo.valor)
-        if dispositivo is None or not dispositivo.planta_id:
-            return None, None
-        planta_id = dispositivo.planta_id
-        if planta_id in ResolvedorDispositivoIngesta._organizacion_cache:
-            return ResolvedorDispositivoIngesta._organizacion_cache[planta_id], planta_id
-
-        session_factory = get_session_factory()
-        db = session_factory()
-        try:
-            repo = repo_organizaciones_resuelto(db=db)
-            org_id = ResolvedorDispositivoIngesta.resolver_organizacion_id(mac_raw, repo)
-            return org_id, planta_id
-        finally:
-            db.close()
-    except Exception as exc:
-        logger.warning("resolver_contexto_evento_fallido", topico=topico, error=str(exc))
-        return None, None
-
-
-def _resolver_organizacion_evento(topico: str) -> str | None:
-    """Resuelve la organizacion_id del dispositivo que originó `topico`."""
-    org_id, _ = _resolver_contexto_evento(topico)
-    return org_id
 
 
 def websocket_broadcast_callback(topico: str, datos: dict):
@@ -262,31 +152,11 @@ def _renovar_modo_tiempo_real_medidores(
     clientes_o_alcance: list[ConnectedClient] | AlcanceTiempoReal,
     motivo: str = "heartbeat",
 ) -> None:
-    if isinstance(clientes_o_alcance, AlcanceTiempoReal):
-        alcance = clientes_o_alcance
-    else:
-        alcance = alcance_de_clientes(clientes_o_alcance)
-    renovar_modo_tiempo_real_medidores(listener, alcance, motivo=motivo)
+    renovar_modo_tiempo_real(listener, clientes_o_alcance, motivo=motivo)
 
 
 async def _revalidar_sesiones_ws(app: FastAPI) -> None:
-    """Cierra las conexiones cuya sesión ya no es vigente: cuenta dada de baja, sesión revocada o token vencido
-    (Issue #141). El cierre usa 4401, igual que un token inválido al conectar."""
-    revocation = get_token_revocation_service()
-    for cliente in list(active_websockets):
-        if cliente.claims is None:
-            continue
-        vigente = await asyncio.to_thread(sesion_ws_vigente, app, cliente.claims, revocation)
-        if vigente:
-            continue
-        if cliente in active_websockets:
-            active_websockets.remove(cliente)
-        logger.warning("ws_sesion_no_vigente_cerrada", organizacion_id=cliente.organizacion_id)
-        try:
-            await cliente.websocket.close(code=WS_CLOSE_TOKEN_INVALIDO, reason="sesion_no_vigente")
-        except Exception as exc:
-            # El socket puede haberse cerrado ya del lado del cliente.
-            logger.debug("ws_cierre_sesion_no_vigente_ignorado", error=str(exc))
+    await revalidar_sesiones_ws(app, active_websockets, sesion_ws_vigente_fn=sesion_ws_vigente)
 
 
 async def _ws_heartbeat_loop(app: FastAPI | None = None) -> None:
@@ -385,93 +255,25 @@ async def lifespan(app: FastAPI):
 
 
 async def _autenticar_cliente_ws(websocket: WebSocket, settings: Settings, client_host: str) -> ConnectedClient | None:
-    """Valida el token (si aplica) y arma el `ConnectedClient` con su contexto de organización.
-
-    Devuelve None (y ya cerró la conexión) si el token es inválido/falta con AUTH_REQUIRED activo.
-    """
-    if not settings.AUTH_REQUIRED:
-        return ConnectedClient(websocket=websocket, organizacion_id=None, es_superadmin=True, plantas_permitidas=None)
-
-    origin = websocket.headers.get("origin")
-    if origin and settings.AUTH_REQUIRED:
-        from src.infrastructure.fastapi.auth_cookies import (
-            ORIGENES_CORS_CYBERSYN,
-            obtener_origenes_permitidos,
-        )
-
-        permitidos = obtener_origenes_permitidos(settings) | {o.rstrip("/") for o in ORIGENES_CORS_CYBERSYN}
-        if settings.APP_ENV != "production":
-            permitidos.add("http://localhost:5173")
-        origin_norm = origin.strip().rstrip("/")
-        if permitidos and origin_norm not in permitidos:
-            logger.warning("ws_origin_rechazado", client=client_host, origin=origin)
-            await websocket.close(code=1008, reason="origin_no_permitido")
-            return None
-
-    cookie_token = websocket.cookies.get(settings.AUTH_COOKIE_NOMBRE)
-    auth_header = websocket.headers.get("authorization")
-    token = extraer_token(cookie_token, auth_header)
-    adicionales = [settings.API_SECRET_KEY_ANTERIOR] if settings.API_SECRET_KEY_ANTERIOR else None
-    claims = JwtTokenService(settings.API_SECRET_KEY).verificar(token, adicionales) if token else None
-    # Access token OAuth de una integración desconectada (Issue #33): mismo rechazo que un token inválido.
-    if claims is not None and not await asyncio.to_thread(integracion_oauth_vigente_ws, websocket.app, claims):
-        claims = None
-    if claims is None:
-        logger.warning("ws_auth_rechazada", client=client_host, razon="token_invalido")
-        await websocket.close(code=WS_CLOSE_TOKEN_INVALIDO, reason="token_invalido")
-        return None
-
-    es_superadmin = claims.get("rol") == "superadmin"
-    organizacion_id = None if es_superadmin else claims.get("org")
-    plantas_permitidas: frozenset[str] | None = None
-    if not es_superadmin:
-        plantas_permitidas = await asyncio.to_thread(_resolver_plantas_permitidas_ws, websocket.app, claims)
-
-    return ConnectedClient(
-        websocket=websocket,
-        organizacion_id=organizacion_id,
-        es_superadmin=es_superadmin,
-        plantas_permitidas=plantas_permitidas,
-    )
+    return await autenticar_cliente_ws(websocket, settings, client_host)
 
 
 def _registrar_cliente_ws(cliente: ConnectedClient, client_host: str) -> None:
-    alcance_previo = alcance_de_clientes(active_websockets)
-    active_websockets.append(cliente)
-    ws_metrics.total_conexiones += 1
-    logger.info(
-        "ws_cliente_conectado",
-        client=client_host,
-        total_activos=len(active_websockets),
-        organizacion_id=cliente.organizacion_id,
-        es_superadmin=cliente.es_superadmin,
-    )
-    # Sin esperar al heartbeat si el cliente nuevo ya trae suscripciones que nadie estaba mirando (D1: corte duro).
-    alcance_nuevo = alcance_de_clientes([cliente])
-    if not alcance_nuevo.vacio and not alcance_previo.cubre(alcance_nuevo):
-        listener = get_mqtt_listener()
-        if listener and listener.esta_conectado():
-            _renovar_modo_tiempo_real_medidores(listener, [cliente], motivo="conexion")
-            # Solo si renovó todo lo conectado: correr la marca dejaría sin renovar a los demás más de 120 s.
-            if alcance_nuevo.cubre(alcance_previo):
-                marca_renovacion.registrar()
-
-
-async def _bucle_recepcion_ws(websocket: WebSocket, cliente: ConnectedClient | None = None) -> None:
-    await bucle_recepcion_ws(
-        websocket,
-        cliente=cliente,
-        active_websockets=active_websockets,
+    registrar_cliente_ws(
+        cliente,
+        client_host,
+        active_websockets,
+        renovar_fn=_renovar_modo_tiempo_real_medidores,
         listener_provider=get_mqtt_listener,
     )
 
 
+async def _bucle_recepcion_ws(websocket: WebSocket, cliente: ConnectedClient | None = None) -> None:
+    await recibir_mensajes_ws(websocket, active_websockets, cliente=cliente)
+
+
 def _desconectar_cliente_ws(cliente: ConnectedClient, client_host: str, evento: str, **detalle: Any) -> None:
-    if cliente in active_websockets:
-        active_websockets.remove(cliente)
-    ws_metrics.total_desconexiones += 1
-    log_fn = logger.info if evento == "ws_cliente_desconectado" else logger.warning
-    log_fn(evento, client=client_host, total_activos=len(active_websockets), **detalle)
+    desconectar_cliente_ws(cliente, client_host, active_websockets, evento, **detalle)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -487,47 +289,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if settings.API_EXPOSE_DOCS else None,
     )
 
-    # Con "*" no se permiten credenciales (la especificación CORS lo prohíbe).
-    cors_abierto = (settings.CORS_ORIGINS or "").strip() == "*"
-    if cors_abierto and not settings.DEBUG:
-        raise ValueError("CORS_ORIGINS no puede ser '*' en producción")
-    origins = (
-        ["*"]
-        if cors_abierto
-        else list(
-            dict.fromkeys(
-                [o.strip() for o in (settings.CORS_ORIGINS or "").split(",") if o.strip()]
-                + list(ORIGENES_CORS_CYBERSYN)
-            )
-        )
-    )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=origins,
-        allow_credentials=not cors_abierto,
-        allow_methods=["*"],
-        allow_headers=["*"],
-        expose_headers=[HEADER_DATOS_DESDE, HEADER_POTENCIA_REFERENCIA, "X-Request-ID"],
-    )
-    app.add_middleware(NormalizarMcpRutaMiddleware)
-    registrar_guard_solo_lectura(app, settings)
-    app.add_middleware(SecurityHeadersMiddleware, settings=settings)
-    app.add_middleware(DuracionRequestMiddleware)  # Por dentro de RequestId: ya tiene el request_id.
-    app.add_middleware(RateLimit404Middleware, settings=settings)
-    app.add_middleware(RechazoPathInseguroMiddleware)
-    app.add_middleware(LimitePayloadMiddleware, settings=settings)
-    app.add_middleware(RequestIdMiddleware)
-    app.add_exception_handler(EstructuraUnifilarInvalidaError, manejar_estructura_unifilar_invalida)
-    app.add_exception_handler(Exception, manejar_excepcion_no_mapeada)
-    app.add_exception_handler(StarletteHTTPException, manejar_404)
-
-    # Register Routers (asistente aislado según decisions/2026-09-24_bot-conversacional-aislamiento.md)
-    routers = (system_router, disp_mod.router, disp_mod.internal_router, cargas_router, telemetria_router, consumo_mqtt_router, dispositivos_router, organizaciones_router, planta_estructura_router, planes_router, alertas_router, auth_router, admin_router, audit_router, sge_router, sge_planes_router, sgc_router, usuarios_router, analitica_router, produccion_router, notificador_router, oauth_router, asistente_router, tokens_mcp_router, facturas_router, presupuestos_router)  # fmt: skip
-    for r in routers:
-        app.include_router(r)
+    registrar_middlewares_y_handlers(app, settings, manejar_excepcion_no_mapeada)
+    registrar_routers(app)
 
     # WebSockets Live Telemetry Stream
-
     @app.websocket("/ws/live")
     async def websocket_stream(websocket: WebSocket):
         client_host = websocket.client.host if websocket.client else "desconocido"
