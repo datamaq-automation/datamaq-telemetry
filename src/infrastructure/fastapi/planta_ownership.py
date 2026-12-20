@@ -2,12 +2,13 @@
 
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
 from src.domain.auth.rbac import TieneRol, evaluar_acceso
 from src.domain.auth.services import roles_de_acceso_global
 from src.domain.telemetria.exceptions import PlantaNoEncontradaError
+from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
 from src.infrastructure.fastapi.auth_dependencies import (
     get_acceso_plantas_use_case,
     get_accesos_planta_repository,
@@ -25,6 +26,7 @@ def resolver_planta_permitida(
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
     planta_id: str | None = None,
+    request: Request = None,  # type: ignore[assignment]
 ) -> str | None:
     """Planta efectiva según `PoliticaAccesoPlantasService`: la pedida (path o query) si el usuario
     puede verla, o su planta activa (la misma que `planta_activa_id` de `/auth/me`) si no pidió ninguna.
@@ -39,9 +41,21 @@ def resolver_planta_permitida(
     else:
         usuario_id, rol, organizacion_id = None, "superadmin", None
     try:
-        return acceso_plantas.resolver_planta_permitida(usuario_id, rol, organizacion_id, planta_id)
+        planta_resuelta = acceso_plantas.resolver_planta_permitida(usuario_id, rol, organizacion_id, planta_id)
     except PlantaNoEncontradaError as e:
         raise HTTPException(status_code=404, detail="planta_no_encontrada") from e
+
+    if get_settings().AUTH_REQUIRED and rol == "superadmin" and planta_resuelta:
+        planta = repo_organizaciones_resuelto().obtener_planta_por_id(planta_resuelta)
+        if planta and planta.organizacion_id:
+            auditar_lectura_superadmin(
+                claims,
+                planta.organizacion_id,
+                "planta",
+                planta_resuelta,
+                request=request,
+            )
+    return planta_resuelta
 
 
 def _sin_filas_ws(rol: str) -> frozenset[str] | None:

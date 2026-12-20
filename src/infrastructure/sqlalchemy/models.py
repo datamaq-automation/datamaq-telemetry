@@ -138,9 +138,7 @@ class DeviceModel(Base):
         back_populates="device", cascade="all, delete-orphan"
     )
     alerts: Mapped[list["DeviceAlertModel"]] = relationship(back_populates="device", cascade="all, delete-orphan")
-    auditoria_cambios_ti: Mapped[list["AuditoriaChangesTIModel"]] = relationship(
-        back_populates="device", cascade="all, delete-orphan"
-    )
+    auditoria_cambios_ti: Mapped[list["AuditoriaChangesTIModel"]] = relationship(back_populates="device")
     auditoria_configuracion: Mapped[list["AuditoriaConfiguracionDispositivoModel"]] = relationship(
         back_populates="device", cascade="all, delete-orphan"
     )
