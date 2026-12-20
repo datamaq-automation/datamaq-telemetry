@@ -7,11 +7,14 @@ from datetime import datetime, timezone
 
 from src.application.dtos.sgc_dto import (
     AvanzarEstadoSgcRequestDTO,
+    CrearOrdenCambioSgcRequestDTO,
     CrearPuestaEnServicioRequestDTO,
     MedicionFaseSgcDTO,
     NoConformidadSgcDTO,
+    OrdenCambioSgcResponseDTO,
     PuestaEnServicioResponseDTO,
     RegistrarCalibracionTIRequestDTO,
+    ResolverNoConformidadSgcRequestDTO,
     ValidarLecturaSgcRequestDTO,
 )
 from src.domain.sgc.acta_homologacion import (
@@ -19,15 +22,16 @@ from src.domain.sgc.acta_homologacion import (
     GeneradorActaHomologacionService,
 )
 from src.domain.sgc.calibracion_ti import ChecklistVerificacionSgc, ParametrosCalibracionTI
-from src.domain.sgc.entities import PuestaEnServicio
-from src.domain.sgc.exceptions import PuestaEnServicioInvalidaError
-from src.domain.sgc.ports import RepositorioPuestasEnServicioPort
+from src.domain.sgc.entities import OrdenCambioSgc, PuestaEnServicio
+from src.domain.sgc.exceptions import PuestaEnServicioInvalidaError, TransicionSgcInvalidaError
+from src.domain.sgc.ports import RepositorioOrdenesCambioSgcPort, RepositorioPuestasEnServicioPort
 from src.domain.sgc.validador_metrologico import (
     ReporteValidacionMetrologica,
     ValidadorMetrologicoService,
 )
 from src.domain.sgc.value_objects import EstadoPuestaEnServicio, OrdenTrabajoSgc
 from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
+from src.domain.telemetria.ports import RepositorioAuditoriaCambiosTIPort
 from src.domain.telemetria.value_objects import (
     Corriente,
     FactorPotencia,
@@ -58,6 +62,7 @@ def _a_response_dto(puesta: PuestaEnServicio, sha256_acta: str | None) -> Puesta
             for nc in puesta.no_conformidades
         ],
         calibracion_ti=puesta.calibracion_ti.a_dict_trazabilidad() if puesta.calibracion_ti else None,
+        calibraciones_anteriores=[c.a_dict_trazabilidad() for c in puesta.calibraciones_anteriores],
         checklist_completo=puesta.checklist.esta_completo_obligatorios if puesta.checklist else True,
         sha256_acta=sha256_acta,
     )
@@ -77,8 +82,15 @@ def _a_medicion_fase(dto: MedicionFaseSgcDTO) -> MedicionFase:
 class GestionarPuestaEnServicioUseCase:
     """Orquesta el ciclo de vida SGC de puestas en servicio sobre el repositorio."""
 
-    def __init__(self, repositorio: RepositorioPuestasEnServicioPort) -> None:
+    def __init__(
+        self,
+        repositorio: RepositorioPuestasEnServicioPort,
+        repo_auditoria_ti: RepositorioAuditoriaCambiosTIPort | None = None,
+        repo_ordenes_cambio: RepositorioOrdenesCambioSgcPort | None = None,
+    ) -> None:
         self.repositorio = repositorio
+        self.repo_auditoria_ti = repo_auditoria_ti
+        self.repo_ordenes_cambio = repo_ordenes_cambio
 
     def crear(self, planta_id: str, dto: CrearPuestaEnServicioRequestDTO) -> PuestaEnServicioResponseDTO:
         ahora = datetime.now(timezone.utc)
@@ -124,6 +136,22 @@ class GestionarPuestaEnServicioUseCase:
         self, puesta_id: str, dto: RegistrarCalibracionTIRequestDTO, actor: str
     ) -> PuestaEnServicioResponseDTO:
         puesta, sha = self._obtener_o_fallar(puesta_id)
+        if puesta.estado == EstadoPuestaEnServicio.HOMOLOGADA:
+            oc_id = (dto.orden_cambio_id or "").strip()
+            if not oc_id:
+                raise TransicionSgcInvalidaError(
+                    "No se puede alterar una calibración HOMOLOGADA sin una orden de cambio existente."
+                )
+            if self.repo_ordenes_cambio is not None:
+                orden = self.repo_ordenes_cambio.obtener(oc_id)
+                if (
+                    orden is None
+                    or orden.planta_id != puesta.orden_trabajo.planta_id
+                    or orden.dispositivo_id != puesta.orden_trabajo.dispositivo_id
+                ):
+                    raise TransicionSgcInvalidaError(
+                        f"La orden de cambio '{oc_id}' no existe o no corresponde a la puesta."
+                    )
         cal = ParametrosCalibracionTI(
             ct_ratio=dto.ct_ratio,
             operador_responsable=dto.operador_responsable,
@@ -133,11 +161,54 @@ class GestionarPuestaEnServicioUseCase:
             numeros_serie_sensores=tuple(dto.numeros_serie_sensores.items()),
             fotos_placa_refs=tuple(dto.fotos_placa_refs),
         )
-        actualizada, _ = puesta.registrar_calibracion_ti(
+        actualizada, registro = puesta.registrar_calibracion_ti(
             cal, actor=actor, motivo=dto.motivo, orden_cambio_id=dto.orden_cambio_id
         )
         guardada = self.repositorio.guardar(actualizada, sha256_acta=sha)
+        if self.repo_auditoria_ti is not None:
+            self.repo_auditoria_ti.registrar(
+                {
+                    "device_id": registro.device_id,
+                    "tipo_cambio": registro.tipo_cambio,
+                    "valor_anterior": registro.valor_anterior,
+                    "valor_nuevo": registro.valor_nuevo,
+                    "motivo": registro.motivo,
+                    "usuario": registro.usuario,
+                    "timestamp": registro.timestamp,
+                }
+            )
         return _a_response_dto(guardada, sha)
+
+    def resolver_no_conformidad(
+        self, puesta_id: str, dto: ResolverNoConformidadSgcRequestDTO
+    ) -> PuestaEnServicioResponseDTO:
+        puesta, sha = self._obtener_o_fallar(puesta_id)
+        actualizada = puesta.resolver_no_conformidad(dto.codigo, dto.observacion)
+        guardada = self.repositorio.guardar(actualizada, sha256_acta=sha)
+        return _a_response_dto(guardada, sha)
+
+    def crear_orden_cambio(
+        self, planta_id: str, dto: CrearOrdenCambioSgcRequestDTO, actor: str
+    ) -> OrdenCambioSgcResponseDTO:
+        if self.repo_ordenes_cambio is None:
+            raise PuestaEnServicioInvalidaError("Repositorio de órdenes de cambio no configurado.")
+        orden = OrdenCambioSgc(
+            id=str(uuid.uuid4()),
+            planta_id=planta_id,
+            dispositivo_id=dto.dispositivo_id,
+            motivo=dto.motivo.strip(),
+            autorizado_por=actor,
+            creada_en=datetime.now(timezone.utc),
+        )
+        guardada = self.repo_ordenes_cambio.guardar(orden)
+        return OrdenCambioSgcResponseDTO(
+            id=guardada.id,
+            planta_id=guardada.planta_id,
+            dispositivo_id=guardada.dispositivo_id,
+            motivo=guardada.motivo,
+            autorizado_por=guardada.autorizado_por,
+            creada_en=guardada.creada_en,
+        )
 
     def validar_metrologia(
         self, puesta_id: str, dto: ValidarLecturaSgcRequestDTO

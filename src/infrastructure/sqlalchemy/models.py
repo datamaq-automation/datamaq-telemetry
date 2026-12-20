@@ -507,6 +507,7 @@ from src.infrastructure.sqlalchemy.models_maquinas import (  # noqa: E402, F401 
     ScheduledStopModel,
 )
 from src.infrastructure.sqlalchemy.models_sgc import (  # noqa: E402, F401  # tras Base (evita ciclo)
+    OrdenCambioSgcModel,
     PuestaEnServicioModel,
 )
 from src.infrastructure.sqlalchemy.models_sge import (  # noqa: E402, F401  # tras Base (evita ciclo)

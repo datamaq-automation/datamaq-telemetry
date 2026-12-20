@@ -69,6 +69,18 @@ class TransicionEstadoSgc:
 
 
 @dataclass(frozen=True)
+class OrdenCambioSgc:
+    """Orden de cambio formal para modificar una calibración TI ya homologada."""
+
+    id: str
+    planta_id: str
+    dispositivo_id: str
+    motivo: str
+    autorizado_por: str
+    creada_en: datetime
+
+
+@dataclass(frozen=True)
 class PuestaEnServicio:
     """Agregado raíz para el flujo ISO 9001 de puesta en servicio de un medidor."""
 
@@ -78,6 +90,7 @@ class PuestaEnServicio:
     no_conformidades: tuple[NoConformidadMetrologica, ...] = ()
     historial: tuple[TransicionEstadoSgc, ...] = ()
     calibracion_ti: ParametrosCalibracionTI | None = None
+    calibraciones_anteriores: tuple[ParametrosCalibracionTI, ...] = ()
     checklist: ChecklistVerificacionSgc | None = None
     creada_en: datetime = datetime(2026, 1, 1, tzinfo=timezone.utc)
     actualizada_en: datetime = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -192,4 +205,14 @@ class PuestaEnServicio:
             calibracion_anterior=self.calibracion_ti,
             timestamp=marca,
         )
-        return replace(self, calibracion_ti=calibracion, actualizada_en=marca), registro
+        anteriores = (
+            (*self.calibraciones_anteriores, self.calibracion_ti)
+            if self.calibracion_ti is not None
+            else self.calibraciones_anteriores
+        )
+        return replace(
+            self,
+            calibracion_ti=calibracion,
+            calibraciones_anteriores=anteriores,
+            actualizada_en=marca,
+        ), registro

@@ -7,8 +7,16 @@ from sqlalchemy.orm import Session
 
 from src.application.use_cases.gestionar_puesta_en_servicio import GestionarPuestaEnServicioUseCase
 from src.infrastructure.sqlalchemy.database import get_db_session
-from src.infrastructure.sqlalchemy.repositories.sgc_puestas_repository import MySQLPuestasEnServicioRepository
+from src.infrastructure.sqlalchemy.repositories.auditoria_cambios_ti_repository import AuditoriaCambiosTIRepository
+from src.infrastructure.sqlalchemy.repositories.sgc_puestas_repository import (
+    MySQLOrdenesCambioSgcRepository,
+    MySQLPuestasEnServicioRepository,
+)
 
 
 def get_sgc_use_case(db: Annotated[Session, Depends(get_db_session)]) -> GestionarPuestaEnServicioUseCase:
-    return GestionarPuestaEnServicioUseCase(MySQLPuestasEnServicioRepository(db))
+    return GestionarPuestaEnServicioUseCase(
+        MySQLPuestasEnServicioRepository(db),
+        repo_auditoria_ti=AuditoriaCambiosTIRepository(db),
+        repo_ordenes_cambio=MySQLOrdenesCambioSgcRepository(db),
+    )

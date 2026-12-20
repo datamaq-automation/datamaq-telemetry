@@ -306,19 +306,16 @@ def test_b_usuario_a_accede_a_todas_las_rutas_de_su_puesta(entorno_nc004: tuple[
     assert res_val.status_code == 200, res_val.text
     assert res_val.json()["conforme"] is True
 
-    # 5. Homologación + Acta (JSON y PDF)
-    res_hom = client.patch(
+    # 5. Homologación y Acta están restringidas a superadmin (operador recibe 403)
+    res_hom_op = client.patch(
         f"/api/v1/sgc/puestas/{PUESTA_A_ID}/estado",
         json={"estado_destino": "HOMOLOGADA"},
         headers=headers,
     )
-    assert res_hom.status_code == 200, res_hom.text
+    assert res_hom_op.status_code == 403, res_hom_op.text
 
-    res_acta_json = client.get(f"/api/v1/sgc/puestas/{PUESTA_A_ID}/acta?formato=json", headers=headers)
-    assert res_acta_json.status_code == 200, res_acta_json.text
-    res_acta_pdf = client.get(f"/api/v1/sgc/puestas/{PUESTA_A_ID}/acta?formato=pdf", headers=headers)
-    assert res_acta_pdf.status_code == 200, res_acta_pdf.text
-    assert res_acta_pdf.content.startswith(b"%PDF-")
+    res_acta_op = client.get(f"/api/v1/sgc/puestas/{PUESTA_A_HOMOLOGADA_ID}/acta?formato=json", headers=headers)
+    assert res_acta_op.status_code == 403, res_acta_op.text
 
 
 def test_c_superadmin_accede_a_ambas_organizaciones(entorno_nc004: tuple[TestClient, Session]) -> None:

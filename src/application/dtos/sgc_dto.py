@@ -67,6 +67,25 @@ class NoConformidadSgcDTO(BaseModel):
     observacion_resolucion: str | None = None
 
 
+class ResolverNoConformidadSgcRequestDTO(BaseModel):
+    codigo: str = Field(min_length=1, max_length=64)
+    observacion: str = Field(min_length=1, max_length=500)
+
+
+class CrearOrdenCambioSgcRequestDTO(BaseModel):
+    dispositivo_id: str = Field(min_length=1, max_length=64)
+    motivo: str = Field(min_length=1, max_length=500)
+
+
+class OrdenCambioSgcResponseDTO(BaseModel):
+    id: str
+    planta_id: str
+    dispositivo_id: str
+    motivo: str
+    autorizado_por: str
+    creada_en: datetime
+
+
 class PuestaEnServicioResponseDTO(BaseModel):
     puesta_id: str
     orden_trabajo_id: str
@@ -76,5 +95,6 @@ class PuestaEnServicioResponseDTO(BaseModel):
     estado: str
     no_conformidades: list[NoConformidadSgcDTO]
     calibracion_ti: dict[str, object] | None = None
+    calibraciones_anteriores: list[dict[str, object]] = Field(default_factory=list)
     checklist_completo: bool
     sha256_acta: str | None = None
