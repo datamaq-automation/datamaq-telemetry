@@ -8130,7 +8130,8 @@
                     "AUTH",
                     "METROLOGIA",
                     "USUARIOS",
-                    "SISTEMA"
+                    "SISTEMA",
+                    "SGC"
                   ],
                   "type": "string"
                 },
@@ -13992,7 +13993,8 @@
               "AUTH",
               "METROLOGIA",
               "USUARIOS",
-              "SISTEMA"
+              "SISTEMA",
+              "SGC"
             ],
             "title": "Categoria"
           },
