@@ -72,3 +72,42 @@ def test_acumulacion_cusum_de_ahorros():
     cusum = CalculadorAhorrosIsoService.calcular_cusum(ahorros)
 
     assert cusum == [10.0, 25.0, 20.0, 40.0, 50.0]
+
+
+def test_evaluar_periodo_rechaza_cero_kwh_con_energia_esperada_positiva():
+    """Con 0 kWh reales y energía esperada positiva no debe reportar 100% de mejora."""
+    enb = LineaBaseCongelada(
+        id="enb-planta-corte",
+        nombre="Línea de Base 1T 2026",
+        sec_referencia=0.05,
+        potencia_base_kw=10.0,
+        periodo_referencia_desde=INICIO_REF,
+        periodo_referencia_hasta=FIN_REF,
+        congelada_en=FIN_REF,
+    )
+    with pytest.raises(ValueError, match="energia_real_kwh"):
+        CalculadorAhorrosIsoService.evaluar_periodo(
+            linea_base=enb,
+            unidades_producidas=1000.0,
+            horas_periodo=720.0,
+            energia_real_kwh=0.0,
+        )
+
+
+def test_evaluar_periodo_rechaza_horas_no_positivas():
+    enb = LineaBaseCongelada(
+        id="enb-planta-corte",
+        nombre="Línea de Base 1T 2026",
+        sec_referencia=0.05,
+        potencia_base_kw=10.0,
+        periodo_referencia_desde=INICIO_REF,
+        periodo_referencia_hasta=FIN_REF,
+        congelada_en=FIN_REF,
+    )
+    with pytest.raises(ValueError, match="horas_periodo"):
+        CalculadorAhorrosIsoService.evaluar_periodo(
+            linea_base=enb,
+            unidades_producidas=100.0,
+            horas_periodo=0.0,
+            energia_real_kwh=100.0,
+        )
