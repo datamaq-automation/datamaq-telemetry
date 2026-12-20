@@ -36,9 +36,22 @@ class CalculadorAhorrosIsoService:
         horas_periodo: float,
         energia_real_kwh: float,
     ) -> ResultadoAhorroEnergia:
+        if horas_periodo <= 0.0:
+            raise ValueError("horas_periodo debe ser mayor a 0 para evaluar el período ISO 50001.")
+        if unidades_producidas < 0.0:
+            raise ValueError("unidades_producidas no puede ser negativo.")
+        if energia_real_kwh < 0.0:
+            raise ValueError("energia_real_kwh no puede ser negativo.")
+
         e_base = linea_base.potencia_base_kw * horas_periodo
-        e_produccion = linea_base.sec_referencia * max(0.0, unidades_producidas)
+        e_produccion = linea_base.sec_referencia * unidades_producidas
         e_esperada = round(e_base + e_produccion, 3)
+
+        if energia_real_kwh <= 0.0 and e_esperada > 0.0:
+            raise ValueError(
+                "Faltan datos reales de medición: energia_real_kwh debe ser mayor a 0 "
+                "cuando la energía esperada es positiva."
+            )
 
         ahorro_kwh = round(e_esperada - energia_real_kwh, 3)
         ahorro_pct = round(ahorro_kwh / e_esperada, 4) if e_esperada > 0.0 else 0.0

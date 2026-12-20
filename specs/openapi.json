@@ -9569,10 +9569,16 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "number",
-              "minimum": 0.0,
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "Unidades producidas en el período",
-              "default": 1000.0,
               "title": "Unidades Producidas"
             },
             "description": "Unidades producidas en el período"
@@ -9582,10 +9588,16 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "number",
-              "exclusiveMinimum": 0.0,
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "Duración del período en horas",
-              "default": 720.0,
               "title": "Horas Periodo"
             },
             "description": "Duración del período en horas"
@@ -9595,10 +9607,16 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "number",
-              "minimum": 0.0,
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "Energía activa real consumida (kWh)",
-              "default": 0.0,
               "title": "Energia Real Kwh"
             },
             "description": "Energía activa real consumida (kWh)"
