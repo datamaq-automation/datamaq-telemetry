@@ -13,15 +13,15 @@ from src.domain.sgc.calibracion_ti import (
     ItemChecklistSgc,
     ParametrosCalibracionTI,
 )
-from src.domain.sgc.entities import PuestaEnServicio, TransicionEstadoSgc
-from src.domain.sgc.ports import RepositorioPuestasEnServicioPort
+from src.domain.sgc.entities import OrdenCambioSgc, PuestaEnServicio, TransicionEstadoSgc
+from src.domain.sgc.ports import RepositorioOrdenesCambioSgcPort, RepositorioPuestasEnServicioPort
 from src.domain.sgc.value_objects import (
     EstadoPuestaEnServicio,
     NoConformidadMetrologica,
     OrdenTrabajoSgc,
     SeveridadNoConformidad,
 )
-from src.infrastructure.sqlalchemy.models_sgc import PuestaEnServicioModel
+from src.infrastructure.sqlalchemy.models_sgc import OrdenCambioSgcModel, PuestaEnServicioModel
 
 
 def _asegurar_utc(dt: datetime) -> datetime:
@@ -31,6 +31,7 @@ def _asegurar_utc(dt: datetime) -> datetime:
 def _serializar_datos(puesta: PuestaEnServicio) -> dict[str, Any]:
     return {
         "calibracion_ti": puesta.calibracion_ti.a_dict_trazabilidad() if puesta.calibracion_ti else None,
+        "calibraciones_anteriores": [c.a_dict_trazabilidad() for c in puesta.calibraciones_anteriores],
         "checklist": (
             [
                 {
@@ -108,6 +109,11 @@ def _deserializar_checklist(chk_raw: Any) -> ChecklistVerificacionSgc | None:
 def _a_entidad(row: PuestaEnServicioModel) -> tuple[PuestaEnServicio, str | None]:
     datos = row.datos_json or {}
     cal = _deserializar_calibracion(datos.get("calibracion_ti"))
+    calibraciones_anteriores = tuple(
+        c
+        for item in (datos.get("calibraciones_anteriores") or [])
+        if (c := _deserializar_calibracion(item)) is not None
+    )
     checklist = _deserializar_checklist(datos.get("checklist"))
 
     ncs = tuple(
@@ -147,6 +153,7 @@ def _a_entidad(row: PuestaEnServicioModel) -> tuple[PuestaEnServicio, str | None
         no_conformidades=ncs,
         historial=historial,
         calibracion_ti=cal,
+        calibraciones_anteriores=calibraciones_anteriores,
         checklist=checklist,
         creada_en=_asegurar_utc(row.creada_en),
         actualizada_en=_asegurar_utc(row.actualizada_en),
@@ -199,3 +206,36 @@ class MySQLPuestasEnServicioRepository(RepositorioPuestasEnServicioPort):
         )
         rows = self.db.execute(stmt).scalars().all()
         return [_a_entidad(r) for r in rows]
+
+
+class MySQLOrdenesCambioSgcRepository(RepositorioOrdenesCambioSgcPort):
+    """Implementación SQLAlchemy para órdenes de cambio SGC."""
+
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    def guardar(self, orden: OrdenCambioSgc) -> OrdenCambioSgc:
+        modelo = OrdenCambioSgcModel(
+            id=orden.id,
+            planta_id=orden.planta_id,
+            dispositivo_id=orden.dispositivo_id,
+            motivo=orden.motivo,
+            autorizado_por=orden.autorizado_por,
+            creada_en=_asegurar_utc(orden.creada_en),
+        )
+        self.db.add(modelo)
+        self.db.commit()
+        return orden
+
+    def obtener(self, orden_id: str) -> OrdenCambioSgc | None:
+        row = self.db.get(OrdenCambioSgcModel, orden_id)
+        if row is None:
+            return None
+        return OrdenCambioSgc(
+            id=row.id,
+            planta_id=row.planta_id,
+            dispositivo_id=row.dispositivo_id,
+            motivo=row.motivo,
+            autorizado_por=row.autorizado_por,
+            creada_en=_asegurar_utc(row.creada_en),
+        )

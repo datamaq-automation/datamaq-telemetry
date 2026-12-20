@@ -507,6 +507,15 @@ erDiagram
         datetime created_at
     }
 
+    SGC_ORDENES_CAMBIO {
+        string id PK
+        string planta_id
+        string dispositivo_id
+        string motivo
+        string autorizado_por
+        datetime creada_en
+    }
+
     SGC_PUESTAS_EN_SERVICIO {
         string id PK
         string orden_trabajo_id
@@ -1290,6 +1299,20 @@ erDiagram
 
 **Índices:**
 - `idx_scheduled_stops_machine_range`: (`machine_id`, `start_at`, `end_at`)
+
+### Tabla `sgc_ordenes_cambio`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `planta_id` | `VARCHAR(64)` | - | No |
+| `dispositivo_id` | `VARCHAR(64)` | - | No |
+| `motivo` | `VARCHAR(500)` | - | No |
+| `autorizado_por` | `VARCHAR(150)` | - | No |
+| `creada_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_sgc_oc_planta`: (`planta_id`)
 
 ### Tabla `sgc_puestas_en_servicio`
 

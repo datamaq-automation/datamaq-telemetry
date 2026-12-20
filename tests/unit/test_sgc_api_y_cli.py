@@ -117,14 +117,23 @@ class TestSgcFastAPIRouter:
         assert r_val.status_code == 200
         assert r_val.json()["conforme"] is True
 
-        # Checklist base tiene 4 ítems pendientes: intentar homologar debe dar 409 Conflict
-        r_hom_fail = client.patch(
+        # Un operador no puede homologar ni descargar el acta (solo superadmin)
+        r_hom_op = client.patch(
+            f"/api/v1/sgc/puestas/{puesta_id}/estado",
+            json={"estado_destino": "HOMOLOGADA"},
+        )
+        assert r_hom_op.status_code == 403
+
+        client_sa = _crear_app_test(db, rol="superadmin")
+
+        # Checklist base tiene 4 ítems pendientes: intentar homologar como superadmin debe dar 409 Conflict
+        r_hom_fail = client_sa.patch(
             f"/api/v1/sgc/puestas/{puesta_id}/estado",
             json={"estado_destino": "HOMOLOGADA"},
         )
         assert r_hom_fail.status_code == 409
 
-        # Completamos checklist directamente en repo y homologamos
+        # Completamos checklist directamente en repo y homologamos como superadmin
         repo = MySQLPuestasEnServicioRepository(db)
         puesta_actual, _ = repo.obtener(puesta_id)  # type: ignore[misc]
         chk = puesta_actual.checklist
@@ -133,18 +142,18 @@ class TestSgcFastAPIRouter:
             chk = chk.marcar_item(item.codigo, verificado=True, observacion="OK")
         repo.guardar(puesta_actual.actualizar_checklist(chk))
 
-        r_hom_ok = client.patch(
+        r_hom_ok = client_sa.patch(
             f"/api/v1/sgc/puestas/{puesta_id}/estado",
             json={"estado_destino": "HOMOLOGADA"},
         )
         assert r_hom_ok.status_code == 200
         assert r_hom_ok.json()["sha256_acta"] is not None
 
-        r_acta_json = client.get(f"/api/v1/sgc/puestas/{puesta_id}/acta?formato=json")
+        r_acta_json = client_sa.get(f"/api/v1/sgc/puestas/{puesta_id}/acta?formato=json")
         assert r_acta_json.status_code == 200
         assert r_acta_json.json()["estado"] == EstadoPuestaEnServicio.HOMOLOGADA.value
 
-        r_acta_pdf = client.get(f"/api/v1/sgc/puestas/{puesta_id}/acta?formato=pdf")
+        r_acta_pdf = client_sa.get(f"/api/v1/sgc/puestas/{puesta_id}/acta?formato=pdf")
         assert r_acta_pdf.status_code == 200
         assert r_acta_pdf.content.startswith(b"%PDF-1.4")
 

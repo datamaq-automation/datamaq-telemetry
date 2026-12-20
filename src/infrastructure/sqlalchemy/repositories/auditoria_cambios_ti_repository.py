@@ -1,5 +1,6 @@
 """src/infrastructure/sqlalchemy/repositories/auditoria_cambios_ti_repository.py."""
 
+import json
 from datetime import datetime
 from typing import Any
 
@@ -85,3 +86,19 @@ class AuditoriaCambiosTIRepository(RepositorioAuditoriaCambiosTIPort):
             else None
         )
         return registro
+
+    def registrar(self, cambio: dict[str, Any]) -> None:
+        val_ant = cambio.get("valor_anterior")
+        val_nvo = cambio["valor_nuevo"]
+        modelo = AuditoriaChangesTIModel(
+            device_id=str(cambio["device_id"]),
+            tipo_cambio=str(cambio["tipo_cambio"]),
+            valor_anterior=json.dumps(val_ant, ensure_ascii=False) if isinstance(val_ant, dict) else val_ant,
+            valor_nuevo=json.dumps(val_nvo, ensure_ascii=False) if isinstance(val_nvo, dict) else str(val_nvo),
+            motivo=cambio.get("motivo"),
+            commit_git=cambio.get("commit_git"),
+            usuario=cambio.get("usuario"),
+            timestamp=cambio["timestamp"],
+        )
+        self._db.add(modelo)
+        self._db.commit()

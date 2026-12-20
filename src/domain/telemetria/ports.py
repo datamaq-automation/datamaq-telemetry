@@ -432,6 +432,10 @@ class RepositorioAuditoriaCambiosTIPort(ABC):
         Con ``organizacion_id``, None también si el medidor no es de esa organización. ``None`` es SIN filtro."""
         pass
 
+    def registrar(self, cambio: dict[str, Any]) -> None:
+        """Persiste un nuevo registro en auditoria_cambios_ti."""
+        raise NotImplementedError("registrar no implementado en este repositorio")
+
 
 class RepositorioFactoryPort(ABC):
     """Abstract Factory para la familia de repositorios nucleares de telemetría y suscripciones."""
