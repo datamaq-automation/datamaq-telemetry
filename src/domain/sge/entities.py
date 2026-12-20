@@ -54,6 +54,7 @@ class RegistroCapacitacionSge:
     fecha_completado: datetime
     version_doc: str
     comentarios: str | None = None
+    organizacion_id: str | None = None
 
 
 TipoDatoFactura = Literal["potencia", "energia"]

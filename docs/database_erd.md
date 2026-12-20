@@ -538,6 +538,18 @@ erDiagram
         datetime actualizado_en
     }
 
+    SGE_REGISTROS_CAPACITACION {
+        string id PK
+        string organizacion_id
+        string usuario_id
+        string articulo_id
+        string rol_usuario
+        datetime fecha_completado
+        string version_doc
+        string comentarios
+        datetime creado_en
+    }
+
     TELEMETRIA_ANOMALIAS {
         bigint id PK
         string device_id FK
@@ -1321,6 +1333,24 @@ erDiagram
 **Índices:**
 - `idx_sge_planes_org`: (`organizacion_id`)
 - `idx_sge_planes_planta_estado`: (`planta_id`, `estado`)
+
+### Tabla `sge_registros_capacitacion`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `organizacion_id` | `VARCHAR(36)` | - | Sí |
+| `usuario_id` | `VARCHAR(100)` | - | No |
+| `articulo_id` | `VARCHAR(100)` | - | No |
+| `rol_usuario` | `VARCHAR(50)` | - | No |
+| `fecha_completado` | `DATETIME` | - | No |
+| `version_doc` | `VARCHAR(50)` | - | No |
+| `comentarios` | `TEXT` | - | Sí |
+| `creado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_sge_cap_org`: (`organizacion_id`)
+- `uq_sge_cap_usuario_articulo` (UNIQUE): (`usuario_id`, `articulo_id`)
 
 ### Tabla `telemetria_anomalias`
 
