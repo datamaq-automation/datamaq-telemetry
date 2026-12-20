@@ -120,6 +120,47 @@ class TestSpecificationRBAC:
         assert evaluar_acceso({"rol": "invitado"}, POLITICA_ESCRITURA_SGE) is False
         assert evaluar_acceso({"rol": "operador"}, POLITICA_ESCRITURA_SGE) is True
 
+    def test_regresion_1c_politica_escritura_sge_rechaza_oauth_y_pat(self) -> None:
+        """Regresión 1c (#269): conectores OAuth M2M y tokens PAT no pueden escribir planes SGE."""
+        claims_oauth_m2m = {
+            "sub": "client-oauth-1",
+            "client_id": "mcp-client-123",
+            "scopes": ["telemetry:read"],
+        }
+        claims_oauth_con_rol = {
+            "sub": "client-oauth-2",
+            "client_id": "mcp-client-123",
+            "rol": "operador",
+        }
+        claims_pat_solo_lectura = {
+            "sub": "user-1",
+            "token_type": "pat",
+            "scopes": ["telemetry:read"],
+        }
+        claims_pat_con_rol = {
+            "sub": "user-1",
+            "token_type": "pat",
+            "rol": "operador",
+            "scopes": ["telemetry:read"],
+        }
+        claims_pat_por_id = {
+            "sub": "user-1",
+            "pat_id": "pat-123",
+            "rol": "admin",
+        }
+
+        assert evaluar_acceso(claims_oauth_m2m, POLITICA_ESCRITURA_SGE) is False
+        assert evaluar_acceso(claims_oauth_con_rol, POLITICA_ESCRITURA_SGE) is False
+        assert evaluar_acceso(claims_pat_solo_lectura, POLITICA_ESCRITURA_SGE) is False
+        assert evaluar_acceso(claims_pat_con_rol, POLITICA_ESCRITURA_SGE) is False
+        assert evaluar_acceso(claims_pat_por_id, POLITICA_ESCRITURA_SGE) is False
+
+        # Usuarios humanos con rol permitido siguen aceptados
+        for rol in ("operador", "superadmin"):
+            assert evaluar_acceso({"sub": "usr-1", "rol": rol}, POLITICA_ESCRITURA_SGE) is True
+        for rol_no_permitido in ("invitado", "auditor"):
+            assert evaluar_acceso({"sub": "usr-2", "rol": rol_no_permitido}, POLITICA_ESCRITURA_SGE) is False
+
 
 class TestFastAPIGuardsRBAC:
     def test_guards_superadmin_admin_auditoria(self) -> None:
