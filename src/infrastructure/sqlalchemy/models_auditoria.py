@@ -30,7 +30,7 @@ class AuditoriaChangesTIModel(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
+    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id", ondelete="RESTRICT"), nullable=False)
     tipo_cambio: Mapped[str] = mapped_column(String(100), nullable=False)
     valor_anterior: Mapped[str | None] = mapped_column(Text, nullable=True)
     valor_nuevo: Mapped[str | None] = mapped_column(Text, nullable=True)

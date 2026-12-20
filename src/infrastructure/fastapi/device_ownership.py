@@ -3,7 +3,7 @@
 from typing import Annotated, Any
 
 import structlog
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from src.application.dtos.produccion_dto import LecturaProcesoRequestDTO
@@ -11,6 +11,7 @@ from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPl
 from src.domain.telemetria.exceptions import MacAddressInvalidaError, PlantaNoEncontradaError
 from src.domain.telemetria.services import debe_recibir_evento
 from src.domain.telemetria.servicios.identificador_medidor import parsear_identificador_medidor
+from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
 from src.infrastructure.fastapi.dependencies import (
     get_usuario_actual,
@@ -68,6 +69,7 @@ def verificar_propiedad_dispositivo(
     acceso_plantas: Annotated[GestionarAccesoPlantasUseCase | None, Depends(get_acceso_plantas_use_case)] = None,
     device_id: str | None = None,
     dispositivo_id: str | None = None,
+    request: Request = None,  # type: ignore[assignment]
 ) -> None:
     """Rechaza con 404 si el dispositivo pedido (UUID o MAC) no pertenece a la organización
     o planta asignada del usuario autenticado. Superadmin y modo sin auth pasan sin chequeo.
@@ -75,10 +77,33 @@ def verificar_propiedad_dispositivo(
     404 en vez de 403 para no confirmar la existencia del dispositivo a un usuario ajeno.
     """
     settings = get_settings()
-    if not settings.AUTH_REQUIRED or claims.get("rol") == "superadmin":
+    if not settings.AUTH_REQUIRED:
         return
 
     id_dispositivo = device_id or dispositivo_id
+    if claims.get("rol") == "superadmin":
+        if id_dispositivo is not None and request is not None and request.method.upper() in ("GET", "HEAD"):
+            repo_dispositivos = repo_dispositivos_resuelto(db)
+            dispositivo = repo_dispositivos.obtener_por_id(id_dispositivo)
+            if dispositivo is None:
+                try:
+                    ident = parsear_identificador_medidor(id_dispositivo)
+                    dispositivo = repo_dispositivos.obtener_por_uid(ident.mac, ident.medidor_id)
+                except (MacAddressInvalidaError, ValueError):
+                    dispositivo = None
+            if dispositivo is not None and getattr(dispositivo, "planta_id", None):
+                org_id = _resolver_organizacion_planta(dispositivo.planta_id)
+                recurso_id = getattr(dispositivo, "id", None) or id_dispositivo
+                auditar_lectura_superadmin(
+                    claims,
+                    org_id,
+                    "dispositivo",
+                    recurso_id if isinstance(recurso_id, str) else id_dispositivo,
+                    request=request,
+                    db=db,
+                )
+        return
+
     if id_dispositivo is None:
         return
 

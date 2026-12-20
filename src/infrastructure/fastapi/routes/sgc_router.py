@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from src.application.dtos.audit_dto import RegistrarAuditLogDTO
 from src.application.dtos.sgc_dto import (
@@ -23,11 +23,13 @@ from src.application.use_cases.gestionar_puesta_en_servicio import GestionarPues
 from src.domain.auth.rbac import POLITICA_ESCRITURA, POLITICA_SUPERADMIN, evaluar_acceso
 from src.domain.sgc.exceptions import DominioSgcException, HomologacionBloqueadaError, PuestaEnServicioInvalidaError
 from src.domain.telemetria.ports import RepositorioDispositivosPort
+from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
 from src.infrastructure.fastapi.dependencies import (
     get_dispositivos_repository,
     get_registrar_auditoria_use_case,
     get_usuario_actual,
+    repo_organizaciones_resuelto,
 )
 from src.infrastructure.fastapi.dependencies_sgc import get_sgc_use_case
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
@@ -49,6 +51,7 @@ def _exigir_superadmin_sgc(claims: Annotated[dict[str, Any], Depends(get_usuario
 
 def _exigir_acceso_puesta(
     puesta_id: str,
+    request: Request,
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
@@ -59,9 +62,18 @@ def _exigir_acceso_puesta(
     if puesta is None:
         raise no_encontrada
     if evaluar_acceso(claims, POLITICA_SUPERADMIN):
+        planta = repo_organizaciones_resuelto().obtener_planta_por_id(puesta.planta_id)
+        if planta and planta.organizacion_id:
+            auditar_lectura_superadmin(
+                claims,
+                planta.organizacion_id,
+                "puesta_en_servicio",
+                puesta_id,
+                request=request,
+            )
         return
     try:
-        resolver_planta_permitida(claims, acceso_plantas, puesta.planta_id)
+        resolver_planta_permitida(claims, acceso_plantas, puesta.planta_id, request=request)
     except HTTPException as exc:
         raise no_encontrada from exc
 
