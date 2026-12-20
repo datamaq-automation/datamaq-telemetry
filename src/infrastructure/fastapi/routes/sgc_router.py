@@ -208,7 +208,7 @@ def resolver_no_conformidad_puesta(
             actor_usuario_id=str(claims.get("sub") or ""),
             actor_email=_actor_desde_claims(claims),
             accion="SGC_NC_RESUELTA",
-            categoria="METROLOGIA",
+            categoria="SGC",
             resultado="EXITO",
             recurso_tipo="sgc_puesta_en_servicio",
             recurso_id=puesta_id,
