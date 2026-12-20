@@ -6,11 +6,13 @@ permissions:
 on:
   # Decisión 2026-11-27 (decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md, repo padre):
   # CI obligatorio en cada PR a develop y a main, en el runner datamaq-ci. No se mergea sin check verde.
+  # También invocable vía workflow_call desde deploy-staging.yml / deploy.yml si el SHA no tiene corrida previa.
   pull_request:
     branches: [develop, main]
+  workflow_call:
 concurrency:
   # Un push nuevo a la rama del PR cancela el run anterior: el runner corre de a un job.
-  group: ci-${{ github.head_ref }}
+  group: ci-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -39,9 +41,11 @@ jobs:
       MYSQL_TEST_OBLIGATORIO: ${{ vars.MYSQL_TEST_OBLIGATORIO || '0' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: "Política de PR: formato, capas y tamaño (CI-8, #213)"
         if: github.event_name == 'pull_request'
@@ -119,7 +123,8 @@ jobs:
           echo "✓ Lockfiles de producción y desarrollo sincronizados con sus fuentes"
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@v5
+        # actions/setup-python v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
           cache: "pip"
