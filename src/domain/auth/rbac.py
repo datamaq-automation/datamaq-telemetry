@@ -253,16 +253,19 @@ class NoEsRolLecturaRestringida(EspecificacionAcceso):
         return contexto.rol not in self.roles_restringidos
 
 
+ROLES_ESCRITURA_SGE_PERMITIDOS: frozenset[str] = frozenset({"operador", "admin", "superadmin"})
+
+
 @dataclass(frozen=True)
 class TieneRolPermitidoSGE(EspecificacionAcceso):
-    """Exige un rol explícito no restringido para escritura SGE (rechaza claims sin rol o de solo lectura)."""
+    """Exige un rol explícito incluido en la lista blanca de escritura SGE."""
 
-    roles_restringidos: frozenset[str] = ROLES_LECTURA_RESTRINGIDA | frozenset({"auditor"})
+    roles_permitidos: frozenset[str] = ROLES_ESCRITURA_SGE_PERMITIDOS
 
     def es_satisfecha_por(self, contexto: ContextoAcceso) -> bool:
         if contexto.rol is None:
             return False
-        return contexto.rol not in self.roles_restringidos
+        return contexto.rol in self.roles_permitidos
 
 
 POLITICA_SUPERADMIN: EspecificacionAcceso = SinClientIdOAuth() & TieneRol(frozenset({"superadmin"}))

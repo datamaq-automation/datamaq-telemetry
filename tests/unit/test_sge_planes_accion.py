@@ -236,3 +236,12 @@ def test_api_ciclo_completo_plan_accion_pdca_y_autorizacion(client_sge_planes: T
         json={"titulo": "X", "metaAhorroKwh": 100.0, "responsable": "Y"},
     )
     assert res_inv_post.status_code == 403
+
+    # Rol desconocido o nuevo no puede crear (403)
+    token_nuevo = _crear_token("rol_nuevo")
+    res_nuevo_post = client_sge_planes.post(
+        f"/api/v1/sge/plantas/{PLANTA_DURAX_ID}/planes-accion",
+        headers={"Authorization": f"Bearer {token_nuevo}"},
+        json={"titulo": "X", "metaAhorroKwh": 100.0, "responsable": "Y"},
+    )
+    assert res_nuevo_post.status_code == 403
