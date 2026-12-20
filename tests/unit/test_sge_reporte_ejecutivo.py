@@ -135,3 +135,38 @@ def test_reporte_ejecutivo_planta_ajena_devuelve_404(client_reporte_sge: TestCli
         headers={"Authorization": f"Bearer {token}"},
     )
     assert res.status_code == 404
+
+
+def test_reporte_ejecutivo_sin_parametros_devuelve_422_con_mensaje_claro(client_reporte_sge: TestClient):
+    token = _crear_token("admin")
+    res = client_reporte_sge.get(
+        f"/api/v1/sge/plantas/{PLANTA_DURAX_ID}/reporte-ejecutivo?formato=json",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 422, res.text
+    detail = res.json()["detail"]
+    assert "unidades_producidas" in detail
+    assert "horas_periodo" in detail
+    assert "energia_real_kwh" in detail
+
+
+def test_reporte_ejecutivo_con_energia_real_cero_devuelve_422(client_reporte_sge: TestClient):
+    token = _crear_token("admin")
+    res = client_reporte_sge.get(
+        f"/api/v1/sge/plantas/{PLANTA_DURAX_ID}/reporte-ejecutivo"
+        "?formato=json&unidades_producidas=1000&horas_periodo=720&energia_real_kwh=0",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 422, res.text
+    assert "energia_real_kwh" in res.json()["detail"]
+
+
+def test_cusum_con_energia_real_cero_devuelve_422(client_reporte_sge: TestClient):
+    token = _crear_token("admin")
+    res = client_reporte_sge.get(
+        f"/api/v1/sge/plantas/{PLANTA_DURAX_ID}/ahorros-cusum"
+        "?unidades_producidas=1000&horas_periodo=720&energia_real_kwh=0",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 422, res.text
+    assert "energia_real_kwh" in res.json()["detail"]

@@ -31,14 +31,28 @@ class GenerarReporteEjecutivoIso50001UseCase:
     def ejecutar(
         self,
         planta_id: str,
-        unidades_producidas: float = 1000.0,
-        horas_periodo: float = 720.0,
-        energia_real_kwh: float = 0.0,
+        unidades_producidas: float | None = None,
+        horas_periodo: float | None = None,
+        energia_real_kwh: float | None = None,
         linea_base_id: str | None = None,
     ) -> ReporteEjecutivoIso50001DTO:
         planta = self._repo_org.obtener_planta_por_id(planta_id)
         if planta is None:
             raise PlantaNoEncontradaError(f"Planta '{planta_id}' no encontrada.")
+
+        if unidades_producidas is None or horas_periodo is None or energia_real_kwh is None:
+            faltantes = [
+                nombre
+                for nombre, valor in (
+                    ("unidades_producidas", unidades_producidas),
+                    ("horas_periodo", horas_periodo),
+                    ("energia_real_kwh", energia_real_kwh),
+                )
+                if valor is None
+            ]
+            raise ValueError(
+                "Faltan datos obligatorios para generar el reporte ISO 50001 / CUSUM: " + ", ".join(faltantes) + "."
+            )
 
         lineas_raw = self._repo_org.obtener_lineas_base_planta(planta_id)
         lineas_dto = [LineaBaseResponseDTO.model_validate(lb) for lb in lineas_raw]
