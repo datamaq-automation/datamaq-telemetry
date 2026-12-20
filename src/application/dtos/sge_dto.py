@@ -49,6 +49,7 @@ class RegistroCapacitacionResponseDTO(BaseModel):
     fecha_completado: str = Field(alias="fechaCompletado")
     version_doc: str = Field(alias="versionDoc")
     comentarios: str | None = None
+    organizacion_id: str | None = Field(default=None, alias="organizacionId")
 
     model_config = ConfigDict(
         populate_by_name=True,

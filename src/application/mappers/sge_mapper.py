@@ -81,6 +81,7 @@ def registro_to_dto(registro: RegistroCapacitacionSge) -> RegistroCapacitacionRe
         fechaCompletado=registro.fecha_completado.isoformat(),
         versionDoc=registro.version_doc,
         comentarios=registro.comentarios,
+        organizacionId=registro.organizacion_id,
     )
 
 

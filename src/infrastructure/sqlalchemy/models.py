@@ -511,6 +511,7 @@ from src.infrastructure.sqlalchemy.models_sgc import (  # noqa: E402, F401  # tr
 )
 from src.infrastructure.sqlalchemy.models_sge import (  # noqa: E402, F401  # tras Base (evita ciclo)
     PlanAccionEnergeticoModel,
+    RegistroCapacitacionSgeModel,
 )
 from src.infrastructure.sqlalchemy.models_tokens_mcp import (  # noqa: E402, F401  # tras Base (evita ciclo)
     TokenAccesoPersonalModel,

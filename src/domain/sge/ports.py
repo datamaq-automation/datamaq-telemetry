@@ -54,6 +54,11 @@ class RepositorioRegistroCapacitacionesSgePort(ABC):
         ...
 
     @abstractmethod
+    def listar_por_organizacion(self, organizacion_id: str) -> list[RegistroCapacitacionSge]:
+        """Retorna las capacitaciones registradas para una organización específica."""
+        ...
+
+    @abstractmethod
     def listar_todos(self) -> list[RegistroCapacitacionSge]:
         """Retorna todas las capacitaciones registradas para auditoría."""
         ...

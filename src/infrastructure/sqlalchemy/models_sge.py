@@ -32,3 +32,23 @@ class PlanAccionEnergeticoModel(Base):
     ahorro_verificado_kwh: Mapped[float | None] = mapped_column(Float, nullable=True)
     creado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
     actualizado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, onupdate=ahora_utc, nullable=False)
+
+
+class RegistroCapacitacionSgeModel(Base):
+    """Evidencia persistida de capacitación y toma de conciencia SGE (ISO 50001 §7.2 / #269)."""
+
+    __tablename__ = "sge_registros_capacitacion"
+    __table_args__ = (
+        Index("idx_sge_cap_org", "organizacion_id"),
+        Index("uq_sge_cap_usuario_articulo", "usuario_id", "articulo_id", unique=True),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    organizacion_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    usuario_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    articulo_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    rol_usuario: Mapped[str] = mapped_column(String(50), nullable=False)
+    fecha_completado: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    version_doc: Mapped[str] = mapped_column(String(50), nullable=False)
+    comentarios: Mapped[str | None] = mapped_column(Text, nullable=True)
+    creado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)

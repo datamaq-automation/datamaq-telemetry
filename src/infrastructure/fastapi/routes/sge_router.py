@@ -7,9 +7,6 @@ from fastapi import APIRouter, Depends, Query, status
 from src.adapters.gateways.in_memory_documentacion_sge_repository import (
     InMemoryDocumentacionSgeRepository,
 )
-from src.adapters.gateways.in_memory_registro_capacitaciones_sge_repository import (
-    InMemoryRegistroCapacitacionesSgeRepository,
-)
 from src.application.dtos.sge_dto import (
     AcuseCapacitacionRequestDTO,
     AhorrosCusumResponseDTO,
@@ -58,22 +55,16 @@ from src.infrastructure.fastapi.dependencies import (
     get_telemetria_use_case,
     get_usuario_actual,
 )
+from src.infrastructure.fastapi.dependencies_sge import get_registro_capacitaciones_repository
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 
 _repositorio_sge_singleton: RepositorioDocumentacionSgePort = InMemoryDocumentacionSgeRepository()
-_repositorio_capacitaciones_singleton: RepositorioRegistroCapacitacionesSgePort = (
-    InMemoryRegistroCapacitacionesSgeRepository()
-)
 _repositorio_organizaciones_singleton: RepositorioOrganizacionesPort | None = None
 
 
 def get_documentacion_sge_repository() -> RepositorioDocumentacionSgePort:
     return _repositorio_sge_singleton
-
-
-def get_registro_capacitaciones_repository() -> RepositorioRegistroCapacitacionesSgePort:
-    return _repositorio_capacitaciones_singleton
 
 
 def get_organizaciones_repository() -> RepositorioOrganizacionesPort:
@@ -225,12 +216,15 @@ def registrar_acuse_capacitacion(
     try:
         usuario_id = str(claims.get("sub", ""))
         rol_usuario = str(claims.get("rol", "operador"))
+        org_raw = claims.get("organizacion_id")
+        organizacion_id = str(org_raw) if org_raw is not None else None
         registro = use_case.ejecutar(
             usuario_id=usuario_id,
             articulo_id=dto.articulo_id,
             rol_usuario=rol_usuario,
             version_doc=dto.version_doc,
             comentarios=dto.comentarios,
+            organizacion_id=organizacion_id,
         )
         return registro_to_dto(registro)
     except Exception as exc:

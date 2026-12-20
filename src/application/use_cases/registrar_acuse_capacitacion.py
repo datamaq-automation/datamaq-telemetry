@@ -33,6 +33,7 @@ class RegistrarAcuseCapacitacionUseCase:
         rol_usuario: str,
         version_doc: str,
         comentarios: str | None = None,
+        organizacion_id: str | None = None,
     ) -> RegistroCapacitacionSge:
         articulo = self._repo_documentacion.obtener_por_id(articulo_id)
         if articulo is None:
@@ -57,6 +58,7 @@ class RegistrarAcuseCapacitacionUseCase:
             fecha_completado=datetime.now(timezone.utc),
             version_doc=version_doc,
             comentarios=comentarios,
+            organizacion_id=organizacion_id,
         )
         self._repo_capacitaciones.registrar(registro)
         return registro
