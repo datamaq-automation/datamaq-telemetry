@@ -11,6 +11,7 @@ from src.domain.telemetria.entities import (
     LogEstadoDispositivo,
 )
 from src.domain.telemetria.ports import RepositorioDispositivosPort, RepositorioTelemetriaPort
+from src.domain.telemetria.ports_cqrs import RepositorioPurgaTelemetriaPort
 from src.domain.telemetria.value_objects import LecturaPotenciaTemporal, MacAddress
 
 
@@ -89,7 +90,7 @@ class FakeDispositivosRepo(RepositorioDispositivosPort):
             d.version_hw = version_hw
 
 
-class FakeTelemetriaRepo(RepositorioTelemetriaPort):
+class FakeTelemetriaRepo(RepositorioTelemetriaPort, RepositorioPurgaTelemetriaPort):
     def __init__(self) -> None:
         self.instantaneas: list[LecturaInstantanea] = []
         self.energias: list[AcumuladoEnergia] = []
