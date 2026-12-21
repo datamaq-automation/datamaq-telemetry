@@ -8739,38 +8739,59 @@
           {
             "name": "unidades_producidas",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "number",
-              "minimum": 0.0,
-              "description": "Volumen o unidades de producción en el período",
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Volumen o unidades de producción en el período (opcional; usa Automate si existe)",
               "title": "Unidades Producidas"
             },
-            "description": "Volumen o unidades de producción en el período"
+            "description": "Volumen o unidades de producción en el período (opcional; usa Automate si existe)"
           },
           {
             "name": "horas_periodo",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "number",
-              "exclusiveMinimum": 0.0,
-              "description": "Duración del período en horas",
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Duración del período en horas (opcional; derivado de desde/hasta)",
               "title": "Horas Periodo"
             },
-            "description": "Duración del período en horas"
+            "description": "Duración del período en horas (opcional; derivado de desde/hasta)"
           },
           {
             "name": "energia_real_kwh",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "number",
-              "minimum": 0.0,
-              "description": "Energía activa real consumida (kWh)",
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Energía activa real consumida (kWh; opcional, se calcula desde telemetry_energy)",
               "title": "Energia Real Kwh"
             },
-            "description": "Energía activa real consumida (kWh)"
+            "description": "Energía activa real consumida (kWh; opcional, se calcula desde telemetry_energy)"
           },
           {
             "name": "linea_base_id",
@@ -8789,6 +8810,44 @@
               "title": "Linea Base Id"
             },
             "description": "Identificador de la EnB congelada (opcional)"
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inicio de ventana ISO 8601 (UTC)",
+              "title": "Desde"
+            },
+            "description": "Inicio de ventana ISO 8601 (UTC)"
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fin de ventana ISO 8601 (UTC)",
+              "title": "Hasta"
+            },
+            "description": "Fin de ventana ISO 8601 (UTC)"
           },
           {
             "name": "authorization",
@@ -9579,10 +9638,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Unidades producidas en el período",
+              "description": "Unidades producidas en el período (opcional; usa Automate si existe)",
               "title": "Unidades Producidas"
             },
-            "description": "Unidades producidas en el período"
+            "description": "Unidades producidas en el período (opcional; usa Automate si existe)"
           },
           {
             "name": "horas_periodo",
@@ -9598,10 +9657,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Duración del período en horas",
+              "description": "Duración del período en horas (opcional; derivado de desde/hasta)",
               "title": "Horas Periodo"
             },
-            "description": "Duración del período en horas"
+            "description": "Duración del período en horas (opcional; derivado de desde/hasta)"
           },
           {
             "name": "energia_real_kwh",
@@ -9617,10 +9676,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Energía activa real consumida (kWh)",
+              "description": "Energía activa real consumida (kWh; opcional, usa telemetry_energy)",
               "title": "Energia Real Kwh"
             },
-            "description": "Energía activa real consumida (kWh)"
+            "description": "Energía activa real consumida (kWh; opcional, usa telemetry_energy)"
           },
           {
             "name": "linea_base_id",
@@ -9639,6 +9698,44 @@
               "title": "Linea Base Id"
             },
             "description": "Identificador de EnB congelada (opcional)"
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inicio de ventana ISO 8601 (UTC)",
+              "title": "Desde"
+            },
+            "description": "Inicio de ventana ISO 8601 (UTC)"
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fin de ventana ISO 8601 (UTC)",
+              "title": "Hasta"
+            },
+            "description": "Fin de ventana ISO 8601 (UTC)"
           },
           {
             "name": "authorization",
@@ -13080,6 +13177,84 @@
             },
             "type": "array",
             "title": "Puntoscusum"
+          },
+          "enpiTipo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "energia_por_unidad",
+                  "solo_energia",
+                  "sin_datos"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enpitipo"
+          },
+          "enpiValor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enpivalor"
+          },
+          "enpiUnidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enpiunidad"
+          },
+          "huecos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Huecos"
+          },
+          "distribuidora": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distribuidora"
+          },
+          "tarifa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarifa"
+          },
+          "detalleTarifa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalletarifa"
           }
         },
         "type": "object",
@@ -15731,6 +15906,39 @@
               }
             ],
             "title": "Penalizacionestimadaars"
+          },
+          "distribuidora": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distribuidora"
+          },
+          "tarifa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarifa"
+          },
+          "detalleTarifa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalletarifa"
           }
         },
         "type": "object",
@@ -22827,6 +23035,84 @@
           },
           "planesAccion": {
             "$ref": "#/components/schemas/ResumenPlanesAccionDTO"
+          },
+          "enpiTipo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "energia_por_unidad",
+                  "solo_energia",
+                  "sin_datos"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enpitipo"
+          },
+          "enpiValor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enpivalor"
+          },
+          "enpiUnidad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enpiunidad"
+          },
+          "huecos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Huecos"
+          },
+          "distribuidora": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distribuidora"
+          },
+          "tarifa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarifa"
+          },
+          "detalleTarifa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalletarifa"
           }
         },
         "type": "object",
