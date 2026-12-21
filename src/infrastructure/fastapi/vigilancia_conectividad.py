@@ -13,6 +13,7 @@ está habilitada podría abrirse por duplicado. La vuelta a ONLINE la hace la in
 import asyncio
 
 from src.application.use_cases.monitorear_salud_dispositivos import MonitorearSaludDispositivosUseCase
+from src.domain.telemetria.ports import NotificadoresFactoryPort
 from src.domain.telemetria.value_objects import ReglaAlertaConectividad
 from src.infrastructure.paho_mqtt.ingesta_sin_escritura import sin_escritura_si
 from src.infrastructure.settings.config import Settings, get_settings
@@ -26,6 +27,19 @@ from src.infrastructure.sqlalchemy.repositories.transiciones_conectividad_reposi
 logger = get_logger("vigilancia_conectividad")
 
 INTERVALO_VIGILANCIA_S = 60.0
+
+
+def configurar_notificador_offline(
+    settings: Settings,
+    notificadores_factory: NotificadoresFactoryPort | None = None,
+) -> None:
+    """Conecta el notificador de MonitorearSaludDispositivosUseCase con ALERTAS_OFFLINE_DESTINATARIOS."""
+    from src.infrastructure.settings.notificadores_factory import ProduccionNotificadoresFactory
+
+    factory = notificadores_factory or ProduccionNotificadoresFactory(settings)
+    notificador = factory.notificador_alertas()
+    dests = [d.strip() for d in settings.ALERTAS_OFFLINE_DESTINATARIOS.split(",") if d.strip()]
+    MonitorearSaludDispositivosUseCase.configurar_notificador(notificador, dests)
 
 
 def vigilar_conectividad_una_vez(settings: Settings) -> int:
