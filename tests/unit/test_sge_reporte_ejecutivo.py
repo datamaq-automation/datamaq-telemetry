@@ -15,7 +15,7 @@ from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPl
 from src.domain.sge.plan_accion import PlanAccionEnergetico
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_usuarios_repository
+from src.infrastructure.fastapi.dependencies import get_repositorio_telemetria, get_usuarios_repository
 from src.infrastructure.fastapi.dependencies_sge import get_planes_accion_sge_repository
 from src.infrastructure.fastapi.routes.sge_router import get_organizaciones_repository
 from src.infrastructure.fastapi.server import create_app
@@ -89,8 +89,15 @@ def client_reporte_sge():
         with SessionLocal() as sesion:
             yield MySQLPlanesAccionSgeRepository(sesion)
 
+    def _override_telemetria():
+        repo = MagicMock()
+        repo.listar_ultimos_acumulados_por_periodo.return_value = []
+        repo.listar_energias.return_value = []
+        return repo
+
     app.dependency_overrides[get_db_session] = _override_db
     app.dependency_overrides[get_planes_accion_sge_repository] = _override_repo
+    app.dependency_overrides[get_repositorio_telemetria] = _override_telemetria
 
     with TestClient(app) as tc:
         yield tc

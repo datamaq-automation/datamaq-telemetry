@@ -46,13 +46,21 @@ def _construir_lineas_reporte(reporte: ReporteEjecutivoIso50001DTO) -> list[tupl
         lineas.append((False, "  Sin evaluacion CUSUM disponible (sin EnB activa)."))
     else:
         c = reporte.ahorros_cusum
-        estado_mejora = "MEJORA" if c.es_mejora else "DESVIO"
-        lineas.append(
-            (
-                False,
-                f"  EnB: {c.linea_base_nombre} | Ahorro total: {c.ahorro_total_kwh:.2f} kWh ({c.ahorro_porcentual:.2f}%) | Estado: {estado_mejora}",
+        if c.ahorro_total_kwh is None or c.ahorro_porcentual is None or c.es_mejora is None:
+            lineas.append(
+                (
+                    False,
+                    f"  EnB: {c.linea_base_nombre} | Ahorro total: sin datos suficientes | Estado: SIN DATOS",
+                )
             )
-        )
+        else:
+            estado_mejora = "MEJORA" if c.es_mejora else "DESVIO"
+            lineas.append(
+                (
+                    False,
+                    f"  EnB: {c.linea_base_nombre} | Ahorro total: {c.ahorro_total_kwh:.2f} kWh ({c.ahorro_porcentual:.2f}%) | Estado: {estado_mejora}",
+                )
+            )
         lineas.append((False, f"  Detalle: {c.detalle[:95]}"))
 
     pa = reporte.planes_accion

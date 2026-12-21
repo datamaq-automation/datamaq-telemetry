@@ -13156,15 +13156,36 @@
             "title": "Lineabasenombre"
           },
           "ahorroTotalKwh": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Ahorrototalkwh"
           },
           "ahorroPorcentual": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Ahorroporcentual"
           },
           "esMejora": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Esmejora"
           },
           "detalle": {
@@ -13262,9 +13283,6 @@
           "plantaId",
           "lineaBaseId",
           "lineaBaseNombre",
-          "ahorroTotalKwh",
-          "ahorroPorcentual",
-          "esMejora",
           "detalle"
         ],
         "title": "AhorrosCusumResponseDTO"

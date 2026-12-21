@@ -112,9 +112,13 @@ class AhorrosCusumResponseDTO(BaseModel):
     planta_id: str = Field(validation_alias="plantaId", serialization_alias="plantaId")
     linea_base_id: str = Field(validation_alias="lineaBaseId", serialization_alias="lineaBaseId")
     linea_base_nombre: str = Field(validation_alias="lineaBaseNombre", serialization_alias="lineaBaseNombre")
-    ahorro_total_kwh: float = Field(validation_alias="ahorroTotalKwh", serialization_alias="ahorroTotalKwh")
-    ahorro_porcentual: float = Field(validation_alias="ahorroPorcentual", serialization_alias="ahorroPorcentual")
-    es_mejora: bool = Field(validation_alias="esMejora", serialization_alias="esMejora")
+    ahorro_total_kwh: float | None = Field(
+        default=None, validation_alias="ahorroTotalKwh", serialization_alias="ahorroTotalKwh"
+    )
+    ahorro_porcentual: float | None = Field(
+        default=None, validation_alias="ahorroPorcentual", serialization_alias="ahorroPorcentual"
+    )
+    es_mejora: bool | None = Field(default=None, validation_alias="esMejora", serialization_alias="esMejora")
     detalle: str
     puntos_cusum: list[PuntoCusumDTO] = Field(
         default_factory=list, validation_alias="puntosCusum", serialization_alias="puntosCusum"
