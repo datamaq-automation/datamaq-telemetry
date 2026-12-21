@@ -15,11 +15,12 @@ from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPl
 from src.domain.sge.plan_accion import PlanAccionEnergetico
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_usuarios_repository
+from src.infrastructure.fastapi.dependencies import get_repositorio_telemetria, get_usuarios_repository
 from src.infrastructure.fastapi.dependencies_sge import get_planes_accion_sge_repository
 from src.infrastructure.fastapi.routes.sge_router import get_organizaciones_repository
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import get_settings
+from src.infrastructure.sqlalchemy.database import get_db_session
 from src.infrastructure.sqlalchemy.repositories.planes_accion_sge_repository import MySQLPlanesAccionSgeRepository
 from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
 from tests.helpers.esquema import crear_esquema
@@ -80,11 +81,23 @@ def client_reporte_sge():
         repo_accesos, repo_yaml
     )
 
+    def _override_db():
+        with SessionLocal() as sesion:
+            yield sesion
+
     def _override_repo():
         with SessionLocal() as sesion:
             yield MySQLPlanesAccionSgeRepository(sesion)
 
+    def _override_telemetria():
+        repo = MagicMock()
+        repo.listar_ultimos_acumulados_por_periodo.return_value = []
+        repo.listar_energias.return_value = []
+        return repo
+
+    app.dependency_overrides[get_db_session] = _override_db
     app.dependency_overrides[get_planes_accion_sge_repository] = _override_repo
+    app.dependency_overrides[get_repositorio_telemetria] = _override_telemetria
 
     with TestClient(app) as tc:
         yield tc
@@ -137,17 +150,20 @@ def test_reporte_ejecutivo_planta_ajena_devuelve_404(client_reporte_sge: TestCli
     assert res.status_code == 404
 
 
-def test_reporte_ejecutivo_sin_parametros_devuelve_422_con_mensaje_claro(client_reporte_sge: TestClient):
+def test_reporte_ejecutivo_sin_parametros_informa_huecos_sin_inventar_valores(client_reporte_sge: TestClient):
     token = _crear_token("admin")
     res = client_reporte_sge.get(
         f"/api/v1/sge/plantas/{PLANTA_DURAX_ID}/reporte-ejecutivo?formato=json",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert res.status_code == 422, res.text
-    detail = res.json()["detail"]
-    assert "unidades_producidas" in detail
-    assert "horas_periodo" in detail
-    assert "energia_real_kwh" in detail
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["enpiTipo"] == "sin_datos"
+    assert data["enpiValor"] is None
+    assert data["ahorrosCusum"] is not None
+    assert data["ahorrosCusum"]["enpiTipo"] == "sin_datos"
+    assert len(data["huecos"]) >= 1
+    assert data["detalleTarifa"]
 
 
 def test_reporte_ejecutivo_con_energia_real_cero_devuelve_422(client_reporte_sge: TestClient):

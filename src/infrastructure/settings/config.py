@@ -156,6 +156,8 @@ class Settings(AjustesAutomate, BaseSettings):
     Queda expresamente prohibido su uso para correos de clientes, tenants u organizaciones
     externas, debiendo canalizarse las notificaciones a clientes mediante canales dedicados por tenant.
     """
+    ALERTAS_OFFLINE_DESTINATARIOS: str = ""
+    """Destinatarios internos (separados por coma) para avisos de corte/recuperación de comunicación (#19)."""
     ALERTAS_EMAIL_COOLDOWN_MINUTOS: int = 30
 
     # Logging

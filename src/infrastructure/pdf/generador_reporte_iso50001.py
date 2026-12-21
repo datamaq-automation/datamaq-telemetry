@@ -18,9 +18,18 @@ def _construir_lineas_reporte(reporte: ReporteEjecutivoIso50001DTO) -> list[tupl
         (True, f"REPORTE EJECUTIVO {reporte.norma}"),
         (False, f"Planta: {reporte.planta_nombre} ({reporte.planta_id})"),
         (False, f"Generado en: {reporte.generado_en}"),
+        (
+            False,
+            f"Contexto tarifario: {reporte.detalle_tarifa or 'Distribuidora: no declarada | Tarifa: no declarada'}",
+        ),
         (False, ""),
         (True, "1. LINEAS DE BASE ENERGETICA (EnB / EnPI)"),
     ]
+    if reporte.enpi_tipo is not None:
+        val_enpi = f"{reporte.enpi_valor:.4f} {reporte.enpi_unidad}" if reporte.enpi_valor is not None else "sin datos"
+        lineas.append((False, f"  EnPI ({reporte.enpi_tipo}): {val_enpi}"))
+    for hueco in reporte.huecos[:5]:
+        lineas.append((False, f"  [HUECO] {hueco[:95]}"))
     if not reporte.lineas_base:
         lineas.append((False, "  Sin lineas de base congeladas registradas."))
     else:
@@ -37,13 +46,21 @@ def _construir_lineas_reporte(reporte: ReporteEjecutivoIso50001DTO) -> list[tupl
         lineas.append((False, "  Sin evaluacion CUSUM disponible (sin EnB activa)."))
     else:
         c = reporte.ahorros_cusum
-        estado_mejora = "MEJORA" if c.es_mejora else "DESVIO"
-        lineas.append(
-            (
-                False,
-                f"  EnB: {c.linea_base_nombre} | Ahorro total: {c.ahorro_total_kwh:.2f} kWh ({c.ahorro_porcentual:.2f}%) | Estado: {estado_mejora}",
+        if c.ahorro_total_kwh is None or c.ahorro_porcentual is None or c.es_mejora is None:
+            lineas.append(
+                (
+                    False,
+                    f"  EnB: {c.linea_base_nombre} | Ahorro total: sin datos suficientes | Estado: SIN DATOS",
+                )
             )
-        )
+        else:
+            estado_mejora = "MEJORA" if c.es_mejora else "DESVIO"
+            lineas.append(
+                (
+                    False,
+                    f"  EnB: {c.linea_base_nombre} | Ahorro total: {c.ahorro_total_kwh:.2f} kWh ({c.ahorro_porcentual:.2f}%) | Estado: {estado_mejora}",
+                )
+            )
         lineas.append((False, f"  Detalle: {c.detalle[:95]}"))
 
     pa = reporte.planes_accion

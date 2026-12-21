@@ -112,12 +112,27 @@ class AhorrosCusumResponseDTO(BaseModel):
     planta_id: str = Field(validation_alias="plantaId", serialization_alias="plantaId")
     linea_base_id: str = Field(validation_alias="lineaBaseId", serialization_alias="lineaBaseId")
     linea_base_nombre: str = Field(validation_alias="lineaBaseNombre", serialization_alias="lineaBaseNombre")
-    ahorro_total_kwh: float = Field(validation_alias="ahorroTotalKwh", serialization_alias="ahorroTotalKwh")
-    ahorro_porcentual: float = Field(validation_alias="ahorroPorcentual", serialization_alias="ahorroPorcentual")
-    es_mejora: bool = Field(validation_alias="esMejora", serialization_alias="esMejora")
+    ahorro_total_kwh: float | None = Field(
+        default=None, validation_alias="ahorroTotalKwh", serialization_alias="ahorroTotalKwh"
+    )
+    ahorro_porcentual: float | None = Field(
+        default=None, validation_alias="ahorroPorcentual", serialization_alias="ahorroPorcentual"
+    )
+    es_mejora: bool | None = Field(default=None, validation_alias="esMejora", serialization_alias="esMejora")
     detalle: str
     puntos_cusum: list[PuntoCusumDTO] = Field(
         default_factory=list, validation_alias="puntosCusum", serialization_alias="puntosCusum"
+    )
+    enpi_tipo: Literal["energia_por_unidad", "solo_energia", "sin_datos"] | None = Field(
+        default=None, validation_alias="enpiTipo", serialization_alias="enpiTipo"
+    )
+    enpi_valor: float | None = Field(default=None, validation_alias="enpiValor", serialization_alias="enpiValor")
+    enpi_unidad: str | None = Field(default=None, validation_alias="enpiUnidad", serialization_alias="enpiUnidad")
+    huecos: list[str] = Field(default_factory=list)
+    distribuidora: str | None = None
+    tarifa: str | None = None
+    detalle_tarifa: str | None = Field(
+        default=None, validation_alias="detalleTarifa", serialization_alias="detalleTarifa"
     )
 
     model_config = ConfigDict(
@@ -378,6 +393,13 @@ class CostoEstimadoResponseDTO(BaseModel):
         default=None,
         validation_alias="penalizacionEstimadaArs",
         serialization_alias="penalizacionEstimadaArs",
+    )
+    distribuidora: str | None = None
+    tarifa: str | None = None
+    detalle_tarifa: str | None = Field(
+        default=None,
+        validation_alias="detalleTarifa",
+        serialization_alias="detalleTarifa",
     )
 
     @field_validator("costo_energia_ars", "costo_potencia_ars", "penalizacion_estimada_ars", mode="after")

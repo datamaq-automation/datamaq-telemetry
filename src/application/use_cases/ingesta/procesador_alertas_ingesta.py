@@ -116,6 +116,7 @@ def _auto_resolver_alertas_fn(
     repo_telemetria: RepositorioTelemetriaPort,
     publicador: PublicadorEventosPort | None,
     logger: LoggerPort | None,
+    dispositivo: Dispositivo | None = None,
 ) -> None:
     alertas_abiertas = repo_telemetria.listar_alertas(
         dispositivo_id=dispositivo_id,
@@ -123,10 +124,15 @@ def _auto_resolver_alertas_fn(
     )
     for a in alertas_abiertas:
         if a.tipo_alerta in tipos_alerta:
-            a.marcar_resuelta(
-                recorded_at,
-                observaciones="Despeje automático: la variable normalizó su valor dentro del rango admisible.",
-            )
+            if a.tipo_alerta == "PÉRDIDA_COMUNICACIÓN":
+                from src.application.use_cases.monitorear_salud_dispositivos import MonitorearSaludDispositivosUseCase
+
+                MonitorearSaludDispositivosUseCase.marcar_y_notificar_recuperacion(a, recorded_at, dispositivo)
+            else:
+                a.marcar_resuelta(
+                    recorded_at,
+                    observaciones="Despeje automático: la variable normalizó su valor dentro del rango admisible.",
+                )
             repo_telemetria.guardar_alerta(a)
             ProcesadorAlertasIngesta._cooldown_notificaciones.resetear(dispositivo_id, a.tipo_alerta)
             if publicador:
@@ -494,6 +500,7 @@ class ProcesadorAlertasIngesta:
             repo_telemetria,
             publicador,
             logger,
+            dispositivo=dispositivo,
         )
 
     @classmethod

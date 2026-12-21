@@ -371,6 +371,15 @@ class NotificadorAlertasPort(ABC):
     ) -> bool:
         pass
 
+    def notificar_recuperacion(
+        self,
+        alerta: AlertaDispositivo,
+        dispositivo: Dispositivo,
+        destinatarios: list[str],
+    ) -> bool:
+        """Notifica que un dispositivo recuperó comunicación; por defecto delega en notificar_alerta_critica."""
+        return self.notificar_alerta_critica(alerta, dispositivo, destinatarios)
+
 
 class RepositorioAuditoriaCambiosTIPort(ABC):
     """Lectura de la auditoría de cambios de configuración de TI (TC/TI).

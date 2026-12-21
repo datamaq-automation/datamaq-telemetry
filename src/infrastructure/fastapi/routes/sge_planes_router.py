@@ -1,5 +1,6 @@
 """src/infrastructure/fastapi/routes/sge_planes_router.py — Endpoints PDCA de Planes de Acción SGE (#343)."""
 
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -20,10 +21,22 @@ from src.application.use_cases.gestionar_planes_accion_sge import (
     ListarPlanesAccionPorPlantaUseCase,
 )
 from src.domain.auth.rbac import POLITICA_ESCRITURA_SGE, evaluar_acceso
+from src.domain.automate.ports import RepositorioProduccionAutomatePort
 from src.domain.sge.ports import RepositorioPlanesAccionSgePort
-from src.domain.telemetria.ports import RepositorioOrganizacionesPort
-from src.infrastructure.fastapi.dependencies import get_usuario_actual
-from src.infrastructure.fastapi.dependencies_sge import get_planes_accion_sge_repository
+from src.domain.telemetria.ports import (
+    RepositorioDispositivosPort,
+    RepositorioOrganizacionesPort,
+    RepositorioTelemetriaPort,
+)
+from src.infrastructure.fastapi.dependencies import (
+    get_dispositivos_repository,
+    get_repositorio_telemetria,
+    get_usuario_actual,
+)
+from src.infrastructure.fastapi.dependencies_sge import (
+    get_planes_accion_sge_repository,
+    get_produccion_automate_repository,
+)
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.fastapi.routes.sge_router import get_organizaciones_repository
@@ -132,37 +145,38 @@ def obtener_reporte_ejecutivo_iso50001(
     planta_id: str,
     repo_planes: Annotated[RepositorioPlanesAccionSgePort, Depends(get_planes_accion_sge_repository)],
     repo_org: Annotated[RepositorioOrganizacionesPort, Depends(get_organizaciones_repository)],
+    repo_telemetria: Annotated[RepositorioTelemetriaPort, Depends(get_repositorio_telemetria)],
+    repo_dispositivos: Annotated[RepositorioDispositivosPort, Depends(get_dispositivos_repository)],
+    repo_produccion_automate: Annotated[RepositorioProduccionAutomatePort, Depends(get_produccion_automate_repository)],
     formato: Literal["json", "pdf"] = Query(default="json", description="Formato de exportación: json o pdf"),
-    unidades_producidas: float | None = Query(default=None, ge=0.0, description="Unidades producidas en el período"),
-    horas_periodo: float | None = Query(default=None, gt=0.0, description="Duración del período en horas"),
-    energia_real_kwh: float | None = Query(default=None, ge=0.0, description="Energía activa real consumida (kWh)"),
+    unidades_producidas: float | None = Query(
+        default=None, ge=0.0, description="Unidades producidas en el período (opcional; usa Automate si existe)"
+    ),
+    horas_periodo: float | None = Query(
+        default=None, gt=0.0, description="Duración del período en horas (opcional; derivado de desde/hasta)"
+    ),
+    energia_real_kwh: float | None = Query(
+        default=None, ge=0.0, description="Energía activa real consumida (kWh; opcional, usa telemetry_energy)"
+    ),
     linea_base_id: str | None = Query(default=None, description="Identificador de EnB congelada (opcional)"),
+    desde: datetime | None = Query(default=None, description="Inicio de ventana ISO 8601 (UTC)"),
+    hasta: datetime | None = Query(default=None, description="Fin de ventana ISO 8601 (UTC)"),
 ) -> ReporteEjecutivoIso50001DTO | Response:
-    faltantes = [
-        nombre
-        for nombre, valor in (
-            ("unidades_producidas", unidades_producidas),
-            ("horas_periodo", horas_periodo),
-            ("energia_real_kwh", energia_real_kwh),
-        )
-        if valor is None
-    ]
-    if faltantes:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                "Faltan parámetros obligatorios para generar el reporte ISO 50001 / CUSUM: "
-                + ", ".join(faltantes)
-                + "."
-            ),
-        )
     try:
-        reporte = GenerarReporteEjecutivoIso50001UseCase(repo_org, repo_planes).ejecutar(
+        reporte = GenerarReporteEjecutivoIso50001UseCase(
+            repo_org,
+            repo_planes,
+            repo_telemetria=repo_telemetria,
+            repo_dispositivos=repo_dispositivos,
+            repo_produccion_automate=repo_produccion_automate,
+        ).ejecutar(
             planta_id=planta_id,
             unidades_producidas=unidades_producidas,
             horas_periodo=horas_periodo,
             energia_real_kwh=energia_real_kwh,
             linea_base_id=linea_base_id,
+            desde=desde,
+            hasta=hasta,
         )
         if formato == "pdf":
             pdf_bytes = generar_pdf_reporte_iso50001(reporte)
