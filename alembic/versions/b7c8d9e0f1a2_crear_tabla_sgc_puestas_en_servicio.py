@@ -18,6 +18,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    if sa.inspect(op.get_bind()).has_table("sgc_puestas_en_servicio"):
+        return
     op.create_table(
         "sgc_puestas_en_servicio",
         sa.Column("id", sa.String(length=36), nullable=False),
