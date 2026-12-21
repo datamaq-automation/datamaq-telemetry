@@ -34,6 +34,8 @@ class DatosPeriodoIso:
     horas_periodo: float
     huecos: list[str] = field(default_factory=list)
     serie_diaria: list[tuple[str, float]] = field(default_factory=list)
+    produccion_diaria: dict[str, float] = field(default_factory=dict)
+    horas_por_dia: dict[str, float] = field(default_factory=dict)
 
 
 def resolver_contexto_tarifario(
@@ -121,12 +123,43 @@ def _obtener_lecturas_con_margen(
     return resultado
 
 
+def _horas_dia_en_ventana(dia: date, inicio: datetime, fin: datetime) -> float:
+    dia_inicio = max(inicio, datetime(dia.year, dia.month, dia.day, tzinfo=timezone.utc))
+    dia_fin = min(fin, datetime(dia.year, dia.month, dia.day, tzinfo=timezone.utc) + timedelta(days=1))
+    return max(0.0, (dia_fin - dia_inicio).total_seconds() / 3600.0)
+
+
+def _serie_diaria_energia(
+    ultima_por_dia_por_medidor: list[dict[date, float]],
+    inicio: datetime,
+    fin: datetime,
+) -> tuple[list[tuple[str, float]], dict[str, float], list[str]]:
+    total_dias = min(MAX_DIAS_HUECOS, max(1, (fin.date() - inicio.date()).days + 1))
+    serie_diaria: list[tuple[str, float]] = []
+    horas_por_dia: dict[str, float] = {}
+    huecos: list[str] = []
+    for offset in range(total_dias):
+        dia = inicio.date() + timedelta(days=offset)
+        dia_anterior = dia - timedelta(days=1)
+        dia_iso = dia.isoformat()
+        horas_por_dia[dia_iso] = _horas_dia_en_ventana(dia, inicio, fin)
+        if not all(dia in d and dia_anterior in d for d in ultima_por_dia_por_medidor):
+            huecos.append(f"Sin lecturas en ambos bordes en telemetry_energy para el día {dia_iso}.")
+            continue
+        if any(d[dia] < d[dia_anterior] for d in ultima_por_dia_por_medidor):
+            huecos.append(f"Contador reiniciado o reemplazado en telemetry_energy para el día {dia_iso}.")
+            continue
+        delta_dia = sum(d[dia] - d[dia_anterior] for d in ultima_por_dia_por_medidor)
+        serie_diaria.append((dia_iso, round(delta_dia, 3)))
+    return serie_diaria, horas_por_dia, huecos
+
+
 def _recolectar_energia_frontera(
     repo_telemetria: RepositorioTelemetriaPort,
     medidores_frontera: list[str],
     inicio: datetime,
     fin: datetime,
-) -> tuple[float | None, list[tuple[str, float]], list[str]]:
+) -> tuple[float | None, list[tuple[str, float]], dict[str, float], list[str]]:
     """Calcula energía total por puntas y serie diaria estricta (solo días con ambos bordes)."""
     desde_consulta = inicio - timedelta(days=DIAS_MARGEN_PUNTA_INICIAL)
     huecos: list[str] = []
@@ -147,8 +180,14 @@ def _recolectar_energia_frontera(
                 f"Falta lectura de punta ({'inicial' if inicio_lectura is None else 'final'}) "
                 f"en telemetry_energy para el medidor de frontera '{dev_id}'."
             )
+        elif fin_lectura[1] < inicio_lectura[1]:
+            puntas_completas = False
+            huecos.append(
+                f"Contador reiniciado o reemplazado en telemetry_energy para el medidor '{dev_id}' "
+                f"(fin={fin_lectura[1]} < inicio={inicio_lectura[1]})."
+            )
         else:
-            total_energia += max(0.0, fin_lectura[1] - inicio_lectura[1])
+            total_energia += fin_lectura[1] - inicio_lectura[1]
 
         por_dia: dict[date, float] = {}
         for ts, v in lecturas:
@@ -156,19 +195,10 @@ def _recolectar_energia_frontera(
                 por_dia[ts.date()] = v
         ultima_por_dia_por_medidor.append(por_dia)
 
-    total_dias = min(MAX_DIAS_HUECOS, max(1, (fin.date() - inicio.date()).days + 1))
-    serie_diaria: list[tuple[str, float]] = []
-    for offset in range(total_dias):
-        dia = inicio.date() + timedelta(days=offset)
-        dia_anterior = dia - timedelta(days=1)
-        if all(dia in d and dia_anterior in d for d in ultima_por_dia_por_medidor):
-            delta_dia = sum(max(0.0, d[dia] - d[dia_anterior]) for d in ultima_por_dia_por_medidor)
-            serie_diaria.append((dia.isoformat(), round(delta_dia, 3)))
-        else:
-            huecos.append(f"Sin lecturas en ambos bordes en telemetry_energy para el día {dia.isoformat()}.")
-
+    serie_diaria, horas_por_dia, huecos_dias = _serie_diaria_energia(ultima_por_dia_por_medidor, inicio, fin)
+    huecos.extend(huecos_dias)
     energia_final = round(total_energia, 3) if puntas_completas else None
-    return energia_final, serie_diaria, huecos
+    return energia_final, serie_diaria, horas_por_dia, huecos
 
 
 def _unidades_automate_en_ventana(
@@ -176,29 +206,53 @@ def _unidades_automate_en_ventana(
     dispositivos_ids: list[str],
     desde: datetime,
     hasta: datetime,
-) -> float | None:
+) -> tuple[float | None, dict[str, float], list[str]]:
     if repo_produccion_automate is None or not dispositivos_ids:
-        return None
+        return None, {}, []
+    desde_consulta = desde - timedelta(days=DIAS_MARGEN_PUNTA_INICIAL)
     total = 0.0
-    encontradas = False
+    canales_activos = 0
+    canales_validos = 0
+    huecos: list[str] = []
+    por_dia_canales: list[dict[date, int]] = []
+
     for dev_id in dispositivos_ids:
-        lecturas = list(repo_produccion_automate.listar_por_ventana(dev_id, desde, hasta))
+        lecturas = list(repo_produccion_automate.listar_por_ventana(dev_id, desde_consulta, hasta))
         if not lecturas:
             continue
-        encontradas = True
-        por_canal: dict[int, list[int]] = defaultdict(list)
+        por_canal: dict[int, list[tuple[datetime, int]]] = defaultdict(list)
         for lec in sorted(lecturas, key=lambda x: x.t_utc):
-            por_canal[lec.canal].append(lec.acumulado)
-        for acumulados in por_canal.values():
-            if len(acumulados) == 1:
-                total += max(0, acumulados[0])
-            else:
-                for i in range(1, len(acumulados)):
-                    if acumulados[i] >= acumulados[i - 1]:
-                        total += acumulados[i] - acumulados[i - 1]
-    if not encontradas or total <= 0.0:
-        return None
-    return float(total)
+            por_canal[lec.canal].append((lec.t_utc, lec.acumulado))
+        for canal, serie in por_canal.items():
+            canales_activos += 1
+            antes = [(ts, a) for ts, a in serie if ts < desde]
+            en_ventana = [(ts, a) for ts, a in serie if desde <= ts <= hasta]
+            inicio_lec = antes[-1] if antes else None
+            fin_lec = en_ventana[-1] if en_ventana else None
+            if inicio_lec is None or fin_lec is None:
+                huecos.append(f"Falta lectura de punta en Automate para '{dev_id}' canal {canal}.")
+                continue
+            if fin_lec[1] < inicio_lec[1]:
+                huecos.append(
+                    f"Contador reiniciado o reemplazado en Automate para '{dev_id}' canal {canal} "
+                    f"(fin={fin_lec[1]} < inicio={inicio_lec[1]})."
+                )
+                continue
+            canales_validos += 1
+            total += fin_lec[1] - inicio_lec[1]
+            por_dia_canales.append({ts.date(): a for ts, a in serie if ts <= hasta})
+
+    if canales_activos == 0 or canales_validos != canales_activos:
+        return None, {}, huecos
+
+    prod_diaria: dict[str, float] = {}
+    total_dias = min(MAX_DIAS_HUECOS, max(1, (hasta.date() - desde.date()).days + 1))
+    for offset in range(total_dias):
+        dia = desde.date() + timedelta(days=offset)
+        dia_ant = dia - timedelta(days=1)
+        if all(dia in c and dia_ant in c and c[dia] >= c[dia_ant] for c in por_dia_canales):
+            prod_diaria[dia.isoformat()] = float(sum(c[dia] - c[dia_ant] for c in por_dia_canales))
+    return float(total), prod_diaria, huecos
 
 
 def recolectar_datos_periodo_iso(
@@ -242,7 +296,7 @@ def recolectar_datos_periodo_iso(
             energia_real_kwh=None, unidades_producidas=unidades_producidas, horas_periodo=horas_eff, huecos=huecos
         )
 
-    energia_total, serie_diaria, huecos_energia = _recolectar_energia_frontera(
+    energia_total, serie_diaria, horas_por_dia, huecos_energia = _recolectar_energia_frontera(
         repo_telemetria, medidores_frontera, inicio, fin
     )
     huecos.extend(huecos_energia)
@@ -252,13 +306,16 @@ def recolectar_datos_periodo_iso(
         if repo_dispositivos is not None
         else medidores_frontera
     ) or medidores_frontera
-    unidades_eff = (
-        unidades_producidas
-        if unidades_producidas is not None
-        else _unidades_automate_en_ventana(repo_produccion_automate, dispositivos_automate, inicio, fin)
-    )
-    if unidades_eff is None:
-        huecos.append("Sin registros de producción en Automate para el período.")
+    if unidades_producidas is not None:
+        unidades_eff: float | None = unidades_producidas
+        prod_diaria: dict[str, float] = {}
+    else:
+        unidades_eff, prod_diaria, huecos_automate = _unidades_automate_en_ventana(
+            repo_produccion_automate, dispositivos_automate, inicio, fin
+        )
+        huecos.extend(huecos_automate)
+        if unidades_eff is None and not huecos_automate:
+            huecos.append("Sin registros de producción en Automate para el período.")
 
     return DatosPeriodoIso(
         energia_real_kwh=energia_total,
@@ -266,4 +323,6 @@ def recolectar_datos_periodo_iso(
         horas_periodo=horas_eff,
         huecos=huecos,
         serie_diaria=serie_diaria,
+        produccion_diaria=prod_diaria,
+        horas_por_dia=horas_por_dia,
     )
