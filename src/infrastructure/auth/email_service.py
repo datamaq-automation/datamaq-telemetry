@@ -198,6 +198,36 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         msg = _construir_mensaje_alerta_critica(alerta, dispositivo, destinatarios, self.from_email)
         return self._enviar_smtp(msg, "email_alerta_critica", ", ".join(destinatarios))
 
+    def notificar_recuperacion(
+        self,
+        alerta: AlertaDispositivo,
+        dispositivo: Dispositivo,
+        destinatarios: list[str],
+    ) -> bool:
+        if not destinatarios:
+            return False
+        if self.app_env == "test":
+            logger.info(
+                "email_recuperacion_simulado_test",
+                dispositivo=dispositivo.id,
+                tipo_alerta=alerta.tipo_alerta,
+                destinatarios=[_enmascarar_direcciones(d) for d in destinatarios],
+            )
+            return True
+
+        msg = EmailMessage()
+        msg["Subject"] = f"[RESUELTA] Medidor volvió a transmitir — {dispositivo.nombre}"
+        msg["From"] = formataddr(("Datamaq Telemetry Alerting", self.from_email))
+        msg["To"] = ", ".join(destinatarios)
+        msg["Date"] = formatdate(localtime=True)
+        msg["Message-ID"] = make_msgid(domain="datamaq.com.ar")
+        msg.set_content(
+            f"Dispositivo: {dispositivo.nombre}\n"
+            f"Estado: comunicación restablecida\n"
+            f"Detalle: {alerta.observaciones or alerta.mensaje}\n"
+        )
+        return self._enviar_smtp(msg, "email_alerta_recuperacion", ", ".join(destinatarios))
+
 
 def _construir_mensaje_alerta_critica(
     alerta: AlertaDispositivo,

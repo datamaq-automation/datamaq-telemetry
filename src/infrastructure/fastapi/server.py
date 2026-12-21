@@ -26,7 +26,10 @@ from src.infrastructure.fastapi.dependencies import (
 from src.infrastructure.fastapi.planta_ownership import resolver_plantas_permitidas_ws
 from src.infrastructure.fastapi.renovacion_tiempo_real import marca_renovacion
 from src.infrastructure.fastapi.vigencia_sesion import sesion_ws_vigente
-from src.infrastructure.fastapi.vigilancia_conectividad import loop_vigilancia_conectividad
+from src.infrastructure.fastapi.vigilancia_conectividad import (
+    configurar_notificador_offline,
+    loop_vigilancia_conectividad,
+)
 from src.infrastructure.fastapi.ws_live import (
     WS_CLOSE_TOKEN_INVALIDO as _WS_CLOSE_TOKEN_INVALIDO,
 )
@@ -224,6 +227,7 @@ async def lifespan(app: FastAPI):
     # Iniciar heartbeat para Cloudflare / proxies
     heartbeat_task = asyncio.create_task(_ws_heartbeat_loop(app))
     campanas_task = asyncio.create_task(_loop_campanas_activas())
+    configurar_notificador_offline(get_settings())
     conectividad_task = asyncio.create_task(loop_vigilancia_conectividad())
 
     alarma_tuya = iniciar_alarma_tuya(get_settings())

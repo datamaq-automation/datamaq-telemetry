@@ -66,6 +66,10 @@ def _configurar_notificador_alertas(
     dests = [d.strip() for d in settings.ALERTAS_EMAIL_DESTINATARIOS.split(",") if d.strip()]
     ProcesadorAlertasIngesta.configurar_notificador(notificador, dests)
 
+    from src.infrastructure.fastapi.vigilancia_conectividad import configurar_notificador_offline
+
+    configurar_notificador_offline(settings, notificadores_factory=factory)
+
 
 def _configurar_energia_desde_potencia(session_factory) -> None:
     """Opt-in de #93: ancla de energía desde la base (una sesión corta por consulta) y medidores declarados en el YAML.
