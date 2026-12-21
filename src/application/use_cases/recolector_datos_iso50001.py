@@ -13,9 +13,11 @@ from src.domain.telemetria.ports import (
     RepositorioOrganizacionesPort,
     RepositorioTelemetriaPort,
 )
+from src.domain.telemetria.servicios.arbol_unifilar import ArbolUnifilarService
 
 DIAS_VENTANA_DEFECTO = 30
 MAX_DIAS_HUECOS = 90
+DIAS_MARGEN_PUNTA_INICIAL = 7
 
 
 @dataclass(frozen=True)
@@ -85,37 +87,88 @@ def _extraer_kwh_acumulado(item: object) -> float | None:
     return None
 
 
-def _consumo_energia_por_dia(
+def _resolver_medidores_frontera(repo_org: RepositorioOrganizacionesPort, planta_id: str) -> list[str]:
+    nodos = repo_org.obtener_nodos_unifilar(planta_id)
+    if not nodos:
+        return []
+    arbol = ArbolUnifilarService.desde(nodos)
+    raices = [n for n in nodos if n.parent_id is None]
+    medidores: list[str] = []
+    for raiz in raices:
+        for dev_id in arbol.medidores_frontera(raiz.id):
+            if dev_id not in medidores:
+                medidores.append(dev_id)
+    return medidores
+
+
+def _obtener_lecturas_con_margen(
     repo_telemetria: RepositorioTelemetriaPort,
-    dispositivos_ids: list[str],
-    desde: datetime,
-    hasta: datetime,
-) -> dict[date, float]:
-    por_dia: dict[date, float] = defaultdict(float)
-    for dev_id in dispositivos_ids:
-        lecturas = repo_telemetria.listar_ultimos_acumulados_por_periodo(
-            dev_id,
-            desde=desde,
-            granularidad="day",
-        )
-        if not lecturas:
-            lecturas = repo_telemetria.listar_energias(dev_id, limite=5000, desde=desde)
-        filtradas = sorted(
-            (x for x in lecturas if desde <= x.registrado_en <= hasta),
-            key=lambda x: x.registrado_en,
-        )
-        valores = [(x.registrado_en.date(), _extraer_kwh_acumulado(x)) for x in filtradas]
-        validos = [(d, v) for d, v in valores if v is not None]
-        for i, (dia, valor) in enumerate(validos):
-            if i == 0:
-                if len(validos) == 1:
-                    por_dia[dia] += valor
-                else:
-                    por_dia.setdefault(dia, 0.0)
-            else:
-                delta = max(0.0, valor - validos[i - 1][1])
-                por_dia[dia] += delta
-    return dict(por_dia)
+    dev_id: str,
+    desde_consulta: datetime,
+) -> list[tuple[datetime, float]]:
+    lecturas = repo_telemetria.listar_ultimos_acumulados_por_periodo(
+        dev_id,
+        desde=desde_consulta,
+        granularidad="day",
+    )
+    if not lecturas:
+        lecturas = repo_telemetria.listar_energias(dev_id, limite=5000, desde=desde_consulta)
+    resultado: list[tuple[datetime, float]] = []
+    for item in sorted(lecturas, key=lambda x: x.registrado_en):
+        kwh = _extraer_kwh_acumulado(item)
+        if kwh is not None:
+            resultado.append((item.registrado_en, kwh))
+    return resultado
+
+
+def _recolectar_energia_frontera(
+    repo_telemetria: RepositorioTelemetriaPort,
+    medidores_frontera: list[str],
+    inicio: datetime,
+    fin: datetime,
+) -> tuple[float | None, list[tuple[str, float]], list[str]]:
+    """Calcula energía total por puntas y serie diaria estricta (solo días con ambos bordes)."""
+    desde_consulta = inicio - timedelta(days=DIAS_MARGEN_PUNTA_INICIAL)
+    huecos: list[str] = []
+    total_energia = 0.0
+    puntas_completas = True
+    ultima_por_dia_por_medidor: list[dict[date, float]] = []
+
+    for dev_id in medidores_frontera:
+        lecturas = _obtener_lecturas_con_margen(repo_telemetria, dev_id, desde_consulta)
+        antes = [(ts, v) for ts, v in lecturas if ts < inicio]
+        en_ventana = [(ts, v) for ts, v in lecturas if inicio <= ts <= fin]
+        inicio_lectura = antes[-1] if antes else None
+        fin_lectura = en_ventana[-1] if en_ventana and en_ventana[-1][0].date() == fin.date() else None
+
+        if inicio_lectura is None or fin_lectura is None:
+            puntas_completas = False
+            huecos.append(
+                f"Falta lectura de punta ({'inicial' if inicio_lectura is None else 'final'}) "
+                f"en telemetry_energy para el medidor de frontera '{dev_id}'."
+            )
+        else:
+            total_energia += max(0.0, fin_lectura[1] - inicio_lectura[1])
+
+        por_dia: dict[date, float] = {}
+        for ts, v in lecturas:
+            if ts <= fin:
+                por_dia[ts.date()] = v
+        ultima_por_dia_por_medidor.append(por_dia)
+
+    total_dias = min(MAX_DIAS_HUECOS, max(1, (fin.date() - inicio.date()).days + 1))
+    serie_diaria: list[tuple[str, float]] = []
+    for offset in range(total_dias):
+        dia = inicio.date() + timedelta(days=offset)
+        dia_anterior = dia - timedelta(days=1)
+        if all(dia in d and dia_anterior in d for d in ultima_por_dia_por_medidor):
+            delta_dia = sum(max(0.0, d[dia] - d[dia_anterior]) for d in ultima_por_dia_por_medidor)
+            serie_diaria.append((dia.isoformat(), round(delta_dia, 3)))
+        else:
+            huecos.append(f"Sin lecturas en ambos bordes en telemetry_energy para el día {dia.isoformat()}.")
+
+    energia_final = round(total_energia, 3) if puntas_completas else None
+    return energia_final, serie_diaria, huecos
 
 
 def _unidades_automate_en_ventana(
@@ -176,38 +229,36 @@ def recolectar_datos_periodo_iso(
         )
 
     huecos: list[str] = []
-    if repo_telemetria is None or repo_dispositivos is None:
-        huecos.append("Sin repositorio de telemetría/dispositivos para consultar telemetry_energy.")
+    if repo_telemetria is None:
+        huecos.append("Sin repositorio de telemetría para consultar telemetry_energy.")
         return DatosPeriodoIso(
             energia_real_kwh=None, unidades_producidas=unidades_producidas, horas_periodo=horas_eff, huecos=huecos
         )
 
-    dispositivos = repo_dispositivos.listar(planta_id=planta_id)
-    dispositivos_ids = [d.id for d in dispositivos]
-    if not dispositivos_ids:
-        huecos.append(f"La planta '{planta_id}' no tiene dispositivos registrados para leer telemetry_energy.")
+    medidores_frontera = _resolver_medidores_frontera(repo_org, planta_id)
+    if not medidores_frontera:
+        huecos.append(f"La planta '{planta_id}' no tiene medidor de frontera definido en su unifilar.")
         return DatosPeriodoIso(
             energia_real_kwh=None, unidades_producidas=unidades_producidas, horas_periodo=horas_eff, huecos=huecos
         )
 
-    por_dia = _consumo_energia_por_dia(repo_telemetria, dispositivos_ids, inicio, fin)
-    total_dias = min(MAX_DIAS_HUECOS, max(1, (fin.date() - inicio.date()).days + 1))
-    serie_diaria: list[tuple[str, float]] = []
-    for offset in range(total_dias):
-        dia = inicio.date() + timedelta(days=offset)
-        if dia in por_dia:
-            serie_diaria.append((dia.isoformat(), round(por_dia[dia], 3)))
-        else:
-            huecos.append(f"Sin lecturas en telemetry_energy para el período {dia.isoformat()}.")
+    energia_total, serie_diaria, huecos_energia = _recolectar_energia_frontera(
+        repo_telemetria, medidores_frontera, inicio, fin
+    )
+    huecos.extend(huecos_energia)
 
-    energia_total = round(sum(v for _, v in serie_diaria), 3) if serie_diaria else None
+    dispositivos_automate = (
+        [d.id for d in repo_dispositivos.listar(planta_id=planta_id)]
+        if repo_dispositivos is not None
+        else medidores_frontera
+    ) or medidores_frontera
     unidades_eff = (
         unidades_producidas
         if unidades_producidas is not None
-        else _unidades_automate_en_ventana(repo_produccion_automate, dispositivos_ids, inicio, fin)
+        else _unidades_automate_en_ventana(repo_produccion_automate, dispositivos_automate, inicio, fin)
     )
     if unidades_eff is None:
-        huecos.append("Sin registros de producción en Automate para el período; EnPI calculado solo sobre energía.")
+        huecos.append("Sin registros de producción en Automate para el período.")
 
     return DatosPeriodoIso(
         energia_real_kwh=energia_total,

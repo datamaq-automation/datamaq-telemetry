@@ -71,14 +71,19 @@ class ConsultarAhorrosCusumUseCase:
         )
         enpi_tipo, enpi_valor, enpi_unidad = calcular_enpi(datos.energia_real_kwh, datos.unidades_producidas)
 
-        if datos.energia_real_kwh is None:
+        if datos.energia_real_kwh is None or (enb.sec_referencia > 0.0 and datos.unidades_producidas is None):
+            motivo = (
+                "Sin datos reales en telemetry_energy para el período; se reportan los huecos sin calcular ahorros."
+                if datos.energia_real_kwh is None
+                else "La EnB depende de producción (SEC > 0) y no hay datos de producción en Automate; no se calcula ahorro."
+            )
             return self._respuesta_sin_datos(
-                planta_id, enb, enpi_tipo, enpi_valor, enpi_unidad, datos.huecos, ctx_tarifa
+                planta_id, enb, enpi_tipo, enpi_valor, enpi_unidad, datos.huecos, ctx_tarifa, motivo
             )
 
         resultado = CalculadorAhorrosIsoService.evaluar_periodo(
             linea_base=enb,
-            unidades_producidas=datos.unidades_producidas if datos.unidades_producidas is not None else 0.0,
+            unidades_producidas=datos.unidades_producidas or 0.0,
             horas_periodo=datos.horas_periodo,
             energia_real_kwh=datos.energia_real_kwh,
         )
@@ -141,15 +146,16 @@ class ConsultarAhorrosCusumUseCase:
         enpi_unidad: str | None,
         huecos: list[str],
         ctx_tarifa: ContextoTarifario,
+        detalle: str,
     ) -> AhorrosCusumResponseDTO:
         return AhorrosCusumResponseDTO(
             planta_id=planta_id,
             linea_base_id=enb.id,
             linea_base_nombre=enb.nombre,
-            ahorro_total_kwh=0.0,
-            ahorro_porcentual=0.0,
-            es_mejora=False,
-            detalle="Sin datos reales en telemetry_energy para el período; se reportan los huecos sin completar valores.",
+            ahorro_total_kwh=None,
+            ahorro_porcentual=None,
+            es_mejora=None,
+            detalle=detalle,
             puntos_cusum=[],
             enpi_tipo=enpi_tipo,
             enpi_valor=enpi_valor,
