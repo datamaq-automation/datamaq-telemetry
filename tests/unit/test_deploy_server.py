@@ -328,7 +328,7 @@ def test_con_token_hace_fetch_a_origin_main_y_merge(deploy):
     r = deploy.correr(GITHUB_TOKEN="tok", GITHUB_REPOSITORY="org/repo")
 
     assert r.returncode == 0, r.stdout + r.stderr
-    assert any("fetch https://github.com/org/repo.git +main:refs/remotes/origin/main" in c for c in deploy.llamadas)
+    assert any("fetch https://github.com/org/repo.git main:refs/remotes/origin/main" in c for c in deploy.llamadas)
     assert "git merge --ff-only origin/main" in deploy.llamadas
 
 

@@ -297,3 +297,20 @@ def test_docs_deploy_existe_y_sin_referencias_a_docs_cd():
         assert "docs/CD.md" not in contenido, (
             f"{script_path.name} contiene referencia a docs/CD.md inexistente. Usar docs/deploy.md (#405)."
         )
+
+
+def test_deploy_server_main_sin_fetch_forzado_ni_reset_hard():
+    """En producción (main), deploy-server.sh debe usar fetch sin '+' y merge --ff-only estricto."""
+    script = (RAIZ / "scripts" / "deploy-server.sh").read_text(encoding="utf-8")
+    match = re.search(
+        r'if \[ "\$DEPLOY_BRANCH" = "main" \]; then\n(?P<bloque_main>.*?)\n\s*else\b',
+        script,
+        re.DOTALL,
+    )
+    assert match is not None, "deploy-server.sh debe separar el bloque estricto de main del de staging (develop)"
+    bloque_main = match.group("bloque_main")
+    assert "+$DEPLOY_BRANCH" not in bloque_main and "+main" not in bloque_main, (
+        "El bloque de main no debe usar '+' en fetch"
+    )
+    assert "reset --hard" not in bloque_main, "El bloque de main no debe usar reset --hard"
+    assert 'merge --ff-only "origin/$DEPLOY_BRANCH"' in bloque_main
