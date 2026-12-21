@@ -5,8 +5,12 @@ from io import BytesIO
 from types import SimpleNamespace
 
 import pdfplumber
+import pytest
 
-from src.application.use_cases.consultar_ahorros_cusum import ConsultarAhorrosCusumUseCase
+from src.application.use_cases.consultar_ahorros_cusum import (
+    ConsultarAhorrosCusumUseCase,
+    LineaBaseInvalidaError,
+)
 from src.application.use_cases.consultar_costo_estimado import ConsultarCostoEstimadoUseCase
 from src.application.use_cases.generar_reporte_ejecutivo_sge import GenerarReporteEjecutivoIso50001UseCase
 from src.domain.sge.entities import FacturaDistribuidora
@@ -23,8 +27,17 @@ def _lectura_energia(dt: datetime, kwh: float) -> SimpleNamespace:
 
 
 class _FakeOrgRepo:
-    def __init__(self, *, nodos: list[SimpleNamespace] | None = None, sec_referencia: float = 2.0) -> None:
+    def __init__(
+        self,
+        *,
+        nodos: list[SimpleNamespace] | None = None,
+        sec_referencia: float | None = 2.0,
+        potencia_base_kw: float | None = 5.0,
+        con_fechas_enb: bool = True,
+    ) -> None:
         self._sec_referencia = sec_referencia
+        self._potencia_base_kw = potencia_base_kw
+        self._con_fechas_enb = con_fechas_enb
         self._nodos = (
             [
                 SimpleNamespace(
@@ -46,20 +59,22 @@ class _FakeOrgRepo:
         return SimpleNamespace(id=planta_id, nombre="Planta Fake", organizacion_id="org-fake")
 
     def obtener_lineas_base_planta(self, planta_id: str):
-        return [
-            {
-                "id": "enb-fake-1",
-                "nombre": "EnB Base 2025",
-                "nodoId": "nodo-acometida-1",
-                "nodoNombre": "Acometida Principal",
-                "sec_referencia_kwh_unidad": self._sec_referencia,
-                "potencia_base_kw": 5.0,
-                "periodoReferenciaDesde": "2025-01-01T00:00:00Z",
-                "periodoReferenciaHasta": "2025-12-31T23:59:59Z",
-                "congeladaEn": "2026-01-01T00:00:00Z",
-                "activa": True,
-            }
-        ]
+        enb: dict[str, object] = {
+            "id": "enb-fake-1",
+            "nombre": "EnB Base 2025",
+            "nodoId": "nodo-acometida-1",
+            "nodoNombre": "Acometida Principal",
+            "activa": True,
+        }
+        if self._sec_referencia is not None:
+            enb["sec_referencia_kwh_unidad"] = self._sec_referencia
+        if self._potencia_base_kw is not None:
+            enb["potencia_base_kw"] = self._potencia_base_kw
+        if self._con_fechas_enb:
+            enb["periodo_referencia_desde"] = "2025-01-01T00:00:00Z"
+            enb["periodo_referencia_hasta"] = "2025-12-31T23:59:59Z"
+            enb["congelada_en"] = "2026-01-01T00:00:00Z"
+        return [enb]
 
     def obtener_facturas_planta(self, planta_id: str):
         return [
@@ -209,8 +224,10 @@ def test_caso_3_unifilar_jerarquico_usa_solo_medidor_frontera_sin_doble_conteo()
     automate = _FakeAutomateRepo(
         {
             "dev-frontera": [
-                SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 1, 8, 0, tzinfo=timezone.utc), acumulado=100),
-                SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 3, 18, 0, tzinfo=timezone.utc), acumulado=400),
+                SimpleNamespace(canal=1, t_utc=datetime(2026, 2, 28, 23, 0, tzinfo=timezone.utc), acumulado=100),
+                SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 1, 23, 0, tzinfo=timezone.utc), acumulado=200),
+                SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 2, 23, 0, tzinfo=timezone.utc), acumulado=300),
+                SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 3, 23, 0, tzinfo=timezone.utc), acumulado=400),
             ]
         }
     )
@@ -324,12 +341,13 @@ def test_caso_6_delta_multidia_no_se_carga_a_un_solo_dia_todos_son_hueco():
     )
     automate = _FakeAutomateRepo(
         [
-            SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 1, 8, 0, tzinfo=timezone.utc), acumulado=100),
-            SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 4, 18, 0, tzinfo=timezone.utc), acumulado=500),
+            SimpleNamespace(canal=1, t_utc=datetime(2026, 2, 28, 23, 0, tzinfo=timezone.utc), acumulado=100),
+            SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 1, 23, 0, tzinfo=timezone.utc), acumulado=250),
+            SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 4, 23, 0, tzinfo=timezone.utc), acumulado=500),
         ]
     )
     uc = ConsultarAhorrosCusumUseCase(
-        repo_organizaciones=_FakeOrgRepo(),
+        repo_organizaciones=_FakeOrgRepo(sec_referencia=0.0, potencia_base_kw=10.0),
         repo_telemetria=telemetria,
         repo_dispositivos=_FakeDispositivosRepo(),
         repo_produccion_automate=automate,
@@ -341,6 +359,144 @@ def test_caso_6_delta_multidia_no_se_carga_a_un_solo_dia_todos_son_hueco():
     assert any("2026-03-02" in h for h in res.huecos)
     assert any("2026-03-03" in h for h in res.huecos)
     assert any("2026-03-04" in h for h in res.huecos)
+
+
+def test_punto_1_automate_puntas_una_lectura_o_reinicio_es_hueco():
+    desde = datetime(2026, 3, 1, 0, 0, tzinfo=timezone.utc)
+    hasta = datetime(2026, 3, 1, 23, 59, tzinfo=timezone.utc)
+    telemetria = _FakeTelemetriaRepo(
+        {
+            "dev-frontera": [
+                _lectura_energia(datetime(2026, 2, 28, 23, 0, tzinfo=timezone.utc), 1000.0),
+                _lectura_energia(datetime(2026, 3, 1, 23, 0, tzinfo=timezone.utc), 1200.0),
+            ]
+        }
+    )
+
+    # Una sola lectura en ventana -> hueco, nunca producción
+    uc_una = ConsultarAhorrosCusumUseCase(
+        repo_organizaciones=_FakeOrgRepo(),
+        repo_telemetria=telemetria,
+        repo_dispositivos=_FakeDispositivosRepo(),
+        repo_produccion_automate=_FakeAutomateRepo(
+            [SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 1, 12, 0, tzinfo=timezone.utc), acumulado=500)]
+        ),
+    )
+    res_una = uc_una.ejecutar(planta_id="planta-1", desde=desde, hasta=hasta)
+    assert res_una.enpi_tipo == "solo_energia"
+    assert res_una.ahorro_total_kwh is None
+    assert res_una.es_mejora is None
+    assert any("automate" in h.lower() for h in res_una.huecos)
+
+    # Contador reiniciado (fin < inicio) -> hueco, nunca producción
+    uc_reinicio = ConsultarAhorrosCusumUseCase(
+        repo_organizaciones=_FakeOrgRepo(),
+        repo_telemetria=telemetria,
+        repo_dispositivos=_FakeDispositivosRepo(),
+        repo_produccion_automate=_FakeAutomateRepo(
+            [
+                SimpleNamespace(canal=1, t_utc=datetime(2026, 2, 28, 23, 0, tzinfo=timezone.utc), acumulado=500),
+                SimpleNamespace(canal=1, t_utc=datetime(2026, 3, 1, 23, 0, tzinfo=timezone.utc), acumulado=100),
+            ]
+        ),
+    )
+    res_reinicio = uc_reinicio.ejecutar(planta_id="planta-1", desde=desde, hasta=hasta)
+    assert res_reinicio.enpi_tipo == "solo_energia"
+    assert res_reinicio.ahorro_total_kwh is None
+    assert any("reiniciado" in h.lower() for h in res_reinicio.huecos)
+
+
+def test_punto_2_enb_invalida_sin_defaults_informa_hueco_y_no_calcula_ahorro():
+    desde = datetime(2026, 3, 1, 0, 0, tzinfo=timezone.utc)
+    hasta = datetime(2026, 3, 1, 23, 59, tzinfo=timezone.utc)
+    telemetria = _FakeTelemetriaRepo(
+        {
+            "dev-frontera": [
+                _lectura_energia(datetime(2026, 2, 28, 23, 0, tzinfo=timezone.utc), 1000.0),
+                _lectura_energia(datetime(2026, 3, 1, 23, 0, tzinfo=timezone.utc), 1200.0),
+            ]
+        }
+    )
+    uc_sin_fechas = ConsultarAhorrosCusumUseCase(
+        repo_organizaciones=_FakeOrgRepo(con_fechas_enb=False),
+        repo_telemetria=telemetria,
+        repo_dispositivos=_FakeDispositivosRepo(),
+        repo_produccion_automate=_FakeAutomateRepo([]),
+    )
+    with pytest.raises(LineaBaseInvalidaError):
+        uc_sin_fechas._resolver_enb("planta-1", None)
+
+    res = uc_sin_fechas.ejecutar(planta_id="planta-1", desde=desde, hasta=hasta)
+    assert res.ahorro_total_kwh is None
+    assert res.ahorro_porcentual is None
+    assert res.es_mejora is None
+    assert res.puntos_cusum == []
+    assert any("enb" in h.lower() or "periodo_referencia" in h.lower() for h in res.huecos)
+
+
+def test_punto_3_cusum_diaria_usa_horas_y_omite_si_sec_sin_prod_diaria():
+    desde = datetime(2026, 3, 1, 0, 0, tzinfo=timezone.utc)
+    hasta = datetime(2026, 3, 4, 23, 59, tzinfo=timezone.utc)
+    # Días con ambos bordes: 03-01 y 03-04 (faltan 03-02 y 03-03)
+    telemetria = _FakeTelemetriaRepo(
+        {
+            "dev-frontera": [
+                _lectura_energia(datetime(2026, 2, 28, 23, 0, tzinfo=timezone.utc), 1000.0),
+                _lectura_energia(datetime(2026, 3, 1, 23, 0, tzinfo=timezone.utc), 1200.0),
+                _lectura_energia(datetime(2026, 3, 3, 23, 0, tzinfo=timezone.utc), 1500.0),
+                _lectura_energia(datetime(2026, 3, 4, 23, 0, tzinfo=timezone.utc), 1700.0),
+            ]
+        }
+    )
+    # EnB solo base temporal (sec=0, potencia_base=10 kW, 96h -> 960 kWh total -> ~240 kWh/día, nunca 960/2=480)
+    uc_base = ConsultarAhorrosCusumUseCase(
+        repo_organizaciones=_FakeOrgRepo(sec_referencia=0.0, potencia_base_kw=10.0),
+        repo_telemetria=telemetria,
+        repo_dispositivos=_FakeDispositivosRepo(),
+        repo_produccion_automate=_FakeAutomateRepo([]),
+    )
+    res_base = uc_base.ejecutar(planta_id="planta-1", desde=desde, hasta=hasta, horas_periodo=96.0)
+    assert len(res_base.puntos_cusum) == 2
+    assert res_base.puntos_cusum[0].energia_esperada_kwh == pytest.approx(240.0, abs=0.5)
+
+    # EnB con SEC > 0 y producción total manual (sin producción diaria) -> calcula total pero omite CUSUM diaria
+    uc_sec = ConsultarAhorrosCusumUseCase(
+        repo_organizaciones=_FakeOrgRepo(sec_referencia=2.0, potencia_base_kw=5.0),
+        repo_telemetria=telemetria,
+        repo_dispositivos=_FakeDispositivosRepo(),
+        repo_produccion_automate=_FakeAutomateRepo([]),
+    )
+    res_sec = uc_sec.ejecutar(
+        planta_id="planta-1", desde=desde, hasta=hasta, unidades_producidas=300.0, horas_periodo=96.0
+    )
+    assert res_sec.ahorro_total_kwh is not None
+    assert res_sec.puntos_cusum == []
+
+
+def test_punto_4_energia_reinicio_contador_fin_menor_inicio_es_hueco_no_cero():
+    desde = datetime(2026, 3, 1, 0, 0, tzinfo=timezone.utc)
+    hasta = datetime(2026, 3, 1, 23, 59, tzinfo=timezone.utc)
+    telemetria = _FakeTelemetriaRepo(
+        {
+            "dev-frontera": [
+                _lectura_energia(datetime(2026, 2, 28, 23, 0, tzinfo=timezone.utc), 5000.0),
+                _lectura_energia(datetime(2026, 3, 1, 23, 0, tzinfo=timezone.utc), 200.0),
+            ]
+        }
+    )
+    uc = ConsultarAhorrosCusumUseCase(
+        repo_organizaciones=_FakeOrgRepo(),
+        repo_telemetria=telemetria,
+        repo_dispositivos=_FakeDispositivosRepo(),
+        repo_produccion_automate=_FakeAutomateRepo([]),
+    )
+    res = uc.ejecutar(planta_id="planta-1", desde=desde, hasta=hasta)
+    assert res.enpi_tipo == "sin_datos"
+    assert res.enpi_valor is None
+    assert res.ahorro_total_kwh is None
+    assert res.es_mejora is None
+    assert res.puntos_cusum == []
+    assert any("contador reiniciado o reemplazado" in h.lower() for h in res.huecos)
 
 
 def test_costo_estimado_incluye_distribuidora_y_tarifa():
