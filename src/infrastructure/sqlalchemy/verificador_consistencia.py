@@ -50,8 +50,35 @@ def verificar_consistencia_organizaciones(
             orgs_validas_yaml=len(ids_yaml_validos),
         )
 
-    # Sincronización declarativa GitOps: asegurar que facilities y devices coincidan con YAML
-    from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel
+    _sincronizar_topologia_desde_yaml(db, yaml_repo, organizaciones_yaml)
+
+    return {
+        "total_usuarios_con_org": len(usuarios),
+        "usuarios_huerfanos": huerfanos_count,
+        "orgs_validas_yaml": len(ids_yaml_validos),
+    }
+
+
+def _sincronizar_topologia_desde_yaml(
+    db: Session,
+    yaml_repo: RepositorioOrganizacionesPort,
+    organizaciones_yaml: list,
+) -> None:
+    """Sincronización declarativa GitOps: asegura organizations, facilities y devices desde YAML."""
+    from src.infrastructure.sqlalchemy.models import DeviceModel, FacilityModel, OrganizationModel
+
+    for org in organizaciones_yaml:
+        if not db.query(OrganizationModel).filter(OrganizationModel.id == org.id).first():
+            db.add(
+                OrganizationModel(
+                    id=org.id,
+                    nombre=org.nombre,
+                    cuit=org.cuit,
+                    email_contacto=org.email_contacto,
+                    telefono_contacto=org.telefono_contacto,
+                )
+            )
+    db.flush()
 
     plantas_yaml = yaml_repo.listar_plantas()
     for p in plantas_yaml:
@@ -70,12 +97,6 @@ def verificar_consistencia_organizaciones(
                 dev.facility_id = p.id
 
     db.commit()
-
-    return {
-        "total_usuarios_con_org": len(usuarios),
-        "usuarios_huerfanos": huerfanos_count,
-        "orgs_validas_yaml": len(ids_yaml_validos),
-    }
 
 
 def contar_organizaciones_y_plantas_sql() -> tuple[int, int]:
