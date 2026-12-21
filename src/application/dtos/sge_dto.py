@@ -119,6 +119,17 @@ class AhorrosCusumResponseDTO(BaseModel):
     puntos_cusum: list[PuntoCusumDTO] = Field(
         default_factory=list, validation_alias="puntosCusum", serialization_alias="puntosCusum"
     )
+    enpi_tipo: Literal["energia_por_unidad", "solo_energia", "sin_datos"] | None = Field(
+        default=None, validation_alias="enpiTipo", serialization_alias="enpiTipo"
+    )
+    enpi_valor: float | None = Field(default=None, validation_alias="enpiValor", serialization_alias="enpiValor")
+    enpi_unidad: str | None = Field(default=None, validation_alias="enpiUnidad", serialization_alias="enpiUnidad")
+    huecos: list[str] = Field(default_factory=list)
+    distribuidora: str | None = None
+    tarifa: str | None = None
+    detalle_tarifa: str | None = Field(
+        default=None, validation_alias="detalleTarifa", serialization_alias="detalleTarifa"
+    )
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -378,6 +389,13 @@ class CostoEstimadoResponseDTO(BaseModel):
         default=None,
         validation_alias="penalizacionEstimadaArs",
         serialization_alias="penalizacionEstimadaArs",
+    )
+    distribuidora: str | None = None
+    tarifa: str | None = None
+    detalle_tarifa: str | None = Field(
+        default=None,
+        validation_alias="detalleTarifa",
+        serialization_alias="detalleTarifa",
     )
 
     @field_validator("costo_energia_ars", "costo_potencia_ars", "penalizacion_estimada_ars", mode="after")

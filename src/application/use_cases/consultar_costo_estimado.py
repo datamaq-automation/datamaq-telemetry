@@ -72,6 +72,11 @@ class ConsultarCostoEstimadoUseCase:
         facturas = self._repo_org.obtener_facturas_planta(planta_id)
         facturas_energia = [f for f in facturas if f.tipo_dato == "energia"]
         factura_energia = facturas_energia[0] if facturas_energia else None
+        distribuidora = (
+            str(factura_energia.proveedor) if factura_energia and getattr(factura_energia, "proveedor", None) else None
+        )
+        tarifa = str(factura_energia.tarifa) if factura_energia and getattr(factura_energia, "tarifa", None) else None
+        detalle_tarifa = f"Distribuidora: {distribuidora or 'no declarada'} | Tarifa: {tarifa or 'no declarada'}"
         valor_kwh = (
             factura_energia.valor_energia_integral_ars_kwh
             if factura_energia and factura_energia.valor_energia_integral_ars_kwh is not None
@@ -106,6 +111,9 @@ class ConsultarCostoEstimadoUseCase:
             costo_potencia_ars=costo_potencia_ars,
             motivo_potencia_sin_dato=motivo_potencia,
             penalizacion_estimada_ars=penalizacion_estimada_ars,
+            distribuidora=distribuidora,
+            tarifa=tarifa,
+            detalle_tarifa=detalle_tarifa,
         )
 
     def _calcular_costo_potencia(

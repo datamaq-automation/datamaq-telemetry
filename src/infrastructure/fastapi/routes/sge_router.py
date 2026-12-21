@@ -1,5 +1,6 @@
 """src/infrastructure/fastapi/routes/sge_router.py."""
 
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -45,17 +46,26 @@ from src.application.use_cases.consultar_telemetria import ConsultarTelemetriaUs
 from src.application.use_cases.registrar_acuse_capacitacion import (
     RegistrarAcuseCapacitacionUseCase,
 )
+from src.domain.automate.ports import RepositorioProduccionAutomatePort
 from src.domain.sge.ports import (
     RepositorioDocumentacionSgePort,
     RepositorioRegistroCapacitacionesSgePort,
 )
-from src.domain.telemetria.ports import RepositorioOrganizacionesPort, RepositorioTelemetriaPort
+from src.domain.telemetria.ports import (
+    RepositorioDispositivosPort,
+    RepositorioOrganizacionesPort,
+    RepositorioTelemetriaPort,
+)
 from src.infrastructure.fastapi.dependencies import (
+    get_dispositivos_repository,
     get_repositorio_telemetria,
     get_telemetria_use_case,
     get_usuario_actual,
 )
-from src.infrastructure.fastapi.dependencies_sge import get_registro_capacitaciones_repository
+from src.infrastructure.fastapi.dependencies_sge import (
+    get_produccion_automate_repository,
+    get_registro_capacitaciones_repository,
+)
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 
@@ -130,8 +140,25 @@ def get_consultar_ahorros_use_case(
         RepositorioOrganizacionesPort,
         Depends(get_organizaciones_repository),
     ],
+    repo_telemetria: Annotated[
+        RepositorioTelemetriaPort,
+        Depends(get_repositorio_telemetria),
+    ],
+    repo_dispositivos: Annotated[
+        RepositorioDispositivosPort,
+        Depends(get_dispositivos_repository),
+    ],
+    repo_produccion_automate: Annotated[
+        RepositorioProduccionAutomatePort,
+        Depends(get_produccion_automate_repository),
+    ],
 ) -> ConsultarAhorrosCusumUseCase:
-    return ConsultarAhorrosCusumUseCase(repo_organizaciones=repo_org)
+    return ConsultarAhorrosCusumUseCase(
+        repo_organizaciones=repo_org,
+        repo_telemetria=repo_telemetria,
+        repo_dispositivos=repo_dispositivos,
+        repo_produccion_automate=repo_produccion_automate,
+    )
 
 
 def get_consultar_historico_facturas_use_case(
@@ -308,10 +335,18 @@ def obtener_ahorros_cusum(
         Depends(get_consultar_ahorros_use_case),
     ],
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
-    unidades_producidas: float = Query(..., ge=0.0, description="Volumen o unidades de producción en el período"),
-    horas_periodo: float = Query(..., gt=0.0, description="Duración del período en horas"),
-    energia_real_kwh: float = Query(..., ge=0.0, description="Energía activa real consumida (kWh)"),
+    unidades_producidas: float | None = Query(
+        None, ge=0.0, description="Volumen o unidades de producción en el período (opcional; usa Automate si existe)"
+    ),
+    horas_periodo: float | None = Query(
+        None, gt=0.0, description="Duración del período en horas (opcional; derivado de desde/hasta)"
+    ),
+    energia_real_kwh: float | None = Query(
+        None, ge=0.0, description="Energía activa real consumida (kWh; opcional, se calcula desde telemetry_energy)"
+    ),
     linea_base_id: str | None = Query(None, description="Identificador de la EnB congelada (opcional)"),
+    desde: datetime | None = Query(None, description="Inicio de ventana ISO 8601 (UTC)"),
+    hasta: datetime | None = Query(None, description="Fin de ventana ISO 8601 (UTC)"),
 ) -> AhorrosCusumResponseDTO:
     """Calcula ahorros de energía auditables y la serie temporal CUSUM frente a la EnB congelada en GitOps."""
     try:
@@ -321,6 +356,8 @@ def obtener_ahorros_cusum(
             horas_periodo=horas_periodo,
             energia_real_kwh=energia_real_kwh,
             linea_base_id=linea_base_id,
+            desde=desde,
+            hasta=hasta,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
