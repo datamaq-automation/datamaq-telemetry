@@ -22,6 +22,9 @@ _TABLA = "telemetry_instantaneous"
 
 def upgrade() -> None:
     insp = sa.inspect(op.get_bind())
+    indices = {idx["name"] for idx in insp.get_indexes(_TABLA)}
+    if _INDICE in indices:
+        return
     cols = {c["name"] for c in insp.get_columns(_TABLA)}
     if {"device_id", "recorded_at", "total_active_power", "total_power_factor"}.issubset(cols):
         op.create_index(
