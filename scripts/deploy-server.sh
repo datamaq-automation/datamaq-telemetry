@@ -182,10 +182,17 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
         AUTH=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
         # fetch a refs/remotes/origin/main + merge, no `pull <URL> main`: un pull por URL deja origin/main
         # congelado en el VPS y `git status` miente sobre lo desplegado (#16). Mismo token efímero.
-        git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
-            fetch "https://github.com/${GITHUB_REPOSITORY}.git" "$DEPLOY_BRANCH:refs/remotes/origin/$DEPLOY_BRANCH"
-        git checkout "$DEPLOY_BRANCH" 2>/dev/null || git checkout -b "$DEPLOY_BRANCH" --track "origin/$DEPLOY_BRANCH"
-        git merge --ff-only "origin/$DEPLOY_BRANCH"
+        if [ "$DEPLOY_BRANCH" = "main" ]; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
+                fetch "https://github.com/${GITHUB_REPOSITORY}.git" "$DEPLOY_BRANCH:refs/remotes/origin/$DEPLOY_BRANCH"
+            git checkout "$DEPLOY_BRANCH" 2>/dev/null || git checkout -b "$DEPLOY_BRANCH" --track "origin/$DEPLOY_BRANCH"
+            git merge --ff-only "origin/$DEPLOY_BRANCH"
+        else
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
+                fetch "https://github.com/${GITHUB_REPOSITORY}.git" "+$DEPLOY_BRANCH:refs/remotes/origin/$DEPLOY_BRANCH"
+            git checkout "$DEPLOY_BRANCH" 2>/dev/null || git checkout -b "$DEPLOY_BRANCH" --track "origin/$DEPLOY_BRANCH"
+            git merge --ff-only "origin/$DEPLOY_BRANCH" || git reset --hard "origin/$DEPLOY_BRANCH"
+        fi
     else
         # Sin token no hay fetch explícito: la rama de deploy tiene que existir local con upstream (queda así tras
         # el bootstrap). El checkout la deja como rama actual para que el pull siga su upstream.
@@ -320,10 +327,10 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
             ;;
     esac
     echo "Backup: $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
-    # Retención corta: solo para el rollback inmediato de este deploy, no reemplaza
-    # el backup diario con retención larga fuera del VPS (D-6).
+    # Retención corta (últimos 10 deploys): solo para rollback inmediato sin depender de cadencia fija,
+    # no reemplaza el backup diario con retención larga fuera del VPS (D-6).
     find "$BACKUP_DIR" -maxdepth 1 -name 'pre_migracion_*.sql.gz' -printf '%T@ %p\n' \
-        | sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r rm --
+        | sort -rn | tail -n +11 | cut -d' ' -f2- | xargs -r rm --
 
     # Desde acá evaluamos migraciones y reiniciamos el servicio:
     # Se optimiza la ventana de downtime (< 2s) comprobando programáticamente si hay migraciones pendientes (#259).

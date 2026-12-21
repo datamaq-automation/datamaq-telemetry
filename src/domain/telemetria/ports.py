@@ -189,36 +189,6 @@ class RepositorioTelemetriaPort(ABC):
     ) -> list[LecturaPotenciaTemporal]:
         pass
 
-    # Conteos de la simulación de purga (datamaq#119). No abstractos: los fakes que no simulan
-    # no los implementan. Quien los llame sin implementarlos recibe NotImplementedError.
-    def contar_instantaneas_anteriores_a(self, fecha_limite: datetime) -> int:
-        raise NotImplementedError("contar_instantaneas_anteriores_a no implementado en este repositorio")
-
-    def contar_energias_anteriores_a(self, fecha_limite: datetime) -> int:
-        raise NotImplementedError("contar_energias_anteriores_a no implementado en este repositorio")
-
-    def contar_status_logs_anteriores_a(self, fecha_limite: datetime) -> int:
-        raise NotImplementedError("contar_status_logs_anteriores_a no implementado en este repositorio")
-
-    def contar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime) -> int:
-        raise NotImplementedError("contar_alertas_resueltas_anteriores_a no implementado en este repositorio")
-
-    @abstractmethod
-    def purgar_instantaneas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        pass
-
-    @abstractmethod
-    def purgar_energias_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        pass
-
-    @abstractmethod
-    def purgar_status_logs_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        pass
-
-    @abstractmethod
-    def purgar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
-        pass
-
     @abstractmethod
     def listar_alertas(
         self,
@@ -431,6 +401,10 @@ class RepositorioAuditoriaCambiosTIPort(ABC):
 
         Con ``organizacion_id``, None también si el medidor no es de esa organización. ``None`` es SIN filtro."""
         pass
+
+    def registrar(self, cambio: dict[str, Any]) -> None:
+        """Persiste un nuevo registro en auditoria_cambios_ti."""
+        raise NotImplementedError("registrar no implementado en este repositorio")
 
 
 class RepositorioFactoryPort(ABC):

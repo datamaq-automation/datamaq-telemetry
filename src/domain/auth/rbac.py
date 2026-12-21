@@ -122,6 +122,7 @@ class ContextoAcceso:
     rol: str | None
     client_id: str | None = None
     scopes: frozenset[str] = frozenset()
+    es_pat: bool = False
 
     @classmethod
     def desde_claims(cls, claims: Mapping[str, Any]) -> ContextoAcceso:
@@ -133,7 +134,10 @@ class ContextoAcceso:
 
         scopes_raw = claims.get("scopes") if "scopes" in claims else claims.get("scope")
         scopes = _normalizar_scopes(scopes_raw)
-        return cls(rol=rol, client_id=client_id, scopes=scopes)
+
+        token_type = str(claims.get("token_type", "")).strip().lower()
+        es_pat = token_type == "pat" or claims.get("pat_id") is not None  # noqa: S105  # tipo de token, no credencial
+        return cls(rol=rol, client_id=client_id, scopes=scopes, es_pat=es_pat)
 
 
 def _normalizar_scopes(scopes_raw: Any) -> frozenset[str]:
@@ -220,6 +224,14 @@ class SinClientIdOAuth(EspecificacionAcceso):
 
 
 @dataclass(frozen=True)
+class SinTokenPAT(EspecificacionAcceso):
+    """Exige que la sesión no provenga de un Personal Access Token (PAT)."""
+
+    def es_satisfecha_por(self, contexto: ContextoAcceso) -> bool:
+        return not contexto.es_pat
+
+
+@dataclass(frozen=True)
 class ScopeIncluye(EspecificacionAcceso):
     """Exige que el contexto incluya el scope OAuth/PAT indicado."""
 
@@ -241,11 +253,26 @@ class NoEsRolLecturaRestringida(EspecificacionAcceso):
         return contexto.rol not in self.roles_restringidos
 
 
+ROLES_ESCRITURA_SGE_PERMITIDOS: frozenset[str] = frozenset({"operador", "admin", "superadmin"})
+
+
+@dataclass(frozen=True)
+class TieneRolPermitidoSGE(EspecificacionAcceso):
+    """Exige un rol explícito incluido en la lista blanca de escritura SGE."""
+
+    roles_permitidos: frozenset[str] = ROLES_ESCRITURA_SGE_PERMITIDOS
+
+    def es_satisfecha_por(self, contexto: ContextoAcceso) -> bool:
+        if contexto.rol is None:
+            return False
+        return contexto.rol in self.roles_permitidos
+
+
 POLITICA_SUPERADMIN: EspecificacionAcceso = SinClientIdOAuth() & TieneRol(frozenset({"superadmin"}))
 POLITICA_ADMIN: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_ADMIN_GESTIONAR)
 POLITICA_AUDITORIA: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_AUDITORIA_LEER)
 POLITICA_ESCRITURA: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_OPERACION_ESCRIBIR)
-POLITICA_ESCRITURA_SGE: EspecificacionAcceso = NoEsRolLecturaRestringida()
+POLITICA_ESCRITURA_SGE: EspecificacionAcceso = SinClientIdOAuth() & SinTokenPAT() & TieneRolPermitidoSGE()
 
 
 def evaluar_acceso(claims: Mapping[str, Any], especificacion: EspecificacionAcceso) -> bool:

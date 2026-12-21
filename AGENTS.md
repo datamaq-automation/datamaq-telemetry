@@ -21,7 +21,7 @@ API FastAPI y Worker MQTT para la ingesta y persistencia de telemetría de medid
 
 - **`develop` se valida en local:** correr `APP_ENV=test ./scripts/gauntlet.sh` antes de cada push. Cada PR a `develop` y a `main` corre el Gauntlet completo en el runner `datamaq-ci` y exige check verde para mergear.
 - **CI en PR a `develop` y `main` (`ci.yml`, runner `datamaq-ci`); no se mergea sin check verde** (decisión 2026-11-27, `decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-merge.md` del repo padre).
-- **Despliegues a producción y staging (Decisión 4, 2026-11-27):** Se realizan exclusivamente de forma manual por DevOps directamente en la VPS vía `deploy-local.sh <tag>` o `scripts/deploy-server.sh` (ver `docs/deploy.md`). Los workflows `deploy.yml` y `deploy-staging.yml` se encuentran dormidos/en desuso para preservar minutos y cumplir con el principio de mínimo privilegio (A.8.32, A.5.15).
+- **Despliegues a producción y staging (patrón `www-madypack`):** Se ejecutan manualmente vía GitHub Actions (`workflow_dispatch` en `deploy-staging.yml` sobre `develop` y `deploy.yml` sobre `main` con etiqueta anotada `vYYYY.MM.DD[-N]`, verificando CI verde previo del SHA y aprobación del environment correspondiente), manteniendo `deploy-local.sh <tag>` y `scripts/deploy-server.sh` como respaldo en VPS (ver `docs/deploy.md`).
 - **CI Nightly (`ci-nightly.yml`):** Corre semanalmente en el runner propio `datamaq-ci` (domingos 03:00 ART) o manual vía `workflow_dispatch` con dependencias frescas y orden aleatorio (#398).
 - Decisiones de respaldo: `decisions/2026-11-27_*` y `docs/deploy.md`.
 

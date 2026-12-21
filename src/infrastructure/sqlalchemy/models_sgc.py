@@ -32,3 +32,16 @@ class PuestaEnServicioModel(Base):
         Index("idx_sgc_puestas_planta_estado", "planta_id", "estado"),
         Index("idx_sgc_puestas_dispositivo", "dispositivo_id"),
     )
+
+
+class OrdenCambioSgcModel(Base):
+    __tablename__ = "sgc_ordenes_cambio"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    planta_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    dispositivo_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    motivo: Mapped[str] = mapped_column(String(500), nullable=False)
+    autorizado_por: Mapped[str] = mapped_column(String(150), nullable=False)
+    creada_en: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    __table_args__ = (Index("idx_sgc_oc_planta", "planta_id"),)

@@ -133,11 +133,29 @@ def obtener_reporte_ejecutivo_iso50001(
     repo_planes: Annotated[RepositorioPlanesAccionSgePort, Depends(get_planes_accion_sge_repository)],
     repo_org: Annotated[RepositorioOrganizacionesPort, Depends(get_organizaciones_repository)],
     formato: Literal["json", "pdf"] = Query(default="json", description="Formato de exportación: json o pdf"),
-    unidades_producidas: float = Query(default=1000.0, ge=0.0, description="Unidades producidas en el período"),
-    horas_periodo: float = Query(default=720.0, gt=0.0, description="Duración del período en horas"),
-    energia_real_kwh: float = Query(default=0.0, ge=0.0, description="Energía activa real consumida (kWh)"),
+    unidades_producidas: float | None = Query(default=None, ge=0.0, description="Unidades producidas en el período"),
+    horas_periodo: float | None = Query(default=None, gt=0.0, description="Duración del período en horas"),
+    energia_real_kwh: float | None = Query(default=None, ge=0.0, description="Energía activa real consumida (kWh)"),
     linea_base_id: str | None = Query(default=None, description="Identificador de EnB congelada (opcional)"),
 ) -> ReporteEjecutivoIso50001DTO | Response:
+    faltantes = [
+        nombre
+        for nombre, valor in (
+            ("unidades_producidas", unidades_producidas),
+            ("horas_periodo", horas_periodo),
+            ("energia_real_kwh", energia_real_kwh),
+        )
+        if valor is None
+    ]
+    if faltantes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                "Faltan parámetros obligatorios para generar el reporte ISO 50001 / CUSUM: "
+                + ", ".join(faltantes)
+                + "."
+            ),
+        )
     try:
         reporte = GenerarReporteEjecutivoIso50001UseCase(repo_org, repo_planes).ejecutar(
             planta_id=planta_id,
@@ -154,5 +172,7 @@ def obtener_reporte_ejecutivo_iso50001(
                 headers={"Content-Disposition": f'attachment; filename="reporte-iso50001-{planta_id}.pdf"'},
             )
         return reporte
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         raise manejar_error_http(exc) from exc

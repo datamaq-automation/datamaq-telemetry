@@ -62,6 +62,9 @@ class FakeRegistroCapacitacionesRepo(RepositorioRegistroCapacitacionesSgePort):
             None,
         )
 
+    def listar_por_organizacion(self, organizacion_id: str) -> list[RegistroCapacitacionSge]:
+        return [r for r in self._registros if r.organizacion_id == organizacion_id]
+
     def listar_todos(self) -> list[RegistroCapacitacionSge]:
         return list(self._registros)
 

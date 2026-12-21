@@ -2,13 +2,10 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.adapters.gateways.in_memory_documentacion_sge_repository import (
     InMemoryDocumentacionSgeRepository,
-)
-from src.adapters.gateways.in_memory_registro_capacitaciones_sge_repository import (
-    InMemoryRegistroCapacitacionesSgeRepository,
 )
 from src.application.dtos.sge_dto import (
     AcuseCapacitacionRequestDTO,
@@ -58,22 +55,16 @@ from src.infrastructure.fastapi.dependencies import (
     get_telemetria_use_case,
     get_usuario_actual,
 )
+from src.infrastructure.fastapi.dependencies_sge import get_registro_capacitaciones_repository
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 
 _repositorio_sge_singleton: RepositorioDocumentacionSgePort = InMemoryDocumentacionSgeRepository()
-_repositorio_capacitaciones_singleton: RepositorioRegistroCapacitacionesSgePort = (
-    InMemoryRegistroCapacitacionesSgeRepository()
-)
 _repositorio_organizaciones_singleton: RepositorioOrganizacionesPort | None = None
 
 
 def get_documentacion_sge_repository() -> RepositorioDocumentacionSgePort:
     return _repositorio_sge_singleton
-
-
-def get_registro_capacitaciones_repository() -> RepositorioRegistroCapacitacionesSgePort:
-    return _repositorio_capacitaciones_singleton
 
 
 def get_organizaciones_repository() -> RepositorioOrganizacionesPort:
@@ -202,6 +193,8 @@ def obtener_documentacion_sge(
         rol_usuario = str(claims.get("rol", "operador"))
         articulos = use_case.ejecutar(rol_usuario=rol_usuario, rol_filtro=rol)
         return [articulo_to_dto(a) for a in articulos]
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         manejar_error_http(exc)
 
@@ -225,14 +218,19 @@ def registrar_acuse_capacitacion(
     try:
         usuario_id = str(claims.get("sub", ""))
         rol_usuario = str(claims.get("rol", "operador"))
+        org_raw = claims.get("organizacion_id")
+        organizacion_id = str(org_raw) if org_raw is not None else None
         registro = use_case.ejecutar(
             usuario_id=usuario_id,
             articulo_id=dto.articulo_id,
             rol_usuario=rol_usuario,
             version_doc=dto.version_doc,
             comentarios=dto.comentarios,
+            organizacion_id=organizacion_id,
         )
         return registro_to_dto(registro)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         manejar_error_http(exc)
 
@@ -256,6 +254,8 @@ def consultar_mis_competencias(
         rol_usuario = str(claims.get("rol", "operador"))
         estado = use_case.ejecutar(usuario_id=usuario_id, rol_usuario=rol_usuario)
         return estado_to_dto(estado)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         manejar_error_http(exc)
 
@@ -288,6 +288,8 @@ def obtener_balance_energia(
             energias_hijos_kwh=energias_hijos_kwh,
             thd_i_promedio_pct=thd_i_promedio_pct,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         manejar_error_http(exc)
 
@@ -320,6 +322,8 @@ def obtener_ahorros_cusum(
             energia_real_kwh=energia_real_kwh,
             linea_base_id=linea_base_id,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         manejar_error_http(exc)
 
@@ -359,6 +363,8 @@ def obtener_lineas_base(
             )
             for lb in lbs
         ]
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         manejar_error_http(exc)
 
@@ -382,6 +388,8 @@ def obtener_facturas_distribuidora(
     orden descendente por período."""
     try:
         return use_case.ejecutar(planta_id=planta_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         manejar_error_http(exc)
 
@@ -409,5 +417,7 @@ def obtener_costo_estimado(
     requiere tracking de demanda máxima en vivo, no implementado todavía."""
     try:
         return use_case.ejecutar(planta_id=planta_id, nodo_id=nodo_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:
         manejar_error_http(exc)

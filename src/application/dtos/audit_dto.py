@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CategoriaAuditType = Literal["AUTH", "METROLOGIA", "USUARIOS", "SISTEMA"]
+CategoriaAuditType = Literal["AUTH", "METROLOGIA", "USUARIOS", "SISTEMA", "SGC"]
 ResultadoAuditType = Literal["EXITO", "RECHAZADO", "ERROR"]
 
 

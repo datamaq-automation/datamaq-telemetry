@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from src.application.dtos.organizacion_dto import (
     OrganizacionResponseDTO,
@@ -11,6 +11,7 @@ from src.application.dtos.organizacion_dto import (
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
 from src.application.use_cases.gestionar_dispositivos import GestionarDispositivosUseCase
 from src.domain.auth.services import roles_de_acceso_global
+from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
 from src.infrastructure.fastapi.dependencies import (
     get_dispositivos_use_case,
@@ -42,6 +43,7 @@ def list_organizaciones(
 
 @router.get("/plantas", response_model=list[PlantaResponseDTO])
 def list_plantas(
+    request: Request,
     use_case: Annotated[GestionarDispositivosUseCase, Depends(get_dispositivos_use_case)],
     claims: Annotated[dict, Depends(get_usuario_actual)],
     acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
@@ -51,6 +53,8 @@ def list_plantas(
     es_global = rol in roles_de_acceso_global(get_settings().ROLES_ACCESO_GLOBAL_EXTRA)
     if es_global:
         target_org = organizacion_id
+        if target_org:
+            auditar_lectura_superadmin(claims, target_org, "organizacion", target_org, request=request)
     else:
         claim_org = claims.get("org")
         if claim_org is None:

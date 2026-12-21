@@ -1,163 +1,19 @@
 {
   "descripcion": "Línea base versionada de deuda técnica en auditorías de diseño (Decisión 2026-11-27, GAU-5 #382). Solo puede achicarse.",
   "version": 1,
-  "total_bloqueantes": 28,
+  "total_bloqueantes": 4,
   "bloqueantes_permitidos": [
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/dtos/analitica_dto.py",
-      "name": "_redondear_costos_ars",
-      "line": 159
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/dtos/analitica_dto.py",
-      "name": "_redondear_penalizacion_ars",
-      "line": 74
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/dtos/cambio_contrasena_dto.py",
-      "name": "_confirmacion_coincide",
-      "line": 29
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/dtos/intervalos_nilm_dto.py",
-      "name": "_validar_contrato",
-      "line": 83
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/dtos/intervalos_nilm_dto.py",
-      "name": "_validar_tiempos",
-      "line": 54
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/dtos/planta_estructura_dto.py",
-      "name": "_normalizar_aliases",
-      "line": 69
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/dtos/sge_dto.py",
-      "name": "_redondear_costos_ars",
-      "line": 384
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/dtos/sge_dto.py",
-      "name": "_redondear_importes_ars",
-      "line": 291
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/mappers/payload_helpers.py",
-      "name": "_calcular_totales_potencia",
-      "line": 139
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/mappers/payload_helpers.py",
-      "name": "_calcular_totales_thd",
-      "line": 154
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/mappers/payload_telemetria_parser.py",
-      "name": "_extraer_fp_total",
-      "line": 272
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/mappers/payload_telemetria_parser.py",
-      "name": "_extraer_potencia_activa_total",
-      "line": 235
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/mappers/payload_telemetria_parser.py",
-      "name": "_extraer_potencia_aparente_total",
-      "line": 259
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/application/mappers/payload_telemetria_parser.py",
-      "name": "_extraer_potencia_reactiva_total",
-      "line": 246
-    },
     {
       "kind": "ORPHAN_PRIVATE_SYMBOL",
       "path": "src/application/use_cases/ingestar_telemetria.py",
       "name": "_auto_resolver_alertas_si_corresponde",
-      "line": 228
+      "line": 239
     },
     {
       "kind": "ORPHAN_PRIVATE_SYMBOL",
       "path": "src/application/use_cases/ingestar_telemetria.py",
       "name": "_parse_fase",
-      "line": 213
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/fastapi/server.py",
-      "name": "_resolver_organizacion_evento",
-      "line": 191
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/pdfplumber/formatos_factura.py",
-      "name": "_dias_facturados",
-      "line": 87
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/pdfplumber/formatos_factura.py",
-      "name": "_numero_ar",
-      "line": 42
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/pdfplumber/formatos_factura.py",
-      "name": "_numero_coma",
-      "line": 53
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/pdfplumber/formatos_factura.py",
-      "name": "_numero_entero",
-      "line": 70
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/pdfplumber/formatos_factura.py",
-      "name": "_numero_factura",
-      "line": 101
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/pdfplumber/formatos_factura.py",
-      "name": "_numero_kw",
-      "line": 61
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/pdfplumber/formatos_factura.py",
-      "name": "_periodo",
-      "line": 78
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/pdfplumber/parser_factura_distribuidora.py",
-      "name": "_extraer_texto_desde_bytes",
-      "line": 56
-    },
-    {
-      "kind": "ORPHAN_PRIVATE_SYMBOL",
-      "path": "src/infrastructure/sqlalchemy/types.py",
-      "name": "_compile_create_column_sqlite",
-      "line": 14
+      "line": 219
     },
     {
       "kind": "UNREACHABLE_FILE",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from src.domain.sgc.entities import PuestaEnServicio
+from src.domain.sgc.entities import OrdenCambioSgc, PuestaEnServicio
 
 
 class RepositorioPuestasEnServicioPort(ABC):
@@ -21,3 +21,15 @@ class RepositorioPuestasEnServicioPort(ABC):
     @abstractmethod
     def listar_por_planta(self, planta_id: str) -> list[tuple[PuestaEnServicio, str | None]]:
         """Lista las puestas en servicio asociadas a una planta."""
+
+
+class RepositorioOrdenesCambioSgcPort(ABC):
+    """Contrato de persistencia para órdenes de cambio SGC."""
+
+    @abstractmethod
+    def guardar(self, orden: OrdenCambioSgc) -> OrdenCambioSgc:
+        """Persiste una orden de cambio."""
+
+    @abstractmethod
+    def obtener(self, orden_id: str) -> OrdenCambioSgc | None:
+        """Obtiene una orden de cambio por identificador o None."""

@@ -18,7 +18,7 @@ def _job() -> dict:
 def test_el_nightly_corre_el_benchmark_sin_bloquear():
     job = _job()
     assert job["continue-on-error"] is True
-    assert job["runs-on"] == ["self-hosted", "linux", "datamaq-ci"]
+    assert job["runs-on"] == "ubuntu-latest"
     assert job["timeout-minutes"] <= 10
     # Después del gauntlet, para medir con el runner libre, y también si aquel falló.
     assert (job["needs"], job["if"]) == ("test-fresh-deps", "always()")

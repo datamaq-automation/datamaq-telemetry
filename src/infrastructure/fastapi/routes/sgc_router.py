@@ -4,22 +4,33 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
+from src.application.dtos.audit_dto import RegistrarAuditLogDTO
 from src.application.dtos.sgc_dto import (
     AvanzarEstadoSgcRequestDTO,
+    CrearOrdenCambioSgcRequestDTO,
     CrearPuestaEnServicioRequestDTO,
+    OrdenCambioSgcResponseDTO,
     PuestaEnServicioResponseDTO,
     RegistrarCalibracionTIRequestDTO,
+    ResolverNoConformidadSgcRequestDTO,
     ValidarLecturaSgcRequestDTO,
 )
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
+from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
 from src.application.use_cases.gestionar_puesta_en_servicio import GestionarPuestaEnServicioUseCase
 from src.domain.auth.rbac import POLITICA_ESCRITURA, POLITICA_SUPERADMIN, evaluar_acceso
 from src.domain.sgc.exceptions import DominioSgcException, HomologacionBloqueadaError, PuestaEnServicioInvalidaError
 from src.domain.telemetria.ports import RepositorioDispositivosPort
+from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
-from src.infrastructure.fastapi.dependencies import get_dispositivos_repository, get_usuario_actual
+from src.infrastructure.fastapi.dependencies import (
+    get_dispositivos_repository,
+    get_registrar_auditoria_use_case,
+    get_usuario_actual,
+    repo_organizaciones_resuelto,
+)
 from src.infrastructure.fastapi.dependencies_sgc import get_sgc_use_case
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.pdf.generador_acta_sgc import generar_pdf_acta_homologacion
@@ -32,8 +43,15 @@ def _exigir_permiso_sgc(claims: Annotated[dict[str, Any], Depends(get_usuario_ac
     return claims
 
 
+def _exigir_superadmin_sgc(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
+    if get_settings().AUTH_REQUIRED and not evaluar_acceso(claims, POLITICA_SUPERADMIN):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="permiso_insuficiente")
+    return claims
+
+
 def _exigir_acceso_puesta(
     puesta_id: str,
+    request: Request,
     claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
     acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
@@ -44,9 +62,18 @@ def _exigir_acceso_puesta(
     if puesta is None:
         raise no_encontrada
     if evaluar_acceso(claims, POLITICA_SUPERADMIN):
+        planta = repo_organizaciones_resuelto().obtener_planta_por_id(puesta.planta_id)
+        if planta and planta.organizacion_id:
+            auditar_lectura_superadmin(
+                claims,
+                planta.organizacion_id,
+                "puesta_en_servicio",
+                puesta_id,
+                request=request,
+            )
         return
     try:
-        resolver_planta_permitida(claims, acceso_plantas, puesta.planta_id)
+        resolver_planta_permitida(claims, acceso_plantas, puesta.planta_id, request=request)
     except HTTPException as exc:
         raise no_encontrada from exc
 
@@ -128,6 +155,8 @@ def avanzar_estado_puesta(
     claims: Annotated[dict[str, Any], Depends(_exigir_permiso_sgc)],
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
 ) -> PuestaEnServicioResponseDTO:
+    if body.estado_destino == "HOMOLOGADA":
+        _exigir_superadmin_sgc(claims)
     try:
         return use_case.avanzar_estado(puesta_id, body, actor=_actor_desde_claims(claims))
     except DominioSgcException as exc:
@@ -170,12 +199,62 @@ def validar_metrologia_puesta(
     }
 
 
+@router.post(
+    "/puestas/{puesta_id}/no-conformidades/resolver",
+    response_model=PuestaEnServicioResponseDTO,
+    dependencies=_ACCESO_PUESTA,
+)
+def resolver_no_conformidad_puesta(
+    puesta_id: str,
+    body: ResolverNoConformidadSgcRequestDTO,
+    claims: Annotated[dict[str, Any], Depends(_exigir_superadmin_sgc)],
+    use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
+    auditoria: Annotated[RegistrarEventoAuditoriaUseCase, Depends(get_registrar_auditoria_use_case)],
+) -> PuestaEnServicioResponseDTO:
+    try:
+        resultado = use_case.resolver_no_conformidad(puesta_id, body)
+    except DominioSgcException as exc:
+        raise _traducir_error_sgc(exc) from exc
+    auditoria.ejecutar(
+        RegistrarAuditLogDTO(
+            actor_usuario_id=str(claims.get("sub") or ""),
+            actor_email=_actor_desde_claims(claims),
+            accion="SGC_NC_RESUELTA",
+            categoria="SGC",
+            resultado="EXITO",
+            recurso_tipo="sgc_puesta_en_servicio",
+            recurso_id=puesta_id,
+            metadatos={"codigo": body.codigo, "observacion": body.observacion},
+        )
+    )
+    return resultado
+
+
+@router.post(
+    "/plantas/{planta_id}/ordenes-cambio",
+    response_model=OrdenCambioSgcResponseDTO,
+    status_code=status.HTTP_201_CREATED,
+)
+def crear_orden_cambio_sgc(
+    planta_id_resuelto: Annotated[str, Depends(resolver_planta_permitida)],
+    body: CrearOrdenCambioSgcRequestDTO,
+    claims: Annotated[dict[str, Any], Depends(_exigir_superadmin_sgc)],
+    use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
+) -> OrdenCambioSgcResponseDTO:
+    try:
+        return use_case.crear_orden_cambio(planta_id_resuelto, body, actor=_actor_desde_claims(claims))
+    except DominioSgcException as exc:
+        raise _traducir_error_sgc(exc) from exc
+
+
 @router.get("/puestas/{puesta_id}/acta", dependencies=_ACCESO_PUESTA)
 def descargar_acta_homologacion(
     puesta_id: str,
+    claims: Annotated[dict[str, Any], Depends(_exigir_superadmin_sgc)],
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
     formato: Annotated[Literal["json", "pdf"], Query()] = "json",
 ) -> Response:
+    _ = claims
     try:
         acta = use_case.emitir_acta(puesta_id)
     except DominioSgcException as exc:

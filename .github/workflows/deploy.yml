@@ -2,73 +2,104 @@ name: CD Deploy
 
 permissions:
   contents: read
+  actions: read
   checks: read
 
-# CD de producción de datamaq-telemetry: despliega a producción (main, api, 8885).
-# Se dispara solo a mano (workflow_dispatch) sobre main. Staging se despliega aparte
-# (deploy-staging.yml, solo workflow_dispatch). No vuelve a correr el gauntlet: la condición es de proceso
-# (no se mergea a main un PR con CI rojo o sin terminar; el padre lo verifica con `gh pr checks`).
-# Requiere bootstrap previo en el VPS (clon, .venv, systemd, BD, mosquitto, .env).
+# Despliegue MANUAL a PRODUCCIÓN (main, api, 8885) siguiendo el patrón www-madypack:
+# - Solo desde refs/heads/main vía workflow_dispatch.
+# - Exige etiqueta anotada vYYYY.MM.DD (o vYYYY.MM.DD-N) apuntando a HEAD.
+# - Verifica CI verde previo para el SHA; si no existe, ejecuta ci.yml por workflow_call.
+# - El environment `production` protege los secretos SSH con aprobación previa.
 on:
-  # Sin `push` a main: los deploys a producción son manuales, por DevOps con confirmación del dueño
-  # (decisions/2026-11-21_deploys-manuales-por-devops.md, repo padre datamaq). Para reactivar el
-  # disparo automático, si el dueño automatiza de nuevo, restaurar aquí:
-  #   push:
-  #     branches: [main]
   workflow_dispatch:
 
 jobs:
-  target:
-    name: Determinar rama y ambiente
-    if: github.ref == 'refs/heads/main'
+  compuertas:
+    name: solo main, con etiqueta anotada de release
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      branch: ${{ steps.determine.outputs.branch }}
-      name: ${{ steps.determine.outputs.name }}
-      environment: ${{ steps.determine.outputs.environment }}
-      concurrency: ${{ steps.determine.outputs.concurrency }}
-      remote_dir: ${{ steps.determine.outputs.remote_dir }}
-      service: ${{ steps.determine.outputs.service }}
-      health_url: ${{ steps.determine.outputs.health_url }}
-      deps_file: ${{ steps.determine.outputs.deps_file }}
-    steps:
-      - name: Determinar rama y ambiente
-        id: determine
-        run: |
-          # Solo main despliega producción (el guard del job ya lo exige).
-          BRANCH="${{ github.ref_name }}"
-          if [ "$BRANCH" != "main" ]; then
-            echo "❌ Error: rama '$BRANCH' no está autorizada para despliegue (solo main)"
-            exit 1
-          fi
-
-          echo "branch=main" >> "$GITHUB_OUTPUT"
-          echo "name=Deploy a Producción (api, 8885)" >> "$GITHUB_OUTPUT"
-          echo "environment=production" >> "$GITHUB_OUTPUT"
-          echo "concurrency=deploy-telemetry-production" >> "$GITHUB_OUTPUT"
-          echo "remote_dir=/var/www/datamaq-telemetry" >> "$GITHUB_OUTPUT"
-          echo "service=datamaq-telemetry.service" >> "$GITHUB_OUTPUT"
-          echo "health_url=http://localhost:8885/health/ready" >> "$GITHUB_OUTPUT"
-          echo "deps_file=/tmp/telemetry-deps.txt" >> "$GITHUB_OUTPUT"
-
-  deploy:
-    name: ${{ needs.target.outputs.name }}
-    needs: target
-    runs-on: ubuntu-latest
-    environment: ${{ needs.target.outputs.environment }}
-    concurrency:
-      group: ${{ needs.target.outputs.concurrency }}
-      cancel-in-progress: false
-    if: |
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      needs.target.result == 'success'
+      ci_verde: ${{ steps.previo.outputs.ci_verde }}
+      tag_release: ${{ steps.validar.outputs.tag_release }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Validar rama main y etiqueta anotada vYYYY.MM.DD
+        id: validar
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "Solo se despliega producción desde main (ref recibida: $REF)." >&2
+            exit 1
+          fi
+          etiqueta=""
+          for t in $(git tag --points-at HEAD); do
+            if [[ "$t" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(-[0-9]+)?$ ]] \
+               && [ "$(git cat-file -t "refs/tags/$t")" = "tag" ]; then
+              etiqueta="$t"
+            fi
+          done
+          if [ -z "$etiqueta" ]; then
+            echo "HEAD no tiene una etiqueta anotada vYYYY.MM.DD (o vYYYY.MM.DD-N). No se despliega." >&2
+            exit 1
+          fi
+          echo "tag_release=$etiqueta" >> "$GITHUB_OUTPUT"
+          echo "Release a desplegar: $etiqueta ($(git rev-parse HEAD))"
+
+      - name: Verificar CI verde previo del commit
+        id: previo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&status=completed" \
+            --jq '.workflow_runs[] | select(.conclusion == "success") | .id' 2>/dev/null | head -n 1 || true)"
+          if [ -n "$run_id" ]; then
+            echo "ci_verde=true" >> "$GITHUB_OUTPUT"
+            echo "CI previo verde detectado (run_id=$run_id)."
+          else
+            echo "ci_verde=false" >> "$GITHUB_OUTPUT"
+            echo "No hay corrida verde previa de ci.yml para $SHA; se ejecutará ahora."
+          fi
+
+  ci:
+    needs: compuertas
+    if: needs.compuertas.outputs.ci_verde != 'true'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy a Producción (api, 8885)
+    needs: [compuertas, ci]
+    if: >-
+      always() && !cancelled() &&
+      needs.compuertas.result == 'success' &&
+      (needs.ci.result == 'success' || needs.ci.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: deploy-telemetry-production
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       - name: Setup SSH
-        uses: webfactory/ssh-agent@v0.10.0
+        # webfactory/ssh-agent v0.10.0
+        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555
         with:
           ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
           log-public-key: false
@@ -86,12 +117,12 @@ jobs:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_REMOTE_DIR: ${{ needs.target.outputs.remote_dir }}
-          DEPLOY_SERVICE_NAME: ${{ needs.target.outputs.service }}
-          DEPLOY_HEALTH_URL: ${{ needs.target.outputs.health_url }}
-          DEPLOY_BRANCH: ${{ github.ref_name }}
+          DEPLOY_REMOTE_DIR: /var/www/datamaq-telemetry
+          DEPLOY_SERVICE_NAME: datamaq-telemetry.service
+          DEPLOY_HEALTH_URL: http://localhost:8885/health/ready
+          DEPLOY_BRANCH: main
           DEPLOY_COMMIT: ${{ github.sha }}
-          DEPLOY_DEPS_FILE: ${{ needs.target.outputs.deps_file }}
+          DEPLOY_DEPS_FILE: /tmp/telemetry-deps.txt
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
@@ -100,12 +131,7 @@ jobs:
 
       - name: "Smoke Test Post-Deploy"
         run: |
-          if [ "${{ needs.target.outputs.environment }}" = "production" ]; then
-            URL="https://api.datamaq.com.ar/health/ready"
-          else
-            URL="https://api-dev.datamaq.com.ar/health/ready"
-          fi
-          python3 scripts/smoke_post_deploy.py "$URL"
+          python3 scripts/smoke_post_deploy.py "https://api.datamaq.com.ar/health/ready"
 
       - name: "Alertar por Telegram si falló"
         if: failure()
@@ -115,7 +141,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA_CORTO: ${{ github.sha }}
           ACTOR: ${{ github.actor }}
-          TARGET: ${{ needs.target.outputs.name }}
+          TARGET: Producción (api, 8885)
         run: |
           LOG="$RUNNER_TEMP/deploy.log"
           if [ -f "$LOG" ] && grep -q "ROLLBACK FALLIDO" "$LOG"; then
