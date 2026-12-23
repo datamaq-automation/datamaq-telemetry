@@ -24,6 +24,7 @@ from src.infrastructure.sqlalchemy.models import (
     OrganizationModel,
     UserModel,
 )
+from src.infrastructure.sqlalchemy.models_asistencia import CasoAsistenciaModel
 from src.infrastructure.sqlalchemy.models_asistente import AuditAsistenteConsentimientoModel
 from src.infrastructure.sqlalchemy.models_auditoria import (
     AuditoriaChangeContraseniaModel,
@@ -41,11 +42,13 @@ from src.infrastructure.sqlalchemy.oauth_models import (
     OAuthCodeModel,
     OAuthRefreshTokenModel,
 )
+from src.infrastructure.sqlalchemy.repositories.asistencia_casos_repository import MySQLCasosAsistenciaRepository
 from tests.helpers.esquema import crear_esquema
 
 RAIZ = Path(__file__).resolve().parents[2]
 SCRIPT = RAIZ / "scripts" / "refrescar_staging.sh"
 SQL_ANON = RAIZ / "scripts" / "sql" / "anonimizar_staging.sql"
+SQL_ANON_ASISTENCIA = RAIZ / "scripts" / "sql" / "anonimizar_staging_asistencia.sql"
 SQL_VERIF = RAIZ / "scripts" / "sql" / "verificar_anonimizacion_staging.sql"
 
 
@@ -457,3 +460,66 @@ fi
     assert "prod_refresco_" in evidencia["dump_usado"]
     calls = log.read_text(encoding="utf-8")
     assert "--single-transaction --routines --triggers datamaq_prod" in calls
+
+
+def test_anonimizacion_de_asistencia_borra_el_texto_libre_y_el_diagnostico():
+    engine = create_engine("sqlite://")
+    crear_esquema(engine)
+    ahora = datetime.now(timezone.utc)
+    with sessionmaker(bind=engine)() as db:
+        db.add(
+            CasoAsistenciaModel(
+                id="caso-1",
+                planta_id="p-1",
+                dispositivo_nombre="Papelera Real",
+                motivo="otro",
+                estado="abierto",
+                descripcion="Llamar a Juan, de Papelera Real",
+                diagnostico_json={"hallazgos": [{"texto": "Papelera Real"}]},
+                usuario_id="usr-1",
+                clave_envio="clave-1",
+                aviso="enviado",
+                creado_en=ahora,
+                actualizado_en=ahora,
+            )
+        )
+        db.commit()
+        db.connection().connection.driver_connection.executescript(SQL_ANON_ASISTENCIA.read_text(encoding="utf-8"))
+        fila = db.connection().exec_driver_sql("SELECT * FROM asistencia_casos").one()
+        assert "Papelera" not in str(fila)
+        # El caso anonimizado se tiene que poder abrir en staging.
+        db.expire_all()
+        assert MySQLCasosAsistenciaRepository(db).obtener("caso-1").diagnostico.hallazgos == ()
+
+
+@pytest.mark.parametrize("tiene_tabla", [True, False])
+def test_refrescar_staging_anonimiza_asistencia_solo_si_la_tabla_existe(tmp_path: Path, tiene_tabla: bool):
+    mysql_stub = f"""
+echo "mysql $*" >> "$LOG"
+cat >> "$LOG"
+if [[ "$*" == *"-N -B"* ]]; then echo "0"; fi
+if [[ "$*" == *"SHOW TABLES"* ]]; then echo "{"asistencia_casos" if tiene_tabla else ""}"; fi
+"""
+    backups, log, _, env = _preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
+    (backups / "prod_reciente.sql.gz").write_bytes(gzip.compress(b"CREATE TABLE t(x INT);"))
+    argumentos = [str(SCRIPT), "--db-staging", "datamaq_staging", "--salida", str(tmp_path / "e.json")]
+    res = subprocess.run(argumentos, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    assert res.returncode == 0, res.stderr
+    assert ("UPDATE asistencia_casos" in log.read_text(encoding="utf-8")) is tiene_tabla
+
+
+def test_refrescar_staging_se_corta_si_falla_la_anonimizacion_de_asistencia(tmp_path: Path):
+    mysql_stub = """
+echo "mysql $*" >> "$LOG"
+if [[ "$*" == *"SHOW TABLES"* ]]; then echo "asistencia_casos"; exit 0; fi
+if grep -q "UPDATE asistencia_casos"; then exit 1; fi
+if [[ "$*" == *"-N -B"* ]]; then echo "0"; fi
+"""
+    backups, log, _, env = _preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
+    (backups / "prod_reciente.sql.gz").write_bytes(gzip.compress(b"CREATE TABLE t(x INT);"))
+    argumentos = [str(SCRIPT), "--db-staging", "datamaq_staging", "--salida", str(tmp_path / "e.json")]
+    res = subprocess.run(argumentos, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    assert res.returncode != 0
+    llamadas = log.read_text(encoding="utf-8")
+    assert "`datamaq_staging`" not in llamadas  # staging queda como estaba
+    assert "DROP DATABASE IF EXISTS `staging_tmp_" in llamadas

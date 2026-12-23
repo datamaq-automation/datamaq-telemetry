@@ -4,13 +4,13 @@ from datetime import date, datetime, timezone
 from typing import Literal
 
 from src.application.dtos.sge_dto import AhorrosCusumResponseDTO, PuntoCusumDTO
+from src.application.use_cases.calcular_produccion_automate import CalcularProduccionAutomateUseCase
 from src.application.use_cases.recolector_datos_iso50001 import (
     ContextoTarifario,
     calcular_enpi,
     recolectar_datos_periodo_iso,
     resolver_contexto_tarifario,
 )
-from src.domain.automate.ports import RepositorioProduccionAutomatePort
 from src.domain.produccion.servicios.calculador_ahorros_iso import (
     CalculadorAhorrosIsoService,
     LineaBaseCongelada,
@@ -38,12 +38,12 @@ class ConsultarAhorrosCusumUseCase:
         repo_organizaciones: RepositorioOrganizacionesPort,
         repo_telemetria: RepositorioTelemetriaPort | None = None,
         repo_dispositivos: RepositorioDispositivosPort | None = None,
-        repo_produccion_automate: RepositorioProduccionAutomatePort | None = None,
+        produccion: CalcularProduccionAutomateUseCase | None = None,
     ) -> None:
         self._repo_org = repo_organizaciones
         self._repo_telemetria = repo_telemetria
         self._repo_dispositivos = repo_dispositivos
-        self._repo_produccion_automate = repo_produccion_automate
+        self._produccion = produccion
 
     def ejecutar(
         self,
@@ -66,7 +66,7 @@ class ConsultarAhorrosCusumUseCase:
             planta_id=planta_id,
             repo_telemetria=self._repo_telemetria,
             repo_dispositivos=self._repo_dispositivos,
-            repo_produccion_automate=self._repo_produccion_automate,
+            produccion=self._produccion,
             desde=desde,
             hasta=hasta,
             horas_periodo=horas_periodo,

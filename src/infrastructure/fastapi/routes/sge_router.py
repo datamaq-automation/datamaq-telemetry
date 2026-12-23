@@ -24,6 +24,7 @@ from src.application.mappers.sge_mapper import (
     estado_to_dto,
     registro_to_dto,
 )
+from src.application.use_cases.calcular_produccion_automate import CalcularProduccionAutomateUseCase
 from src.application.use_cases.consultar_ahorros_cusum import (
     ConsultarAhorrosCusumUseCase,
 )
@@ -46,7 +47,6 @@ from src.application.use_cases.consultar_telemetria import ConsultarTelemetriaUs
 from src.application.use_cases.registrar_acuse_capacitacion import (
     RegistrarAcuseCapacitacionUseCase,
 )
-from src.domain.automate.ports import RepositorioProduccionAutomatePort
 from src.domain.sge.ports import (
     RepositorioDocumentacionSgePort,
     RepositorioRegistroCapacitacionesSgePort,
@@ -63,8 +63,8 @@ from src.infrastructure.fastapi.dependencies import (
     get_telemetria_use_case,
     get_usuario_actual,
 )
+from src.infrastructure.fastapi.dependencies_produccion import get_calculo_produccion
 from src.infrastructure.fastapi.dependencies_sge import (
-    get_produccion_automate_repository,
     get_registro_capacitaciones_repository,
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
@@ -149,16 +149,16 @@ def get_consultar_ahorros_use_case(
         RepositorioDispositivosPort,
         Depends(get_dispositivos_repository),
     ],
-    repo_produccion_automate: Annotated[
-        RepositorioProduccionAutomatePort,
-        Depends(get_produccion_automate_repository),
+    produccion: Annotated[
+        CalcularProduccionAutomateUseCase,
+        Depends(get_calculo_produccion),
     ],
 ) -> ConsultarAhorrosCusumUseCase:
     return ConsultarAhorrosCusumUseCase(
         repo_organizaciones=repo_org,
         repo_telemetria=repo_telemetria,
         repo_dispositivos=repo_dispositivos,
-        repo_produccion_automate=repo_produccion_automate,
+        produccion=produccion,
     )
 
 

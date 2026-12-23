@@ -281,6 +281,8 @@ POLITICA_AUDITORIA: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PER
 POLITICA_COSTOS: EspecificacionAcceso = TienePermiso(PERMISO_COSTOS_LEER)
 POLITICA_ESCRITURA: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_OPERACION_ESCRIBIR)
 POLITICA_REGISTROS_SGC: EspecificacionAcceso = POLITICA_SUPERADMIN & SinTokenPAT()
+# Alta de casos de asistencia (#321): cualquier rol, con sesión propia.
+POLITICA_SESION_PROPIA: EspecificacionAcceso = SinClientIdOAuth() & SinTokenPAT()
 POLITICA_ESCRITURA_SGE: EspecificacionAcceso = SinClientIdOAuth() & SinTokenPAT() & TieneRolPermitidoSGE()
 
 

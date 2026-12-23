@@ -1,5 +1,7 @@
 # Asistente Conversacional (Chatbot) — Diseño Conceptual
 
+> **Retirado (2026-12-23, #321).** Documento histórico: lo reemplaza `specs/asistencia-tecnica-clientes.md`, sin IA ni terceros.
+>
 > **Estado:** Documento de diseño conceptual. No describe código existente ni un plan de
 > implementación cerrado — es la base de razonamiento para una futura sesión de implementación.
 > **Origen:** Sesión de diseño 2026-09-12, a partir del pedido de incorporar un canal de

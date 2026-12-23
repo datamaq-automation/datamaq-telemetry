@@ -5,6 +5,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import create_engine, inspect
 
 from src.infrastructure.sqlalchemy import (  # noqa: F401 - registran sus tablas en Base.metadata
+    models_asistencia,
     models_asistente,
     models_cargas,
     models_consumo_mqtt,

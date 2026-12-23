@@ -191,6 +191,7 @@ erDiagram
         string notes
         datetime last_detected_at
         int occurrences
+        string aviso_correo
     }
 
     DEVICE_STATUS_LOGS {
@@ -908,6 +909,7 @@ erDiagram
 | `notes` | `TEXT` | - | Sí |
 | `last_detected_at` | `DATETIME` | - | Sí |
 | `occurrences` | `INTEGER` | - | No |
+| `aviso_correo` | `VARCHAR(30)` | - | Sí |
 
 **Índices:**
 - `idx_alerts_dev_resolved`: (`device_id`, `is_resolved`)

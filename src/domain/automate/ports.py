@@ -41,12 +41,6 @@ class RepositorioProduccionAutomatePort(ABC):
     def ultimo_acumulado(self, dispositivo_id: str, canal: int) -> int | None:
         """Acumulado más reciente del canal (por `t_utc`), o None si no hay conteos."""
 
-    def listar_por_ventana(
-        self, dispositivo_id: str, desde: datetime, hasta: datetime
-    ) -> Sequence[LecturaProduccionAutomate]:
-        """Lista los conteos ordenados cronológicamente en el intervalo cerrado `[desde, hasta]`."""
-        return ()
-
 
 class RepositorioLecturasVariableAutomatePort(ABC):
     @abstractmethod

@@ -20,6 +20,7 @@ from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.settings.logger import get_logger
 from src.infrastructure.sqlalchemy.database import get_session_factory
 from src.infrastructure.sqlalchemy.mysql_repositories import MySQLDispositivosRepository, MySQLTelemetriaRepository
+from src.infrastructure.sqlalchemy.repositories.avisos_corte_repository import MySQLAvisosCorteRepository
 from src.infrastructure.sqlalchemy.repositories.transiciones_conectividad_repository import (
     MySQLTransicionesConectividadRepository,
 )
@@ -50,11 +51,15 @@ def vigilar_conectividad_una_vez(settings: Settings) -> int:
             repo_dispositivos=MySQLDispositivosRepository(db),
             repo_telemetria=MySQLTelemetriaRepository(db),
             logger=logger,
-            regla=ReglaAlertaConectividad(timeout_segundos=settings.DISPOSITIVO_OFFLINE_TIMEOUT_S),
+            regla=ReglaAlertaConectividad(
+                timeout_segundos=settings.DISPOSITIVO_OFFLINE_TIMEOUT_S,
+                segundos_para_alertar=settings.DISPOSITIVO_OFFLINE_ALERTA_TIMEOUT_S,
+            ),
             generar_alerta=settings.DISPOSITIVO_OFFLINE_ALERTA_HABILITADA,
             repo_transiciones_automate=sin_escritura_si(
                 not settings.INGESTA_PERSISTENCIA_HABILITADA, MySQLTransicionesConectividadRepository(db)
             ),
+            repo_avisos=MySQLAvisosCorteRepository(db),
         )
         return len(monitor.ejecutar())
     finally:

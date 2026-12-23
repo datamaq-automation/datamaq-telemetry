@@ -36,7 +36,6 @@ from src.application.dtos.telemetria_dto import (
     TelemetriaLatestResponseDTO,
 )
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
-from src.domain.asistente.entities import RespuestaAsistente
 from src.domain.auth.entities import AccesoPlantaUsuario
 from src.domain.telemetria.entities import Organizacion, Planta
 from src.domain.telemetria.value_objects import VisibilidadPlan
@@ -77,7 +76,6 @@ RUTAS_DEDICADAS: list[tuple[str, str, dict[str, Any]]] = [
     ("GET", f"{ANALITICA}/optimizacion-csc/{PLANTA}", {}),
     ("POST", "/api/v1/facturas/parsear-pdf", PDF),
     ("POST", "/api/v1/facturas/generar-informe", FACTURA),
-    ("POST", "/api/v1/asistente/preguntar", {"json": {"pregunta": "¿Cuánto pago?"}}),
 ]
 RUTAS_MIXTAS = [
     f"/api/v1/telemetria/latest/{DISPOSITIVO}",
@@ -199,9 +197,6 @@ def _fijar_casos_de_uso(app: FastAPI) -> None:
         ),
         facturas_router.get_generar_diagnostico_factura_use_case: SimpleNamespace(
             ejecutar=lambda _: DiagnosticoFacturaDTO(resumen_ejecutivo=f"Total ARS {IMPORTE}")
-        ),
-        deps.get_procesar_pregunta_asistente_use_case: SimpleNamespace(
-            ejecutar=lambda **_: RespuestaAsistente(texto=f"ARS {IMPORTE}", intencion="COSTOS")
         ),
     }
     for dependencia, falso in casos.items():
@@ -361,8 +356,6 @@ def test_el_interruptor_viene_apagado() -> None:
 def test_apagado_todos_los_roles_ven_importes(entorno: Entorno, rol: str) -> None:
     token = entorno.token(f"usr-{rol}")
     rutas = [*RUTAS_DEDICADAS, *(("GET", ruta, {}) for ruta in RUTAS_MIXTAS)]
-    if rol == "superadmin":  # el asistente exige organización: 404 al superadmin, como antes
-        rutas = [r for r in rutas if "asistente" not in r[1]]
     for metodo, ruta, cuerpo in rutas:
         res = entorno.pedir(token, metodo, ruta, **cuerpo)
         assert res.status_code == 200, (ruta, res.text)
@@ -382,8 +375,6 @@ def test_encendido_rutas_dedicadas_403_solo_al_operador(entorno: Entorno, rol: s
         if rol == "operador":
             assert res.status_code == 403, (ruta, res.text)
             assert "987654" not in res.text
-        elif rol == "superadmin" and "asistente" in ruta:
-            assert res.status_code == 404
         else:
             assert res.status_code == 200, (ruta, res.text)
             assert "987654" in res.text

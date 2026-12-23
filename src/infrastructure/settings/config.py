@@ -65,6 +65,8 @@ class Settings(AjustesAutomate, BaseSettings):
     DISPOSITIVO_OFFLINE_TIMEOUT_S: int = 900
     # Abre además la alerta PÉRDIDA_COMUNICACIÓN. Apagada hasta que el dueño apruebe su texto y su activación.
     DISPOSITIVO_OFFLINE_ALERTA_HABILITADA: bool = False
+    # Sin comunicación durante este lapso, se abre esa alerta y se avisa por correo, una vez por gateway (#323).
+    DISPOSITIVO_OFFLINE_ALERTA_TIMEOUT_S: int = 7200
     # Fallback OCR de `/api/v1/facturas/parsear-pdf` para PDF escaneados (#197). Apagado por defecto: con False un PDF
     # sin texto nativo responde como siempre (422). Para encenderlo hace falta Tesseract con el idioma `spa` instalado
     # en el servidor; sin él cada PDF escaneado responde 503. No se activa en producción hasta validarlo con facturas reales.
@@ -161,6 +163,8 @@ class Settings(AjustesAutomate, BaseSettings):
     """
     ALERTAS_OFFLINE_DESTINATARIOS: str = ""
     """Destinatarios internos (separados por coma) para avisos de corte/recuperación de comunicación (#19)."""
+    ASISTENCIA_EMAIL_DESTINATARIOS: str = ""
+    """Destinatarios internos (separados por coma) del aviso de casos de asistencia (#321). Vacío: no se avisa."""
     ALERTAS_EMAIL_COOLDOWN_MINUTOS: int = 30
 
     # Logging

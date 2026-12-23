@@ -5,7 +5,6 @@ from typing import Annotated, Any
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from src.application.use_cases.asistente.procesar_pregunta_asistente import ProcesarPreguntaAsistenteUseCase
 from src.application.use_cases.consultar_consumo_mqtt import ConsultarConsumoMqttUseCase
 from src.application.use_cases.consultar_nodo_unifilar import ConsultarNodoUnifilarUseCase
 from src.application.use_cases.consultar_telemetria import ConsultarTelemetriaUseCase
@@ -112,28 +111,6 @@ def get_alertas_use_case(db: Annotated[Session, Depends(get_db_session)]) -> Ges
         repo_telemetria=MySQLTelemetriaRepository(db),
         publicador=deps.global_event_broadcaster,
         repo_dispositivos=deps.repo_dispositivos_resuelto(db),
-    )
-
-
-def get_procesar_pregunta_asistente_use_case(
-    db: Annotated[Session, Depends(get_db_session)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> ProcesarPreguntaAsistenteUseCase:
-    from src.infrastructure.asistente.clasificador_reglas import (
-        ClasificadorIntencionPorReglas,
-    )
-    from src.infrastructure.groq.groq_adapter import GroqRespuestaAdapter
-    from src.infrastructure.sqlalchemy.repositories.asistente_repository import (
-        MySQLConversacionesAsistenteRepository,
-    )
-
-    return ProcesarPreguntaAsistenteUseCase(
-        clasificador=ClasificadorIntencionPorReglas(),
-        generador=GroqRespuestaAdapter(),
-        repo_conversaciones=MySQLConversacionesAsistenteRepository(db),
-        gestor_alertas=get_alertas_use_case(db),
-        gestor_dispositivos=get_dispositivos_use_case(db),
-        consultar_telemetria=get_telemetria_use_case(db, settings),
     )
 
 

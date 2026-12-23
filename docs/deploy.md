@@ -74,9 +74,25 @@ fi
 # 3. Reiniciar el servicio
 sudo systemctl restart datamaq-telemetry
 
-# 4. Verificar recuperación
+# 4. Verificar recuperación (si el deploy que se revierte traía una migración, ver abajo)
 curl -fsS http://127.0.0.1:8885/health/ready
 ```
+
+### Si el deploy que se revierte traía una migración
+
+La base queda en la revisión nueva y el código, en la anterior. Es lo esperado: las migraciones de expansión son
+compatibles con el código anterior y las tablas o columnas nuevas conservan sus datos.
+
+- **`/health` y `/health/ready` responden 503 aunque la API funcione**, porque exigen que las dos revisiones coincidan.
+  No es una caída, pero un monitor que mire esas rutas va a alertar.
+- **Verificar de otra forma:** con el token de observabilidad, `/health/ready` tiene que mostrar
+  `database_conectada: true` y `migraciones.sincronizado: false`. Además, entrar a la app y leer datos.
+- **No correr `alembic downgrade` ni restaurar el dump:** se pierde lo escrito desde el deploy.
+- **No correr `alembic stamp` para sacar el 503:** el próximo deploy intentaría crear de nuevo lo que ya existe y fallaría.
+- **No volver atrás con `deploy-server.sh`:** Alembic no encuentra la revisión de la base en el código anterior y falla.
+  El script detiene el servicio, restaura el dump que acaba de tomar y deja la versión que se quería revertir.
+- El 503 se va al desplegar una versión que incluya esa migración. Si el problema es menor, conviene corregir hacia
+  adelante.
 
 ---
 
@@ -250,3 +266,9 @@ Si el runner `datamaq-ci` está caído y existe una falla crítica en producció
 - **CI posterior en `datamaq-ci`:** <verde/rojo + link al run>
 - **Acciones correctivas:** <seguimiento>
 ```
+
+## 6. Base nueva: primera escritura de auditoría
+
+Con `audit_logs` vacía, dos operaciones auditadas simultáneas pueden chocar en MySQL (error 1213, *deadlock*) y una
+falla. Se vio en una base descartable, en 9 de 12 intentos; con registros previos no pasó en 150. No afecta a una base
+con historia. En una nueva, hacer un primer inicio de sesión antes de abrirla a varios usuarios.

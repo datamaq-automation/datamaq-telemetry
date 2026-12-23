@@ -8,7 +8,13 @@ from datetime import datetime
 
 from src.domain.automate.entities import LecturaVariableAutomate
 from src.domain.automate.ports import RepositorioLecturasVariableAutomatePort
-from src.domain.automate.produccion import ProduccionDerivada, calcular_produccion, ultima_del_contador
+from src.domain.automate.produccion import (
+    DetalleProduccion,
+    ProduccionDerivada,
+    calcular_detalle,
+    calcular_produccion,
+    ultima_del_contador,
+)
 from src.domain.automate.value_objects import VariablesAutomate
 
 
@@ -21,6 +27,11 @@ class CalcularProduccionAutomateUseCase:
         """Producción en `[desde, hasta)`. La autorización por organización es de quien lo exponga."""
         lecturas = self.repo.listar_para_produccion(dispositivo_id, self.variables.total, desde, hasta)
         return calcular_produccion(lecturas, desde)
+
+    def detallar(self, dispositivo_id: str, desde: datetime, hasta: datetime) -> DetalleProduccion:
+        """Lo mismo que `ejecutar`, con la serie por día y lo necesario para informar huecos."""
+        lecturas = self.repo.listar_para_produccion(dispositivo_id, self.variables.total, desde, hasta)
+        return calcular_detalle(lecturas, desde)
 
     def ultima_lectura(self, dispositivo_id: str) -> LecturaVariableAutomate | None:
         """Última lectura del contador total, de cualquier fecha."""

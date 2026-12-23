@@ -37,17 +37,36 @@ def set_client(client: httpx.AsyncClient | None) -> None:
     _custom_client = client
 
 
-def _obtener_configuracion() -> tuple[str, str | None]:
-    """Obtiene la URL base y el token JWT de las variables de entorno."""
-    es_produccion = (
-        os.getenv("APP_ENV") == "production"
-        or os.getenv("ENVIRONMENT") == "production"
-        or os.path.exists("/var/www/datamaq-telemetry")
-    )
-    default_url = "http://127.0.0.1:8885" if es_produccion else "http://localhost:8000"
-    api_url = os.getenv("DATAMAQ_API_URL", default_url).rstrip("/")
-    auth_token = os.getenv("DATAMAQ_AUTH_TOKEN")
-    return api_url, auth_token
+def _url_instancia_que_atiende() -> str | None:
+    """URL local de la API que tiene montado este MCP, o None si no se atiende un request HTTP (modo stdio).
+
+    `scope["server"]` es el socket donde el servidor aceptó la conexión: no depende de headers que mande el cliente
+    ni del entorno. Staging y producción comparten la VPS, y así cada `/mcp` llama a su propia instancia (#319).
+    """
+    contexto = mcp.get_context()
+    try:
+        request = contexto.request_context.request
+    except ValueError:
+        return None
+    servidor = request.scope.get("server") if request is not None else None
+    if not servidor or not servidor[1]:
+        return None
+    host, puerto = servidor
+    return f"http://[{host}]:{puerto}" if ":" in host else f"http://{host}:{puerto}"
+
+
+def _resolver_url_api() -> str:
+    """URL base de la API: `DATAMAQ_API_URL` si está definida; si no, la instancia que atiende el request.
+
+    Nunca supone un entorno: sin ninguna de las dos, falla.
+    """
+    url = (os.getenv("DATAMAQ_API_URL") or "").strip() or _url_instancia_que_atiende()
+    if not url:
+        raise RuntimeError(
+            "No se pudo determinar la URL de la API de DataMaq. Definir DATAMAQ_API_URL "
+            "(por ejemplo, http://localhost:8000 en desarrollo)."
+        )
+    return url.rstrip("/")
 
 
 def _resolver_token(ctx: Context | None = None) -> str | None:
@@ -90,7 +109,7 @@ async def _obtener_cliente_http() -> AsyncIterator[httpx.AsyncClient]:
         yield _custom_client
         return
 
-    api_url, _ = _obtener_configuracion()
+    api_url = _resolver_url_api()
     headers: dict[str, str] = {
         "Accept": "application/json",
         "User-Agent": "DataMaq-MCP-Server/1.0",

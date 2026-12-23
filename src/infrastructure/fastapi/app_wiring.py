@@ -19,6 +19,7 @@ from src.infrastructure.fastapi.routes import disponibilidad_router as disp_mod
 from src.infrastructure.fastapi.routes.admin_router import router as admin_router
 from src.infrastructure.fastapi.routes.alertas_router import router as alertas_router
 from src.infrastructure.fastapi.routes.analitica_router import router as analitica_router
+from src.infrastructure.fastapi.routes.asistencia_router import router as asistencia_router
 from src.infrastructure.fastapi.routes.asistente_router import router as asistente_router
 from src.infrastructure.fastapi.routes.audit_router import router as audit_router
 from src.infrastructure.fastapi.routes.auth_router import router as auth_router
@@ -88,7 +89,7 @@ def registrar_middlewares_y_handlers(
 
 def registrar_routers(app: FastAPI) -> None:
     """Registra todos los routers HTTP de la aplicación."""
-    # Register Routers (asistente aislado según decisions/2026-09-24_bot-conversacional-aislamiento.md)
+    # Register Routers
     routers = (
         system_router,
         disp_mod.router,
@@ -114,6 +115,7 @@ def registrar_routers(app: FastAPI) -> None:
         notificador_router,
         oauth_router,
         asistente_router,
+        asistencia_router,
         tokens_mcp_router,
         facturas_router,
     )

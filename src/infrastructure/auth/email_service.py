@@ -3,6 +3,7 @@
 import html
 import re
 import smtplib
+from collections.abc import Sequence
 from datetime import datetime
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
@@ -12,6 +13,8 @@ import structlog
 from src.domain.auth.ports import ServicioEmailPort
 from src.domain.telemetria.entities import AlertaDispositivo, Dispositivo
 from src.domain.telemetria.ports import NotificadorAlertasPort
+from src.domain.telemetria.value_objects import ResultadoEnvioCorreo
+from src.infrastructure.auth.mensaje_corte import construir_mensaje_corte
 
 logger = structlog.get_logger("email_service")
 
@@ -156,7 +159,28 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         )
         return self._enviar_smtp(msg, "email_cambio_contrasena_confirmado", destinatario)
 
+    def enviar_texto(self, destinatarios: list[str], asunto: str, cuerpo: str, log_event: str) -> bool:
+        """Correo interno en texto plano. Ni el asunto ni el cuerpo van al log."""
+        enmascarados = _enmascarar_direcciones(", ".join(destinatarios))
+        if self.app_env == "test":
+            logger.info("email_simulado_test", destinatario=enmascarados, asunto=log_event)
+            return True
+        msg = EmailMessage()
+        msg["Subject"] = asunto
+        msg["From"] = formataddr(("Datamaq Telemetry", self.from_email))
+        msg["To"] = ", ".join(destinatarios)
+        msg["Date"] = formatdate(localtime=True)
+        msg["Message-ID"] = make_msgid(domain="datamaq.com.ar")
+        msg["Auto-Submitted"] = "auto-generated"
+        msg.set_content(cuerpo)
+        return self._enviar_smtp(msg, log_event, ", ".join(destinatarios))
+
     def _enviar_smtp(self, msg: EmailMessage, log_event: str, destinatario: str) -> bool:
+        return self._entregar(msg, log_event, destinatario) is ResultadoEnvioCorreo.ENVIADO
+
+    def _entregar(self, msg: EmailMessage, log_event: str, destinatario: str) -> ResultadoEnvioCorreo:
+        """Un error antes de mandar el mensaje (conexión, TLS, usuario) es del servidor; después, de ese mensaje."""
+        resultado = ResultadoEnvioCorreo.SIN_SERVIDOR
         try:
             with smtplib.SMTP(self.host, self.port, local_hostname="datamaq.com.ar", timeout=10) as server:
                 server.ehlo("datamaq.com.ar")
@@ -165,18 +189,31 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
                     server.ehlo("datamaq.com.ar")
                 if self.user and self.password:
                     server.login(self.user, self.password)
+                resultado = ResultadoEnvioCorreo.FALLIDO
                 server.send_message(msg)
-            logger.info(f"{log_event}_enviado", destinatario=_enmascarar_direcciones(destinatario))
-            return True
+                resultado = ResultadoEnvioCorreo.ENVIADO
         except Exception as exc:
-            # Sin traceback (por eso no `exception`): las excepciones de smtplib repiten la dirección rechazada.
-            logger.error(  # noqa: TRY400
-                f"{log_event}_fallido",
-                tipo=type(exc).__name__,
-                error=_enmascarar_direcciones(str(exc)),
-                destinatario=_enmascarar_direcciones(destinatario),
-            )
-            return False
+            # Si el servidor ya aceptó el mensaje, un error al despedirse no lo convierte en no enviado (#322).
+            if resultado is not ResultadoEnvioCorreo.ENVIADO:
+                # Sin traceback (por eso no `exception`): las excepciones de smtplib repiten la dirección rechazada.
+                logger.error(  # noqa: TRY400
+                    f"{log_event}_fallido",
+                    tipo=type(exc).__name__,
+                    error=_enmascarar_direcciones(str(exc)),
+                    destinatario=_enmascarar_direcciones(destinatario),
+                )
+                return resultado
+        logger.info(f"{log_event}_enviado", destinatario=_enmascarar_direcciones(destinatario))
+        return resultado
+
+    def enviar_aviso_corte(
+        self, avisos: Sequence[tuple[AlertaDispositivo, Dispositivo]], destinatarios: list[str]
+    ) -> ResultadoEnvioCorreo:
+        if self.app_env == "test":
+            logger.info("email_aviso_corte_simulado_test", dispositivos=[dev.id for _, dev in avisos])
+            return ResultadoEnvioCorreo.ENVIADO
+        msg = construir_mensaje_corte(avisos, destinatarios, self.from_email)
+        return self._entregar(msg, "email_aviso_corte", ", ".join(destinatarios))
 
     def notificar_alerta_critica(
         self,
@@ -197,36 +234,6 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
 
         msg = _construir_mensaje_alerta_critica(alerta, dispositivo, destinatarios, self.from_email)
         return self._enviar_smtp(msg, "email_alerta_critica", ", ".join(destinatarios))
-
-    def notificar_recuperacion(
-        self,
-        alerta: AlertaDispositivo,
-        dispositivo: Dispositivo,
-        destinatarios: list[str],
-    ) -> bool:
-        if not destinatarios:
-            return False
-        if self.app_env == "test":
-            logger.info(
-                "email_recuperacion_simulado_test",
-                dispositivo=dispositivo.id,
-                tipo_alerta=alerta.tipo_alerta,
-                destinatarios=[_enmascarar_direcciones(d) for d in destinatarios],
-            )
-            return True
-
-        msg = EmailMessage()
-        msg["Subject"] = f"[RESUELTA] Medidor volvió a transmitir — {dispositivo.nombre}"
-        msg["From"] = formataddr(("Datamaq Telemetry Alerting", self.from_email))
-        msg["To"] = ", ".join(destinatarios)
-        msg["Date"] = formatdate(localtime=True)
-        msg["Message-ID"] = make_msgid(domain="datamaq.com.ar")
-        msg.set_content(
-            f"Dispositivo: {dispositivo.nombre}\n"
-            f"Estado: comunicación restablecida\n"
-            f"Detalle: {alerta.observaciones or alerta.mensaje}\n"
-        )
-        return self._enviar_smtp(msg, "email_alerta_recuperacion", ", ".join(destinatarios))
 
 
 def _construir_mensaje_alerta_critica(
