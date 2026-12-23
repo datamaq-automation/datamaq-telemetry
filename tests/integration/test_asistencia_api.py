@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -22,6 +25,7 @@ from src.domain.telemetria.entities import Planta
 from src.infrastructure.fastapi import server
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case, get_usuarios_repository
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
+from src.infrastructure.fastapi.dependencies_asistencia import get_avisar_caso
 from src.infrastructure.settings.config import get_settings
 from src.infrastructure.sqlalchemy.database import Base, get_db_session
 from src.infrastructure.sqlalchemy.models import (
@@ -118,6 +122,7 @@ def entorno(monkeypatch_modulo: pytest.MonkeyPatch) -> Iterator[Entorno]:
         "src.infrastructure.fastapi.planta_ownership.repo_organizaciones_resuelto", lambda *_, **__: organizaciones
     )
     monkeypatch.setattr("src.infrastructure.fastapi.auditoria_superadmin.get_session_factory", lambda: fabrica)
+    monkeypatch.setattr("src.infrastructure.fastapi.dependencies_asistencia.get_session_factory", lambda: fabrica)
     app = server.create_app()
     app.dependency_overrides[get_db_session] = lambda: db
     app.dependency_overrides[get_acceso_plantas_use_case] = lambda: GestionarAccesoPlantasUseCase(
@@ -222,12 +227,17 @@ def test_alta_guarda_el_diagnostico_del_servidor_y_no_el_del_navegador(entorno: 
     assert resumen == {k: v for k, v in caso.items() if k not in ("descripcion", "diagnostico", "creado_por")}
 
 
-def test_doble_envio_devuelve_el_mismo_caso(entorno: Entorno) -> None:
-    clave = str(uuid4())
-    primero, segundo = entorno.abrir(clave_envio=clave), entorno.abrir(clave_envio=clave)
+def test_doble_envio_devuelve_el_mismo_caso_y_avisa_una_vez(entorno: Entorno) -> None:
+    avisos: list[str] = []
+    entorno.app.dependency_overrides[get_avisar_caso] = lambda: lambda caso_id, *_: avisos.append(caso_id)
+    try:
+        clave = str(uuid4())
+        primero, segundo = entorno.abrir(clave_envio=clave), entorno.abrir(clave_envio=clave)
+    finally:
+        entorno.app.dependency_overrides.pop(get_avisar_caso)
     assert (primero.status_code, segundo.status_code) == (201, 200)
     assert primero.json() == segundo.json()
-    assert [c.aviso for c in _casos_guardados(entorno.db)] == ["sin_configurar"]
+    assert avisos == [primero.json()["id"]]
 
 
 def test_envios_simultaneos_con_la_misma_clave_dejan_un_solo_caso(
@@ -333,3 +343,43 @@ def test_cambiar_estado_es_solo_del_superadmin(entorno: Entorno) -> None:
         assert entorno.como(rol).patch(f"{CASOS}/{caso_id}", json={"estado": "resuelto"}).status_code == 403
     res = entorno.como("superadmin").patch(f"{CASOS}/no-existe", json={"estado": "resuelto"})
     assert (res.status_code, res.json()["detail"]) == (404, "caso_no_encontrado")
+
+
+@pytest.mark.parametrize(
+    ("destino", "falla", "esperado"),
+    [("", False, "sin_configurar"), ("a@x.example, b@x.example", False, "enviado"), ("a@x.example", True, "fallido")],
+)
+def test_aviso_sin_mediciones_y_el_caso_queda_aunque_falle(
+    entorno: Entorno,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    destino: str,
+    falla: bool,
+    esperado: str,
+) -> None:
+    enviados: list[EmailMessage] = []
+
+    @contextmanager
+    def smtp_falso(*_: Any, **__: Any) -> Iterator[SimpleNamespace]:
+        if falla:
+            raise ConnectionRefusedError("sin servidor")
+        yield SimpleNamespace(ehlo=lambda *_: None, starttls=lambda: None, send_message=enviados.append)
+
+    monkeypatch.setattr("src.infrastructure.auth.email_service.smtplib.SMTP", smtp_falso)
+    ajustes = get_settings().model_copy(update={"ASISTENCIA_EMAIL_DESTINATARIOS": destino, "APP_ENV": "development"})
+    entorno.app.dependency_overrides[get_avisar_caso] = lambda: get_avisar_caso(ajustes)
+    try:
+        res = entorno.abrir(motivo="medicion_dudosa")
+    finally:
+        entorno.app.dependency_overrides.pop(get_avisar_caso)
+    assert res.status_code == 201
+    assert [c.aviso for c in _casos_guardados(entorno.db)] == [esperado]
+    registro = capsys.readouterr()
+    assert TEXTO not in registro.out + registro.err
+    if esperado == "enviado":
+        (correo,) = enviados
+        assert (correo["To"], correo["Subject"]) == ("a@x.example, b@x.example", f"Caso de asistencia: {PLANTA}")
+        assert correo.get_content() == (
+            f"Hay un caso nuevo de asistencia técnica.\n\nPlanta: {PLANTA}\nMotivo: Medición dudosa\n\n"
+            f"Verlo: https://app.datamaq.com.ar/asistencia/casos/{res.json()['id']}\n"
+        )

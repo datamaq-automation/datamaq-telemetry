@@ -13240,7 +13240,7 @@
           "Asistencia técnica"
         ],
         "summary": "Crear Caso",
-        "description": "Guarda el caso con el diagnóstico de este momento.",
+        "description": "Guarda el caso con el diagnóstico de este momento. El aviso por correo sale después de responder.",
         "operationId": "crear_caso_api_v1_asistencia_casos_post",
         "parameters": [
           {
