@@ -1,0 +1,25 @@
+"""src/domain/asistencia/value_objects.py — Motivos y niveles de la asistencia técnica (#321)."""
+
+from enum import Enum
+
+
+class MotivoAsistencia(str, Enum):
+    SIN_DATOS = "sin_datos"
+    MEDICION_DUDOSA = "medicion_dudosa"
+    ALARMA = "alarma"
+    USO_DE_LA_APP = "uso_de_la_app"
+    OTRO = "otro"
+
+    @property
+    def revisa_equipos(self) -> bool:
+        return self in (MotivoAsistencia.SIN_DATOS, MotivoAsistencia.MEDICION_DUDOSA, MotivoAsistencia.ALARMA)
+
+
+class NivelHallazgo(str, Enum):
+    """`ok` es algo comprobado; `informativo` es un dato que se muestra sin decir si es correcto."""
+
+    OK = "ok"
+    INFORMATIVO = "informativo"
+    ATENCION = "atencion"
+    PROBLEMA = "problema"
+    SIN_DATO = "sin_dato"
