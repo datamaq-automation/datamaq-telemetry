@@ -91,6 +91,9 @@ class HashContrasenaService:
 
 ROLES_ACCESO_GLOBAL: frozenset[str] = frozenset({"superadmin"})
 
+# Roles de cliente que sin filas en `user_facility_access` no ven ninguna planta (decisiones 2026-11-06 y 2026-12-23).
+ROLES_SIN_PLANTAS_POR_DEFECTO: frozenset[str] = frozenset({"operador", "admin"})
+
 
 def roles_de_acceso_global(extra: str) -> frozenset[str]:
     """Roles con visibilidad de todas las organizaciones: los del código más los que agrega la configuración.
@@ -111,7 +114,7 @@ class PoliticaAccesoPlantasService:
        acotadas a su organización (una fila que apunte a otra org se ignora), con
        el `puede_cambiar` de cada fila. Si ninguna fila coincide con una planta válida,
        se devuelve lista vacía (fail-close, Issue #85).
-    3. Usuario sin filas: operador → ninguna planta (decisión 2026-11-06). Otro rol → todas las plantas
+    3. Usuario sin filas: operador o admin → ninguna planta (decisión 2026-11-06). Otro rol → todas las plantas
        de su organización con permiso de cambio (comportamiento histórico).
 
     La planta activa es la primera de la lista resultante (orden de asignación
@@ -130,9 +133,10 @@ class PoliticaAccesoPlantasService:
             return [(p, True) for p in plantas]
         propias = [p for p in plantas if organizacion_id is not None and p.organizacion_id == organizacion_id]
         if not accesos:
-            # Decisión 2026-11-06 (operador-sin-plantas-sin-acceso): un operador sin filas no ve ninguna planta.
+            # Decisión 2026-11-06 (operador-sin-plantas-sin-acceso): un operador sin filas no ve ninguna planta;
+            # el admin (gerente) sigue la misma regla.
             # Los demás roles conservan el acceso a todas las plantas de su organización.
-            if rol == "operador":
+            if rol in ROLES_SIN_PLANTAS_POR_DEFECTO:
                 return []
             return [(p, True) for p in propias]
         por_id = {p.id: p for p in propias}

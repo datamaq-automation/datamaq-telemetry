@@ -15,7 +15,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_admin
+from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_superadmin
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.sqlalchemy.database import get_db_session
 from src.infrastructure.sqlalchemy.models import (
@@ -72,7 +72,7 @@ def cliente(db: Session, monkeypatch) -> Callable[..., TestClient]:
         app.dependency_overrides[get_db_session] = lambda: db
         app.dependency_overrides[get_usuario_actual] = lambda: claims
         if bypass_admin_guard:
-            app.dependency_overrides[requiere_rol_admin] = lambda: claims
+            app.dependency_overrides[requiere_rol_superadmin] = lambda: claims
         return TestClient(app)
 
     return _crear

@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
+from src.domain.auth.entities import AccesoPlantaUsuario
 from src.domain.sge.plan_accion import PlanAccionEnergetico
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
@@ -33,7 +34,7 @@ PLANTA_UPP_ID = "44444444-4444-4444-8444-444444444441"
 def _crear_token(rol: str, organizacion_id: str = ORG_DURAX_ID) -> str:
     settings = get_settings()
     return JwtTokenService(settings.API_SECRET_KEY).generar(
-        usuario_id="usr-sge-344",
+        usuario_id=f"usr-sge-344-{rol}",
         usuario="sge@datamaq.com.ar",
         rol=rol,
         expira_en=datetime.now(timezone.utc) + timedelta(minutes=30),
@@ -74,7 +75,11 @@ def client_reporte_sge():
     app.dependency_overrides[get_usuarios_repository] = lambda: mock_users
 
     repo_accesos = MagicMock()
-    repo_accesos.listar_por_usuario.return_value = []
+    repo_accesos.listar_por_usuario.side_effect = lambda uid: (
+        [AccesoPlantaUsuario(uid, planta) for planta in (PLANTA_DURAX_ID, PLANTA_UPP_ID)]
+        if uid.endswith("-admin")
+        else []
+    )
     repo_yaml = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
     app.dependency_overrides[get_organizaciones_repository] = lambda: repo_yaml
     app.dependency_overrides[get_acceso_plantas_use_case] = lambda: GestionarAccesoPlantasUseCase(

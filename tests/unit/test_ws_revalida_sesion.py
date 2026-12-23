@@ -9,13 +9,15 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from src.infrastructure.fastapi import server
 from src.infrastructure.fastapi.server import (
     WS_CLOSE_TOKEN_INVALIDO,
     ConnectedClient,
     _ws_heartbeat_loop,
 )
-from src.infrastructure.fastapi.vigencia_sesion import sesion_vigente, sesion_ws_vigente
+from src.infrastructure.fastapi.vigencia_sesion import SesionNoVerificableError, sesion_vigente, sesion_ws_vigente
 from src.infrastructure.sqlalchemy.database import get_db_session
 
 ahora_ts = int(datetime.now(timezone.utc).timestamp())
@@ -129,11 +131,11 @@ class TestRevalidacionEnLatido:
         finally:
             server.active_websockets.clear()
 
-    def test_cliente_sin_claims_no_se_revalida(self):
+    def test_cliente_sin_autenticacion_no_se_revalida(self):
         """Con AUTH_REQUIRED apagado el cliente no tiene token: no hay sesión que revalidar."""
         server.active_websockets.clear()
         websocket = AsyncMock()
-        cliente = ConnectedClient(websocket=websocket, organizacion_id=None, es_superadmin=True)
+        cliente = ConnectedClient(websocket=websocket, organizacion_id=None, es_superadmin=True, sin_autenticacion=True)
         server.active_websockets.append(cliente)
         esperas = iter([None, asyncio.CancelledError()])
 
@@ -188,7 +190,7 @@ class TestSesionWsVigente:
             mock_gen.close.assert_called_once()
             mock_oauth.assert_called_once_with(app, claims)
 
-    def test_sesion_ws_falla_si_falla_db_fail_close(self):
+    def test_sesion_ws_no_verificable_si_falla_la_base(self):
         from fastapi import FastAPI
 
         app = FastAPI()
@@ -199,7 +201,8 @@ class TestSesionWsVigente:
 
         app.dependency_overrides[get_db_session] = _prov
 
-        assert sesion_ws_vigente(app, claims, _revocacion()) is False
+        with pytest.raises(SesionNoVerificableError):
+            sesion_ws_vigente(app, claims, _revocacion())
 
     def test_sesion_ws_falla_si_oauth_no_vigente(self):
         from fastapi import FastAPI

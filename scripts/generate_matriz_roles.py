@@ -21,6 +21,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT_DIR))
+
+from src.domain.auth.rbac import PERMISO_COSTOS_LEER, PERMISOS_POR_ROL  # noqa: E402
+
 RUTAS_DIR = ROOT_DIR / "src" / "infrastructure" / "fastapi" / "routes"
 FASTAPI_DIR = ROOT_DIR / "src" / "infrastructure" / "fastapi"
 DEPENDENCIAS = FASTAPI_DIR / "dependencies.py"
@@ -31,12 +35,14 @@ METODOS_HTTP = {"get", "post", "put", "patch", "delete"}
 GUARDS_DE_ROL = {
     "requiere_rol_superadmin",
     "requiere_rol_auditor_o_superadmin",
-    "requiere_rol_admin",
     "requiere_rol_escritura",
 }
+# Guard por permiso (acceso_costos.py): los roles salen de PERMISOS_POR_ROL, con el interruptor encendido.
+GUARD_COSTOS = "requiere_permiso_costos"
 DEPENDENCIA_AUTH = "get_usuario_actual"
 NOMBRES_DE_ROL_EN_CODIGO = {
     "superadmin",
+    "admin",
     "operador",
 }
 
@@ -65,11 +71,13 @@ def roles_que_pasan(funcion: ast.FunctionDef, roles: list[str]) -> set[str]:
 
 def guards_de_rol(roles: list[str]) -> dict[str, set[str]]:
     arbol = ast.parse(DEPENDENCIAS.read_text(encoding="utf-8"))
-    return {
+    guards = {
         n.name: roles_que_pasan(n, roles)
         for n in arbol.body
         if isinstance(n, ast.FunctionDef) and n.name in GUARDS_DE_ROL
     }
+    guards[GUARD_COSTOS] = {r for r in roles if PERMISO_COSTOS_LEER in PERMISOS_POR_ROL[r]}
+    return guards
 
 
 def nombre_de_depends(nodo: ast.AST) -> str | None:
@@ -249,6 +257,10 @@ def generar() -> str:
         "",
         'Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol": "superadmin"}`: '
         "todos los guards dejan pasar y la matriz no aplica. Es un comportamiento de desarrollo.",
+        "",
+        "`requiere_permiso_costos` solo restringe con `COSTOS_BLOQUEADOS_A_OPERADOR` encendido; apagado (por defecto) pasan "
+        "todos los roles. Las rutas técnicas que devuelven algún importe no llevan guard: lo entregan en null "
+        "(`docs/roles-y-costos.md`).",
         "",
         "## Resumen por guard",
         "",

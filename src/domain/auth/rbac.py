@@ -18,7 +18,7 @@ class RolSeguridadInvalidoError(DominioAuthException):
     """Lanzada cuando se intenta construir un rol fuera del catálogo vigente."""
 
 
-ROLES_VALIDOS: frozenset[str] = frozenset({"superadmin", "operador"})
+ROLES_VALIDOS: frozenset[str] = frozenset({"superadmin", "admin", "operador"})
 ROLES_LECTURA_RESTRINGIDA: frozenset[str] = frozenset({"invitado", "invitado_global"})
 
 
@@ -58,6 +58,7 @@ PERMISO_SGE_LEER = Permiso("sge", "leer")
 PERMISO_SGE_ESCRIBIR = Permiso("sge", "escribir")
 PERMISO_OPERACION_ESCRIBIR = Permiso("operacion", "escribir")
 PERMISO_AUDITORIA_LEER = Permiso("auditoria", "leer")
+PERMISO_COSTOS_LEER = Permiso("costos", "leer")
 PERMISO_ADMIN_GESTIONAR = Permiso("admin", "gestionar")
 
 CATALOGO_PERMISOS: frozenset[Permiso] = frozenset(
@@ -69,6 +70,7 @@ CATALOGO_PERMISOS: frozenset[Permiso] = frozenset(
         PERMISO_SGE_ESCRIBIR,
         PERMISO_OPERACION_ESCRIBIR,
         PERMISO_AUDITORIA_LEER,
+        PERMISO_COSTOS_LEER,
         PERMISO_ADMIN_GESTIONAR,
     }
 )
@@ -84,7 +86,10 @@ _PERMISOS_OPERADOR: frozenset[Permiso] = frozenset(
     }
 )
 
+# `admin` es el gerente o dueño del cliente: lo mismo que el operador más los costos, dentro de su organización y sus
+# plantas (decisión 2026-12-23). No administra la plataforma: `admin:gestionar` sigue siendo solo de superadmin.
 PERMISOS_POR_ROL: dict[str, frozenset[Permiso]] = {
+    "admin": _PERMISOS_OPERADOR | {PERMISO_COSTOS_LEER},
     "operador": _PERMISOS_OPERADOR,
     "superadmin": CATALOGO_PERMISOS,
 }
@@ -272,6 +277,8 @@ class TieneRolPermitidoSGE(EspecificacionAcceso):
 POLITICA_SUPERADMIN: EspecificacionAcceso = SinClientIdOAuth() & TieneRol(frozenset({"superadmin"}))
 POLITICA_ADMIN: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_ADMIN_GESTIONAR)
 POLITICA_AUDITORIA: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_AUDITORIA_LEER)
+# Sin `SinClientIdOAuth`: es lectura, y por OAuth o PAT vale el rol del usuario.
+POLITICA_COSTOS: EspecificacionAcceso = TienePermiso(PERMISO_COSTOS_LEER)
 POLITICA_ESCRITURA: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_OPERACION_ESCRIBIR)
 POLITICA_REGISTROS_SGC: EspecificacionAcceso = POLITICA_SUPERADMIN & SinTokenPAT()
 POLITICA_ESCRITURA_SGE: EspecificacionAcceso = SinClientIdOAuth() & SinTokenPAT() & TieneRolPermitidoSGE()

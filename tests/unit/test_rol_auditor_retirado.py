@@ -1,6 +1,6 @@
 """tests/unit/test_rol_auditor_retirado.py — Issue #122: el rol auditor se retira (decisión 2026-10-31).
 
-Quedan seis roles: superadmin, admin, operador, mantenimiento, ingeniero y solo_lectura.
+Roles vigentes: superadmin, admin y operador (decisión 2026-12-23).
 El registro de auditoría (/api/v1/audit/logs) queda solo para superadmin, y un token viejo
 con rol auditor no obtiene ningún permiso: no escribe, no audita, no previsualiza el SGEn
 y /auth/me no lo trata como usuario vigente.
@@ -25,10 +25,10 @@ from src.infrastructure.fastapi.dependencies import (
 )
 from src.infrastructure.fastapi.server import create_app
 
-ROLES_VIGENTES = {"superadmin", "operador"}
+ROLES_VIGENTES = {"superadmin", "admin", "operador"}
 
 
-def test_roles_validos_son_dos_y_no_incluyen_auditor():
+def test_roles_validos_son_tres_y_no_incluyen_auditor():
     assert ROLES_VALIDOS == ROLES_VIGENTES
     assert "auditor" not in ROLES_VALIDOS
 

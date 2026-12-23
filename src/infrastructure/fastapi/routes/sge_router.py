@@ -56,6 +56,7 @@ from src.domain.telemetria.ports import (
     RepositorioOrganizacionesPort,
     RepositorioTelemetriaPort,
 )
+from src.infrastructure.fastapi.acceso_costos import requiere_permiso_costos
 from src.infrastructure.fastapi.dependencies import (
     get_dispositivos_repository,
     get_repositorio_telemetria,
@@ -408,7 +409,7 @@ def obtener_lineas_base(
 
 @router.get(
     "/plantas/{planta_id}/facturas-distribuidora",
-    dependencies=[Depends(resolver_planta_permitida)],
+    dependencies=[Depends(resolver_planta_permitida), Depends(requiere_permiso_costos)],
     response_model=list[FacturaDistribuidoraResponseDTO],
     response_model_by_alias=True,
     summary="Consultar el histórico de facturas de la distribuidora de la planta (ISO 50001 §6.3 / §9.1)",
@@ -433,7 +434,7 @@ def obtener_facturas_distribuidora(
 
 @router.get(
     "/plantas/{planta_id}/costo-estimado",
-    dependencies=[Depends(resolver_planta_permitida)],
+    dependencies=[Depends(resolver_planta_permitida), Depends(requiere_permiso_costos)],
     response_model=CostoEstimadoResponseDTO,
     response_model_by_alias=True,
     summary="Costo estimado en pesos del período de facturación en curso (ISO 50001 §6.3 / §9.1)",

@@ -19,6 +19,10 @@ from src.infrastructure.sqlalchemy.repositories.usuarios_repository import MySQL
 logger = get_logger("vigencia_sesion")
 
 
+class SesionNoVerificableError(Exception):
+    """No se pudo consultar la base: no se sabe si la sesión vale. No es lo mismo que una sesión inválida."""
+
+
 def sesion_vigente(
     claims: dict[str, Any],
     repo_usuarios: RepositorioUsuariosPort | None,
@@ -52,7 +56,9 @@ def sesion_vigente(
 def sesion_ws_vigente(app: FastAPI, claims: dict[str, Any], revocation: TokenRevocationService) -> bool:
     """Igual que `sesion_vigente` más la vigencia del token (`exp`) y de la integración OAuth, para el latido de
     /ws/live. Abre una sesión de base de datos de vida corta y la cierra al terminar, como
-    `integracion_oauth_vigente_ws`. Bloqueante: llamarla con `asyncio.to_thread`. Falla cerrada."""
+    `integracion_oauth_vigente_ws`. Bloqueante: llamarla con `asyncio.to_thread`.
+
+    Si la base falla lanza `SesionNoVerificableError`: quien llama decide cómo cortar sin desloguear al usuario."""
     exp = claims.get("exp")
     if exp is not None and int(exp) <= int(datetime.now(timezone.utc).timestamp()):
         return False
@@ -65,5 +71,5 @@ def sesion_ws_vigente(app: FastAPI, claims: dict[str, Any], revocation: TokenRev
             generador.close()
     except Exception as exc:
         logger.warning("ws_revalidacion_sesion_fallo", error=str(exc))
-        return False
+        raise SesionNoVerificableError from exc
     return vigente and integracion_oauth_vigente_ws(app, claims)

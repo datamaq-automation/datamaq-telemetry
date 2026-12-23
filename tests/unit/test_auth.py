@@ -450,11 +450,12 @@ def test_me_roles_operador_y_superadmin():
     use_case = _use_case_me()
     assert use_case.me({"usuario": "u1", "rol": "operador"}).rol == "operador"
     assert use_case.me({"usuario": "u1", "rol": "superadmin"}).rol == "superadmin"
+    assert use_case.me({"usuario": "u1", "rol": "admin"}).rol == "admin"
 
 
 def test_me_rechaza_roles_retirados():
     use_case = _use_case_me()
-    for rol in ("invitado", "invitado_global", "admin"):
+    for rol in ("invitado", "invitado_global", "auditor"):
         try:
             use_case.me({"usuario": "u1", "rol": rol})
             raise AssertionError(f"Se esperaba CredencialesInvalidasError para {rol}")

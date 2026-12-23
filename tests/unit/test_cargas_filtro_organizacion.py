@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from src.application.dtos.carga_dto import CargaResponseDTO
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
+from src.domain.auth.entities import AccesoPlantaUsuario
 from src.domain.cargas.entities import NaturalezaElectrica, PatronOperacion
 from src.domain.cargas.value_objects import CategoriaCarga
 from src.domain.telemetria.entities import Planta
@@ -72,10 +73,11 @@ def dos_organizaciones(monkeypatch):
     return _UseCaseFalso([_carga("carga-a", "dispositivo-a"), _carga("carga-b", "dispositivo-b")])
 
 
-def _acceso_sin_asignaciones() -> GestionarAccesoPlantasUseCase:
-    """Sin filas en user_facility_access el usuario ve todas las plantas de su organización (#110)."""
+def _acceso(rol: str) -> GestionarAccesoPlantasUseCase:
+    """El admin tiene filas para las dos plantas: la de otra organización no debe darle acceso. El resto, sin filas."""
     repo_accesos = MagicMock()
-    repo_accesos.listar_por_usuario.return_value = []
+    filas = [AccesoPlantaUsuario("u-1", p) for p in ("planta-a", "planta-b")] if rol == "admin" else []
+    repo_accesos.listar_por_usuario.return_value = filas
     repo_org = MagicMock()
     repo_org.listar_plantas.return_value = [
         Planta(id="planta-a", organizacion_id="org-a", nombre="Planta A"),
@@ -88,13 +90,13 @@ def _cliente(rol: str, org: str | None, use_case: _UseCaseFalso) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "u-1", "rol": rol, "org": org}
     app.dependency_overrides[get_cargas_use_case] = lambda: use_case
-    app.dependency_overrides[get_acceso_plantas_use_case] = _acceso_sin_asignaciones
+    app.dependency_overrides[get_acceso_plantas_use_case] = lambda: _acceso(rol)
     app.dependency_overrides[get_db_session] = lambda: None
     return TestClient(app)
 
 
 def test_admin_de_la_organizacion_a_solo_lista_sus_cargas(dos_organizaciones):
-    # Admin sin filas en user_facility_access: ve su organización, no la ajena.
+    # Admin con filas en ambas plantas: ve la de su organización, no la ajena.
     client = _cliente("admin", "org-a", dos_organizaciones)
 
     resp = client.get("/api/v1/cargas")

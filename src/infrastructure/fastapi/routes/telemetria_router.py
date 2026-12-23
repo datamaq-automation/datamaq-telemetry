@@ -20,6 +20,7 @@ from src.application.use_cases.agregacion_dispositivos import calcular_potencia_
 from src.application.use_cases.consultar_telemetria import ConsultarTelemetriaUseCase
 from src.application.use_cases.exportar_telemetria import ExportarTelemetriaUseCase
 from src.application.use_cases.gestionar_alertas import GestionarAlertasUseCase
+from src.infrastructure.fastapi.acceso_costos import VeCostos, sin_importes
 from src.infrastructure.fastapi.dependencies import (
     get_alertas_use_case,
     get_exportar_telemetria_use_case,
@@ -61,9 +62,11 @@ def get_latest_telemetry(
     device_id: str,
     use_case: Annotated[ConsultarTelemetriaUseCase, Depends(get_telemetria_use_case)],
     claims: Annotated[dict, Depends(get_usuario_actual)],
+    ve_costos: VeCostos,
 ):
     try:
-        return use_case.obtener_ultima_telemetria(device_id, organizacion_id=_organizacion_del_token(claims))
+        ultima = use_case.obtener_ultima_telemetria(device_id, organizacion_id=_organizacion_del_token(claims))
+        return ultima if ve_costos else sin_importes(ultima)
     except Exception as e:
         manejar_error_http(e)
 
@@ -93,6 +96,7 @@ def get_instantaneous_history(
     device_id: str,
     response: Response,
     use_case: Annotated[ConsultarTelemetriaUseCase, Depends(get_telemetria_use_case)],
+    ve_costos: VeCostos,
     limit: int = Query(500, ge=1, le=5000, description="Límite máximo de registros a retornar"),
     hours: int | None = Query(None, ge=1, le=720, description="Últimas N horas"),
     granularity: str = Query(
@@ -121,7 +125,7 @@ def get_instantaneous_history(
         setear_potencia_referencia(
             response, ("dispositivo", device_id), lambda: calcular_potencia_referencia([device_id], use_case)
         )
-        return historico.lecturas
+        return historico.lecturas if ve_costos else sin_importes(historico.lecturas)
     except Exception as e:
         manejar_error_http(e)
 

@@ -187,14 +187,8 @@ def requiere_rol_superadmin(claims: Annotated[dict[str, Any], Depends(get_usuari
     return claims
 
 
-def requiere_rol_admin(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if claims.get("client_id") is not None or claims.get("rol") != "superadmin":
-        raise HTTPException(status_code=403, detail="forbidden")
-    return claims
-
-
 def requiere_rol_escritura(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if claims.get("client_id") is not None or claims.get("rol") not in ("superadmin", "operador"):
+    if claims.get("client_id") is not None or claims.get("rol") not in ("superadmin", "admin", "operador"):
         raise HTTPException(status_code=403, detail="forbidden")
     return claims
 
@@ -252,7 +246,6 @@ __all__ = [
     "registrar_mqtt_listener",
     "repo_dispositivos_resuelto",
     "repo_organizaciones_resuelto",
-    "requiere_rol_admin",
     "requiere_rol_auditor_o_superadmin",
     "requiere_rol_escritura",
     "requiere_rol_superadmin",

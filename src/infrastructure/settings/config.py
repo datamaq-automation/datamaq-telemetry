@@ -85,6 +85,9 @@ class Settings(AjustesAutomate, BaseSettings):
     API_SOLO_LECTURA_EXCEPCIONES: str = ""
     # Roles con visibilidad de todas las organizaciones, además de superadmin. Solo api-dev (decisión 2026-10-29).
     ROLES_ACCESO_GLOBAL_EXTRA: str = ""
+    # 403 en facturas y costos, y respuestas sin importes, para quien no tenga `costos:leer` (Issue #318). Encender
+    # recién después de asignar los gerentes: hoy todos los clientes son operador (docs/roles-y-costos.md).
+    COSTOS_BLOQUEADOS_A_OPERADOR: bool = False
     MQTT_CLEAN_SESSION: bool = False
     MQTT_RECONNECT_MIN_DELAY_SEG: int = 1
     MQTT_RECONNECT_MAX_DELAY_SEG: int = 60
@@ -173,8 +176,7 @@ class Settings(AjustesAutomate, BaseSettings):
     # AGPL §13: dónde se ofrece el código a quien usa el servicio. Quien lo modifique pone acá su repositorio.
     CODIGO_FUENTE_URL: str = "https://github.com/datamaq-automation/datamaq-telemetry"
 
-    # Pricing y Presupuestos WBS (#230 / D23)
-    PRICING_CONFIG_PATH: str | None = None
+    # Autenticación entre servicios (cabecera X-Service-Token)
     DATAMAQ_INTERNAL_SERVICE_TOKEN: str = ""
 
     model_config = SettingsConfigDict(

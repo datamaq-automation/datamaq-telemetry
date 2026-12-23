@@ -633,7 +633,8 @@ async def datamaq_consultar_calidad_enre628(
 
     Unidades físicas reportadas:
     - `fp_reciente`: cos φ adimensional (rango 0.00 a 1.00).
-    - `recargo_proyectado_ars`: en ARS (Pesos Argentinos), proyección de recargo tarifario.
+    - `recargo_proyectado_ars`: en ARS (Pesos Argentinos), proyección de recargo tarifario. `null` si no se calculó
+      o si el rol del usuario no incluye la lectura de importes (no significa que no haya recargo).
     - `horas_bajo_fp`: en horas (tiempo acumulado con factor de potencia inferior a 0.95).
 
     Manejo defensivo y fallbacks:
@@ -674,9 +675,11 @@ async def datamaq_consultar_calidad_enre628(
 
     fp_reciente = _calcular_fp_reciente_planta(lecturas_dispositivos)
 
-    recargo_ars: float = 0.0
+    # None: la API no lo calculó o el rol del usuario no ve importes. Un 0.0 diría que no hay recargo.
+    recargo_ars: float | None = None
     if isinstance(penalizaciones_resp, dict):
-        recargo_ars = float(penalizaciones_resp.get("penalizacion_estimada_ars") or 0.0)
+        recargo_raw = penalizaciones_resp.get("penalizacion_estimada_ars")
+        recargo_ars = float(recargo_raw) if recargo_raw is not None else None
 
     horas_bajo_raw = penalizaciones_resp.get("horas_bajo_fp") if isinstance(penalizaciones_resp, dict) else None
     horas_bajo: float | None = float(horas_bajo_raw) if horas_bajo_raw is not None else None
