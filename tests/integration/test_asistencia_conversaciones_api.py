@@ -318,6 +318,7 @@ def test_con_demasiados_pedidos_avisa_y_no_falla(entorno: Entorno, avisos: list[
     avisos.clear()
     conversacion = _charlar(entorno, textos.OPCION_PERSONA)
     assert (conversacion["caso_id"], conversacion["mensajes"][-1]["texto"]) == (None, textos.LIMITE_DE_PEDIDOS)
+    assert "WhatsApp" in textos.LIMITE_DE_PEDIDOS
     assert conversacion["mensajes"][-1]["opciones"][-1]["titulo"] == textos.OPCION_PERSONA
     assert avisos == []
 
