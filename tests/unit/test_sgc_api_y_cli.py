@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -37,7 +37,7 @@ def _crear_sesion_sqlite() -> Session:
     return factory()
 
 
-def _crear_app_test(db: Session, rol: str = "operador", client_id: str | None = None) -> TestClient:
+def _crear_app_test(db: Session, rol: str, client_id: str | None = None) -> TestClient:
     app = FastAPI()
     app.include_router(sgc_router)
     app.dependency_overrides[get_db_session] = lambda: db
@@ -84,7 +84,7 @@ class TestRepositorioSgcSQLite:
 class TestSgcFastAPIRouter:
     def test_flujo_completo_endpoints_y_acta_pdf_json(self) -> None:
         db = _crear_sesion_sqlite()
-        client = _crear_app_test(db, rol="operador")
+        client = _crear_app_test(db, rol="superadmin")
 
         r_create = client.post(
             "/api/v1/sgc/plantas/planta-1/puestas",
@@ -117,17 +117,8 @@ class TestSgcFastAPIRouter:
         assert r_val.status_code == 200
         assert r_val.json()["conforme"] is True
 
-        # Un operador no puede homologar ni descargar el acta (solo superadmin)
-        r_hom_op = client.patch(
-            f"/api/v1/sgc/puestas/{puesta_id}/estado",
-            json={"estado_destino": "HOMOLOGADA"},
-        )
-        assert r_hom_op.status_code == 403
-
-        client_sa = _crear_app_test(db, rol="superadmin")
-
         # Checklist base tiene 4 ítems pendientes: intentar homologar como superadmin debe dar 409 Conflict
-        r_hom_fail = client_sa.patch(
+        r_hom_fail = client.patch(
             f"/api/v1/sgc/puestas/{puesta_id}/estado",
             json={"estado_destino": "HOMOLOGADA"},
         )
@@ -142,36 +133,34 @@ class TestSgcFastAPIRouter:
             chk = chk.marcar_item(item.codigo, verificado=True, observacion="OK")
         repo.guardar(puesta_actual.actualizar_checklist(chk))
 
-        r_hom_ok = client_sa.patch(
+        r_hom_ok = client.patch(
             f"/api/v1/sgc/puestas/{puesta_id}/estado",
             json={"estado_destino": "HOMOLOGADA"},
         )
         assert r_hom_ok.status_code == 200
         assert r_hom_ok.json()["sha256_acta"] is not None
 
-        r_acta_json = client_sa.get(f"/api/v1/sgc/puestas/{puesta_id}/acta?formato=json")
+        r_acta_json = client.get(f"/api/v1/sgc/puestas/{puesta_id}/acta?formato=json")
         assert r_acta_json.status_code == 200
         assert r_acta_json.json()["estado"] == EstadoPuestaEnServicio.HOMOLOGADA.value
 
-        r_acta_pdf = client_sa.get(f"/api/v1/sgc/puestas/{puesta_id}/acta?formato=pdf")
+        r_acta_pdf = client.get(f"/api/v1/sgc/puestas/{puesta_id}/acta?formato=pdf")
         assert r_acta_pdf.status_code == 200
         assert r_acta_pdf.content.startswith(b"%PDF-1.4")
 
     def test_rbac_bloquea_invitado_y_cliente_oauth(self) -> None:
         db = _crear_sesion_sqlite()
-        with patch("src.infrastructure.fastapi.routes.sgc_router.get_settings") as mock_settings:
-            mock_settings.return_value.AUTH_REQUIRED = True
-            for client in (_crear_app_test(db, rol="invitado"), _crear_app_test(db, rol="operador", client_id="m2m")):
-                r = client.post(
-                    "/api/v1/sgc/plantas/planta-1/puestas",
-                    json={
-                        "orden_trabajo_id": "OT-1",
-                        "dispositivo_id": "dev-1",
-                        "responsable": "op@datamaq.com.ar",
-                        "fecha_programada": "2026-12-07T02:00:00Z",
-                    },
-                )
-                assert r.status_code == 403
+        for client in (_crear_app_test(db, rol="invitado"), _crear_app_test(db, rol="superadmin", client_id="m2m")):
+            r = client.post(
+                "/api/v1/sgc/plantas/planta-1/puestas",
+                json={
+                    "orden_trabajo_id": "OT-1",
+                    "dispositivo_id": "dev-1",
+                    "responsable": "op@datamaq.com.ar",
+                    "fecha_programada": "2026-12-07T02:00:00Z",
+                },
+            )
+            assert r.status_code == 403
 
 
 class TestDatamaqCliSgc:

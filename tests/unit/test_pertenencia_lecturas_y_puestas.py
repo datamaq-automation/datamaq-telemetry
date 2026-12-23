@@ -27,10 +27,10 @@ LECTURA = {
 PUESTA = {"orden_trabajo_id": "OT-1", "responsable": "tecnico", "fecha_programada": "2026-12-11T00:00:00Z"}
 
 
-def _app(router, org: str) -> FastAPI:
+def _app(router, org: str, rol: str = "operador") -> FastAPI:
     app = FastAPI()
     app.include_router(router)
-    app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "u-1", "rol": "operador", "org": org}
+    app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "u-1", "rol": rol, "org": org}
     app.dependency_overrides[get_db_session] = lambda: MagicMock()
     app.dependency_overrides[get_acceso_plantas_use_case] = lambda: MagicMock()
     return app
@@ -60,7 +60,7 @@ def test_puesta_con_dispositivo_de_otra_planta_o_inexistente_responde_404_sin_cr
     use_case = MagicMock()
     repo = MagicMock()
     repo.obtener_por_id.return_value = dispositivo
-    app = _app(sgc_router, "org-b")
+    app = _app(sgc_router, "org-b", "superadmin")
     app.dependency_overrides[get_sgc_use_case] = lambda: use_case
     app.dependency_overrides[get_dispositivos_repository] = lambda: repo
     app.dependency_overrides[resolver_planta_permitida] = lambda planta_id: planta_id
