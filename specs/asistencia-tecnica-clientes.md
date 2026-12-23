@@ -71,7 +71,7 @@ Fechas en ISO 8601 UTC. Sin importes en ninguna respuesta.
 **Seguridad eléctrica:** ninguna sugerencia puede llevar al cliente a abrir un tablero. `sin_datos` y `medicion_dudosa` lo advierten
 de forma expresa.
 
-**Más adelante:** las respuestas dentro del caso serían campos y rutas nuevos, sin romper este contrato. No se construyen acá.
+**Conversación dentro del caso (#325):** ver `asistencia-mensajes.md`.
 
 **`POST /asistente/preguntar`** conserva su forma, que la app publicada valida: texto fijo que deriva al «Soporte Técnico
 WhatsApp» del menú, que ya existe (la pantalla nueva puede publicarse después),

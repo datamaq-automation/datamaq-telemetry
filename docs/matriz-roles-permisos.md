@@ -1,7 +1,7 @@
 <!-- Generado por scripts/generate_matriz_roles.py. No editar a mano: regenerar. -->
 # Matriz de roles y permisos (generada desde el código)
 
-Endpoints analizados: **155**. Roles válidos (`ROLES_VALIDOS`): `admin`, `operador`, `superadmin`.
+Endpoints analizados: **158**. Roles válidos (`ROLES_VALIDOS`): `admin`, `operador`, `superadmin`.
 
 Cómo se lee: "Roles que pasan" es lo que deja el guard de rol que la ruta declara (evaluado con la condición real del guard). Si la columna "Chequeo manual" dice `sí`, el cuerpo de la ruta o de una dependencia propia compara el rol o usa `ROLES_ACCESO_GLOBAL`: ese recorte no está en la columna y hay que leer la ruta para saberlo.
 
@@ -38,8 +38,11 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | GET | `/api/v1/asistencia/casos` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistencia_router.py:listar_casos` |
 | POST | `/api/v1/asistencia/casos` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistencia_router.py:crear_caso` |
 | GET | `/api/v1/asistencia/casos/{caso_id}` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistencia_router.py:obtener_caso` |
-| PATCH | `/api/v1/asistencia/casos/{caso_id}` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/asistencia_router.py:cambiar_estado_caso` |
+| PATCH | `/api/v1/asistencia/casos/{caso_id}` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistencia_router.py:cambiar_estado_caso` |
+| POST | `/api/v1/asistencia/casos/{caso_id}/leido` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistencia_mensajes_router.py:marcar_leido` |
+| POST | `/api/v1/asistencia/casos/{caso_id}/mensajes` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistencia_mensajes_router.py:enviar_mensaje` |
 | POST | `/api/v1/asistencia/diagnosticos` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistencia_router.py:diagnosticar` |
+| GET | `/api/v1/asistencia/sin-leer` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistencia_mensajes_router.py:contar_sin_leer` |
 | POST | `/api/v1/asistente/preguntar` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistente_router.py:preguntar` |
 | GET | `/api/v1/audit/logs` | `requiere_rol_auditor_o_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/audit_router.py:listar_audit_logs` |
 | POST | `/api/v1/auth/2fa/activar` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/auth_router.py:activar_2fa` |
@@ -135,10 +138,10 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | POST | `/api/v1/sgc/registros` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:crear_registro` |
 | GET | `/api/v1/sgc/registros/plantillas/{tipo}` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:obtener_plantilla_registro` |
 | GET | `/api/v1/sgc/registros/{registro_id}` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:obtener_registro` |
-| PATCH | `/api/v1/sgc/registros/{registro_id}` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:editar_registro` |
-| POST | `/api/v1/sgc/registros/{registro_id}/liberar` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:liberar_registro` |
-| POST | `/api/v1/sgc/registros/{registro_id}/no-liberar` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:no_liberar_registro` |
-| POST | `/api/v1/sgc/registros/{registro_id}/reemplazos` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:reemplazar_registro` |
+| PATCH | `/api/v1/sgc/registros/{registro_id}` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:editar_registro` |
+| POST | `/api/v1/sgc/registros/{registro_id}/liberar` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:liberar_registro` |
+| POST | `/api/v1/sgc/registros/{registro_id}/no-liberar` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:no_liberar_registro` |
+| POST | `/api/v1/sgc/registros/{registro_id}/reemplazos` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:reemplazar_registro` |
 | POST | `/api/v1/sge/competencias/acuse` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sge_router.py:registrar_acuse_capacitacion` |
 | GET | `/api/v1/sge/competencias/mis-capacitaciones` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sge_router.py:consultar_mis_competencias` |
 | GET | `/api/v1/sge/documentacion` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sge_router.py:obtener_documentacion_sge` |

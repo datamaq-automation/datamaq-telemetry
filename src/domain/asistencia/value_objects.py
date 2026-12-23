@@ -38,3 +38,28 @@ class ResultadoAviso(str, Enum):
     ENVIADO = "enviado"
     FALLIDO = "fallido"
     SIN_CONFIGURAR = "sin_configurar"
+
+
+class AutorMensaje(str, Enum):
+    CLIENTE = "cliente"
+    ASISTENTE = "asistente"  # el robot
+    DATAMAQ = "datamaq"  # una persona
+
+
+class EntregaMensaje(str, Enum):
+    """`pendiente`: está guardado, pero DataMaq todavía no lo recibió."""
+
+    PENDIENTE = "pendiente"
+    ENTREGADO = "entregado"
+
+
+class OrigenCaso(str, Enum):
+    """`asistente`: la descripción ya está entre los mensajes de la conversación."""
+
+    FORMULARIO = "formulario"
+    ASISTENTE = "asistente"
+
+
+class QuienAtiende(str, Enum):
+    ASISTENTE = "asistente"
+    PERSONA = "persona"

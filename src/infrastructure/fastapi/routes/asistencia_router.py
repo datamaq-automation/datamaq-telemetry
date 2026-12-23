@@ -1,9 +1,9 @@
 """src/infrastructure/fastapi/routes/asistencia_router.py — Asistencia técnica a clientes (#321)."""
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response, status
 
 from src.application.dtos.asistencia_dto import (
     CambiarEstadoCasoRequestDTO,
@@ -14,28 +14,25 @@ from src.application.dtos.asistencia_dto import (
     DiagnosticoDTO,
     FiltroCasosDTO,
 )
-from src.application.dtos.auth_dto import PlantaAccesoDTO
 from src.application.use_cases.asistencia.diagnosticar import DiagnosticarUseCase
 from src.application.use_cases.asistencia.gestionar_casos import (
-    ActorAsistencia,
     CambiarEstadoCasoUseCase,
     ConsultarCasosUseCase,
     CrearCasoUseCase,
 )
-from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
-from src.domain.asistencia.entities import CasoAsistencia, PedidoCaso
+from src.domain.asistencia.entities import PedidoCaso
 from src.domain.asistencia.exceptions import (
-    CasoNoEncontradoError,
-    ClaveEnvioReutilizadaError,
     DominioAsistenciaError,
-    EquipoNoEncontradoError,
-    LimiteDeCasosError,
 )
 from src.domain.asistencia.value_objects import MotivoAsistencia
-from src.domain.auth.ports import RepositorioUsuariosPort
-from src.domain.auth.rbac import POLITICA_SESION_PROPIA, evaluar_acceso
-from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
-from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case, get_usuarios_repository
+from src.infrastructure.fastapi.asistencia_comun import (
+    AccesoPlantas,
+    Actor,
+    Claims,
+    Vista,
+    error_http,
+    exigir_sesion_propia,
+)
 from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_superadmin
 from src.infrastructure.fastapi.dependencies_asistencia import (
     get_avisar_caso,
@@ -44,89 +41,12 @@ from src.infrastructure.fastapi.dependencies_asistencia import (
     get_crear_caso_use_case,
     get_diagnosticar_use_case,
 )
-from src.infrastructure.fastapi.ip_cliente import extraer_ip_cliente
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 
-Claims = Annotated[dict[str, Any], Depends(get_usuario_actual)]
-AccesoPlantas = Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)]
 Consultar = Annotated[ConsultarCasosUseCase, Depends(get_consultar_casos_use_case)]
-Usuarios = Annotated[RepositorioUsuariosPort, Depends(get_usuarios_repository)]
+
 
 router = APIRouter(prefix="/api/v1/asistencia", tags=["Asistencia técnica"])
-
-
-def _exigir_sesion_propia(claims: Claims) -> None:
-    if not evaluar_acceso(claims, POLITICA_SESION_PROPIA):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="forbidden")
-
-
-def _actor(claims: Claims, request: Request) -> ActorAsistencia:
-    email = claims.get("email") or claims.get("usuario")
-    return ActorAsistencia(str(claims.get("sub") or ""), str(email) if email else None, extraer_ip_cliente(request))
-
-
-Actor = Annotated[ActorAsistencia, Depends(_actor)]
-
-
-def _plantas_visibles(claims: Claims, acceso_plantas: AccesoPlantas) -> dict[str, PlantaAccesoDTO]:
-    usuario_id, rol = str(claims.get("sub") or "") or None, str(claims.get("rol") or "")
-    return {p.id: p for p in acceso_plantas.resolver(usuario_id, rol, claims.get("org"))}
-
-
-Plantas = Annotated[dict[str, PlantaAccesoDTO], Depends(_plantas_visibles)]
-
-
-def _error_http(exc: DominioAsistenciaError) -> HTTPException:
-    if isinstance(exc, EquipoNoEncontradoError):
-        return HTTPException(status.HTTP_404_NOT_FOUND, detail="dispositivo_no_encontrado")
-    if isinstance(exc, CasoNoEncontradoError):
-        return HTTPException(status.HTTP_404_NOT_FOUND, detail="caso_no_encontrado")
-    if isinstance(exc, ClaveEnvioReutilizadaError):
-        return HTTPException(status.HTTP_409_CONFLICT, detail="clave_envio_reutilizada")
-    if isinstance(exc, LimiteDeCasosError):
-        espera = {"Retry-After": str(exc.segundos_restantes)}
-        return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="limite_de_casos", headers=espera)
-    raise exc
-
-
-def _nombre_planta(plantas: dict[str, PlantaAccesoDTO], planta_id: str) -> str:
-    return plantas[planta_id].nombre if planta_id in plantas else planta_id
-
-
-def _filtro_plantas(claims: dict[str, Any], plantas: dict[str, PlantaAccesoDTO]) -> set[str] | None:
-    """`None` para el superadmin: también ve los casos de una planta que ya no está cargada."""
-    return None if claims.get("rol") == "superadmin" else set(plantas)
-
-
-def _a_dto(
-    caso: CasoAsistencia, claims: dict[str, Any], plantas: dict[str, PlantaAccesoDTO], usuarios: RepositorioUsuariosPort
-) -> CasoDTO:
-    resumen = CasoResumenDTO.desde_caso(
-        caso, _nombre_planta(plantas, caso.pedido.planta_id), str(claims.get("sub") or "")
-    )
-    autor = usuarios.obtener_por_id(caso.pedido.usuario_id) if claims.get("rol") == "superadmin" else None
-    return CasoDTO(
-        **resumen.model_dump(),
-        descripcion=caso.pedido.descripcion,
-        diagnostico=DiagnosticoDTO.model_validate(caso.diagnostico),
-        creado_por=autor.usuario if autor else None,
-    )
-
-
-def _auditar_lectura(
-    claims: dict[str, Any], request: Request, casos: list[CasoAsistencia], plantas: dict[str, PlantaAccesoDTO]
-) -> None:
-    """Un evento por organización cuyos casos leyó un superadmin."""
-    por_organizacion: dict[str, list[str]] = {}
-    for caso in casos:
-        planta = plantas.get(caso.pedido.planta_id)
-        if planta and planta.organizacion_id:
-            por_organizacion.setdefault(planta.organizacion_id, []).append(caso.id)
-    for organizacion_id, ids in por_organizacion.items():
-        recurso_id = ids[0] if len(ids) == 1 else None
-        auditar_lectura_superadmin(
-            claims, organizacion_id, "asistencia_caso", recurso_id, request=request, detalle={"casos": ids}
-        )
 
 
 @router.post("/diagnosticos", response_model=DiagnosticoDTO)
@@ -143,7 +63,7 @@ def diagnosticar(
     try:
         diagnostico = use_case.ejecutar(body.planta_id, body.motivo, body.dispositivo_id)
     except DominioAsistenciaError as exc:
-        raise _error_http(exc) from exc
+        raise error_http(exc) from exc
     return DiagnosticoDTO.model_validate(diagnostico)
 
 
@@ -151,7 +71,7 @@ def diagnosticar(
     "/casos",
     response_model=CasoDTO,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(_exigir_sesion_propia)],
+    dependencies=[Depends(exigir_sesion_propia)],
     responses={200: {"model": CasoDTO, "description": "La `clave_envio` ya se había usado: devuelve el mismo caso"}},
 )
 def crear_caso(
@@ -159,10 +79,9 @@ def crear_caso(
     claims: Claims,
     actor: Actor,
     acceso_plantas: AccesoPlantas,
-    plantas: Plantas,
+    vista: Vista,
     use_case: Annotated[CrearCasoUseCase, Depends(get_crear_caso_use_case)],
     avisar: Annotated[Callable[[str, str, MotivoAsistencia], None], Depends(get_avisar_caso)],
-    usuarios: Usuarios,
     tareas: BackgroundTasks,
     request: Request,
     response: Response,
@@ -180,12 +99,12 @@ def crear_caso(
     try:
         caso, es_nuevo = use_case.ejecutar(pedido, actor)
     except DominioAsistenciaError as exc:
-        raise _error_http(exc) from exc
+        raise error_http(exc) from exc
     if es_nuevo:
-        tareas.add_task(avisar, caso.id, _nombre_planta(plantas, body.planta_id), body.motivo)
+        tareas.add_task(avisar, caso.id, vista.nombre_planta(body.planta_id), body.motivo)
     else:
         response.status_code = status.HTTP_200_OK
-    return _a_dto(caso, claims, plantas, usuarios)
+    return vista.detalle(caso)
 
 
 @router.get("/casos", response_model=list[CasoResumenDTO])
@@ -193,45 +112,40 @@ def listar_casos(
     filtro: Annotated[FiltroCasosDTO, Query()],
     claims: Claims,
     acceso_plantas: AccesoPlantas,
-    plantas: Plantas,
+    vista: Vista,
     use_case: Consultar,
     request: Request,
 ) -> list[CasoResumenDTO]:
     """Casos de las plantas que ve el usuario, del más nuevo al más viejo."""
-    visibles = _filtro_plantas(claims, plantas)
+    visibles = vista.plantas_visibles
     if filtro.planta_id is not None:
         resolver_planta_permitida(claims, acceso_plantas, filtro.planta_id, request)
         visibles = {filtro.planta_id}
     casos = use_case.listar(visibles, filtro.estado, filtro.limite)
-    _auditar_lectura(claims, request, casos, plantas)
-    usuario_id = str(claims.get("sub") or "")
-    return [CasoResumenDTO.desde_caso(c, _nombre_planta(plantas, c.pedido.planta_id), usuario_id) for c in casos]
+    vista.auditar_lectura(casos)
+    return vista.resumenes(casos)
 
 
-@router.get("/casos/{caso_id}", response_model=CasoDTO)
-def obtener_caso(
-    caso_id: str, claims: Claims, plantas: Plantas, use_case: Consultar, usuarios: Usuarios, request: Request
-) -> CasoDTO:
+@router.get("/casos/{caso_id}", response_model=CasoDTO, dependencies=[Depends(get_usuario_actual)])
+def obtener_caso(caso_id: str, vista: Vista, use_case: Consultar) -> CasoDTO:
     try:
-        caso = use_case.obtener(caso_id, _filtro_plantas(claims, plantas))
+        caso = use_case.obtener(caso_id, vista.plantas_visibles)
     except DominioAsistenciaError as exc:
-        raise _error_http(exc) from exc
-    _auditar_lectura(claims, request, [caso], plantas)
-    return _a_dto(caso, claims, plantas, usuarios)
+        raise error_http(exc) from exc
+    vista.auditar_lectura([caso])
+    return vista.detalle(caso)
 
 
-@router.patch("/casos/{caso_id}", response_model=CasoDTO)
+@router.patch("/casos/{caso_id}", response_model=CasoDTO, dependencies=[Depends(requiere_rol_superadmin)])
 def cambiar_estado_caso(
     caso_id: str,
     body: CambiarEstadoCasoRequestDTO,
-    claims: Annotated[dict[str, Any], Depends(requiere_rol_superadmin)],
     actor: Actor,
-    plantas: Plantas,
+    vista: Vista,
     use_case: Annotated[CambiarEstadoCasoUseCase, Depends(get_cambiar_estado_caso_use_case)],
-    usuarios: Usuarios,
 ) -> CasoDTO:
     try:
         caso = use_case.ejecutar(caso_id, body.estado, actor)
     except DominioAsistenciaError as exc:
-        raise _error_http(exc) from exc
-    return _a_dto(caso, claims, plantas, usuarios)
+        raise error_http(exc) from exc
+    return vista.detalle(caso)
