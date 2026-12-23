@@ -135,8 +135,9 @@ class ContextoAcceso:
         scopes_raw = claims.get("scopes") if "scopes" in claims else claims.get("scope")
         scopes = _normalizar_scopes(scopes_raw)
 
-        token_type = str(claims.get("token_type", "")).strip().lower()
-        es_pat = token_type == "pat" or claims.get("pat_id") is not None  # noqa: S105  # tipo de token, no credencial
+        # `tipo` es el claim que emite `resolver_usuario_pat`; los otros dos se conservan por compatibilidad.
+        tipos_token = {str(claims.get(clave, "")).strip().lower() for clave in ("tipo", "token_type")}
+        es_pat = "pat" in tipos_token or claims.get("pat_id") is not None
         return cls(rol=rol, client_id=client_id, scopes=scopes, es_pat=es_pat)
 
 
