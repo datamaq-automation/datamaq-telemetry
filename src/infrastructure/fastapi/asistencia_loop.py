@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from src.application.use_cases.asistencia.gestionar_casos import ahora_utc
 from src.infrastructure.asistencia.chatwoot import CanalChatwoot
-from src.infrastructure.fastapi.dependencies_asistencia import crear_sincronizador
+from src.infrastructure.fastapi.dependencies_asistencia import crear_avisar_respuestas, crear_sincronizador
 from src.infrastructure.settings.config import Settings
 from src.infrastructure.settings.logger import get_logger
 from src.infrastructure.sqlalchemy.database import get_session_factory
@@ -66,6 +66,15 @@ def sincronizar_una_vez(settings: Settings, canal: CanalChatwoot) -> bool:
         return crear_sincronizador(db, settings, canal, logger).ejecutar(POR_VUELTA)
 
 
+def avisar_respuestas(settings: Settings) -> None:
+    """No depende de Chatwoot: la respuesta ya está en la base."""
+    try:
+        with get_session_factory()() as db:
+            crear_avisar_respuestas(db, settings, logger).ejecutar(ahora_utc(), POR_VUELTA)
+    except Exception as exc:  # un fallo del correo no frena los mensajes
+        logger.warning("asistencia_correos_fallidos", error=type(exc).__name__)
+
+
 def _pedir_relectura_inicial() -> None:
     """Lo que se contestó con el servidor apagado no vuelve a llegar por webhook."""
     with get_session_factory()() as db:
@@ -85,6 +94,7 @@ async def loop_asistencia(settings: Settings, canal: CanalChatwoot) -> None:
             except Exception as exc:  # el bucle no puede morir: los mensajes quedarían sin entregar
                 logger.warning("asistencia_bucle_fallido", error=type(exc).__name__)
                 responde = False
+            await asyncio.to_thread(avisar_respuestas, settings)
             if responde:
                 espera = INTERVALO_S
                 await despertador.esperar(espera)

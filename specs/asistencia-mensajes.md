@@ -71,6 +71,15 @@ mensajes y es la fuente del caso y de su estado. Si falta `ASISTENCIA_CHATWOOT_U
 - El token del asistente alcanza a toda la cuenta. El número de conversación sale solo de la respuesta de Chatwoot al abrirla, y antes
   de escribir se comprueba que sea de ese contacto.
 
+### Correo al cliente
+
+- A quien abrió el caso, si pasaron 2 minutos y no leyó la respuesta. Lleva la planta y el enlace, nunca el contenido.
+- **Uno por tanda:** no sale otro en esa conversación hasta que la lea. Las respuestas de hace más de 24 h no se avisan.
+- No sale si el usuario está inactivo o perdió la planta, ni antes de que haya caso.
+- `ASISTENCIA_CORREO_CLIENTE`: `apagado` (por defecto), `internos` (solo a `ASISTENCIA_EMAIL_DESTINATARIOS`) o `clientes`, que vale
+  solo si `FRONTEND_URL` es la app de producción: staging tiene usuarios copiados de producción.
+- Con el servidor de correo caído se reintenta en la vuelta siguiente. Si rechaza un mensaje, ese no se repite.
+
 ## 2. Dominio & Puertos
 - `asistencia_conversaciones`: una por caso. Sin `caso_id`, el cliente habla con el robot y el caso todavía no existe. Guarda el enlace
   con Chatwoot y la próxima vez que hay que atenderla.
@@ -81,10 +90,10 @@ mensajes y es la fuente del caso y de su estado. Si falta `ASISTENCIA_CHATWOOT_U
 
 ## 3. Casos de Uso & DTOs
 - `EnviarMensajeUseCase`, `ConsultarMensajesUseCase` y `ConversarUseCase`, con las reglas del guion en `GuionAsistencia`. `SincronizarConversacionesUseCase`
-  lleva y trae los mensajes de Chatwoot. El correo al cliente va en otro PR.
+  lleva y trae los mensajes de Chatwoot, y `AvisarRespuestasUseCase` manda el correo al cliente, en el mismo bucle.
 - El texto no va a logs ni a la auditoría.
 - **Staging:** el refresco reemplaza los textos y borra el enlace con Chatwoot de producción.
 
 ## 4. Matriz de Pruebas
 En `tests/unit/`: `test_asistencia_mensajes_api.py`, `test_asistencia_conversaciones_api.py`, `test_asistencia_guion.py`,
-`test_asistencia_sincronizacion.py`, `test_asistencia_tiempo_real.py` y `test_refrescar_staging_asistencia_mensajes.py`.
+`test_asistencia_sincronizacion.py`, `test_asistencia_tiempo_real.py`, `test_asistencia_correo_cliente.py` y `test_refrescar_staging_asistencia_mensajes.py`.
