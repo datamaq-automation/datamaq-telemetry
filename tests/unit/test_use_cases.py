@@ -827,17 +827,17 @@ def test_actualizar_dispositivo_campos_metrologia_y_patch():
         nombre="Inyectoras 1 a 4",
         ubicacion_tag="Nave 2 · Sala de Celdas BT · TGBT-02",
         numero_serie="SN-98234-DM",
-        tipo_instalacion="3P4W",
+        tipo_instalacion="GENERACION_FV",
         fases_con_ti="R,S,T",
         planta_id="planta-1",
     )
-    res = use_case.actualizar_dispositivo("dev-123", dto_patch)
+    res = use_case.actualizar_dispositivo("dev-123", dto_patch, puede_calibrar=True)
 
     assert res.id == "dev-123"
     assert res.nombre == "Inyectoras 1 a 4"
     assert res.ubicacion_tag == "Nave 2 · Sala de Celdas BT · TGBT-02"
     assert res.numero_serie == "SN-98234-DM"
-    assert res.tipo_instalacion == "3P4W"
+    assert res.tipo_instalacion == "GENERACION_FV"
     assert res.fases_con_ti == "R,S,T"
     assert res.planta_id == "planta-1"
 
@@ -846,7 +846,7 @@ def test_actualizar_dispositivo_campos_metrologia_y_patch():
     assert guardado is not None
     assert guardado.nombre == "Inyectoras 1 a 4"
     assert guardado.numero_serie == "SN-98234-DM"
-    assert guardado.tipo_instalacion == "3P4W"
+    assert guardado.tipo_instalacion == "GENERACION_FV"
 
 
 def test_consultar_telemetria_con_analitica_calidad_energia():

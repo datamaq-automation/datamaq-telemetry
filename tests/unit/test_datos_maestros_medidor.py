@@ -181,13 +181,13 @@ def test_patch_rechaza_campo_gobernado_y_acepta_el_resto():
     use_case = GestionarDispositivosUseCase(repo_disp, repo_org)
 
     with pytest.raises(CampoGestionadoPorYamlError):
-        use_case.actualizar_dispositivo("dev-1", DispositivoUpdateDTO(fases_con_ti="R"))
+        use_case.actualizar_dispositivo("dev-1", DispositivoUpdateDTO(fases_con_ti="R"), puede_calibrar=True)
     with pytest.raises(CampoGestionadoPorYamlError):
         use_case.actualizar_dispositivo("dev-1", DispositivoUpdateDTO(categoria_tarifaria="T1"))
     repo_disp.guardar.assert_not_called()
 
     res = use_case.actualizar_dispositivo(
-        "dev-1", DispositivoUpdateDTO(nombre="Nuevo", tipo_instalacion="GENERACION_FV")
+        "dev-1", DispositivoUpdateDTO(nombre="Nuevo", tipo_instalacion="GENERACION_FV"), puede_calibrar=True
     )
     assert res.nombre == "Nuevo"
     repo_disp.guardar.assert_called_once()

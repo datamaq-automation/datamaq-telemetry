@@ -29,6 +29,12 @@ from src.domain.telemetria.ports import (
     RepositorioPlanesPort,
     RepositorioSuscripcionesPort,
 )
+from src.domain.telemetria.servicios.calibracion_medidor import (
+    LectorCalibracionPort,
+    campos_que_cambian,
+    exigir_permiso_de_calibracion,
+    normalizar_tipo_instalacion,
+)
 from src.domain.telemetria.servicios.datos_maestros_medidor import DatosMaestrosMedidorService
 from src.domain.telemetria.servicios.identificador_medidor import parsear_identificador_medidor
 
@@ -42,11 +48,13 @@ class GestionarDispositivosUseCase:
         repo_organizaciones: RepositorioOrganizacionesPort,
         repo_planes: RepositorioPlanesPort | None = None,
         repo_suscripciones: RepositorioSuscripcionesPort | None = None,
+        lector_calibracion: LectorCalibracionPort | None = None,
     ) -> None:
         self.repo_dispositivos = repo_dispositivos
         self.repo_organizaciones = repo_organizaciones
         self.repo_planes = repo_planes
         self.repo_suscripciones = repo_suscripciones
+        self.lector_calibracion = lector_calibracion
 
     def _suscripcion_de(self, organizacion_id: str) -> Suscripcion:
         sus = self.repo_suscripciones.obtener_por_organizacion(organizacion_id) if self.repo_suscripciones else None
@@ -73,7 +81,17 @@ class GestionarDispositivosUseCase:
                 f"La organización '{org.nombre}' alcanzó el límite de {max_permitido} dispositivos permitidos por su plan."
             )
 
+    def _con_calibracion(self, dispositivos: list[Dispositivo]) -> list[Dispositivo]:
+        """Copias para mostrar o comparar, nunca para guardar."""
+        if self.lector_calibracion is None or not dispositivos:
+            return dispositivos
+        guardadas = self.lector_calibracion.leer([d.id for d in dispositivos])
+        return [guardadas[d.id].aplicar(d) if d.id in guardadas else d for d in dispositivos]
+
     def _enriquecer_dispositivo(self, dev: Dispositivo) -> DispositivoResponseDTO:
+        return self._a_respuesta(self._con_calibracion([dev])[0])
+
+    def _a_respuesta(self, dev: Dispositivo) -> DispositivoResponseDTO:
         area_id = None
         nodo_unifilar_id = None
         if dev.planta_id and self.repo_organizaciones:
@@ -105,7 +123,7 @@ class GestionarDispositivosUseCase:
         self, planta_id: str | None = None, organizacion_id: str | None = None
     ) -> list[DispositivoResponseDTO]:
         dispositivos = self.repo_dispositivos.listar(planta_id, organizacion_id=organizacion_id)
-        return [self._enriquecer_dispositivo(d) for d in dispositivos]
+        return [self._a_respuesta(d) for d in self._con_calibracion(dispositivos)]
 
     def obtener_dispositivo(self, id_o_uid: str) -> DispositivoResponseDTO:
         dev = self.repo_dispositivos.obtener_por_id(id_o_uid)
@@ -158,9 +176,11 @@ class GestionarDispositivosUseCase:
                 planta = self.repo_organizaciones.obtener_planta_por_id(dto.planta_id)
                 if planta is None or planta.organizacion_id != organizacion_id:
                     raise PlantaNoEncontradaError(f"Planta {dto.planta_id} no encontrada.")
-        return self.actualizar_dispositivo(id_o_uid, dto)
+        return self.actualizar_dispositivo(id_o_uid, dto, puede_calibrar=es_superadmin)
 
-    def actualizar_dispositivo(self, id_o_uid: str, dto: DispositivoUpdateDTO) -> DispositivoResponseDTO:
+    def actualizar_dispositivo(
+        self, id_o_uid: str, dto: DispositivoUpdateDTO, puede_calibrar: bool = False
+    ) -> DispositivoResponseDTO:
         dev = self.repo_dispositivos.obtener_por_id(id_o_uid)
         if not dev:
             try:
@@ -172,35 +192,17 @@ class GestionarDispositivosUseCase:
         if not dev:
             raise DispositivoNoEncontradoError(f"Dispositivo '{id_o_uid}' no encontrado.")
 
-        self._rechazar_campos_gobernados_por_yaml(dev, dto)
-
-        if dto.planta_id is not None and dto.planta_id != dev.planta_id:
+        valores = dto.model_dump()
+        cambian = campos_que_cambian(self._con_calibracion([dev])[0], valores)
+        # Primero el permiso: un cliente recibe siempre 403, esté o no el campo en el YAML.
+        exigir_permiso_de_calibracion(cambian, puede_calibrar)
+        self._rechazar_campos_gobernados_por_yaml(dev, cambian)
+        if "tipo_instalacion" in cambian:
+            valores["tipo_instalacion"] = normalizar_tipo_instalacion(valores["tipo_instalacion"])
+        if dto.planta_id is not None and "planta_id" in cambian:
             self._validar_cupo_dispositivos(dto.planta_id)
-            dev.planta_id = dto.planta_id
-        if dto.nombre is not None:
-            dev.nombre = dto.nombre
-        if dto.ubicacion_tag is not None:
-            dev.ubicacion_tag = dto.ubicacion_tag
-        if dto.numero_serie is not None:
-            dev.numero_serie = dto.numero_serie
-        if dto.tipo_instalacion is not None:
-            dev.tipo_instalacion = dto.tipo_instalacion
-        if dto.fases_con_ti is not None:
-            dev.fases_con_ti = dto.fases_con_ti
-        if dto.ct_fases_invertidas is not None:
-            dev.ct_fases_invertidas = dto.ct_fases_invertidas
-        if dto.correccion_angular_fases is not None:
-            dev.correccion_angular_fases = dto.correccion_angular_fases
-        if dto.invertido is not None:
-            dev.invertido = dto.invertido
-        if dto.orden_fases is not None:
-            dev.orden_fases = dto.orden_fases
-        if dto.categoria_tarifaria is not None:
-            dev.categoria_tarifaria = dto.categoria_tarifaria
-        if dto.penalizacion_reactiva_aplica is not None:
-            dev.penalizacion_reactiva_aplica = dto.penalizacion_reactiva_aplica
-        if dto.esta_activo is not None:
-            dev.esta_activo = dto.esta_activo
+        for campo in cambian:
+            setattr(dev, campo, valores[campo])
 
         saved = self.repo_dispositivos.guardar(dev)
         # Alcanza a las cachés de este proceso: la API y el listener MQTT lo comparten (uvicorn con un solo worker).
@@ -214,15 +216,14 @@ class GestionarDispositivosUseCase:
             _logger.warning("invalidar_cache_dispositivo_fallo", device_uid=saved.device_uid.valor, error=str(exc))
         return self._enriquecer_dispositivo(saved)
 
-    def _rechazar_campos_gobernados_por_yaml(self, dev: Dispositivo, dto: DispositivoUpdateDTO) -> None:
-        """Un campo declarado en el YAML para este medidor no se edita por API (422), nunca un no-op silencioso."""
+    def _rechazar_campos_gobernados_por_yaml(self, dev: Dispositivo, cambian: set[str]) -> None:
+        """Un campo declarado en el YAML para este medidor no se cambia por API (422), nunca un no-op silencioso."""
         instalacion = self.repo_organizaciones.obtener_instalacion_medidor(dev.id)
         nodos = self.repo_organizaciones.obtener_nodos_unifilar(dev.planta_id) if dev.planta_id else []
         gobernados = DatosMaestrosMedidorService.campos_gobernados_por_yaml(dev.id, instalacion, nodos)
         if not gobernados:
             return
-        a_escribir = {campo for campo, valor in dto.model_dump().items() if valor is not None}
-        DatosMaestrosMedidorService.rechazar_escritura_de_campos_gobernados(a_escribir, gobernados)
+        DatosMaestrosMedidorService.rechazar_escritura_de_campos_gobernados(cambian, gobernados)
 
     def listar_organizaciones(self) -> list[OrganizacionResponseDTO]:
         orgs = self.repo_organizaciones.listar_organizaciones()
