@@ -13,6 +13,7 @@ from src.application.use_cases.asistencia.gestionar_casos import (
     ConsultarCasosUseCase,
     CrearCasoUseCase,
 )
+from src.application.use_cases.asistencia.gestionar_mensajes import ConsultarMensajesUseCase, EnviarMensajeUseCase
 from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
 from src.domain.asistencia.services import DiagnosticadorAsistencia
 from src.domain.asistencia.value_objects import MotivoAsistencia
@@ -23,6 +24,9 @@ from src.infrastructure.fastapi.dependencies import get_dispositivos_repository
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.sqlalchemy.database import get_db_session, get_session_factory
 from src.infrastructure.sqlalchemy.repositories.asistencia_casos_repository import MySQLCasosAsistenciaRepository
+from src.infrastructure.sqlalchemy.repositories.asistencia_conversaciones_repository import (
+    MySQLConversacionesAsistenciaRepository,
+)
 from src.infrastructure.sqlalchemy.repositories.auditoria_repository import MySQLAuditoriaRepository
 from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
 
@@ -56,6 +60,19 @@ def get_consultar_casos_use_case(db: Db) -> ConsultarCasosUseCase:
 
 def get_cambiar_estado_caso_use_case(db: Db) -> CambiarEstadoCasoUseCase:
     return CambiarEstadoCasoUseCase(MySQLCasosAsistenciaRepository(db), _auditoria(db))
+
+
+def get_enviar_mensaje_use_case(db: Db, settings: Config) -> EnviarMensajeUseCase:
+    return EnviarMensajeUseCase(
+        MySQLCasosAsistenciaRepository(db),
+        MySQLConversacionesAsistenciaRepository(db),
+        _auditoria(db),
+        settings.asistencia_responde,
+    )
+
+
+def get_consultar_mensajes_use_case(db: Db, settings: Config) -> ConsultarMensajesUseCase:
+    return ConsultarMensajesUseCase(MySQLConversacionesAsistenciaRepository(db), settings.asistencia_responde)
 
 
 def get_avisar_caso(settings: Config) -> Callable[[str, str, MotivoAsistencia], None]:

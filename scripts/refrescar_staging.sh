@@ -17,6 +17,7 @@ cd "$REPO_DIR"
 
 SQL_ANON="${STAGING_SQL_ANON:-$REPO_DIR/scripts/sql/anonimizar_staging.sql}"
 SQL_ANON_ASISTENCIA="$REPO_DIR/scripts/sql/anonimizar_staging_asistencia.sql"
+SQL_ANON_ASISTENCIA_MENSAJES="$REPO_DIR/scripts/sql/anonimizar_staging_asistencia_mensajes.sql"
 SQL_VERIF="${STAGING_SQL_VERIF:-$REPO_DIR/scripts/sql/verificar_anonimizacion_staging.sql}"
 
 DUMP_FILE=""
@@ -222,6 +223,10 @@ echo "==> Aplicando SQL de anonimización en $TEMP_DB..."
 TIENE_ASISTENCIA=$(mysql_cmd -N "$TEMP_DB" -e "SHOW TABLES LIKE 'asistencia_casos';")
 if [ "$TIENE_ASISTENCIA" = "asistencia_casos" ]; then
     mysql_cmd --default-character-set=utf8mb4 "$TEMP_DB" <"$SQL_ANON_ASISTENCIA"
+fi
+TIENE_MENSAJES=$(mysql_cmd -N "$TEMP_DB" -e "SHOW TABLES LIKE 'asistencia_mensajes';")
+if [ "$TIENE_MENSAJES" = "asistencia_mensajes" ]; then
+    mysql_cmd --default-character-set=utf8mb4 "$TEMP_DB" <"$SQL_ANON_ASISTENCIA_MENSAJES"
 fi
 
 # 4. Verificación automática post-anonimización antes de tocar staging.
