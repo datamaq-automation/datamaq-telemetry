@@ -87,6 +87,8 @@ deja de exigir `costos:leer`: si no, el técnico recibiría 403 con el bloqueo e
 - **Límite de altas:** se cuenta en la base, así sobrevive a un reinicio.
 - **Aviso:** sale después de responder, para que un correo lento no demore el alta. Destino en
   `ASISTENCIA_EMAIL_DESTINATARIOS` (vacía por defecto). Lleva planta, motivo y enlace a `FRONTEND_URL` + `/asistencia/casos/{id}`.
+- **Staging:** el refresco anonimiza descripción, nombre del equipo y diagnóstico de los casos
+  (`scripts/sql/anonimizar_staging_asistencia.sql`), solo si la copia de producción ya tiene la tabla.
 - **Auditoría:** alta, cambio de estado y lecturas de `superadmin`. La descripción no va a logs, auditoría ni correo.
 
 ## 4. Matriz de Pruebas

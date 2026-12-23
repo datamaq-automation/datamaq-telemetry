@@ -13234,6 +13234,362 @@
         }
       }
     },
+    "/api/v1/asistencia/casos": {
+      "post": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Crear Caso",
+        "description": "Guarda el caso con el diagnóstico de este momento.",
+        "operationId": "crear_caso_api_v1_asistencia_casos_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrearCasoRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoDTO"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "La `clave_envio` ya se había usado: devuelve el mismo caso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Listar Casos",
+        "description": "Casos de las plantas que ve el usuario, del más nuevo al más viejo.",
+        "operationId": "listar_casos_api_v1_asistencia_casos_get",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EstadoCaso"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          },
+          {
+            "name": "planta_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planta Id"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CasoResumenDTO"
+                  },
+                  "title": "Response Listar Casos Api V1 Asistencia Casos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/asistencia/casos/{caso_id}": {
+      "get": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Obtener Caso",
+        "operationId": "obtener_caso_api_v1_asistencia_casos__caso_id__get",
+        "parameters": [
+          {
+            "name": "caso_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Caso Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Cambiar Estado Caso",
+        "operationId": "cambiar_estado_caso_api_v1_asistencia_casos__caso_id__patch",
+        "parameters": [
+          {
+            "name": "caso_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Caso Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiarEstadoCasoRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/tokens-mcp": {
       "get": {
         "tags": [
@@ -15562,6 +15918,18 @@
         ],
         "title": "CalibracionDispositivoResponseDTO"
       },
+      "CambiarEstadoCasoRequestDTO": {
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado"
+        ],
+        "title": "CambiarEstadoCasoRequestDTO"
+      },
       "CambiarRolUsuarioDTO": {
         "properties": {
           "rol": {
@@ -16167,6 +16535,172 @@
         "type": "object",
         "title": "CargaUpdateDTO"
       },
+      "CasoDTO": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "planta_id": {
+            "type": "string",
+            "title": "Planta Id"
+          },
+          "planta_nombre": {
+            "type": "string",
+            "title": "Planta Nombre"
+          },
+          "dispositivo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Id"
+          },
+          "dispositivo_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Nombre"
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoAsistencia"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaso"
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Creado En"
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Actualizado En"
+          },
+          "creado_por_mi": {
+            "type": "boolean",
+            "title": "Creado Por Mi"
+          },
+          "descripcion": {
+            "type": "string",
+            "title": "Descripcion"
+          },
+          "diagnostico": {
+            "$ref": "#/components/schemas/DiagnosticoDTO"
+          },
+          "creado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creado Por",
+            "description": "Correo de quien lo abrió. Solo lo recibe `superadmin`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "planta_id",
+          "planta_nombre",
+          "dispositivo_id",
+          "dispositivo_nombre",
+          "motivo",
+          "estado",
+          "creado_en",
+          "actualizado_en",
+          "creado_por_mi",
+          "descripcion",
+          "diagnostico",
+          "creado_por"
+        ],
+        "title": "CasoDTO"
+      },
+      "CasoResumenDTO": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "planta_id": {
+            "type": "string",
+            "title": "Planta Id"
+          },
+          "planta_nombre": {
+            "type": "string",
+            "title": "Planta Nombre"
+          },
+          "dispositivo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Id"
+          },
+          "dispositivo_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Nombre"
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoAsistencia"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCaso"
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Creado En"
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Actualizado En"
+          },
+          "creado_por_mi": {
+            "type": "boolean",
+            "title": "Creado Por Mi"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "planta_id",
+          "planta_nombre",
+          "dispositivo_id",
+          "dispositivo_nombre",
+          "motivo",
+          "estado",
+          "creado_en",
+          "actualizado_en",
+          "creado_por_mi"
+        ],
+        "title": "CasoResumenDTO"
+      },
       "CategoriaCarga": {
         "type": "string",
         "enum": [
@@ -16726,6 +17260,54 @@
         ],
         "title": "CostoEstimadoResponseDTO",
         "description": "Costo estimado en pesos del período de facturación en curso.\n\nEl componente de energía se calcula con datos en vivo (kWh consumidos hasta ahora en el\nperíodo) y el `$/kWh` promedio de la última factura de energía real de la planta. Cuando\nse emplea tarifa integral de CAMMESA (`valor_energia_integral_ars_kwh`), el cálculo es una\naproximación provisional según la Decisión 2026-10-14, y no constituye doble facturación con\nlos cargos de potencia de EDELAP u otra distribuidora.\n\nEl componente de potencia se calcula con los datos disponibles; si no alcanza, queda `None`\ny `motivo_potencia_sin_dato` explica por qué. Nunca se reemplaza por 0."
+      },
+      "CrearCasoRequestDTO": {
+        "properties": {
+          "planta_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Planta Id"
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoAsistencia"
+          },
+          "dispositivo_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Id",
+            "description": "Sin equipo, se revisan todos los de la planta"
+          },
+          "descripcion": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descripcion"
+          },
+          "clave_envio": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Clave Envio",
+            "description": "La genera la app por formulario: repetirla devuelve el mismo caso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "planta_id",
+          "motivo",
+          "descripcion",
+          "clave_envio"
+        ],
+        "title": "CrearCasoRequestDTO",
+        "description": "El diagnóstico lo calcula el servidor: si el pedido trae uno, se ignora."
       },
       "CrearOrdenCambioSgcRequestDTO": {
         "properties": {
@@ -18299,6 +18881,16 @@
         ],
         "title": "EstadoCampana",
         "description": "`CONTAMINADA` no es un error del sistema: es el resultado honesto de una medición\nen la que se prendió algo más y por lo tanto no describe a la carga que se quería medir.\nSe informa como tal y se pide repetirla, en vez de emitir una firma sucia."
+      },
+      "EstadoCaso": {
+        "type": "string",
+        "enum": [
+          "abierto",
+          "en_curso",
+          "resuelto"
+        ],
+        "title": "EstadoCaso",
+        "description": "Se puede pasar de un estado a cualquier otro: un caso resuelto se puede reabrir."
       },
       "EstadoCompetenciasUsuarioDTO": {
         "properties": {
