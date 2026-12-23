@@ -3,9 +3,7 @@
 
 from __future__ import annotations
 
-import secrets
-
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends
 
 from src.application.dtos.presupuesto_dtos import (
     PresupuestoCalculadoResponseDTO,
@@ -13,7 +11,7 @@ from src.application.dtos.presupuesto_dtos import (
 )
 from src.application.ports.repositorio_pricing_port import RepositorioPricingPort
 from src.application.use_cases.calcular_presupuesto_obra import CalcularPresupuestoObraUseCase
-from src.infrastructure.settings.config import Settings, get_settings
+from src.infrastructure.fastapi.service_token import verificar_service_token
 from src.infrastructure.yaml.repositorio_pricing_yaml import RepositorioPricingYaml
 
 
@@ -27,21 +25,6 @@ def get_calcular_presupuesto_obra_use_case(
 ) -> CalcularPresupuestoObraUseCase:
     """Proveedor de dependencia para el caso de uso CalcularPresupuestoObraUseCase."""
     return CalcularPresupuestoObraUseCase(repositorio_pricing=repo)
-
-
-def verificar_service_token(
-    x_service_token: str | None = Header(default=None, alias="X-Service-Token"),
-    settings: Settings = Depends(get_settings),
-) -> str:
-    """Valida el token de servicio en tiempo constante (fail-closed si no está configurado)."""
-    token_esperado = (settings.DATAMAQ_INTERNAL_SERVICE_TOKEN or "").strip()
-
-    if not token_esperado or not x_service_token or not secrets.compare_digest(x_service_token, token_esperado):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token de servicio inválido o ausente en cabecera X-Service-Token.",
-        )
-    return x_service_token
 
 
 router = APIRouter(

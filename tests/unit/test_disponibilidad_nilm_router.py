@@ -36,11 +36,14 @@ def _payload() -> dict:
     }
 
 
-def _client() -> TestClient:
+def _client(token_configurado: str = _TOKEN) -> TestClient:
     app = FastAPI()
     app.include_router(internal_router)
     app.dependency_overrides[get_settings] = lambda: Settings(
-        _env_file=None, DEBUG=True, DEFAULT_USER_PASSWORD="test-password-123", DATAMAQ_INTERNAL_SERVICE_TOKEN=_TOKEN
+        _env_file=None,
+        DEBUG=True,
+        DEFAULT_USER_PASSWORD="test-password-123",
+        DATAMAQ_INTERNAL_SERVICE_TOKEN=token_configurado,
     )
     repo_m = MagicMock()
     repo_m.obtener_por_dispositivo_id.return_value = Maquina(id="maq-1", dispositivo_id="dev-1", nombre="Compresor")
@@ -54,6 +57,17 @@ def _client() -> TestClient:
 
 def test_ingestar_nilm_rechaza_sin_token():
     assert _client().post("/api/v1/disponibilidad/nilm/ingestar", json=_payload()).status_code == 401
+
+
+def test_ingestar_nilm_rechaza_token_invalido():
+    resp = _client().post("/api/v1/disponibilidad/nilm/ingestar", json=_payload(), headers={"X-Service-Token": "otro"})
+    assert resp.status_code == 401
+
+
+def test_ingestar_nilm_rechaza_todo_si_el_token_no_esta_configurado():
+    for headers in ({}, {"X-Service-Token": ""}, {"X-Service-Token": _TOKEN}):
+        resp = _client("").post("/api/v1/disponibilidad/nilm/ingestar", json=_payload(), headers=headers)
+        assert resp.status_code == 401
 
 
 def test_ingestar_nilm_exitoso_con_service_token():

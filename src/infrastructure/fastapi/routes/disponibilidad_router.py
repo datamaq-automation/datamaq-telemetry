@@ -45,7 +45,7 @@ from src.infrastructure.fastapi.device_ownership import (
     verificar_propiedad_maquina,
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
-from src.infrastructure.fastapi.routes.presupuestos_router import verificar_service_token
+from src.infrastructure.fastapi.service_token import verificar_service_token
 from src.infrastructure.settings.config import get_settings
 
 router = APIRouter(
