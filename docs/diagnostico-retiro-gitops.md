@@ -4,6 +4,13 @@
 
 Este documento no cambia nada: describe el estado y el plan. Los números de Issue de las tablas son del repo `0-datamaq-orquestador`. Los clientes figuran como «planta A» u «organización B».
 
+> **Actualización del 2026-12-23 (#295).** El dueño decidió que los precios de venta vivan en `www-datamaq` (#317), así que no pasan a MySQL de telemetry.
+>
+> - El presupuestador de telemetry se eliminó.
+> - La decisión sobre los precios (#290) salió de la Epic, que queda con 28 sub-issues.
+> - De los 44 archivos relevados quedan 42: se borraron `presupuestos_router.py` y `repositorio_pricing_yaml.py`.
+> - Las líneas citadas en el resto del documento son las de la base `58a511bc`.
+
 ## 1. Resumen
 
 - **Producción y staging siguen leyendo YAML.** La migración que se cerró en datamaq-telemetry#324 dejó código, pero nunca se cargaron los datos ni se cambió el backend.
@@ -16,8 +23,8 @@ Este documento no cambia nada: describe el estado y el plan. Los números de Iss
 |---|---|
 | Campos de `datamaq-data` | 134 |
 | Migrados / parciales / sin destino | 9 / 86 / 39 |
-| Archivos de `src/` y `scripts/` alcanzados | 44, todos cubiertos por un sub-issue |
-| Sub-issues | 29, sin ciclos |
+| Archivos de `src/` y `scripts/` alcanzados | 44 al relevar, todos cubiertos por un sub-issue; 42 después de #295 |
+| Sub-issues | 28, sin ciclos |
 
 ## 2. Cómo se verificó
 
@@ -259,7 +266,7 @@ Facturas, líneas de base, todos los datos del medidor (fases, corrección angul
 | Archivo | Destino |
 |---|---|
 | 36 PDFs de facturas | Volumen de la VPS (#301, #306) |
-| `pricing_structure.yaml` (**no está versionado**, solo existe en desarrollo) | Tabla de precios con vigencia (#295) |
+| `pricing_structure.yaml` (**no está versionado**, solo existe en desarrollo) | Fuera de telemetry: módulo de precios de `www-datamaq` (#317) |
 | `scripts/validate_ti_schema.py` | Se descarta: su regla de fuente obligatoria pasa a la API (#299) |
 | `scripts/verify-branch.sh`, `README.md`, `CLAUDE.md`, `.gitignore` | Se archivan con el repo (#313) |
 
@@ -287,7 +294,7 @@ Facturas, líneas de base, todos los datos del medidor (fases, corrección angul
 | `src/infrastructure/fastapi/dependencies.py` | 8, 71, 82, 85, 86, 97, 99, 100 |
 | `src/infrastructure/fastapi/device_ownership.py` | 28, 29, 43, 44, 47, 48 |
 | `src/infrastructure/fastapi/routes/admin_router.py` | 101 |
-| `src/infrastructure/fastapi/routes/presupuestos_router.py` | 17 |
+| `src/infrastructure/fastapi/routes/presupuestos_router.py` (eliminado en #295) | 17 |
 | `src/infrastructure/fastapi/routes/sge_router.py` | 383, 424 |
 | `src/infrastructure/fastapi/routes/system_router.py` | 38, 47, 51, 157, 161 |
 | `src/infrastructure/fastapi/server.py` | 95, 173 |
@@ -299,7 +306,7 @@ Facturas, líneas de base, todos los datos del medidor (fases, corrección angul
 | `src/infrastructure/sqlalchemy/repositories/organizaciones_telemetria_repository.py` | 38, 194, 196, 266, 268 |
 | `src/infrastructure/yaml/loaders.py` | 1, 20, 33, 35, 233, 239, 248 |
 | `src/infrastructure/yaml/repositories/organizaciones_repository.py` | 1, 25, 96, 234, 235, 239 |
-| `src/infrastructure/yaml/repositorio_pricing_yaml.py` | 1, 29, 30, 39, 41, 46, 49, 64 |
+| `src/infrastructure/yaml/repositorio_pricing_yaml.py` (eliminado en #295) | 1, 29, 30, 39, 41, 46, 49, 64 |
 | `src/infrastructure/yaml/verificador_facturas.py` | 1, 8, 68, 69, 79 |
 | `src/infrastructure/yaml/verificador_slugs_planta.py` | 1, 7, 12, 20 |
 | `src/infrastructure/yaml/verificador_unifilar.py` | 1, 7, 12, 21 |
@@ -338,7 +345,7 @@ Facturas, líneas de base, todos los datos del medidor (fases, corrección angul
 | `tests/unit/test_backfill_devices.py` | 93 |
 | `tests/unit/test_cache_yaml.py` | 1, 3, 4, 14, 15, 53, 54, 61, 63, 71, 72, 82 y 10 más |
 | `tests/unit/test_cal1_manejo_errores.py` | 10 |
-| `tests/unit/test_calcular_presupuesto_obra.py` | 6, 27 |
+| `tests/unit/test_calcular_presupuesto_obra.py` (eliminado en #295) | 6, 27 |
 | `tests/unit/test_conectividad_automate_cableada.py` | 41 |
 | `tests/unit/test_configuracion_almacenamiento_facturas.py` | 16, 17 |
 | `tests/unit/test_correccion_angular_ti.py` | 72 |
@@ -360,7 +367,7 @@ Facturas, líneas de base, todos los datos del medidor (fases, corrección angul
 | `tests/unit/test_parametros_regulatorios.py` | 266 |
 | `tests/unit/test_parser_factura_distribuidora.py` | 767, 812 |
 | `tests/unit/test_penalizacion_reactiva_edelap.py` | 9 |
-| `tests/unit/test_presupuestos_router.py` | 13 |
+| `tests/unit/test_presupuestos_router.py` (eliminado en #295) | 13 |
 | `tests/unit/test_relacion_transformacion_datos_reales.py` | 3, 17, 22 |
 | `tests/unit/test_seed_activos_unifilar.py` | 20, 99 |
 | `tests/unit/test_seguridad_facility_access.py` | 73 |
@@ -512,7 +519,7 @@ Hay además 1 archivo(s) cuyo nombre identifica a un cliente; no se listan acá.
 
 | Etapa | Contenido | Sub-issues |
 |---|---|---|
-| 0 | Decisiones del dueño | #288, #289, #290 |
+| 0 | Decisiones del dueño | #288, #289 |
 | 1 | Completar el esquema y la lectura | #291, #292, #293, #294, #295, #296, #302 |
 | 2 | Carga y resguardo | #298, #297 |
 | 3 | Escritura por API, herramientas y tests | #299, #300, #303, #301, #304, #305 |
@@ -538,12 +545,11 @@ En un orden válido de ejecución:
 |---|---|---|
 | #288 | [Decisión dueño] Quién edita los datos maestros y con qué control, sin la revisión por PR | — |
 | #289 | [Decisión dueño] PDFs de facturas: destino, retención y qué hacer con el historial de git | — |
-| #290 | [Decisión dueño] Precios vigentes del presupuestador | — |
 | #291 | test(topologia): verificador de paridad que compare lo que la app lee, método por método | — |
 | #292 | feat(topologia): completar el esquema de topología en MySQL (solo expansión) | — |
 | #293 | feat(sge): tabla de líneas de base (EnB) y lectura desde MySQL | — |
 | #294 | feat(facturas): modelo de documento de factura sin pérdida y con la planta real | — |
-| #295 | feat(presupuestos): precios versionados en MySQL | #290 |
+| #295 | refactor(presupuestos): eliminar el presupuestador de telemetry | — |
 | #296 | refactor(topologia): que el backend MySQL no lea ningún YAML | #292, #293, #294 |
 | #297 | feat(datos): copia legible y restaurable de los datos maestros | #292, #293, #294 |
 | #298 | feat(topologia): una sola carga idempotente de YAML a MySQL, completa y con simulación | #291, #292, #294, #296 |
@@ -618,7 +624,7 @@ En un orden válido de ejecución:
 | `src/infrastructure/fastapi/dependencies.py` | #310 |
 | `src/infrastructure/fastapi/device_ownership.py` | #296 |
 | `src/infrastructure/fastapi/routes/admin_router.py` | #299 |
-| `src/infrastructure/fastapi/routes/presupuestos_router.py` | #295 |
+| `src/infrastructure/fastapi/routes/presupuestos_router.py` | #295 (eliminado) |
 | `src/infrastructure/fastapi/routes/sge_router.py` | #293 |
 | `src/infrastructure/fastapi/routes/system_router.py` | #302 |
 | `src/infrastructure/fastapi/startup_verificaciones.py` | #302 |
@@ -630,14 +636,14 @@ En un orden válido de ejecución:
 | `src/infrastructure/yaml/__init__.py` | #310 |
 | `src/infrastructure/yaml/loaders.py` | #310 |
 | `src/infrastructure/yaml/repositories/organizaciones_repository.py` | #310 |
-| `src/infrastructure/yaml/repositorio_pricing_yaml.py` | #295 |
+| `src/infrastructure/yaml/repositorio_pricing_yaml.py` | #295 (eliminado) |
 | `src/infrastructure/yaml/verificador_facturas.py` | #301 |
 | `src/infrastructure/yaml/verificador_slugs_planta.py` | #302 |
 | `src/infrastructure/yaml/verificador_unifilar.py` | #302 |
 
 ## 13. Sin verificar
 
-- **`PRICING_CONFIG_PATH` en los servidores.** No estaba autorizado a leerla. Si no está definida, los presupuestos usan importes de ejemplo (#290).
+- **Precios en los servidores: resuelto.** Se verificó que no había archivo de precios ni variable que lo indicara: el presupuestador respondía con importes de ejemplo. Se eliminó en #295.
 - **Carga en MySQL 8 real.** La simulación usó SQLite (#298).
 - **Restauración del respaldo.** Hay copia fuera del servidor, pero sin una restauración probada (#297).
 - **Si las diferencias de nombre en staging son anonimización** (#307).
