@@ -51,13 +51,13 @@ def _lectura(en: datetime = RECIENTE) -> LecturaInstantanea:
     )
 
 
-def _alerta(severidad: SeveridadAlerta, mensaje: str, en: datetime = RECIENTE, resuelta: bool = False):
+def _alerta(severidad: SeveridadAlerta, tipo: str, en: datetime = RECIENTE, resuelta: bool = False):
     return AlertaDispositivo(
         id=1,
         dispositivo_id="d-1",
-        tipo_alerta="X",
+        tipo_alerta=tipo,
         severidad=severidad,
-        mensaje=mensaje,
+        mensaje="Mensaje técnico",
         disparada_en=VIEJO,
         ultima_deteccion_en=en,
         esta_resuelta=resuelta,
@@ -131,18 +131,18 @@ def test_medicion_dudosa_casos_limite(equipo, lectura, codigo, nivel) -> None:
 
 def test_alarmas_ordenadas_por_severidad_y_con_su_ultima_deteccion() -> None:
     alertas = (
-        _alerta(SeveridadAlerta.WARNING, "Baja tensión."),
-        _alerta(SeveridadAlerta.CRITICAL, "Falta de fase", VIEJO),
-        _alerta(SeveridadAlerta.CRITICAL, "Ya resuelta", resuelta=True),
+        _alerta(SeveridadAlerta.WARNING, "BAJA_TENSION"),
+        _alerta(SeveridadAlerta.CRITICAL, "FALTA_FASE", VIEJO),
+        _alerta(SeveridadAlerta.CRITICAL, "SOBRETENSION", resuelta=True),
     )
     critica, aviso = _evaluar(ALARMA, EvidenciaEquipo(_equipo(), None, alertas))
-    assert (critica.texto, critica.nivel) == ("Alarma abierta: Falta de fase.", NivelHallazgo.PROBLEMA)
+    assert (critica.texto, critica.nivel) == ("Alarma abierta: falta tensión.", NivelHallazgo.PROBLEMA)
     assert critica.medido_en == VIEJO
-    assert (aviso.texto, aviso.nivel) == ("Alarma abierta: Baja tensión.", NivelHallazgo.ATENCION)
+    assert (aviso.texto, aviso.nivel) == ("Alarma abierta: tensión baja.", NivelHallazgo.ATENCION)
 
 
 def test_alarma_de_un_equipo_inactivo_lo_aclara() -> None:
-    evidencia = EvidenciaEquipo(_equipo(activo=False), None, (_alerta(SeveridadAlerta.WARNING, "Baja tensión"),))
+    evidencia = EvidenciaEquipo(_equipo(activo=False), None, (_alerta(SeveridadAlerta.WARNING, "BAJA_TENSION"),))
     alarma, estado = _evaluar(ALARMA, evidencia)
     assert alarma.texto.endswith("El equipo figura como inactivo.")
     assert estado.codigo == "equipo_inactivo"

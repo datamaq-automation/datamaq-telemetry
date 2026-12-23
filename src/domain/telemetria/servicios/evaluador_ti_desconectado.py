@@ -6,6 +6,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from src.domain.telemetria.entities import AlertaDispositivo, LecturaInstantanea, SeveridadAlerta
+from src.domain.telemetria.textos_alerta import AVISO_TABLERO
 
 
 class EvaluadorTiDesconectadoService:
@@ -72,7 +73,7 @@ class EvaluadorTiDesconectadoService:
                             f"Posible Transformador de Corriente (TI) desconectado en Fase {nombre}: "
                             f"Tensión nominal presente ({v:.1f} V) pero corriente nula ({i:.1f} A) "
                             f"mientras otras fases registran carga ({i_max:.1f} A). "
-                            f"Circuito secundario abierto o TI no abrazando el conductor."
+                            f"{AVISO_TABLERO}"
                         ),
                         disparada_en=t_disparo,
                         fase=nombre,
@@ -80,7 +81,7 @@ class EvaluadorTiDesconectadoService:
                         valor_umbral=umbral_corriente_nula,
                         unidad="A",
                         categoria="INSTALACION",
-                        observaciones=f"Verificar cableado de bornera y conexión del núcleo toroidal en Fase {nombre}.",
+                        observaciones=f"La corriente de la Fase {nombre} puede no estar midiéndose.",
                     )
                 )
 

@@ -56,6 +56,7 @@ def test_email_alerta_critica_escapa_campos_dinamicos():
         dispositivo=dispositivo,
         destinatarios=["admin@datamaq.com.ar"],
         from_email="no-reply@datamaq.com.ar",
+        app_url="https://app-dev.example",
     )
 
     payload_html = ""

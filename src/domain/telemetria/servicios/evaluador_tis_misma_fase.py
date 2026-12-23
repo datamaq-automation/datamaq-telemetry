@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from src.domain.telemetria.entities import AlertaDispositivo, LecturaInstantanea, MedicionFase
+from src.domain.telemetria.textos_alerta import AVISO_TABLERO
 from src.domain.telemetria.value_objects import SeveridadAlerta
 
 
@@ -65,7 +66,7 @@ class EvaluadorTisMismaFaseService:
             mensaje=(
                 f"Ambos Transformadores de Corriente (Canal {fa} y Canal {fb}) están midiendo la misma fase física. "
                 f"Corrientes idénticas (I{fa}={ia:.1f}A vs I{fb}={ib:.1f}A, Δ={delta_rel * 100:.1f}%) "
-                f"con desfasaje angular severo (FP {fase_real}={fp_real:.2f} vs FP {fase_desf}={fp_desf:.2f})."
+                f"con desfasaje angular severo (FP {fase_real}={fp_real:.2f} vs FP {fase_desf}={fp_desf:.2f}). {AVISO_TABLERO}"
             ),
             disparada_en=t_disparo,
             fase=f"{fase_desf}-{fase_real}",
@@ -73,7 +74,7 @@ class EvaluadorTisMismaFaseService:
             valor_umbral=umbrales.delta_corriente_max * 100.0,
             unidad="%",
             categoria="INSTALACION",
-            observaciones="Corregir conexionado en campo: desconectar o reubicar el TI secundario a su conductor correspondiente.",
+            observaciones=f"La corriente de la Fase {fase_desf} puede no ser correcta.",
         )
 
     @classmethod

@@ -59,7 +59,7 @@ def test_analizador_fasorial_diagnostico_general():
     )
     diag = AnalizadorFasorialService.diagnosticar_lectura("dev-test", lectura)
     assert "desfasaje" in diag.diagnostico_general.lower() or "cruce" in diag.diagnostico_general.lower()
-    assert "bornes" in diag.recomendacion_hardware.lower() or "v_s" in diag.recomendacion_hardware.lower()
+    assert "No abras el tablero" in diag.recomendacion_hardware
 
 
 def test_analizador_fasorial_detecta_desfasaje_fase_r():

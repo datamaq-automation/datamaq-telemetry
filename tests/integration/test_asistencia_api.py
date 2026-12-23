@@ -60,22 +60,22 @@ def test_diagnostico_de_la_planta_con_la_hora_del_dato_y_sin_guardar_nada(entorn
 
 
 def test_alarma_solo_trae_las_abiertas_de_la_planta(entorno: Entorno) -> None:
-    casos = ((PLANTA, "Propia", False), (PLANTA, "Vieja", True), (SIN_ASIGNAR, "Otra", False))
-    for n, (planta_id, mensaje, resuelta) in enumerate(casos, start=1):
+    casos = ((PLANTA, "BAJA_TENSION", False), (PLANTA, "SOBRETENSION", True), (SIN_ASIGNAR, "FALTA_FASE", False))
+    for n, (planta_id, tipo, resuelta) in enumerate(casos, start=1):
         entorno.db.add(
             DeviceAlertModel(
                 id=n,
                 device_id=f"equipo-{planta_id}",
-                alert_type=mensaje,
+                alert_type=tipo,
                 severity="CRITICAL",
-                message=mensaje,
+                message="Mensaje técnico",
                 is_resolved=resuelta,
             )
         )
     entorno.db.commit()
     res = entorno.pedir({"planta_id": PLANTA, "motivo": "alarma"})
     alarmas = [h["texto"] for h in res.json()["hallazgos"] if h["codigo"] == "alarma_abierta"]
-    assert alarmas == ["Alarma abierta: Propia."]
+    assert alarmas == ["Alarma abierta: tensión baja."]
 
 
 @pytest.mark.parametrize("rol", ["operador", "admin"])

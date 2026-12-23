@@ -12,8 +12,7 @@ router = APIRouter(prefix="/api/v1/asistente", tags=["Asistente (retirado)"])
 
 # Nombra solo lo que la app publicada ya muestra: la pantalla de asistencia técnica puede llegar después.
 RESPUESTA_FIJA = (
-    "Este asistente ya no responde preguntas. Para recibir ayuda, usá la opción «Soporte Técnico WhatsApp» del menú: "
-    "te contesta una persona del equipo de DataMaq."
+    "Este asistente ya no responde preguntas. Para recibir ayuda, escribinos por «Soporte Técnico WhatsApp»."
 )
 
 

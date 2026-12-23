@@ -130,3 +130,26 @@ donde $a = e^{j 120^\circ} = -\frac{1}{2} + j \frac{\sqrt{3}}{2}$.
 | **5** | Corrección por Software de Polaridad de TIs | Web UI ESP32 (`192.168.4.1`) | 💡 *Operativo en Hardware* |
 | **6** | Reporte Nativo de Secuencia de Fases en Tópico MQTT `status` | Firmware Powermeter + Worker | 📋 *Especificado* |
 | **7** | Panel de Diagnóstico de Instalación en Frontend | SPA (`app-datamaq`) | 📋 *Especificado* |
+
+---
+
+## 5. Indicaciones para el equipo técnico, por tipo de alarma
+
+**Solo para personal electricista habilitado.** Abrir el secundario de un TI con carga genera tensiones peligrosas: se
+cortocircuita antes de desconectarlo. Los textos que lee el cliente no incluyen nada de esto (#327); están en
+`src/domain/telemetria/textos_alerta.py` y `src/domain/asistencia/textos_alarma.py`.
+
+| Tipo | Qué comprobar |
+| :--- | :--- |
+| `TI_INVERTIDO` | Sentido de la flecha del TI. Se puede invertir la polaridad por software en la web del medidor (`192.168.4.1`). |
+| `POTENCIA_NEGATIVA` | Si la planta no genera: 1) polaridad del TI (P1 hacia la fuente); 2) `correccion_angular_fases`; 3) que la tensión y el TI sean de la misma fase. |
+| `TI_DESCONECTADO` | Cableado en la bornera y núcleo toroidal abrazando el conductor. Puede ser un secundario abierto. |
+| `TIS_EN_MISMA_FASE` | Dos TI sobre el mismo conductor: reubicar el del canal con factor de potencia bajo en su fase. |
+| `CRUCE_TI_FASE` | Que cada canal de corriente y su tensión sean de la misma fase: secuencia y bornes de tensión, o rotar los canales de TI. |
+| `SECUENCIA_FASES_INVERSA` | Secuencia en la alimentación principal; se corrige invirtiendo dos fases. |
+| `DESBALANCE_CORRIENTE` | Reparto de las cargas monofásicas entre las tres fases. |
+| `ALTO_THD_TENSION_*` | Cargas no lineales y variadores de velocidad. |
+| `SOBRECOMPENSACION_REACTIVA` | Pasos del banco de capacitores conectados en vacío o banco sobredimensionado. |
+
+En el análisis fasorial, una carga puramente capacitiva puede ser un banco de capacitores con la planta en vacío: no
+aplicar una rotación por factor de potencia máximo sin contrastarla en el lugar.
