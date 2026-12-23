@@ -41,6 +41,7 @@ erDiagram
     ORGANIZATIONS ||--o{ FACILITIES : "FK_organization_id"
     ORGANIZATIONS ||--o{ USERS : "FK_organization_id"
     PLANS ||--o{ ORGANIZATIONS : "FK_plan_id"
+    SGC_REGISTROS ||--o{ SGC_REGISTROS : "FK_reemplaza_a_id"
     USERS ||--o{ AUDITORIA_CAMBIO_CONTRASENA : "FK_usuario_id"
     USERS ||--o{ CAMBIO_CONTRASENA_VALIDACIONES : "FK_usuario_id"
     USERS ||--o{ DISPOSITIVOS_CONFIABLES : "FK_usuario_id"
@@ -528,6 +529,25 @@ erDiagram
         string sha256_acta
         datetime creada_en
         datetime actualizada_en
+    }
+
+    SGC_REGISTROS {
+        string id PK
+        string tipo
+        string plantilla_version
+        string planta_id
+        string dispositivo_id
+        string estado
+        json datos_json
+        string sha256
+        string creado_por
+        datetime creado_en
+        datetime actualizado_en
+        string cerrado_por
+        datetime cerrado_en
+        string motivo_no_liberado
+        string reemplaza_a_id FK
+        string motivo_reemplazo
     }
 
     SGE_PLANES_ACCION {
@@ -1333,6 +1353,32 @@ erDiagram
 **Índices:**
 - `idx_sgc_puestas_dispositivo`: (`dispositivo_id`)
 - `idx_sgc_puestas_planta_estado`: (`planta_id`, `estado`)
+
+### Tabla `sgc_registros`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(36)` | **PRIMARY KEY** | No |
+| `tipo` | `VARCHAR(10)` | - | No |
+| `plantilla_version` | `VARCHAR(10)` | - | No |
+| `planta_id` | `VARCHAR(64)` | - | No |
+| `dispositivo_id` | `VARCHAR(64)` | - | No |
+| `estado` | `VARCHAR(15)` | - | No |
+| `datos_json` | `JSON` | - | No |
+| `sha256` | `VARCHAR(64)` | - | Sí |
+| `creado_por` | `VARCHAR(150)` | - | No |
+| `creado_en` | `DATETIME` | - | No |
+| `actualizado_en` | `DATETIME` | - | No |
+| `cerrado_por` | `VARCHAR(150)` | - | Sí |
+| `cerrado_en` | `DATETIME` | - | Sí |
+| `motivo_no_liberado` | `VARCHAR(500)` | - | Sí |
+| `reemplaza_a_id` | `VARCHAR(36)` | FK -> `sgc_registros.id` | Sí |
+| `motivo_reemplazo` | `VARCHAR(500)` | - | Sí |
+
+**Índices:**
+- `idx_sgc_registros_dispositivo`: (`dispositivo_id`)
+- `idx_sgc_registros_planta_estado`: (`planta_id`, `estado`)
+- `uq_sgc_registros_reemplaza_a` (UNIQUE): (`reemplaza_a_id`)
 
 ### Tabla `sge_planes_accion`
 
