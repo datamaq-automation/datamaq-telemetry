@@ -1,4 +1,4 @@
-"""tests/integration/test_asistencia_conversaciones_api.py — Panel con asistente automático, por HTTP (#325)."""
+"""tests/unit/test_asistencia_conversaciones_api.py — Panel con asistente automático, por HTTP (#325)."""
 
 from __future__ import annotations
 
