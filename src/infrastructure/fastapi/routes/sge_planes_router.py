@@ -13,6 +13,7 @@ from src.application.dtos.plan_accion_dto import (
     PlanAccionResponseDTO,
 )
 from src.application.dtos.reporte_ejecutivo_sge_dto import ReporteEjecutivoIso50001DTO
+from src.application.use_cases.calcular_produccion_automate import CalcularProduccionAutomateUseCase
 from src.application.use_cases.generar_reporte_ejecutivo_sge import GenerarReporteEjecutivoIso50001UseCase
 from src.application.use_cases.gestionar_planes_accion_sge import (
     ActualizarEstadoPlanAccionUseCase,
@@ -21,7 +22,6 @@ from src.application.use_cases.gestionar_planes_accion_sge import (
     ListarPlanesAccionPorPlantaUseCase,
 )
 from src.domain.auth.rbac import POLITICA_ESCRITURA_SGE, evaluar_acceso
-from src.domain.automate.ports import RepositorioProduccionAutomatePort
 from src.domain.sge.ports import RepositorioPlanesAccionSgePort
 from src.domain.telemetria.ports import (
     RepositorioDispositivosPort,
@@ -33,9 +33,9 @@ from src.infrastructure.fastapi.dependencies import (
     get_repositorio_telemetria,
     get_usuario_actual,
 )
+from src.infrastructure.fastapi.dependencies_produccion import get_calculo_produccion
 from src.infrastructure.fastapi.dependencies_sge import (
     get_planes_accion_sge_repository,
-    get_produccion_automate_repository,
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
@@ -147,7 +147,7 @@ def obtener_reporte_ejecutivo_iso50001(
     repo_org: Annotated[RepositorioOrganizacionesPort, Depends(get_organizaciones_repository)],
     repo_telemetria: Annotated[RepositorioTelemetriaPort, Depends(get_repositorio_telemetria)],
     repo_dispositivos: Annotated[RepositorioDispositivosPort, Depends(get_dispositivos_repository)],
-    repo_produccion_automate: Annotated[RepositorioProduccionAutomatePort, Depends(get_produccion_automate_repository)],
+    produccion: Annotated[CalcularProduccionAutomateUseCase, Depends(get_calculo_produccion)],
     formato: Literal["json", "pdf"] = Query(default="json", description="Formato de exportación: json o pdf"),
     unidades_producidas: float | None = Query(
         default=None, ge=0.0, description="Unidades producidas en el período (opcional; usa Automate si existe)"
@@ -168,7 +168,7 @@ def obtener_reporte_ejecutivo_iso50001(
             repo_planes,
             repo_telemetria=repo_telemetria,
             repo_dispositivos=repo_dispositivos,
-            repo_produccion_automate=repo_produccion_automate,
+            produccion=produccion,
         ).ejecutar(
             planta_id=planta_id,
             unidades_producidas=unidades_producidas,

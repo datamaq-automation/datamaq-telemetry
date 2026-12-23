@@ -16,6 +16,13 @@ from src.infrastructure.sqlalchemy.repositories.lecturas_variable_automate_repos
 )
 
 
+def get_calculo_produccion(db: Annotated[Session, Depends(get_db_session)]) -> CalcularProduccionAutomateUseCase:
+    """El mismo cálculo para el resumen y para los reportes ISO 50001 (#324)."""
+    return CalcularProduccionAutomateUseCase(
+        MySQLLecturasVariableAutomateRepository(db), get_settings().variables_automate
+    )
+
+
 def get_resumen_produccion_use_case(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ConsultarResumenProduccionUseCase:
@@ -23,7 +30,5 @@ def get_resumen_produccion_use_case(
         MySQLMaquinasRepository(db),
         repo_dispositivos_resuelto(db),
         repo_organizaciones_resuelto(db),
-        CalcularProduccionAutomateUseCase(
-            MySQLLecturasVariableAutomateRepository(db), get_settings().variables_automate
-        ),
+        get_calculo_produccion(db),
     )

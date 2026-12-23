@@ -5,9 +5,9 @@ SUPUESTOS que las muestras no prueban, ninguna tiene la máquina produciendo (sp
 - lo contado sin conexión queda incluido en la primera lectura posterior al corte.
 """
 
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
-from datetime import datetime
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from itertools import groupby
 
 from src.domain.automate.entities import LecturaVariableAutomate
@@ -41,6 +41,47 @@ class ProduccionDerivada:
     base: PuntoContador | None = None
 
 
+@dataclass(frozen=True)
+class PasoContador:
+    """Una lectura con lo que aportó a la cuenta. `unidades` es None en la primera: no hay con qué compararla."""
+
+    lectura: LecturaVariableAutomate
+    unidades: float | None
+    reinicio: bool = False
+    retroceso: bool = False
+    atrasada: bool = False  # por debajo del máximo, tras un retroceso: lo contado en ese tramo no se conoce
+
+
+@dataclass(frozen=True)
+class DetalleProduccion:
+    """Producción de una ventana con su serie por día UTC, para informes que además controlan los huecos (#324)."""
+
+    total: ProduccionDerivada
+    por_dia: dict[date, float] = field(default_factory=dict)  # solo días con lectura ese día y el anterior
+    atrasadas: int = 0  # lecturas de la ventana por debajo del máximo
+    ultima_en: datetime | None = None  # última lectura de la ventana
+
+
+def recorrer_contador(lecturas: Iterable[LecturaVariableAutomate]) -> Iterator[PasoContador]:
+    """Aporte de cada lectura, en el orden de conteo."""
+    referencia: float | None = None  # máximo desde el último reinicio: un retroceso no la baja (#603)
+    anterior = 0.0
+    for lectura in _en_secuencia(lecturas):
+        valor = lectura.valor
+        if referencia is None:
+            yield PasoContador(lectura, None)
+            referencia = valor
+        elif valor >= referencia:
+            yield PasoContador(lectura, valor - referencia)
+            referencia = valor
+        elif valor < referencia * FRACCION_MAXIMA_DE_REINICIO:
+            yield PasoContador(lectura, valor, reinicio=True)
+            referencia = valor
+        else:
+            yield PasoContador(lectura, 0.0, retroceso=valor < anterior, atrasada=True)
+        anterior = valor
+
+
 def calcular_produccion(lecturas: Iterable[LecturaVariableAutomate], desde: datetime) -> ProduccionDerivada:
     """Suma los incrementos del contador atribuidos a lecturas con `t_utc >= desde`.
 
@@ -50,30 +91,40 @@ def calcular_produccion(lecturas: Iterable[LecturaVariableAutomate], desde: date
     unidades = 0.0
     reinicios = retrocesos = contadas = comparadas = 0
     base: PuntoContador | None = None
-    referencia: float | None = None  # máximo desde el último reinicio: un retroceso no la baja (#603)
-    anterior = 0.0
-    for lectura in _en_secuencia(lecturas):
-        valor = lectura.valor
-        dentro = lectura.t_utc >= desde
-        contadas += dentro
-        if referencia is None:
-            referencia = valor
-            base = PuntoContador(valor, lectura.t_utc)
-        else:
-            comparadas += dentro
-            if valor >= referencia:
-                unidades += valor - referencia if dentro else 0
-                referencia = valor
-            elif valor < referencia * FRACCION_MAXIMA_DE_REINICIO:
-                reinicios += dentro
-                unidades += valor if dentro else 0
-                referencia = valor
-            else:
-                retrocesos += dentro and valor < anterior
-            if not dentro and referencia == valor:
-                base = PuntoContador(valor, lectura.t_utc)
-        anterior = valor
+    for paso in recorrer_contador(lecturas):
+        dentro = paso.lectura.t_utc >= desde
+        if base is None or (not dentro and not paso.atrasada):
+            base = PuntoContador(paso.lectura.valor, paso.lectura.t_utc)
+        if not dentro:
+            continue
+        contadas += 1
+        reinicios += paso.reinicio
+        retrocesos += paso.retroceso
+        if paso.unidades is not None:
+            comparadas += 1
+            unidades += paso.unidades
     return ProduccionDerivada(unidades if comparadas else None, reinicios, retrocesos, contadas, base)
+
+
+def calcular_detalle(lecturas: Sequence[LecturaVariableAutomate], desde: datetime) -> DetalleProduccion:
+    """El mismo total que `calcular_produccion` y su reparto por día UTC.
+
+    Un día sin lectura ese día o el anterior no va en `por_dia`: el incremento abarca más de un día.
+    """
+    por_dia: dict[date, float] = {}
+    atrasadas = 0
+    ultima_en: datetime | None = None
+    dias_con_lectura: set[date] = set()
+    for paso in recorrer_contador(lecturas):
+        momento = paso.lectura.t_utc
+        dias_con_lectura.add(momento.date())
+        if momento < desde:
+            continue
+        ultima_en = momento
+        atrasadas += paso.atrasada
+        por_dia[momento.date()] = por_dia.get(momento.date(), 0.0) + (paso.unidades or 0.0)
+    completos = {dia: u for dia, u in por_dia.items() if dia - timedelta(days=1) in dias_con_lectura}
+    return DetalleProduccion(calcular_produccion(lecturas, desde), completos, atrasadas, ultima_en)
 
 
 def ultima_del_contador(lecturas: Iterable[LecturaVariableAutomate]) -> LecturaVariableAutomate | None:

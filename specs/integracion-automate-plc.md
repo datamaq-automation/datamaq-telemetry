@@ -117,6 +117,11 @@ valores del payload.
   dos y se ordenan de forma determinista (primero los que continúan la cuenta, de menor a mayor).
 - `produccion_automate` (conteo por flancos de `inst/io`) no se toca y **no se suma** a la producción por
   acumulados. Los eventos que llegan por `data/up` nunca alimentan ese conteo.
+- El reporte ISO 50001 y el CUSUM usan este mismo cálculo (0-datamaq-orquestador#324). Informan un hueco, sin
+  valor, si falta una lectura en los 7 días previos o en las últimas 24 horas del período, o si hubo un retroceso.
+  Un reinicio desde cero se cuenta como en el resumen y se avisa que falta el tramo entre la última lectura y él.
+- Un período que solo tiene el conteo anterior por flancos queda como hueco: usarlo daría un número distinto al
+  del resumen. Quien tenga el dato real puede pasarlo en `unidades_producidas`.
 
 Alternativas descartadas: reutilizar `produccion_automate` (su clave es `(dispositivo, canal, t)` y su
 `acumulado` es el conteo propio del servidor; mezclarlos contaría dos veces); derivar al ingerir (el desorden
