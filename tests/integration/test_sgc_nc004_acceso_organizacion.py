@@ -3,9 +3,9 @@
 Verifica en integración real (FastAPI + JwtTokenService + GestionarAccesoPlantasUseCase +
 MySQLPuestasEnServicioRepository sobre SQLite) que todas las rutas /api/v1/sgc con `puesta_id`
 aíslan estrictamente por organización:
-  a) El usuario de organización B recibe 403 o 404 en todas las rutas de una puesta de A,
+  a) El usuario de organización B recibe 403 en todas las rutas de una puesta de A,
      sin filtrar ningún dato de A en el cuerpo de la respuesta.
-  b) El usuario de organización A accede a su puesta en todas las rutas.
+  b) El usuario de organización A recibe 403 en su propia puesta: es solo de superadmin (#327).
   c) El superadmin accede a las puestas de ambas organizaciones.
 """
 
@@ -239,7 +239,7 @@ RUTAS_CON_PUESTA_ID: list[tuple[str, str, dict[str, object] | None, str]] = [
 
 
 @pytest.mark.parametrize("metodo,ruta_tpl,cuerpo,puesta_id", RUTAS_CON_PUESTA_ID)
-def test_a_usuario_b_recibe_403_o_404_y_sin_datos_de_a(
+def test_a_usuario_b_recibe_403_y_sin_datos_de_a(
     entorno_nc004: tuple[TestClient, Session],
     metodo: str,
     ruta_tpl: str,
@@ -257,7 +257,7 @@ def test_a_usuario_b_recibe_403_o_404_y_sin_datos_de_a(
         else getattr(client, metodo)(ruta, headers=headers)
     )
 
-    assert res.status_code in (403, 404), f"{metodo.upper()} {ruta} devolvió {res.status_code}: {res.text}"
+    assert res.status_code == 403, f"{metodo.upper()} {ruta} devolvió {res.status_code}: {res.text}"
     cuerpo_resp = res.text
     for dato_sensible_a in (ORG_A, PLANTA_A, DISP_A, PUESTA_A_ID, PUESTA_A_HOMOLOGADA_ID, OT_A, RESP_A):
         assert dato_sensible_a not in cuerpo_resp, f"Fuga de dato '{dato_sensible_a}' en {metodo.upper()} {ruta}"
@@ -270,52 +270,19 @@ def test_a_usuario_b_recibe_403_o_404_y_sin_datos_de_a(
     assert puesta_a.calibracion_ti is None
 
 
-def test_b_usuario_a_accede_a_todas_las_rutas_de_su_puesta(entorno_nc004: tuple[TestClient, Session]) -> None:
+@pytest.mark.parametrize("metodo,ruta_tpl,cuerpo,puesta_id", RUTAS_CON_PUESTA_ID)
+def test_b_usuario_a_recibe_403_en_su_propia_puesta(
+    entorno_nc004: tuple[TestClient, Session],
+    metodo: str,
+    ruta_tpl: str,
+    cuerpo: dict[str, object] | None,
+    puesta_id: str,
+) -> None:
+    """La puesta en servicio la libera DataMaq: ni siquiera la organización dueña la lee o la modifica (#327)."""
     client, _ = entorno_nc004
-    token_a = _token_jwt("usr-a", "usuario_a", "operador", ORG_A)
-    headers = {"Authorization": f"Bearer {token_a}"}
-
-    # 1. Lectura
-    res_get = client.get(f"/api/v1/sgc/puestas/{PUESTA_A_ID}", headers=headers)
-    assert res_get.status_code == 200, res_get.text
-    assert res_get.json()["planta_id"] == PLANTA_A
-
-    # 2. Escritura (/estado) hasta VALIDACION_METROLOGICA
-    for destino in ("RELEVAMIENTO_IN_SITU", "CONEXIONADO_FISICO", "VALIDACION_METROLOGICA"):
-        res_patch = client.patch(
-            f"/api/v1/sgc/puestas/{PUESTA_A_ID}/estado",
-            json={"estado_destino": destino},
-            headers=headers,
-        )
-        assert res_patch.status_code == 200, res_patch.text
-
-    # 3. Calibración TI
-    res_cal = client.post(
-        f"/api/v1/sgc/puestas/{PUESTA_A_ID}/calibracion-ti",
-        json={"ct_ratio": 150.0, "operador_responsable": "a@alfa.example"},
-        headers=headers,
-    )
-    assert res_cal.status_code == 200, res_cal.text
-
-    # 4. Validación metrológica
-    res_val = client.post(
-        f"/api/v1/sgc/puestas/{PUESTA_A_ID}/validar-metrologia",
-        json={},
-        headers=headers,
-    )
-    assert res_val.status_code == 200, res_val.text
-    assert res_val.json()["conforme"] is True
-
-    # 5. Homologación y Acta están restringidas a superadmin (operador recibe 403)
-    res_hom_op = client.patch(
-        f"/api/v1/sgc/puestas/{PUESTA_A_ID}/estado",
-        json={"estado_destino": "HOMOLOGADA"},
-        headers=headers,
-    )
-    assert res_hom_op.status_code == 403, res_hom_op.text
-
-    res_acta_op = client.get(f"/api/v1/sgc/puestas/{PUESTA_A_HOMOLOGADA_ID}/acta?formato=json", headers=headers)
-    assert res_acta_op.status_code == 403, res_acta_op.text
+    headers = {"Authorization": f"Bearer {_token_jwt('usr-a', 'usuario_a', 'operador', ORG_A)}"}
+    res = client.request(metodo, ruta_tpl.format(puesta_id=puesta_id), json=cuerpo, headers=headers)
+    assert (res.status_code, res.json()) == (403, {"detail": "forbidden"})
 
 
 def test_c_superadmin_accede_a_ambas_organizaciones(entorno_nc004: tuple[TestClient, Session]) -> None:

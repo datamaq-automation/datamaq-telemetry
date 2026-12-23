@@ -130,15 +130,15 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | GET | `/api/v1/plantas/{planta_id}/unifilar/nodos/{nodo_id}/resumen/historico` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/planta_estructura_router.py:historico_nodo_unifilar` |
 | POST | `/api/v1/produccion/lecturas` | `requiere_rol_escritura` | `admin`, `operador`, `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/produccion_router.py:registrar_lectura` |
 | GET | `/api/v1/produccion/maquinas/{maquina_id}/resumen` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/produccion_router.py:obtener_resumen_produccion` |
-| POST | `/api/v1/sgc/plantas/{planta_id}/ordenes-cambio` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sgc_router.py:crear_orden_cambio_sgc` |
-| GET | `/api/v1/sgc/plantas/{planta_id}/puestas` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sgc_router.py:listar_puestas_en_servicio` |
-| POST | `/api/v1/sgc/plantas/{planta_id}/puestas` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sgc_router.py:crear_puesta_en_servicio` |
-| GET | `/api/v1/sgc/puestas/{puesta_id}` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_router.py:obtener_puesta_en_servicio` |
-| GET | `/api/v1/sgc/puestas/{puesta_id}/acta` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_router.py:descargar_acta_homologacion` |
-| POST | `/api/v1/sgc/puestas/{puesta_id}/calibracion-ti` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_router.py:registrar_calibracion_ti_puesta` |
-| PATCH | `/api/v1/sgc/puestas/{puesta_id}/estado` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_router.py:avanzar_estado_puesta` |
-| POST | `/api/v1/sgc/puestas/{puesta_id}/no-conformidades/resolver` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_router.py:resolver_no_conformidad_puesta` |
-| POST | `/api/v1/sgc/puestas/{puesta_id}/validar-metrologia` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_router.py:validar_metrologia_puesta` |
+| POST | `/api/v1/sgc/plantas/{planta_id}/ordenes-cambio` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sgc_router.py:crear_orden_cambio_sgc` |
+| GET | `/api/v1/sgc/plantas/{planta_id}/puestas` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sgc_router.py:listar_puestas_en_servicio` |
+| POST | `/api/v1/sgc/plantas/{planta_id}/puestas` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/sgc_router.py:crear_puesta_en_servicio` |
+| GET | `/api/v1/sgc/puestas/{puesta_id}` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_router.py:obtener_puesta_en_servicio` |
+| GET | `/api/v1/sgc/puestas/{puesta_id}/acta` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_router.py:descargar_acta_homologacion` |
+| POST | `/api/v1/sgc/puestas/{puesta_id}/calibracion-ti` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_router.py:registrar_calibracion_ti_puesta` |
+| PATCH | `/api/v1/sgc/puestas/{puesta_id}/estado` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_router.py:avanzar_estado_puesta` |
+| POST | `/api/v1/sgc/puestas/{puesta_id}/no-conformidades/resolver` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_router.py:resolver_no_conformidad_puesta` |
+| POST | `/api/v1/sgc/puestas/{puesta_id}/validar-metrologia` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_router.py:validar_metrologia_puesta` |
 | GET | `/api/v1/sgc/registros` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:listar_registros` |
 | POST | `/api/v1/sgc/registros` | `requiere_rol_superadmin` | `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:crear_registro` |
 | GET | `/api/v1/sgc/registros/plantillas/{tipo}` | `requiere_rol_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/sgc_registros_router.py:obtener_plantilla_registro` |
