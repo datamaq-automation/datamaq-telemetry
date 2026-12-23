@@ -1,7 +1,7 @@
 """tests/unit/test_roles_solo_lectura.py — Regresión de roles vigentes, aislamiento y sin invitado en producción.
 
 Adaptado al modelo RBAC vigente (`src/domain/auth/rbac.py` y `docs/matriz-roles-permisos.md`):
-- Solo existen dos roles vigentes (`superadmin` y `operador`).
+- Existen tres roles vigentes (`superadmin`, `admin` y `operador`; decisión 2026-12-23).
 - `operador` recibe 403 en endpoints de administración y planes; `invitado` recibe 403 en escritura.
 - `superadmin` tiene visibilidad global; `operador` queda acotado a su organización/plantas.
 - En producción (`APP_ENV="production"`), no existen rutas de invitado.
@@ -20,7 +20,6 @@ from src.domain.auth.services import roles_de_acceso_global
 from src.infrastructure.fastapi.dependencies import (
     get_dispositivos_use_case,
     get_usuario_actual,
-    requiere_rol_admin,
     requiere_rol_escritura,
     requiere_rol_superadmin,
 )
@@ -47,18 +46,16 @@ def _cliente(claims: dict[str, Any]) -> TestClient:
     return TestClient(app, raise_server_exceptions=False)
 
 
-def test_guard_admin_y_superadmin_rechazan_operador() -> None:
-    with pytest.raises(HTTPException) as exc_admin:
-        requiere_rol_admin({"rol": "operador"})
-    assert exc_admin.value.status_code == 403
-
-    with pytest.raises(HTTPException) as exc_sa:
-        requiere_rol_superadmin({"rol": "operador"})
-    assert exc_sa.value.status_code == 403
+@pytest.mark.parametrize("rol", ["admin", "operador"])
+def test_guard_superadmin_rechaza_a_los_roles_de_cliente(rol: str) -> None:
+    with pytest.raises(HTTPException) as exc:
+        requiere_rol_superadmin({"rol": rol})
+    assert exc.value.status_code == 403
 
 
 def test_guard_escritura_admite_vigentes_y_rechaza_invitado() -> None:
     assert requiere_rol_escritura({"rol": "operador"}) == {"rol": "operador"}
+    assert requiere_rol_escritura({"rol": "admin"}) == {"rol": "admin"}
     assert requiere_rol_escritura({"rol": "superadmin"}) == {"rol": "superadmin"}
     with pytest.raises(HTTPException) as exc:
         requiere_rol_escritura({"rol": "invitado"})
@@ -66,17 +63,18 @@ def test_guard_escritura_admite_vigentes_y_rechaza_invitado() -> None:
 
 
 @pytest.mark.parametrize("metodo,ruta", ADMIN_Y_PLANES)
-def test_operador_recibe_403_en_rutas_admin_y_planes(metodo: str, ruta: str) -> None:
-    client = _cliente({"sub": "u-operador", "rol": "operador", "org": "org-a"})
+@pytest.mark.parametrize("rol", ["admin", "operador"])
+def test_roles_de_cliente_reciben_403_en_rutas_admin_y_planes(metodo: str, ruta: str, rol: str) -> None:
+    client = _cliente({"sub": "u-cliente", "rol": rol, "org": "org-a"})
     respuesta = client.request(metodo, ruta, json={})
     assert respuesta.status_code == 403
 
 
-def test_solo_existen_dos_roles_validos() -> None:
+def test_solo_existen_tres_roles_validos() -> None:
     from src.application.use_cases.autenticar_usuario import ROLES_VALIDOS
 
-    assert set(ROLES_VALIDOS) == {"superadmin", "operador"}
-    assert ROLES_RBAC == frozenset({"superadmin", "operador"})
+    assert set(ROLES_VALIDOS) == {"superadmin", "admin", "operador"}
+    assert ROLES_RBAC == frozenset({"superadmin", "admin", "operador"})
 
 
 def test_operador_lista_solo_su_organizacion_con_planta_asignada() -> None:

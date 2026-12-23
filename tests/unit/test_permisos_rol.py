@@ -74,10 +74,10 @@ def test_endpoints_lectura_no_exigen_rol_escritura():
         assert deps.requiere_rol_escritura not in _dependencias(ruta), f"{metodo} {path} con requiere_rol_escritura"
 
 
-# P5 — purge rechaza invitado vía requiere_rol_admin
-def test_requiere_rol_admin_rechaza_invitado():
+# P5 — purge rechaza invitado vía requiere_rol_superadmin
+def test_requiere_rol_superadmin_rechaza_invitado():
     with pytest.raises(HTTPException) as e:
-        deps.requiere_rol_admin({"rol": "invitado"})
+        deps.requiere_rol_superadmin({"rol": "invitado"})
 
     assert e.value.status_code == 403
     assert e.value.detail == "forbidden"
@@ -108,7 +108,6 @@ def test_token_oauth_superadmin_rechazado_en_escritura_y_administracion():
     for guard in (
         deps.requiere_rol_escritura,
         deps.requiere_rol_superadmin,
-        deps.requiere_rol_admin,
         deps.requiere_rol_auditor_o_superadmin,
     ):
         with pytest.raises(HTTPException) as e:
@@ -132,7 +131,6 @@ def test_token_oauth_operador_rechazado_en_escritura():
 def test_token_sesion_ordinario_sin_client_id_pasa_exitosamente():
     claims_superadmin = {"sub": "u-admin", "rol": "superadmin"}
     assert deps.requiere_rol_superadmin(claims_superadmin) == claims_superadmin
-    assert deps.requiere_rol_admin(claims_superadmin) == claims_superadmin
     assert deps.requiere_rol_auditor_o_superadmin(claims_superadmin) == claims_superadmin
     assert deps.requiere_rol_escritura(claims_superadmin) == claims_superadmin
 

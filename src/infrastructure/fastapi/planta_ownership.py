@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException, Request
 
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
 from src.domain.auth.rbac import TieneRol, evaluar_acceso
-from src.domain.auth.services import roles_de_acceso_global
+from src.domain.auth.services import ROLES_SIN_PLANTAS_POR_DEFECTO, roles_de_acceso_global
 from src.domain.telemetria.exceptions import PlantaNoEncontradaError
 from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
 from src.infrastructure.fastapi.auth_dependencies import (
@@ -61,10 +61,10 @@ def resolver_planta_permitida(
 def _sin_filas_ws(rol: str) -> frozenset[str] | None:
     """Usuario sin filas en user_facility_access.
 
-    Operador: ninguna planta (decisión 2026-11-06, operador-sin-plantas-sin-acceso). Resto de roles: None,
+    Operador y admin: ninguna planta (decisión 2026-11-06, operador-sin-plantas-sin-acceso). Resto de roles: None,
     que el WS lee como toda la organización (comportamiento histórico, sin cambio en esta corrección).
     """
-    return frozenset() if rol == "operador" else None
+    return frozenset() if rol in ROLES_SIN_PLANTAS_POR_DEFECTO else None
 
 
 def resolver_plantas_permitidas_ws(app: Any, claims: dict[str, Any]) -> frozenset[str] | None:
@@ -72,7 +72,7 @@ def resolver_plantas_permitidas_ws(app: Any, claims: dict[str, Any]) -> frozense
 
     - superadmin: None (ve todas las plantas de todas las organizaciones).
     - Usuario con filas explícitas en user_facility_access: frozenset con las plantas permitidas.
-    - Operador sin filas explícitas en user_facility_access: frozenset() (ninguna planta; decisión 2026-11-06).
+    - Operador o admin sin filas explícitas en user_facility_access: frozenset() (ninguna planta; decisión 2026-11-06).
     - Otro rol sin filas explícitas (acceso global a su org): None.
     - Claim `sub` ausente o vacío, o error al resolver: frozenset() (fail-closed, nunca None).
     """

@@ -20,7 +20,7 @@ EXCEPCIONES: dict[tuple[str, str], str] = {
         "las plantas permitidas y por la organización del token (cubierto por test_aislamiento_alertas.py)."
     ),
     ("GET", "/api/v1/admin/auditoria/cambios-ti"): (
-        "Rol admin (requiere_rol_admin) y alcance por organización en el caso de uso: _alcance limita a la "
+        "Rol admin (requiere_rol_superadmin) y alcance por organización en el caso de uso: _alcance limita a la "
         "organización del token; solo el superadmin ve todas."
     ),
 }

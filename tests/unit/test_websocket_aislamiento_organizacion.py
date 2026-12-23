@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from src.application.dtos.auth_dto import PlantaAccesoDTO
 from src.application.use_cases.ingesta.resolvedor_dispositivo import (
     ResolvedorDispositivoIngesta,
@@ -367,14 +369,15 @@ class TestResolverPlantasPermitidasWs:
         claims = {"sub": "u-admin", "rol": "superadmin", "org": "org-1"}
         assert _resolver_plantas_permitidas_ws(app, claims) is None
 
-    def test_operador_sin_filas_accesos_devuelve_frozenset_vacio(self):
+    @pytest.mark.parametrize("rol", ["operador", "admin"])
+    def test_rol_de_cliente_sin_filas_accesos_devuelve_frozenset_vacio(self, rol):
         # Decisión 2026-11-06: un operador sin plantas asignadas no ve ninguna planta.
         app = MagicMock()
         mock_use_case = MagicMock()
         mock_use_case.repo_accesos.listar_por_usuario.return_value = []
         app.dependency_overrides = {get_acceso_plantas_use_case: lambda: mock_use_case}
 
-        claims = {"sub": "u-1", "rol": "operador", "org": "org-1"}
+        claims = {"sub": "u-1", "rol": rol, "org": "org-1"}
         assert _resolver_plantas_permitidas_ws(app, claims) == frozenset()
         assert (
             debe_recibir_evento(False, "org-1", "org-1", plantas_permitidas=frozenset(), planta_evento="planta-a")
@@ -382,13 +385,13 @@ class TestResolverPlantasPermitidasWs:
         )
 
     def test_otro_rol_sin_filas_conserva_acceso_global_de_su_org(self):
-        # Sin cambio en esta corrección: solo se decidió el caso del operador.
+        # La regla es solo para operador y admin.
         app = MagicMock()
         mock_use_case = MagicMock()
         mock_use_case.repo_accesos.listar_por_usuario.return_value = []
         app.dependency_overrides = {get_acceso_plantas_use_case: lambda: mock_use_case}
 
-        claims = {"sub": "u-2", "rol": "admin", "org": "org-1"}
+        claims = {"sub": "u-2", "rol": "solo_lectura", "org": "org-1"}
         assert _resolver_plantas_permitidas_ws(app, claims) is None
 
     def test_usuario_con_filas_accesos_devuelve_frozenset(self):

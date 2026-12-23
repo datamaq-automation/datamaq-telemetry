@@ -23,8 +23,8 @@ from src.infrastructure.fastapi.dependencies import (
     get_mqtt_listener,
     get_registrar_auditoria_use_case,
     get_usuario_actual,
-    requiere_rol_admin,
     requiere_rol_escritura,
+    requiere_rol_superadmin,
 )
 from src.infrastructure.fastapi.dependencies_calibracion import get_actualizar_calibracion_service
 from src.infrastructure.fastapi.device_ownership import verificar_propiedad_dispositivo
@@ -263,7 +263,7 @@ def activate_realtime_mode(
     response_model=CalibracionDispositivoResponseDTO,
     status_code=status.HTTP_200_OK,
     summary="Actualizar calibración de transformadores de corriente y fasores",
-    dependencies=[Depends(requiere_rol_admin), Depends(verificar_propiedad_dispositivo)],
+    dependencies=[Depends(requiere_rol_superadmin), Depends(verificar_propiedad_dispositivo)],
 )
 def actualizar_calibracion_endpoint(
     dispositivo_id: str,

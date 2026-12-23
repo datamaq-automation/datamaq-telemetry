@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from src.infrastructure.fastapi.dependencies import (
     get_usuario_actual,
-    requiere_rol_admin,
+    requiere_rol_superadmin,
 )
 from src.infrastructure.fastapi.dependencies_auditoria_ti import get_consultar_auditoria_cambios_ti
 from src.infrastructure.fastapi.server import create_app
@@ -20,7 +20,7 @@ def _cliente_admin():
         "rol": "superadmin",
         "org": "org-1",
     }
-    app.dependency_overrides[requiere_rol_admin] = lambda: {
+    app.dependency_overrides[requiere_rol_superadmin] = lambda: {
         "sub": "admin-1",
         "rol": "superadmin",
         "org": "org-1",

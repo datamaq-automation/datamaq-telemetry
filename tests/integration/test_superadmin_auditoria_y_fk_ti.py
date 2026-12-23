@@ -22,6 +22,8 @@ from src.infrastructure.sqlalchemy.models import (
     DeviceModel,
     FacilityModel,
     OrganizationModel,
+    UserFacilityAccessModel,
+    UserModel,
 )
 from tests.helpers.esquema import crear_esquema
 
@@ -77,7 +79,7 @@ def _claims_superadmin() -> dict:
     return {"sub": "superadmin-1", "email": "root@datamaq.com.ar", "rol": "superadmin"}
 
 
-def _claims_operador() -> dict:
+def _claims_admin_cliente() -> dict:
     return {"sub": "admin-1", "email": "admin@cliente.com", "rol": "admin", "org": "org-cliente-1"}
 
 
@@ -108,8 +110,14 @@ def test_operador_no_genera_evento_lectura_superadmin(
     entorno_sqlite: tuple[Session, TestClient],
 ) -> None:
     db, client = entorno_sqlite
+    db.add(
+        UserModel(id="admin-1", username="admin-1", password_hash="x", role="admin", organization_id="org-cliente-1")
+    )
+    db.flush()
+    db.add(UserFacilityAccessModel(user_id="admin-1", facility_id="planta-cliente-1"))
+    db.commit()
     app = client.app
-    app.dependency_overrides[get_usuario_actual] = _claims_operador  # type: ignore[attr-defined]
+    app.dependency_overrides[get_usuario_actual] = _claims_admin_cliente  # type: ignore[attr-defined]
 
     resp = client.get("/api/v1/dispositivos/dev-cliente-1")
     assert resp.status_code == 200

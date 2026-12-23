@@ -24,7 +24,7 @@ from src.infrastructure.fastapi.dependencies import (
     get_token_revocation_service,
     get_usuario_actual,
     get_usuarios_repository,
-    requiere_rol_admin,
+    requiere_rol_superadmin,
 )
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.settings.config import get_settings
@@ -35,7 +35,7 @@ logger = get_logger("usuarios")
 
 class CrearUsuarioRequestDTO(BaseModel):
     usuario: str = Field(..., min_length=3, max_length=50)
-    rol: RolUsuario = Field("operador", description="superadmin u operador")
+    rol: RolUsuario = Field("operador", description="superadmin, admin (gerente o dueño) u operador")
     organizacion_id: str | None = None
 
 
@@ -61,7 +61,7 @@ router = APIRouter(prefix="/api/v1/usuarios", tags=["Administración de Usuarios
     "",
     response_model=UsuarioResponseDTO,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(requiere_rol_admin)],
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 def crear_usuario(
     dto: CrearUsuarioRequestDTO,
@@ -128,7 +128,7 @@ def crear_usuario(
 @router.delete(
     "/{usuario_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(requiere_rol_admin)],
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 def dar_baja_usuario(
     usuario_id: str,
@@ -173,7 +173,7 @@ def dar_baja_usuario(
 @router.patch(
     "/{usuario_id}/rol",
     response_model=UsuarioResponseDTO,
-    dependencies=[Depends(requiere_rol_admin)],
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 def cambiar_rol_usuario(
     usuario_id: str,
@@ -262,7 +262,7 @@ def _verificar_cambio_de_rol_permitido(claims: dict, usuario: UsuarioAuth, rol_n
 @router.get(
     "/{usuario_id}/plantas",
     response_model=list[PlantaAccesoDTO],
-    dependencies=[Depends(requiere_rol_admin)],
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 def listar_plantas_usuario(
     usuario_id: str,
@@ -280,7 +280,7 @@ def listar_plantas_usuario(
 @router.put(
     "/{usuario_id}/plantas",
     response_model=list[PlantaAccesoDTO],
-    dependencies=[Depends(requiere_rol_admin)],
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 def asignar_plantas_usuario(
     usuario_id: str,
