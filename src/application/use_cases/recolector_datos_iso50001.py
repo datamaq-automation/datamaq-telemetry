@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
-from src.domain.automate.ports import RepositorioProduccionAutomatePort
+from src.application.use_cases.calcular_produccion_automate import CalcularProduccionAutomateUseCase
+from src.domain.automate.produccion import DetalleProduccion
 from src.domain.telemetria.ports import (
     RepositorioDispositivosPort,
     RepositorioOrganizacionesPort,
@@ -18,6 +18,8 @@ from src.domain.telemetria.servicios.arbol_unifilar import ArbolUnifilarService
 DIAS_VENTANA_DEFECTO = 30
 MAX_DIAS_HUECOS = 90
 DIAS_MARGEN_PUNTA_INICIAL = 7
+# El Automate publica el contador cada tanto, no a cada minuto: se exige una lectura en las últimas 24 horas.
+MARGEN_PUNTA_FINAL_AUTOMATE = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -201,58 +203,62 @@ def _recolectar_energia_frontera(
     return energia_final, serie_diaria, horas_por_dia, huecos
 
 
+def _hueco_de_automate(dev_id: str, detalle: DetalleProduccion, desde: datetime, hasta: datetime) -> str | None:
+    """Motivo por el que no se conoce la producción del período, o None si las dos puntas están y la cuenta es firme."""
+    base_en = detalle.total.base.t_utc if detalle.total.base else None
+    if base_en is None or not desde - timedelta(days=DIAS_MARGEN_PUNTA_INICIAL) <= base_en < desde:
+        return f"Falta lectura de punta (inicial) del contador total en Automate para '{dev_id}'."
+    if detalle.ultima_en is None or detalle.ultima_en < hasta - MARGEN_PUNTA_FINAL_AUTOMATE:
+        return f"Falta lectura de punta (final) del contador total en Automate para '{dev_id}'."
+    if detalle.atrasadas:
+        return f"El contador total del Automate '{dev_id}' retrocedió y no se conoce lo producido en ese tramo."
+    return None
+
+
 def _unidades_automate_en_ventana(
-    repo_produccion_automate: RepositorioProduccionAutomatePort | None,
+    produccion: CalcularProduccionAutomateUseCase | None,
     dispositivos_ids: list[str],
     desde: datetime,
     hasta: datetime,
 ) -> tuple[float | None, dict[str, float], list[str]]:
-    if repo_produccion_automate is None or not dispositivos_ids:
+    """Suma los Automates de la planta con el cálculo del resumen de producción (#324).
+
+    La única fuente es el contador total. El conteo anterior por flancos (`produccion_automate`) no se usa ni para
+    períodos que solo tengan ese conteo: se informan como hueco.
+    """
+    if produccion is None or not dispositivos_ids:
         return None, {}, []
-    desde_consulta = desde - timedelta(days=DIAS_MARGEN_PUNTA_INICIAL)
-    total = 0.0
-    canales_activos = 0
-    canales_validos = 0
-    huecos: list[str] = []
-    por_dia_canales: list[dict[date, int]] = []
+    detalles = {dev_id: produccion.detallar(dev_id, desde, hasta) for dev_id in dispositivos_ids}
+    detalles = {dev_id: d for dev_id, d in detalles.items() if d.total.base is not None}  # los demás no cuentan
+    if not detalles:
+        return None, {}, []
 
-    for dev_id in dispositivos_ids:
-        lecturas = list(repo_produccion_automate.listar_por_ventana(dev_id, desde_consulta, hasta))
-        if not lecturas:
-            continue
-        por_canal: dict[int, list[tuple[datetime, int]]] = defaultdict(list)
-        for lec in sorted(lecturas, key=lambda x: x.t_utc):
-            por_canal[lec.canal].append((lec.t_utc, lec.acumulado))
-        for canal, serie in por_canal.items():
-            canales_activos += 1
-            antes = [(ts, a) for ts, a in serie if ts < desde]
-            en_ventana = [(ts, a) for ts, a in serie if desde <= ts <= hasta]
-            inicio_lec = antes[-1] if antes else None
-            fin_lec = en_ventana[-1] if en_ventana else None
-            if inicio_lec is None or fin_lec is None:
-                huecos.append(f"Falta lectura de punta en Automate para '{dev_id}' canal {canal}.")
-                continue
-            if fin_lec[1] < inicio_lec[1]:
-                huecos.append(
-                    f"Contador reiniciado o reemplazado en Automate para '{dev_id}' canal {canal} "
-                    f"(fin={fin_lec[1]} < inicio={inicio_lec[1]})."
-                )
-                continue
-            canales_validos += 1
-            total += fin_lec[1] - inicio_lec[1]
-            por_dia_canales.append({ts.date(): a for ts, a in serie if ts <= hasta})
-
-    if canales_activos == 0 or canales_validos != canales_activos:
+    faltantes = [_hueco_de_automate(dev_id, d, desde, hasta) for dev_id, d in detalles.items()]
+    huecos = [f for f in faltantes if f is not None]
+    if huecos:
         return None, {}, huecos
+    huecos = [
+        f"El contador del Automate '{dev_id}' se reinició {d.total.reinicios} veces en el período: "
+        "falta lo producido entre la última lectura y cada reinicio."
+        for dev_id, d in detalles.items()
+        if d.total.reinicios
+    ]
 
     prod_diaria: dict[str, float] = {}
-    total_dias = min(MAX_DIAS_HUECOS, max(1, (hasta.date() - desde.date()).days + 1))
-    for offset in range(total_dias):
+    sin_dato: list[str] = []
+    for offset in range(
+        min(MAX_DIAS_HUECOS, (hasta - timedelta(microseconds=1)).date().toordinal() - desde.date().toordinal() + 1)
+    ):
         dia = desde.date() + timedelta(days=offset)
-        dia_ant = dia - timedelta(days=1)
-        if all(dia in c and dia_ant in c and c[dia] >= c[dia_ant] for c in por_dia_canales):
-            prod_diaria[dia.isoformat()] = float(sum(c[dia] - c[dia_ant] for c in por_dia_canales))
-    return float(total), prod_diaria, huecos
+        if all(dia in d.por_dia for d in detalles.values()):
+            prod_diaria[dia.isoformat()] = sum(d.por_dia[dia] for d in detalles.values())
+        else:
+            sin_dato.append(dia.isoformat())
+    if sin_dato:
+        huecos.append(
+            f"Sin producción diaria del Automate, falta lectura ese día o el anterior: {', '.join(sin_dato)}."
+        )
+    return sum(d.total.unidades or 0.0 for d in detalles.values()), prod_diaria, huecos
 
 
 def recolectar_datos_periodo_iso(
@@ -260,7 +266,7 @@ def recolectar_datos_periodo_iso(
     planta_id: str,
     repo_telemetria: RepositorioTelemetriaPort | None = None,
     repo_dispositivos: RepositorioDispositivosPort | None = None,
-    repo_produccion_automate: RepositorioProduccionAutomatePort | None = None,
+    produccion: CalcularProduccionAutomateUseCase | None = None,
     desde: datetime | None = None,
     hasta: datetime | None = None,
     horas_periodo: float | None = None,
@@ -311,11 +317,11 @@ def recolectar_datos_periodo_iso(
         prod_diaria: dict[str, float] = {}
     else:
         unidades_eff, prod_diaria, huecos_automate = _unidades_automate_en_ventana(
-            repo_produccion_automate, dispositivos_automate, inicio, fin
+            produccion, dispositivos_automate, inicio, fin
         )
         huecos.extend(huecos_automate)
         if unidades_eff is None and not huecos_automate:
-            huecos.append("Sin registros de producción en Automate para el período.")
+            huecos.append("Sin lecturas del contador total del Automate para el período.")
 
     return DatosPeriodoIso(
         energia_real_kwh=energia_total,

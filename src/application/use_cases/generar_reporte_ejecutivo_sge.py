@@ -8,6 +8,7 @@ from src.application.dtos.reporte_ejecutivo_sge_dto import (
 )
 from src.application.dtos.sge_dto import LineaBaseResponseDTO
 from src.application.mappers.plan_accion_mapper import plan_accion_to_dto
+from src.application.use_cases.calcular_produccion_automate import CalcularProduccionAutomateUseCase
 from src.application.use_cases.consultar_ahorros_cusum import (
     ConsultarAhorrosCusumUseCase,
     LineaBaseNoEncontradaError,
@@ -17,7 +18,6 @@ from src.application.use_cases.recolector_datos_iso50001 import (
     recolectar_datos_periodo_iso,
     resolver_contexto_tarifario,
 )
-from src.domain.automate.ports import RepositorioProduccionAutomatePort
 from src.domain.sge.ports import RepositorioPlanesAccionSgePort
 from src.domain.telemetria.exceptions import PlantaNoEncontradaError
 from src.domain.telemetria.ports import (
@@ -36,13 +36,13 @@ class GenerarReporteEjecutivoIso50001UseCase:
         repo_planes: RepositorioPlanesAccionSgePort,
         repo_telemetria: RepositorioTelemetriaPort | None = None,
         repo_dispositivos: RepositorioDispositivosPort | None = None,
-        repo_produccion_automate: RepositorioProduccionAutomatePort | None = None,
+        produccion: CalcularProduccionAutomateUseCase | None = None,
     ) -> None:
         self._repo_org = repo_org
         self._repo_planes = repo_planes
         self._repo_telemetria = repo_telemetria
         self._repo_dispositivos = repo_dispositivos
-        self._repo_produccion_automate = repo_produccion_automate
+        self._produccion = produccion
 
     def ejecutar(
         self,
@@ -69,7 +69,7 @@ class GenerarReporteEjecutivoIso50001UseCase:
                     self._repo_org,
                     repo_telemetria=self._repo_telemetria,
                     repo_dispositivos=self._repo_dispositivos,
-                    repo_produccion_automate=self._repo_produccion_automate,
+                    produccion=self._produccion,
                 ).ejecutar(
                     planta_id=planta_id,
                     unidades_producidas=unidades_producidas,
@@ -93,7 +93,7 @@ class GenerarReporteEjecutivoIso50001UseCase:
                 planta_id=planta_id,
                 repo_telemetria=self._repo_telemetria,
                 repo_dispositivos=self._repo_dispositivos,
-                repo_produccion_automate=self._repo_produccion_automate,
+                produccion=self._produccion,
                 desde=desde,
                 hasta=hasta,
                 horas_periodo=horas_periodo,
