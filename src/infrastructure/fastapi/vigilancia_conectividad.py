@@ -51,7 +51,10 @@ def vigilar_conectividad_una_vez(settings: Settings) -> int:
             repo_dispositivos=MySQLDispositivosRepository(db),
             repo_telemetria=MySQLTelemetriaRepository(db),
             logger=logger,
-            regla=ReglaAlertaConectividad(timeout_segundos=settings.DISPOSITIVO_OFFLINE_TIMEOUT_S),
+            regla=ReglaAlertaConectividad(
+                timeout_segundos=settings.DISPOSITIVO_OFFLINE_TIMEOUT_S,
+                segundos_para_alertar=settings.DISPOSITIVO_OFFLINE_ALERTA_TIMEOUT_S,
+            ),
             generar_alerta=settings.DISPOSITIVO_OFFLINE_ALERTA_HABILITADA,
             repo_transiciones_automate=sin_escritura_si(
                 not settings.INGESTA_PERSISTENCIA_HABILITADA, MySQLTransicionesConectividadRepository(db)

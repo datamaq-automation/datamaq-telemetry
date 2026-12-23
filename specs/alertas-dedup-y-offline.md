@@ -85,10 +85,22 @@ regenerado.
 - Las alertas de evento del medidor (`IngestarTelemetriaUseCase._procesar_event`) no pasan por
   `_despachar_alerta_fn` y no se deduplican: no aparecieron en el diagnóstico.
 
+## Aviso de corte: a las 2 horas y una vez por gateway (#323)
+
+- OFFLINE se marca a los 15 minutos (`DISPOSITIVO_OFFLINE_TIMEOUT_S`). La alerta y el correo, a las 2 horas
+  (`DISPOSITIVO_OFFLINE_ALERTA_TIMEOUT_S`). Con 15 minutos habrían salido unos 324 correos en 13,5 días.
+- Un gateway es un UID físico: los medidores internos de un Pro15 comparten correo, con la lista de equipos.
+- **Un solo correo de corte:** si calla todo el gateway, sus equipos cuentan desde la última recepción de cualquiera de
+  ellos y cruzan el umbral juntos. Si calla uno solo, se avisa ese.
+- **Un solo correo de vuelta:** se espera a los demás equipos del gateway, hasta 15 minutos. Si alguno no vuelve, se avisa
+  igual por los que volvieron.
+- La alerta la abre y la cierra solo el monitor, por hora de recepción. La ingesta no la cierra: la hora de un dato
+  reenviado puede ser de hace horas.
+
 ## Reintento del correo de corte y de vuelta (#322)
 
 `device_alerts.aviso_correo` guarda qué correo falta. Solo los manda el monitor, cada 60 s y con
-`DISPOSITIVO_OFFLINE_ALERTA_HABILITADA` encendida; la ingesta solo deja anotado que el equipo volvió.
+`DISPOSITIVO_OFFLINE_ALERTA_HABILITADA` encendida.
 
 | Momento | Estado |
 |---|---|

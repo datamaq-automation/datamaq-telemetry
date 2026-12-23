@@ -10,9 +10,11 @@ from src.application.use_cases.monitorear_salud_dispositivos import (
 from src.domain.telemetria.entities import Dispositivo
 from src.domain.telemetria.ports import NotificadorAlertasPort
 from src.domain.telemetria.value_objects import (
+    EstadoAvisoCorte,
     EstadoDispositivo,
     MacAddress,
     ReglaAlertaConectividad,
+    ResultadoEnvioCorreo,
 )
 from src.infrastructure.fastapi import vigilancia_conectividad
 from src.infrastructure.settings.config import Settings
@@ -25,12 +27,14 @@ class _FakeNotificador(NotificadorAlertasPort):
         self.recuperaciones: list[tuple[str, str, list[str]]] = []
 
     def notificar_alerta_critica(self, alerta, dispositivo, destinatarios) -> bool:
-        self.criticas.append((dispositivo.id, alerta.mensaje, list(destinatarios)))
-        return True
+        raise AssertionError("el monitor no usa el correo de calidad de energía")
 
-    def notificar_recuperacion(self, alerta, dispositivo, destinatarios) -> bool:
-        self.recuperaciones.append((dispositivo.id, alerta.observaciones or "", list(destinatarios)))
-        return True
+    def enviar_aviso_corte(self, avisos, destinatarios) -> ResultadoEnvioCorreo:
+        for alerta, dispositivo in avisos:
+            es_corte = alerta.aviso_correo is EstadoAvisoCorte.CORTE_PENDIENTE
+            texto = alerta.mensaje if es_corte else alerta.observaciones or ""
+            (self.criticas if es_corte else self.recuperaciones).append((dispositivo.id, texto, list(destinatarios)))
+        return ResultadoEnvioCorreo.ENVIADO
 
 
 def _resetear_monitor() -> None:
@@ -59,7 +63,7 @@ def test_punto_1_texto_alerta_buenos_aires_sin_uid_ni_emoji():
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
         repo_avisos=FakeAvisosCorteRepo(repo_tel),
-        regla=ReglaAlertaConectividad(timeout_segundos=900),
+        regla=ReglaAlertaConectividad(timeout_segundos=900, segundos_para_alertar=900),
         generar_alerta=True,
     )
     alertas = monitor.ejecutar(ahora=ahora)
@@ -107,6 +111,7 @@ def test_punto_3_un_aviso_al_abrir_otro_al_volver_y_resolucion_automatica():
             "timestamp": t0.isoformat(),
             "phase_r": {"v": 220.0, "i": 10.0, "p": 2200.0, "pf": 0.98},
         },
+        hora_recepcion=t0,
     )
     dev = repo_dev.obtener_por_uid(MacAddress(mac_str))
     assert dev is not None
@@ -117,7 +122,7 @@ def test_punto_3_un_aviso_al_abrir_otro_al_volver_y_resolucion_automatica():
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
         repo_avisos=FakeAvisosCorteRepo(repo_tel),
-        regla=ReglaAlertaConectividad(timeout_segundos=900),
+        regla=ReglaAlertaConectividad(timeout_segundos=900, segundos_para_alertar=900),
         generar_alerta=True,
     )
     # Dos vueltas del monitor mientras está offline -> 1 alerta y 1 aviso
@@ -135,7 +140,10 @@ def test_punto_3_un_aviso_al_abrir_otro_al_volver_y_resolucion_automatica():
             "timestamp": t_vuelta.isoformat(),
             "phase_r": {"v": 220.0, "i": 10.0, "p": 2200.0, "pf": 0.98},
         },
+        hora_recepcion=t_vuelta,
     )
+    assert notif.recuperaciones == []  # la ingesta no cierra la alerta ni manda correos
+    monitor.ejecutar(ahora=t_vuelta + timedelta(minutes=1))
     assert repo_tel.listar_alertas(dispositivo_id=dev.id, solo_abiertas=True) == []
     alertas_resueltas = [
         a for a in repo_tel.listar_alertas(dispositivo_id=dev.id, solo_abiertas=False) if a.esta_resuelta
@@ -143,9 +151,6 @@ def test_punto_3_un_aviso_al_abrir_otro_al_volver_y_resolucion_automatica():
     assert len(alertas_resueltas) >= 1
     assert alertas_resueltas[0].resuelta_en == t_vuelta
     assert "10:15 del 21/12" in (alertas_resueltas[0].observaciones or "")
-    # La ingesta no manda correos: sale en la vuelta siguiente del monitor, una sola vez.
-    assert notif.recuperaciones == []
-    monitor.ejecutar(ahora=t_vuelta + timedelta(minutes=1))
     monitor.ejecutar(ahora=t_vuelta + timedelta(minutes=2))
     assert len(notif.recuperaciones) == 1
     _resetear_monitor()
@@ -183,7 +188,7 @@ def test_punto_4_no_alerta_desactivados_ni_equipos_que_nunca_transmitieron():
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
         repo_avisos=FakeAvisosCorteRepo(repo_tel),
-        regla=ReglaAlertaConectividad(timeout_segundos=900),
+        regla=ReglaAlertaConectividad(timeout_segundos=900, segundos_para_alertar=900),
         generar_alerta=True,
     )
     assert monitor.ejecutar(ahora=ahora) == []
@@ -215,7 +220,7 @@ def test_punto_5_primera_activacion_offline_genera_una_sola_alerta_y_un_aviso():
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
         repo_avisos=FakeAvisosCorteRepo(repo_tel),
-        regla=ReglaAlertaConectividad(timeout_segundos=900),
+        regla=ReglaAlertaConectividad(timeout_segundos=900, segundos_para_alertar=900),
         generar_alerta=True,
     )
     assert len(monitor.ejecutar(ahora=ahora)) == 1

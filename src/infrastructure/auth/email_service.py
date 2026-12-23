@@ -3,6 +3,7 @@
 import html
 import re
 import smtplib
+from collections.abc import Sequence
 from datetime import datetime
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
@@ -12,7 +13,8 @@ import structlog
 from src.domain.auth.ports import ServicioEmailPort
 from src.domain.telemetria.entities import AlertaDispositivo, Dispositivo
 from src.domain.telemetria.ports import NotificadorAlertasPort
-from src.domain.telemetria.value_objects import EstadoAvisoCorte, ResultadoEnvioCorreo
+from src.domain.telemetria.value_objects import ResultadoEnvioCorreo
+from src.infrastructure.auth.mensaje_corte import construir_mensaje_corte
 
 logger = structlog.get_logger("email_service")
 
@@ -205,16 +207,13 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         return resultado
 
     def enviar_aviso_corte(
-        self, alerta: AlertaDispositivo, dispositivo: Dispositivo, destinatarios: list[str]
+        self, avisos: Sequence[tuple[AlertaDispositivo, Dispositivo]], destinatarios: list[str]
     ) -> ResultadoEnvioCorreo:
         if self.app_env == "test":
-            logger.info("email_aviso_corte_simulado_test", dispositivo=dispositivo.id, aviso=alerta.aviso_correo)
+            logger.info("email_aviso_corte_simulado_test", dispositivos=[dev.id for _, dev in avisos])
             return ResultadoEnvioCorreo.ENVIADO
-        if alerta.aviso_correo is EstadoAvisoCorte.CORTE_PENDIENTE:
-            msg = _construir_mensaje_alerta_critica(alerta, dispositivo, destinatarios, self.from_email)
-            return self._entregar(msg, "email_alerta_critica", ", ".join(destinatarios))
-        msg = _construir_mensaje_recuperacion(alerta, dispositivo, destinatarios, self.from_email)
-        return self._entregar(msg, "email_alerta_recuperacion", ", ".join(destinatarios))
+        msg = construir_mensaje_corte(avisos, destinatarios, self.from_email)
+        return self._entregar(msg, "email_aviso_corte", ", ".join(destinatarios))
 
     def notificar_alerta_critica(
         self,
@@ -235,50 +234,6 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
 
         msg = _construir_mensaje_alerta_critica(alerta, dispositivo, destinatarios, self.from_email)
         return self._enviar_smtp(msg, "email_alerta_critica", ", ".join(destinatarios))
-
-    def notificar_recuperacion(
-        self,
-        alerta: AlertaDispositivo,
-        dispositivo: Dispositivo,
-        destinatarios: list[str],
-    ) -> bool:
-        if not destinatarios:
-            return False
-        if self.app_env == "test":
-            logger.info(
-                "email_recuperacion_simulado_test",
-                dispositivo=dispositivo.id,
-                tipo_alerta=alerta.tipo_alerta,
-                destinatarios=[_enmascarar_direcciones(d) for d in destinatarios],
-            )
-            return True
-
-        msg = _construir_mensaje_recuperacion(alerta, dispositivo, destinatarios, self.from_email)
-        return self._enviar_smtp(msg, "email_alerta_recuperacion", ", ".join(destinatarios))
-
-
-def _construir_mensaje_recuperacion(
-    alerta: AlertaDispositivo,
-    dispositivo: Dispositivo,
-    destinatarios: list[str],
-    from_email: str,
-) -> EmailMessage:
-    """Aviso de vuelta. Si el de corte nunca salió, este cuenta las dos cosas (#322)."""
-    con_corte = alerta.aviso_correo is EstadoAvisoCorte.CORTE_Y_VUELTA_PENDIENTE
-    titulo = "Medidor estuvo sin comunicación y volvió a transmitir" if con_corte else "Medidor volvió a transmitir"
-    msg = EmailMessage()
-    msg["Subject"] = f"[RESUELTA] {titulo} — {dispositivo.nombre}"
-    msg["From"] = formataddr(("Datamaq Telemetry Alerting", from_email))
-    msg["To"] = ", ".join(destinatarios)
-    msg["Date"] = formatdate(localtime=True)
-    msg["Message-ID"] = make_msgid(domain="datamaq.com.ar")
-    msg.set_content(
-        f"Dispositivo: {dispositivo.nombre}\n"
-        f"Estado: comunicación restablecida\n"
-        + (f"Corte: {alerta.mensaje}\n" if con_corte else "")
-        + f"Detalle: {alerta.observaciones or alerta.mensaje}\n"
-    )
-    return msg
 
 
 def _construir_mensaje_alerta_critica(

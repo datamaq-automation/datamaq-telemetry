@@ -51,6 +51,8 @@ class SeveridadAlerta(str, Enum):
 @dataclass(frozen=True)
 class ReglaAlertaConectividad:
     timeout_segundos: int = 300
+    # Desde cuándo un corte abre la alerta y se avisa. Marcar OFFLINE es antes, con `timeout_segundos` (#323).
+    segundos_para_alertar: int = 7200
     max_reconexiones_ventana: int = 3
     ventana_reconexiones_minutos: int = 30
     rssi_umbral_dbm: int = -78

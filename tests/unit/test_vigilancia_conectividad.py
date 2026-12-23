@@ -19,6 +19,7 @@ def test_la_vigilancia_usa_el_umbral_y_la_alerta_de_la_configuracion():
 
     kwargs = monitor_cls.call_args.kwargs
     assert kwargs["regla"].timeout_segundos == 1200
+    assert kwargs["regla"].segundos_para_alertar == 7200
     assert kwargs["generar_alerta"] is False
     assert isinstance(kwargs["repo_avisos"], MySQLAvisosCorteRepository)
 

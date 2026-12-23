@@ -26,7 +26,7 @@ class FakeDispositivosRepo(RepositorioDispositivosPort):
 
     def obtener_por_uid(self, uid: MacAddress, medidor_id: int = 0) -> Dispositivo | None:
         for d in self.dispositivos.values():
-            if d.device_uid.valor == uid.valor:
+            if d.device_uid.valor == uid.valor and d.medidor_id == medidor_id:
                 return d
         return None
 

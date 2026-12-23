@@ -1,10 +1,12 @@
 # src/application/use_cases/monitorear_salud_dispositivos.py
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from typing import ClassVar
 from zoneinfo import ZoneInfo
 
 from src.application.dtos.alerta_dto import AlertaResponseDTO
 from src.application.mappers.alerta_mapper import AlertaMapper
+from src.application.use_cases.enviar_avisos_corte import TIPO_PERDIDA_COMUNICACION, EnviarAvisosCorte
 from src.domain.automate.entities import TransicionConectividadAutomate
 from src.domain.automate.ports import RepositorioTransicionesConectividadPort
 from src.domain.automate.value_objects import OrigenTransicionConectividad
@@ -22,7 +24,6 @@ from src.domain.telemetria.value_objects import (
     EstadoAvisoCorte,
     EstadoDispositivo,
     ReglaAlertaConectividad,
-    ResultadoEnvioCorreo,
     SeveridadAlerta,
 )
 
@@ -40,6 +41,16 @@ def formatear_fecha_hora_ba(dt: datetime) -> tuple[str, str]:
     return dt_ba.strftime("%H:%M"), dt_ba.strftime("%d/%m")
 
 
+def _ultima_recepcion_por_gateway(dispositivos: Sequence[Dispositivo]) -> dict[str, datetime]:
+    """Por UID físico: los medidores internos de un Pro15 comparten gateway."""
+    ultimas: dict[str, datetime] = {}
+    for dev in dispositivos:
+        if dev.esta_activo and dev.visto_por_ultima_vez is not None:
+            uid = dev.device_uid.valor
+            ultimas[uid] = max(ultimas.get(uid, dev.visto_por_ultima_vez), dev.visto_por_ultima_vez)
+    return ultimas
+
+
 def _construir_alerta_conectividad(
     dev: Dispositivo, momento_actual: datetime, segundos_inactivo: float, timeout_segundos: int
 ) -> AlertaDispositivo:
@@ -52,7 +63,7 @@ def _construir_alerta_conectividad(
     return AlertaDispositivo(
         id=None,
         dispositivo_id=dev.id,
-        tipo_alerta="PÉRDIDA_COMUNICACIÓN",
+        tipo_alerta=TIPO_PERDIDA_COMUNICACION,
         severidad=SeveridadAlerta.CRITICAL,
         mensaje=mensaje,
         esta_resuelta=False,
@@ -113,8 +124,7 @@ class MonitorearSaludDispositivosUseCase:
     def marcar_recuperacion(cls, alerta: AlertaDispositivo, momento_vuelta: datetime) -> None:
         """Resuelve la alerta de corte con la hora de vuelta y deja pendiente el correo.
 
-        No lo manda: la llama también la ingesta, que no puede esperar al servidor de correo. Lo manda el monitor
-        en su próxima vuelta (#322). Quien llama guarda la alerta.
+        Quien llama guarda la alerta. El correo sale después de guardar, y se reintenta si falla (#322).
         """
         hh_mm, dd_mm = formatear_fecha_hora_ba(momento_vuelta)
         alerta.marcar_resuelta(
@@ -160,7 +170,17 @@ class MonitorearSaludDispositivosUseCase:
                 "dispositivo_desactivado_marcado_offline", dispositivo_id=dev.id, mac=dev.device_uid.valor
             )
 
-    def _evaluar_dispositivo(self, dev: Dispositivo, momento_actual: datetime) -> AlertaDispositivo | None:
+    def _segundos_de_corte(self, dev_inactivo: float, gateway_inactivo: float) -> float:
+        """Si calla todo el gateway, sus equipos cuentan desde la última recepción de cualquiera de ellos.
+
+        Así cruzan el umbral juntos y sale un solo correo, aunque el último dato de cada uno tenga otra hora (#323).
+        Si el gateway sigue transmitiendo, el equipo que calló cuenta por su cuenta.
+        """
+        return gateway_inactivo if gateway_inactivo > self._regla.timeout_segundos else dev_inactivo
+
+    def _evaluar_dispositivo(
+        self, dev: Dispositivo, momento_actual: datetime, recepcion_gateway: Mapping[str, datetime]
+    ) -> AlertaDispositivo | None:
         if not dev.esta_activo:
             self._apagar_desactivado(dev)
             return None
@@ -192,16 +212,20 @@ class MonitorearSaludDispositivosUseCase:
                     segundos_inactivo=round(segundos_inactivo),
                 )
 
-        if not self._generar_alerta:
+        gateway_inactivo = (momento_actual - recepcion_gateway[dev.device_uid.valor]).total_seconds()
+        segundos_de_corte = self._segundos_de_corte(segundos_inactivo, gateway_inactivo)
+        if not self._generar_alerta or segundos_de_corte < self._regla.segundos_para_alertar:
             return None
 
         alertas_abiertas = self._repo_telemetria.listar_alertas(
             dispositivo_id=dev.id, solo_abiertas=True, severidad=SeveridadAlerta.CRITICAL.value
         )
-        if any(a.tipo_alerta == "PÉRDIDA_COMUNICACIÓN" or a.categoria == "CONECTIVIDAD" for a in alertas_abiertas):
+        if any(a.tipo_alerta == TIPO_PERDIDA_COMUNICACION or a.categoria == "CONECTIVIDAD" for a in alertas_abiertas):
             return None
 
-        alerta = _construir_alerta_conectividad(dev, momento_actual, segundos_inactivo, self._regla.timeout_segundos)
+        alerta = _construir_alerta_conectividad(
+            dev, momento_actual, segundos_inactivo, self._regla.segundos_para_alertar
+        )
         self._despachar_alerta_conectividad(alerta, dev, segundos_inactivo)
         return alerta
 
@@ -213,7 +237,7 @@ class MonitorearSaludDispositivosUseCase:
             self._repo_dispositivos.actualizar_heartbeat(dev.id, dev.estado, dev.visto_por_ultima_vez)
         alertas_abiertas = self._repo_telemetria.listar_alertas(dispositivo_id=dev.id, solo_abiertas=True)
         for alerta in alertas_abiertas:
-            if alerta.tipo_alerta == "PÉRDIDA_COMUNICACIÓN":
+            if alerta.tipo_alerta == TIPO_PERDIDA_COMUNICACION:
                 self.marcar_recuperacion(alerta, dev.visto_por_ultima_vez)
                 self._repo_telemetria.guardar_alerta(alerta)
                 if self._publicador:
@@ -222,49 +246,28 @@ class MonitorearSaludDispositivosUseCase:
                         AlertaMapper.to_dto(alerta).model_dump(mode="json"),
                     )
 
-    def _enviar_avisos_pendientes(self) -> None:
-        """Manda los correos de corte y de vuelta que falten. Lo que no sale se reintenta en la próxima vuelta (#322)."""
-        if self._repo_avisos is None or self._notificador is None or not self._destinatarios:
-            return
-        for alerta in self._repo_avisos.listar_pendientes():
-            dev = self._repo_dispositivos.obtener_por_id(alerta.dispositivo_id)
-            if dev is None or alerta.id is None or alerta.aviso_correo is None:
-                continue
-            resultado = self._notificador.enviar_aviso_corte(alerta, dev, self._destinatarios)
-            if resultado is ResultadoEnvioCorreo.ENVIADO:
-                self._registrar_envio(self._repo_avisos, alerta, alerta.id, alerta.aviso_correo)
-            elif self._logger:
-                self._logger.warning(
-                    "aviso_corte_pendiente",
-                    dispositivo_id=dev.id,
-                    aviso=alerta.aviso_correo.value,
-                    motivo=resultado.value,
-                )
-            if resultado is ResultadoEnvioCorreo.SIN_SERVIDOR:
-                return
-
-    def _registrar_envio(
-        self, repo: RepositorioAvisosCortePort, alerta: AlertaDispositivo, alerta_id: int, enviado: EstadoAvisoCorte
-    ) -> None:
-        registrado = repo.cambiar_estado(alerta_id, enviado, enviado.tras_enviar)
-        if enviado is not EstadoAvisoCorte.CORTE_PENDIENTE:
-            return
-        if registrado:
-            self._cooldown_notificaciones.registrar_notificacion(alerta.dispositivo_id, alerta.tipo_alerta)
-        else:
-            # El equipo volvió mientras salía el correo de corte: queda por avisar solo la vuelta.
-            repo.cambiar_estado(alerta_id, EstadoAvisoCorte.CORTE_Y_VUELTA_PENDIENTE, EstadoAvisoCorte.VUELTA_PENDIENTE)
-
     def ejecutar(self, ahora: datetime | None = None) -> list[AlertaResponseDTO]:
         """Evalúa el SLA de los dispositivos activos y apaga los desactivados que figuren ONLINE."""
         momento_actual = ahora or ahora_utc()
         alertas_generadas: list[AlertaDispositivo] = []
 
-        for dev in self._repo_dispositivos.listar():
-            alerta = self._evaluar_dispositivo(dev, momento_actual)
+        dispositivos = self._repo_dispositivos.listar()
+        recepcion_gateway = _ultima_recepcion_por_gateway(dispositivos)
+
+        for dev in dispositivos:
+            alerta = self._evaluar_dispositivo(dev, momento_actual, recepcion_gateway)
             if alerta:
                 alertas_generadas.append(alerta)
 
-        if self._generar_alerta:
-            self._enviar_avisos_pendientes()
+        if self._generar_alerta and self._repo_avisos and self._notificador and self._destinatarios:
+            EnviarAvisosCorte(
+                self._repo_avisos,
+                self._repo_telemetria,
+                self._notificador,
+                self._destinatarios,
+                self._cooldown_notificaciones,
+                espera_vuelta_s=self._regla.timeout_segundos,
+                logger=self._logger,
+            ).ejecutar(dispositivos, momento_actual)
+
         return [AlertaMapper.to_dto(a) for a in alertas_generadas]

@@ -38,7 +38,6 @@ class _ServidorSmtp:
         self.caido = False
         self.rechaza: str | None = None
         self.falla_al_cerrar = False
-        self.al_mandar = lambda: None
         self.conexiones = 0
         self.correos: list[tuple[str, str]] = []
 
@@ -60,7 +59,6 @@ class _ServidorSmtp:
     def send_message(self, msg) -> None:
         if self.rechaza and self.rechaza in msg["Subject"]:
             raise smtplib.SMTPDataError(550, b"rechazado")
-        self.al_mandar()
         cuerpo = msg.get_body(preferencelist=("plain",)).get_content()
         self.correos.append((msg["Subject"], cuerpo))
 
@@ -103,7 +101,7 @@ class _Escenario:
         MonitorearSaludDispositivosUseCase(
             self.dispositivos,
             self.telemetria,
-            regla=ReglaAlertaConectividad(timeout_segundos=900),
+            regla=ReglaAlertaConectividad(timeout_segundos=900, segundos_para_alertar=900),
             repo_avisos=FakeAvisosCorteRepo(self.telemetria),
         ).ejecutar(ahora=T0 + minutos * MINUTO)
 
@@ -140,10 +138,9 @@ def test_el_corte_se_reintenta_hasta_que_sale_y_no_se_repite_aunque_el_servicio_
 
     assert len(esc.smtp.correos) == 1
     asunto, cuerpo = esc.smtp.correos[0]
-    assert "PÉRDIDA_COMUNICACIÓN" in asunto
-    # La hora es la del corte y la de su detección, no la del envío (tres horas después).
+    assert asunto == "Medidor sin comunicación — Medidor upp"
+    # La hora es la del corte, no la del envío (tres horas después).
     assert "desde las 09:00 del 21/12" in cuerpo
-    assert "2026-12-21 12:20:00 UTC" in cuerpo
 
 
 def test_la_vuelta_se_reintenta_hasta_que_sale(esc):
@@ -177,21 +174,6 @@ def test_si_vuelve_antes_de_que_salga_el_corte_va_un_solo_correo_con_las_dos_cos
     assert "estuvo sin comunicación y volvió a transmitir" in asunto
     assert "desde las 09:00 del 21/12" in cuerpo
     assert "a las 10:15 del 21/12" in cuerpo
-
-
-def test_si_vuelve_mientras_sale_el_correo_de_corte_solo_falta_el_de_vuelta(esc):
-    esc.equipo()
-
-    def vuelve() -> None:
-        esc.smtp.al_mandar = lambda: None
-        alerta = esc.telemetria.alertas[0]
-        MonitorearSaludDispositivosUseCase.marcar_recuperacion(alerta, T0 + 75 * MINUTO)
-
-    esc.smtp.al_mandar = vuelve
-    esc.vuelta_del_monitor(20)
-    alerta = esc.telemetria.alertas[0]
-    assert alerta.esta_resuelta  # guardar el resultado del envío no la reabre
-    assert alerta.aviso_correo is EstadoAvisoCorte.VUELTA_PENDIENTE
 
 
 def test_alerta_abierta_antes_de_esta_version_avisa_la_vuelta(esc):
