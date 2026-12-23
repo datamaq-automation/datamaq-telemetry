@@ -55,6 +55,17 @@ class ResultadoTurno:
     caso_creado: CasoAsistencia | None = None
 
 
+def pedido_del_guion(conversacion: Conversacion, estado: EstadoGuion) -> PedidoCaso:
+    return PedidoCaso(
+        planta_id=estado.planta_id or "",
+        motivo=estado.motivo or MotivoAsistencia.OTRO,
+        descripcion=estado.detalle or textos.DESCRIPCION_SIN_DETALLE,
+        usuario_id=conversacion.usuario_id,
+        clave_envio=conversacion.id,  # un solo caso por conversación
+        dispositivo_id=estado.dispositivo_id,
+    )
+
+
 class _Fuentes(FuentesGuion):
     def __init__(
         self, plantas: Mapping[str, str], dispositivos: RepositorioDispositivosPort, diagnosticar: DiagnosticarUseCase
@@ -204,14 +215,7 @@ class ConversarUseCase:
     def _pasar_a_persona(self, conversacion: Conversacion, turno: Turno, actor: ActorAsistencia) -> ResultadoTurno:
         """Recién acá nace el caso. Todo se confirma junto, con la auditoría del alta."""
         estado, ahora = turno.estado, conversacion.actualizada_en
-        pedido = PedidoCaso(
-            planta_id=estado.planta_id or "",
-            motivo=estado.motivo or MotivoAsistencia.OTRO,
-            descripcion=estado.detalle or textos.DESCRIPCION_SIN_DETALLE,
-            usuario_id=actor.usuario_id,
-            clave_envio=conversacion.id,  # un solo caso por conversación
-            dispositivo_id=estado.dispositivo_id,
-        )
+        pedido = pedido_del_guion(conversacion, estado)
 
         def enlazar(caso: CasoAsistencia) -> None:
             self._repo.agregar_del_asistente(conversacion.id, turno.respuesta, (), ahora)

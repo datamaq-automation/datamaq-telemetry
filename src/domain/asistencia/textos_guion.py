@@ -1,6 +1,7 @@
 """src/domain/asistencia/textos_guion.py — Todo lo que dice el asistente automático (#325).
 
-Los aprueba el dueño. Ninguno puede llevar a abrir un tablero ni prometer un plazo de respuesta.
+Los aprueba el dueño. Ninguno puede llevar a abrir un tablero ni prometer otro plazo
+que el de `PASE`.
 """
 
 from src.domain.asistencia.value_objects import MotivoAsistencia
@@ -50,14 +51,15 @@ SIN_COINCIDENCIAS = "No encontré ninguno con ese nombre."
 OPCION_VENCIDA = "Esa opción ya no está disponible."
 
 PASE = (
-    "Le paso tu pedido a DataMaq. Si querés, sumá detalles acá: los van a leer. "
+    "Le paso tu pedido a DataMaq. Te respondemos dentro de un día hábil. "
+    "Si querés, sumá detalles acá: los van a leer. "
     "Las personas de tu planta con acceso a la app también van a ver esta conversación."
 )
 CIERRE = "Listo. Si necesitás algo más, escribime de nuevo."
 SIN_PLANTAS = "Todavía no tenés ninguna planta asignada. Pedile el acceso a quien administra la app en tu empresa."
 LIMITE_DE_PEDIDOS = (
-    "Ya mandaste varios pedidos en la última hora. Podés seguir escribiendo en los que están abiertos. Si es urgente, "
-    "usá la opción «Soporte Técnico WhatsApp» del menú: te contesta una persona del equipo de DataMaq."
+    "Ya mandaste varios pedidos en la última hora. Podés seguir escribiendo en los que están abiertos. "
+    "Si es urgente, escribinos por WhatsApp."
 )
 
 DESCRIPCION_SIN_DETALLE = "Pedido hecho con el asistente automático, sin más detalles."

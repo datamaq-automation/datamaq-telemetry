@@ -9,7 +9,7 @@ from enum import Enum
 from zoneinfo import ZoneInfo
 
 import src.domain.asistencia.textos_guion as textos
-from src.domain.asistencia.entities import Diagnostico, Hallazgo, OpcionMensaje
+from src.domain.asistencia.entities import CasoAsistencia, Diagnostico, Hallazgo, OpcionMensaje
 from src.domain.asistencia.value_objects import MotivoAsistencia, NivelHallazgo
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -229,13 +229,29 @@ def describir(motivo: MotivoAsistencia, diagnostico: Diagnostico) -> str:
     """Primero lo que no está bien. La sugerencia va solo si hay algo que mirar."""
     normales = (NivelHallazgo.OK, NivelHallazgo.INFORMATIVO)
     hallazgos = sorted(diagnostico.hallazgos, key=lambda h: h.nivel in normales)
-    lineas = [textos.INTRO_RESULTADO, *(_linea(h) for h in hallazgos[:MAX_HALLAZGOS])]
-    if len(hallazgos) > MAX_HALLAZGOS:
-        lineas.append(textos.MAS_HALLAZGOS.format(cantidad=len(hallazgos) - MAX_HALLAZGOS))
+    lineas = [textos.INTRO_RESULTADO, *_lineas(hallazgos)]
     sugerencia = textos.SUGERENCIAS.get(motivo)
     if sugerencia and any(h.nivel is not NivelHallazgo.OK for h in hallazgos):
         lineas += ["", sugerencia]
     return "\n".join(lineas)
+
+
+def describir_ficha(planta: str, caso: CasoAsistencia) -> str:
+    """Datos del pedido para quien contesta. La planta va primero: es lo que se lee en la vista previa."""
+    lineas = [f"Planta: {planta}"]
+    if caso.dispositivo_nombre:
+        lineas.append(f"Equipo: {caso.dispositivo_nombre}")
+    lineas += [f"Motivo: {textos.MOTIVOS[caso.pedido.motivo]}", f"Pedido: {caso.pedido.descripcion}"]
+    if caso.diagnostico.hallazgos:
+        lineas += ["Diagnóstico al abrir el caso:", *_lineas(caso.diagnostico.hallazgos)]
+    return "\n".join(lineas)
+
+
+def _lineas(hallazgos: Sequence[Hallazgo]) -> list[str]:
+    lineas = [_linea(h) for h in hallazgos[:MAX_HALLAZGOS]]
+    if len(hallazgos) > MAX_HALLAZGOS:
+        lineas.append(textos.MAS_HALLAZGOS.format(cantidad=len(hallazgos) - MAX_HALLAZGOS))
+    return lineas
 
 
 def _linea(hallazgo: Hallazgo) -> str:

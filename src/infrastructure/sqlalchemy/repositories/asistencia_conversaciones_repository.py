@@ -27,7 +27,7 @@ from src.infrastructure.sqlalchemy.models_asistencia import (
 C, M, L = ConversacionAsistenciaModel, MensajeAsistenciaModel, LecturaAsistenciaModel
 
 
-def _a_entidad(fila: MensajeAsistenciaModel) -> MensajeAsistencia:
+def a_mensaje(fila: MensajeAsistenciaModel) -> MensajeAsistencia:
     return MensajeAsistencia(
         id=fila.id,
         conversacion_id=fila.conversacion_id,
@@ -51,7 +51,7 @@ def _guion_desde_json(datos: dict[str, Any]) -> EstadoGuion:
     )
 
 
-def _a_conversacion(fila: ConversacionAsistenciaModel) -> Conversacion:
+def a_conversacion(fila: ConversacionAsistenciaModel) -> Conversacion:
     return Conversacion(
         id=fila.id,
         usuario_id=fila.usuario_id,
@@ -84,6 +84,7 @@ class MySQLConversacionesAsistenciaRepository(RepositorioConversacionesPort):
             creada_en=momento,
             actualizada_en=momento,
             fallos=0,
+            proximo_intento_en=momento,
         )
         try:
             with self.db.begin_nested():
@@ -96,11 +97,11 @@ class MySQLConversacionesAsistenciaRepository(RepositorioConversacionesPort):
     def obtener(self, conversacion_id: str, bloquear: bool = False) -> Conversacion | None:
         # Con bloqueo hay que releer: la fila puede haber cambiado desde que este pedido la vio.
         fila = self.db.get(C, conversacion_id, populate_existing=bloquear, with_for_update=bloquear or None)
-        return _a_conversacion(fila) if fila else None
+        return a_conversacion(fila) if fila else None
 
     def en_curso(self, usuario_id: str) -> Conversacion | None:
         fila = self.db.scalars(select(C).where(C.en_curso_de == usuario_id)).one_or_none()
-        return _a_conversacion(fila) if fila else None
+        return a_conversacion(fila) if fila else None
 
     def abrir(self, usuario_id: str, guion: EstadoGuion, momento: datetime) -> Conversacion:
         fila = ConversacionAsistenciaModel(
@@ -117,11 +118,9 @@ class MySQLConversacionesAsistenciaRepository(RepositorioConversacionesPort):
             with self.db.begin_nested():
                 self.db.add(fila)
         except IntegrityError:
-            return _a_conversacion(
-                self.db.scalars(select(C).where(C.en_curso_de == usuario_id).with_for_update()).one()
-            )
+            return a_conversacion(self.db.scalars(select(C).where(C.en_curso_de == usuario_id).with_for_update()).one())
         self.agregar_del_asistente(fila.id, guion.pregunta, guion.opciones, momento)
-        return _a_conversacion(fila)
+        return a_conversacion(fila)
 
     def guardar(self, conversacion: Conversacion) -> None:
         fila = self.db.get_one(C, conversacion.id)
@@ -178,7 +177,7 @@ class MySQLConversacionesAsistenciaRepository(RepositorioConversacionesPort):
         )
         self._insertar(fila)
         self._encolar(pedido.conversacion_id, momento)
-        return _a_entidad(fila)
+        return a_mensaje(fila)
 
     def _encolar(self, conversacion_id: str, momento: datetime) -> None:
         """Con fallos previos se respeta la espera: un mensaje nuevo no acelera los intentos contra un Chatwoot caído."""
@@ -190,11 +189,11 @@ class MySQLConversacionesAsistenciaRepository(RepositorioConversacionesPort):
 
     def obtener_por_clave(self, usuario_id: str, clave_envio: str) -> MensajeAsistencia | None:
         fila = self.db.scalars(select(M).where(M.usuario_id == usuario_id, M.clave_envio == clave_envio)).one_or_none()
-        return _a_entidad(fila) if fila else None
+        return a_mensaje(fila) if fila else None
 
     def listar(self, conversacion_id: str) -> list[MensajeAsistencia]:
         return [
-            _a_entidad(f) for f in self.db.scalars(select(M).where(M.conversacion_id == conversacion_id).order_by(M.id))
+            a_mensaje(f) for f in self.db.scalars(select(M).where(M.conversacion_id == conversacion_id).order_by(M.id))
         ]
 
     def envios_desde(self, usuario_id: str, desde: datetime) -> list[datetime]:

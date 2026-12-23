@@ -15,18 +15,26 @@ from src.application.use_cases.asistencia.gestionar_casos import (
     CrearCasoUseCase,
 )
 from src.application.use_cases.asistencia.gestionar_mensajes import ConsultarMensajesUseCase, EnviarMensajeUseCase
+from src.application.use_cases.asistencia.sincronizar import SincronizarConversacionesUseCase
 from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
+from src.domain.asistencia.canal import CanalAtencionPort
 from src.domain.asistencia.services import DiagnosticadorAsistencia
 from src.domain.asistencia.value_objects import MotivoAsistencia
-from src.domain.telemetria.ports import RepositorioDispositivosPort
+from src.domain.telemetria.ports import LoggerPort, RepositorioDispositivosPort
 from src.infrastructure.asistencia.aviso_correo import AvisoCasoPorCorreo
 from src.infrastructure.auth.email_service import SmtpEmailService
+from src.infrastructure.fastapi.asistencia_en_vivo import avisar_cambio
 from src.infrastructure.fastapi.dependencies import get_dispositivos_repository
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.sqlalchemy.database import get_db_session, get_session_factory
+from src.infrastructure.sqlalchemy.models import FacilityModel
+from src.infrastructure.sqlalchemy.mysql_repositories import MySQLDispositivosRepository
 from src.infrastructure.sqlalchemy.repositories.asistencia_casos_repository import MySQLCasosAsistenciaRepository
 from src.infrastructure.sqlalchemy.repositories.asistencia_conversaciones_repository import (
     MySQLConversacionesAsistenciaRepository,
+)
+from src.infrastructure.sqlalchemy.repositories.asistencia_enlaces_repository import (
+    MySQLEnlacesAsistenciaRepository,
 )
 from src.infrastructure.sqlalchemy.repositories.auditoria_repository import MySQLAuditoriaRepository
 from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
@@ -51,8 +59,11 @@ def get_crear_caso_use_case(
     db: Db,
     dispositivos: Dispositivos,
     diagnosticar: Annotated[DiagnosticarUseCase, Depends(get_diagnosticar_use_case)],
+    settings: Config,
 ) -> CrearCasoUseCase:
-    return CrearCasoUseCase(MySQLCasosAsistenciaRepository(db), diagnosticar, dispositivos, _auditoria(db))
+    conversaciones = MySQLConversacionesAsistenciaRepository(db) if settings.asistencia_responde else None
+    casos = MySQLCasosAsistenciaRepository(db)
+    return CrearCasoUseCase(casos, diagnosticar, dispositivos, _auditoria(db), conversaciones)
 
 
 def get_consultar_casos_use_case(db: Db) -> ConsultarCasosUseCase:
@@ -87,6 +98,32 @@ def get_conversar_use_case(
     repo = MySQLConversacionesAsistenciaRepository(db)
     encendido = settings.asistencia_con_asistente
     return ConversarUseCase(repo, dispositivos, diagnosticar, crear_caso, enviar_en_caso, encendido)
+
+
+def crear_sincronizador(
+    db: Session, settings: Settings, canal: CanalAtencionPort, logger: LoggerPort
+) -> SincronizarConversacionesUseCase:
+    """Fuera de un pedido HTTP: lo usa el bucle de fondo."""
+    dispositivos = MySQLDispositivosRepository(db)
+    crear_caso = get_crear_caso_use_case(
+        db, dispositivos, get_diagnosticar_use_case(db, dispositivos, settings), settings
+    )
+
+    def nombre_planta(planta_id: str) -> str:
+        planta = db.get(FacilityModel, planta_id)
+        return planta.name if planta else planta_id
+
+    return SincronizarConversacionesUseCase(
+        MySQLEnlacesAsistenciaRepository(db),
+        MySQLConversacionesAsistenciaRepository(db),
+        MySQLCasosAsistenciaRepository(db),
+        canal,
+        crear_caso,
+        get_cambiar_estado_caso_use_case(db),
+        nombre_planta,
+        logger,
+        lambda conversacion_id: avisar_cambio(db, conversacion_id),
+    )
 
 
 def get_avisar_caso(settings: Config) -> Callable[[str, str, MotivoAsistencia], None]:

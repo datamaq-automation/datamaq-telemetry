@@ -205,11 +205,13 @@ def test_el_resultado_muestra_primero_los_problemas_y_corta_la_lista() -> None:
     assert "corte de luz" in texto and "corte de luz" not in todo_bien
 
 
-def test_los_textos_no_mandan_a_abrir_el_tablero_ni_prometen_plazos() -> None:
+def test_los_textos_no_mandan_a_abrir_el_tablero_ni_prometen_otro_plazo() -> None:
     todos = " ".join(str(v) for k, v in vars(textos).items() if k.isupper() and isinstance(v, str)) + " ".join(
         (*textos.MOTIVOS.values(), *textos.SUGERENCIAS.values())
     )
     for frase in re.findall(r"[^.]*tablero[^.]*", todos):
         assert "No abras el tablero" in frase
     assert not re.search(r"\b(minutos?|horas hábiles|hoy mismo|en breve|enseguida|pronto)\b", todos, re.I)
+    assert re.findall(r"[^.]*\bhábil[^.]*", todos) == [" Te respondemos dentro de un día hábil"]
+    assert "Te respondemos dentro de un día hábil." in textos.PASE
     assert "también van a ver esta conversación" in textos.PASE

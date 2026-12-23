@@ -33,6 +33,7 @@ from src.infrastructure.fastapi.asistencia_comun import (
     error_http,
     exigir_sesion_propia,
 )
+from src.infrastructure.fastapi.asistencia_relectura import ConRelectura
 from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_superadmin
 from src.infrastructure.fastapi.dependencies_asistencia import (
     get_avisar_caso,
@@ -85,6 +86,7 @@ def crear_caso(
     tareas: BackgroundTasks,
     request: Request,
     response: Response,
+    relectura: ConRelectura,
 ) -> CasoDTO:
     """Guarda el caso con el diagnóstico de este momento. El aviso por correo sale después de responder."""
     resolver_planta_permitida(claims, acceso_plantas, body.planta_id, request)
@@ -104,6 +106,7 @@ def crear_caso(
         tareas.add_task(avisar, caso.id, vista.nombre_planta(body.planta_id), body.motivo)
     else:
         response.status_code = status.HTTP_200_OK
+    relectura.enviar()
     return vista.detalle(caso)
 
 
@@ -127,12 +130,13 @@ def listar_casos(
 
 
 @router.get("/casos/{caso_id}", response_model=CasoDTO, dependencies=[Depends(get_usuario_actual)])
-def obtener_caso(caso_id: str, vista: Vista, use_case: Consultar) -> CasoDTO:
+def obtener_caso(caso_id: str, vista: Vista, use_case: Consultar, relectura: ConRelectura) -> CasoDTO:
     try:
         caso = use_case.obtener(caso_id, vista.plantas_visibles)
     except DominioAsistenciaError as exc:
         raise error_http(exc) from exc
     vista.auditar_lectura([caso])
+    relectura.al_abrir_caso(caso_id)
     return vista.detalle(caso)
 
 
@@ -143,9 +147,11 @@ def cambiar_estado_caso(
     actor: Actor,
     vista: Vista,
     use_case: Annotated[CambiarEstadoCasoUseCase, Depends(get_cambiar_estado_caso_use_case)],
+    relectura: ConRelectura,
 ) -> CasoDTO:
     try:
         caso = use_case.ejecutar(caso_id, body.estado, actor)
     except DominioAsistenciaError as exc:
         raise error_http(exc) from exc
+    relectura.avisar_caso(caso_id)
     return vista.detalle(caso)
