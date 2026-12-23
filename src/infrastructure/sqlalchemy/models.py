@@ -295,6 +295,7 @@ class DeviceAlertModel(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_detected_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     occurrences: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
+    aviso_correo: Mapped[str | None] = mapped_column(String(30), nullable=True)
 
     device: Mapped["DeviceModel"] = relationship(back_populates="alerts")
 

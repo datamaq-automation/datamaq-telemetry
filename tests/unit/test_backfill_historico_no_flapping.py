@@ -20,7 +20,7 @@ from tests.fakes.telemetria import FakeDispositivosRepo as MockDispositivosRepo
 from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 MAC_PRO15 = "8C8C29005309"
-REGLA_900 = ReglaAlertaConectividad(timeout_segundos=900)
+REGLA_900 = ReglaAlertaConectividad(timeout_segundos=900, segundos_para_alertar=900)
 
 
 def test_backfill_historico_pro15_no_genera_flapping_offline():

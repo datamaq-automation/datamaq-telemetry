@@ -1,7 +1,7 @@
 """src/domain/telemetria/ports.py."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -30,6 +30,7 @@ from src.domain.telemetria.value_objects import (
     EstadoDispositivo,
     LecturaPotenciaTemporal,
     MacAddress,
+    ResultadoEnvioCorreo,
 )
 
 
@@ -371,14 +372,11 @@ class NotificadorAlertasPort(ABC):
     ) -> bool:
         pass
 
-    def notificar_recuperacion(
-        self,
-        alerta: AlertaDispositivo,
-        dispositivo: Dispositivo,
-        destinatarios: list[str],
-    ) -> bool:
-        """Notifica que un dispositivo recuperó comunicación; por defecto delega en notificar_alerta_critica."""
-        return self.notificar_alerta_critica(alerta, dispositivo, destinatarios)
+    def enviar_aviso_corte(
+        self, avisos: Sequence[tuple[AlertaDispositivo, Dispositivo]], destinatarios: list[str]
+    ) -> ResultadoEnvioCorreo:
+        """Un solo correo para los equipos de un gateway. Todas las alertas traen el mismo `aviso_correo` (#322, #323)."""
+        raise NotImplementedError
 
 
 class RepositorioAuditoriaCambiosTIPort(ABC):

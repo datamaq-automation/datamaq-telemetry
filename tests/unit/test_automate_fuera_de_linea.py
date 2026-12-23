@@ -35,7 +35,7 @@ def _monitor(dispositivo: Dispositivo):
     monitor = MonitorearSaludDispositivosUseCase(
         repo_dispositivos=repo_disp,
         repo_telemetria=repo_tel,
-        regla=ReglaAlertaConectividad(timeout_segundos=PLAZO_S),
+        regla=ReglaAlertaConectividad(timeout_segundos=PLAZO_S, segundos_para_alertar=PLAZO_S),
     )
     return monitor, repo_disp, repo_tel
 

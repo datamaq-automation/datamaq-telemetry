@@ -15,7 +15,7 @@ from tests.fakes.telemetria import FakeDispositivosRepo as MockDispositivosRepo
 from tests.fakes.telemetria import FakeTelemetriaRepo as MockTelemetriaRepo
 
 MAC = "D48C49005301"
-REGLA_900 = ReglaAlertaConectividad(timeout_segundos=900)
+REGLA_900 = ReglaAlertaConectividad(timeout_segundos=900, segundos_para_alertar=900)
 
 
 def _inst(momento: datetime) -> dict[str, Any]:

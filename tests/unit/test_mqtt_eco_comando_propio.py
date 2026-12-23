@@ -126,7 +126,7 @@ def _listener_falso() -> MQTTListener:
 
 def test_listener_descarta_el_eco_conf_com_antes_de_la_ingesta():
     listener = _listener_falso()
-    msg = MagicMock(topic="m/wifi/AABBCCDDEEFF/conf/com", payload=b'{"set": "realtime_sync_mode"}')
+    msg = MagicMock(retain=False, topic="m/wifi/AABBCCDDEEFF/conf/com", payload=b'{"set": "realtime_sync_mode"}')
     with patch("src.infrastructure.paho_mqtt.mqtt_listener.logger") as logger:
         listener._on_message(None, None, msg)
     listener._executor.submit.assert_not_called()
@@ -137,7 +137,7 @@ def test_listener_descarta_el_eco_conf_com_antes_de_la_ingesta():
 def test_listener_descarta_keepalive_pro15_antes_de_la_ingesta():
     listener = _listener_falso()
     for payload in (b"", b"1", b"ping"):
-        msg = MagicMock(topic="pro15/8C8C29005309/ka", payload=payload)
+        msg = MagicMock(retain=False, topic="pro15/8C8C29005309/ka", payload=payload)
         with patch("src.infrastructure.paho_mqtt.mqtt_listener.logger") as logger:
             listener._on_message(None, None, msg)
         listener._executor.submit.assert_not_called()
@@ -148,7 +148,7 @@ def test_listener_descarta_keepalive_pro15_antes_de_la_ingesta():
 
 def test_listener_procesa_conf_rta_del_medidor():
     listener = _listener_falso()
-    msg = MagicMock(topic="m/wifi/AABBCCDDEEFF/conf/rta", payload=b'{"status": "ok"}')
+    msg = MagicMock(retain=False, topic="m/wifi/AABBCCDDEEFF/conf/rta", payload=b'{"status": "ok"}')
     with patch("src.infrastructure.paho_mqtt.mqtt_listener.logger"):
         listener._on_message(None, None, msg)
     listener._executor.submit.assert_called_once()
