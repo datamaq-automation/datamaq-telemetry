@@ -88,7 +88,7 @@ def registrar_middlewares_y_handlers(
 
 def registrar_routers(app: FastAPI) -> None:
     """Registra todos los routers HTTP de la aplicación."""
-    # Register Routers (asistente aislado según decisions/2026-09-24_bot-conversacional-aislamiento.md)
+    # Register Routers
     routers = (
         system_router,
         disp_mod.router,

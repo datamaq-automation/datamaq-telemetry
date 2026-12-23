@@ -35,7 +35,7 @@ Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol
 | GET | `/api/v1/analitica/consumo-periodo/{planta_id}` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/analitica_router.py:obtener_consumo_periodo` |
 | GET | `/api/v1/analitica/optimizacion-csc/{planta_id}` | `requiere_permiso_costos` | `admin`, `superadmin` | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/analitica_router.py:obtener_optimizacion_csc` |
 | GET | `/api/v1/analitica/penalizaciones/planta` | — | todos (sin guard) | autenticado (cualquier rol) | sí | `src/infrastructure/fastapi/routes/analitica_router.py:obtener_penalizaciones_planta` |
-| POST | `/api/v1/asistente/preguntar` | `requiere_permiso_costos` | `admin`, `superadmin` | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistente_router.py:preguntar` |
+| POST | `/api/v1/asistente/preguntar` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/asistente_router.py:preguntar` |
 | GET | `/api/v1/audit/logs` | `requiere_rol_auditor_o_superadmin` | `superadmin` | — | no | `src/infrastructure/fastapi/routes/audit_router.py:listar_audit_logs` |
 | POST | `/api/v1/auth/2fa/activar` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/auth_router.py:activar_2fa` |
 | POST | `/api/v1/auth/2fa/desactivar` | — | todos (sin guard) | autenticado (cualquier rol) | no | `src/infrastructure/fastapi/routes/auth_router.py:desactivar_2fa` |

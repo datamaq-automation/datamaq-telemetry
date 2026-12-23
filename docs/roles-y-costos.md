@@ -18,7 +18,7 @@ Issue `0-datamaq-orquestador#318`, decisión 2026-12-23 (tres roles con vistas p
 
 | Qué recibe | Dónde |
 |---|---|
-| 403 | `/api/v1/facturas/*`, `/api/v1/sge/plantas/{id}/facturas-distribuidora`, `/api/v1/sge/plantas/{id}/costo-estimado`, `/api/v1/analitica/optimizacion-csc/{id}`, `/api/v1/asistente/preguntar` |
+| 403 | `/api/v1/facturas/*`, `/api/v1/sge/plantas/{id}/facturas-distribuidora`, `/api/v1/sge/plantas/{id}/costo-estimado`, `/api/v1/analitica/optimizacion-csc/{id}` |
 | La respuesta completa, con el importe en `null` | `/api/v1/telemetria/latest/{id}`, `/api/v1/telemetria/instantaneous/{id}`, `/api/v1/analitica/penalizaciones/planta`, `/api/v1/planes`, eventos de `/ws/live` |
 
 El MCP llama a la API con el token del usuario, por PAT u OAuth, así que recibe lo mismo. En
