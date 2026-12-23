@@ -30,7 +30,7 @@ Fechas en ISO 8601 UTC. Sin importes en ninguna respuesta.
 - **Pedido de caso:** lo mismo más `descripcion` (1 a 2000 caracteres) y `clave_envio` (UUID que genera la app por formulario).
 - **`Diagnostico`:** `{hallazgos: Hallazgo[], sugerencia, evaluado_en}`.
 - **`Hallazgo`:** `{codigo, nivel, texto, dispositivo_id: string|null, dispositivo_nombre: string|null, medido_en: string|null}`.
-  `nivel`: `ok`, `atencion`, `problema`, `sin_dato`. `codigo` es estable, para que la app no dependa del texto.
+  `nivel`: `ok`, `informativo`, `atencion`, `problema`, `sin_dato`. `codigo` es estable, para que la app no dependa del texto.
 - **`CasoResumen`:** `{id, planta_id, planta_nombre, dispositivo_id: string|null, dispositivo_nombre: string|null, motivo, estado,
   creado_en, actualizado_en, creado_por_mi}`.
 - **`Caso`:** `CasoResumen` más `{descripcion, diagnostico, creado_por: string|null}`. `creado_por` es un correo: solo lo recibe
@@ -53,7 +53,7 @@ Fechas en ISO 8601 UTC. Sin importes en ninguna respuesta.
 |---|---|
 | `sin_datos` | Estado guardado de cada equipo y hora de su último dato |
 | `medicion_dudosa` | Lo anterior, más tensión, corriente, potencia y factor de potencia de la última lectura, con su hora. No afirma que el medidor falla |
-| `alarma` | Alarmas abiertas de la planta o del equipo, con su última detección |
+| `alarma` | Alarmas abiertas de la planta o del equipo, con su última detección. También los equipos sin datos al día, porque sin datos no se detectan alarmas nuevas |
 | `uso_de_la_app`, `otro` | Ninguno: solo la sugerencia |
 
 **Reglas del estado del equipo**
@@ -61,6 +61,12 @@ Fechas en ISO 8601 UTC. Sin importes en ninguna respuesta.
 - Equipo inactivo (`esta_activo=false`): el hallazgo lo aclara, porque no se espera que informe. Vale en todos los motivos que
   lo nombran.
 - Sin ningún dato registrado: `sin_dato`.
+- Los valores de una lectura reciente son `informativo`: se muestran sin decir si son correctos. `ok` queda para lo comprobado,
+  como que el equipo envía datos.
+
+**Códigos de hallazgo:** `equipo_con_datos`, `equipo_sin_senal`, `equipo_dato_atrasado`, `equipo_medicion_atrasada`,
+`equipo_inactivo`, `equipo_sin_registros`, `lectura_reciente`, `lectura_atrasada`, `lectura_sin_valores`, `alarma_abierta`,
+`sin_alarmas_abiertas`, `planta_sin_equipos`. Pueden sumarse otros: la app muestra `texto` y `nivel` aunque no conozca el código.
 
 **Más adelante:** las respuestas dentro del caso serían campos y rutas nuevos, sin romper este contrato. No se construyen acá.
 

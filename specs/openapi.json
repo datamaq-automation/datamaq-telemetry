@@ -13158,6 +13158,82 @@
         }
       }
     },
+    "/api/v1/asistencia/diagnosticos": {
+      "post": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Diagnosticar",
+        "description": "Revisa los equipos de la planta según el motivo. No guarda nada.",
+        "operationId": "diagnosticar_api_v1_asistencia_diagnosticos_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnosticarRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticoDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/tokens-mcp": {
       "get": {
         "tags": [
@@ -16932,6 +17008,39 @@
         ],
         "title": "Desactivar2FARequestDTO"
       },
+      "DiagnosticarRequestDTO": {
+        "properties": {
+          "planta_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Planta Id"
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/MotivoAsistencia"
+          },
+          "dispositivo_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Id",
+            "description": "Sin equipo, se revisan todos los de la planta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "planta_id",
+          "motivo"
+        ],
+        "title": "DiagnosticarRequestDTO"
+      },
       "DiagnosticoConfianzaModalDTO": {
         "properties": {
           "num_modas_estable": {
@@ -16954,6 +17063,33 @@
           "es_multimodal_confiable"
         ],
         "title": "DiagnosticoConfianzaModalDTO"
+      },
+      "DiagnosticoDTO": {
+        "properties": {
+          "hallazgos": {
+            "items": {
+              "$ref": "#/components/schemas/HallazgoDTO"
+            },
+            "type": "array",
+            "title": "Hallazgos"
+          },
+          "sugerencia": {
+            "type": "string",
+            "title": "Sugerencia"
+          },
+          "evaluado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Evaluado En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hallazgos",
+          "sugerencia",
+          "evaluado_en"
+        ],
+        "title": "DiagnosticoDTO"
       },
       "DiagnosticoEstacionariedadDTO": {
         "properties": {
@@ -19436,6 +19572,66 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HallazgoDTO": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "Identificador estable del hallazgo"
+          },
+          "nivel": {
+            "$ref": "#/components/schemas/NivelHallazgo"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto"
+          },
+          "dispositivo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Id"
+          },
+          "dispositivo_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Nombre"
+          },
+          "medido_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medido En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "nivel",
+          "texto",
+          "dispositivo_id",
+          "dispositivo_nombre",
+          "medido_en"
+        ],
+        "title": "HallazgoDTO"
+      },
       "HistogramaPotenciaResponseDTO": {
         "properties": {
           "dispositivo_id": {
@@ -21093,6 +21289,17 @@
         ],
         "title": "MetricasDisponibilidadOEEResponseDTO"
       },
+      "MotivoAsistencia": {
+        "type": "string",
+        "enum": [
+          "sin_datos",
+          "medicion_dudosa",
+          "alarma",
+          "uso_de_la_app",
+          "otro"
+        ],
+        "title": "MotivoAsistencia"
+      },
       "MotivoDescarte": {
         "type": "string",
         "enum": [
@@ -21125,6 +21332,18 @@
         ],
         "title": "NaturalezaRegimen",
         "description": "Por qué un régimen tiene la masa que tiene.\n\nLa distribución marginal de potencia no distingue dos causas muy distintas de baja\ndensidad: un régimen por el que la máquina *pasa rápido* (transitorio) y uno que\nsimplemente *se usa poco* pero es estable. Solo la dinámica temporal (|ΔP|/Δt)\nlas separa; sin serie temporal, o con una cadencia demasiado gruesa para sostener\nla afirmación, corresponde `INDETERMINADO` y no una clasificación sin respaldo."
+      },
+      "NivelHallazgo": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "informativo",
+          "atencion",
+          "problema",
+          "sin_dato"
+        ],
+        "title": "NivelHallazgo",
+        "description": "`ok` es algo comprobado; `informativo` es un dato que se muestra sin decir si es correcto."
       },
       "NoConformidadSgcDTO": {
         "properties": {
