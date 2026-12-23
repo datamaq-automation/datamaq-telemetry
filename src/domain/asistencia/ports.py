@@ -5,7 +5,7 @@ from collections.abc import Collection
 from datetime import datetime
 
 from src.domain.asistencia.entities import CasoAsistencia
-from src.domain.asistencia.value_objects import EstadoCaso
+from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, ResultadoAviso
 
 
 class RepositorioCasosPort(ABC):
@@ -31,3 +31,13 @@ class RepositorioCasosPort(ABC):
 
     @abstractmethod
     def cambiar_estado(self, caso_id: str, estado: EstadoCaso, momento: datetime) -> None: ...
+
+    @abstractmethod
+    def registrar_aviso(self, caso_id: str, resultado: ResultadoAviso) -> None:
+        """Confirma la transacción: corre después de responder, sin auditoría."""
+
+
+class AvisoCasoPort(ABC):
+    @abstractmethod
+    def avisar(self, caso_id: str, planta_nombre: str, motivo: MotivoAsistencia) -> ResultadoAviso:
+        """Avisa a DataMaq. Solo planta, motivo y enlace: ni la descripción ni las mediciones."""

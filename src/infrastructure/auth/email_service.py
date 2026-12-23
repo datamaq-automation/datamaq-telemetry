@@ -156,6 +156,22 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         )
         return self._enviar_smtp(msg, "email_cambio_contrasena_confirmado", destinatario)
 
+    def enviar_texto(self, destinatarios: list[str], asunto: str, cuerpo: str, log_event: str) -> bool:
+        """Correo interno en texto plano. Ni el asunto ni el cuerpo van al log."""
+        enmascarados = _enmascarar_direcciones(", ".join(destinatarios))
+        if self.app_env == "test":
+            logger.info("email_simulado_test", destinatario=enmascarados, asunto=log_event)
+            return True
+        msg = EmailMessage()
+        msg["Subject"] = asunto
+        msg["From"] = formataddr(("Datamaq Telemetry", self.from_email))
+        msg["To"] = ", ".join(destinatarios)
+        msg["Date"] = formatdate(localtime=True)
+        msg["Message-ID"] = make_msgid(domain="datamaq.com.ar")
+        msg["Auto-Submitted"] = "auto-generated"
+        msg.set_content(cuerpo)
+        return self._enviar_smtp(msg, log_event, ", ".join(destinatarios))
+
     def _enviar_smtp(self, msg: EmailMessage, log_event: str, destinatario: str) -> bool:
         try:
             with smtplib.SMTP(self.host, self.port, local_hostname="datamaq.com.ar", timeout=10) as server:

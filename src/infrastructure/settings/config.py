@@ -161,6 +161,8 @@ class Settings(AjustesAutomate, BaseSettings):
     """
     ALERTAS_OFFLINE_DESTINATARIOS: str = ""
     """Destinatarios internos (separados por coma) para avisos de corte/recuperación de comunicación (#19)."""
+    ASISTENCIA_EMAIL_DESTINATARIOS: str = ""
+    """Destinatarios internos (separados por coma) del aviso de casos de asistencia (#321). Vacío: no se avisa."""
     ALERTAS_EMAIL_COOLDOWN_MINUTOS: int = 30
 
     # Logging

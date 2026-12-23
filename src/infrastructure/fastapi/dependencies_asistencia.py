@@ -1,5 +1,6 @@
 """src/infrastructure/fastapi/dependencies_asistencia.py — Cableado de la asistencia técnica (#321)."""
 
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends
@@ -7,16 +8,20 @@ from sqlalchemy.orm import Session
 
 from src.application.use_cases.asistencia.diagnosticar import DiagnosticarUseCase
 from src.application.use_cases.asistencia.gestionar_casos import (
+    AvisarCasoUseCase,
     CambiarEstadoCasoUseCase,
     ConsultarCasosUseCase,
     CrearCasoUseCase,
 )
 from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
 from src.domain.asistencia.services import DiagnosticadorAsistencia
+from src.domain.asistencia.value_objects import MotivoAsistencia
 from src.domain.telemetria.ports import RepositorioDispositivosPort
+from src.infrastructure.asistencia.aviso_correo import AvisoCasoPorCorreo
+from src.infrastructure.auth.email_service import SmtpEmailService
 from src.infrastructure.fastapi.dependencies import get_dispositivos_repository
 from src.infrastructure.settings.config import Settings, get_settings
-from src.infrastructure.sqlalchemy.database import get_db_session
+from src.infrastructure.sqlalchemy.database import get_db_session, get_session_factory
 from src.infrastructure.sqlalchemy.repositories.asistencia_casos_repository import MySQLCasosAsistenciaRepository
 from src.infrastructure.sqlalchemy.repositories.auditoria_repository import MySQLAuditoriaRepository
 from src.infrastructure.sqlalchemy.repositories.telemetria_repository import MySQLTelemetriaRepository
@@ -51,3 +56,24 @@ def get_consultar_casos_use_case(db: Db) -> ConsultarCasosUseCase:
 
 def get_cambiar_estado_caso_use_case(db: Db) -> CambiarEstadoCasoUseCase:
     return CambiarEstadoCasoUseCase(MySQLCasosAsistenciaRepository(db), _auditoria(db))
+
+
+def get_avisar_caso(settings: Config) -> Callable[[str, str, MotivoAsistencia], None]:
+    """Función que corre después de responder. Abre su propia sesión: la del pedido ya puede estar cerrada."""
+    correo = SmtpEmailService(
+        host=settings.SMTP_HOST,
+        port=settings.SMTP_PORT,
+        user=settings.SMTP_USER,
+        password=settings.SMTP_PASSWORD,
+        use_tls=settings.SMTP_TLS,
+        from_email=settings.SMTP_FROM,
+        app_env=settings.APP_ENV,
+    )
+    destinatarios = [d.strip() for d in settings.ASISTENCIA_EMAIL_DESTINATARIOS.split(",") if d.strip()]
+    aviso = AvisoCasoPorCorreo(correo, destinatarios, settings.FRONTEND_URL)
+
+    def avisar(caso_id: str, planta_nombre: str, motivo: MotivoAsistencia) -> None:
+        with get_session_factory()() as db:
+            AvisarCasoUseCase(MySQLCasosAsistenciaRepository(db), aviso).ejecutar(caso_id, planta_nombre, motivo)
+
+    return avisar

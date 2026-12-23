@@ -131,3 +131,7 @@ class MySQLCasosAsistenciaRepository(RepositorioCasosPort):
         fila = self.db.get_one(CasoAsistenciaModel, caso_id)
         fila.estado, fila.actualizado_en = estado.value, momento
         self.db.flush()
+
+    def registrar_aviso(self, caso_id: str, resultado: ResultadoAviso) -> None:
+        self.db.get_one(CasoAsistenciaModel, caso_id).aviso = resultado.value
+        self.db.commit()

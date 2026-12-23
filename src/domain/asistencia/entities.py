@@ -56,4 +56,4 @@ class CasoAsistencia:
     estado: EstadoCaso
     creado_en: datetime
     actualizado_en: datetime
-    aviso: ResultadoAviso = ResultadoAviso.SIN_CONFIGURAR
+    aviso: ResultadoAviso = ResultadoAviso.PENDIENTE

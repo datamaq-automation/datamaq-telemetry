@@ -1,8 +1,9 @@
 """src/infrastructure/fastapi/routes/asistencia_router.py — Asistencia técnica a clientes (#321)."""
 
+from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 
 from src.application.dtos.asistencia_dto import (
     CambiarEstadoCasoRequestDTO,
@@ -30,12 +31,14 @@ from src.domain.asistencia.exceptions import (
     EquipoNoEncontradoError,
     LimiteDeCasosError,
 )
+from src.domain.asistencia.value_objects import MotivoAsistencia
 from src.domain.auth.ports import RepositorioUsuariosPort
 from src.domain.auth.rbac import POLITICA_SESION_PROPIA, evaluar_acceso
 from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case, get_usuarios_repository
 from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_superadmin
 from src.infrastructure.fastapi.dependencies_asistencia import (
+    get_avisar_caso,
     get_cambiar_estado_caso_use_case,
     get_consultar_casos_use_case,
     get_crear_caso_use_case,
@@ -158,11 +161,13 @@ def crear_caso(
     acceso_plantas: AccesoPlantas,
     plantas: Plantas,
     use_case: Annotated[CrearCasoUseCase, Depends(get_crear_caso_use_case)],
+    avisar: Annotated[Callable[[str, str, MotivoAsistencia], None], Depends(get_avisar_caso)],
     usuarios: Usuarios,
+    tareas: BackgroundTasks,
     request: Request,
     response: Response,
 ) -> CasoDTO:
-    """Guarda el caso con el diagnóstico de este momento."""
+    """Guarda el caso con el diagnóstico de este momento. El aviso por correo sale después de responder."""
     resolver_planta_permitida(claims, acceso_plantas, body.planta_id, request)
     pedido = PedidoCaso(
         planta_id=body.planta_id,
@@ -176,7 +181,9 @@ def crear_caso(
         caso, es_nuevo = use_case.ejecutar(pedido, actor)
     except DominioAsistenciaError as exc:
         raise _error_http(exc) from exc
-    if not es_nuevo:
+    if es_nuevo:
+        tareas.add_task(avisar, caso.id, _nombre_planta(plantas, body.planta_id), body.motivo)
+    else:
         response.status_code = status.HTTP_200_OK
     return _a_dto(caso, claims, plantas, usuarios)
 

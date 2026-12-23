@@ -6,6 +6,8 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
+import structlog
+
 from src.application.dtos.audit_dto import RegistrarAuditLogDTO
 from src.application.use_cases.asistencia.diagnosticar import DiagnosticarUseCase
 from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
@@ -16,9 +18,11 @@ from src.domain.asistencia.exceptions import (
     ClaveEnvioReutilizadaError,
     LimiteDeCasosError,
 )
-from src.domain.asistencia.ports import RepositorioCasosPort
-from src.domain.asistencia.value_objects import EstadoCaso
+from src.domain.asistencia.ports import AvisoCasoPort, RepositorioCasosPort
+from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, ResultadoAviso
 from src.domain.telemetria.ports import RepositorioDispositivosPort
+
+logger = structlog.get_logger("asistencia")
 
 MAX_CASOS_POR_VENTANA = 5
 VENTANA_ALTAS = timedelta(hours=1)
@@ -144,3 +148,17 @@ class CambiarEstadoCasoUseCase:
         self._repo.cambiar_estado(caso_id, estado, ahora)
         _auditar(self._auditoria, "ASISTENCIA_CASO_ESTADO", caso, actor, antes=caso.estado.value, despues=estado.value)
         return replace(caso, estado=estado, actualizado_en=ahora)
+
+
+class AvisarCasoUseCase:
+    """Corre después de responder. Si el correo falla, el caso queda guardado con el resultado del aviso."""
+
+    def __init__(self, repo: RepositorioCasosPort, aviso: AvisoCasoPort) -> None:
+        self._repo = repo
+        self._aviso = aviso
+
+    def ejecutar(self, caso_id: str, planta_nombre: str, motivo: MotivoAsistencia) -> None:
+        resultado = self._aviso.avisar(caso_id, planta_nombre, motivo)
+        self._repo.registrar_aviso(caso_id, resultado)
+        registrar = logger.info if resultado is ResultadoAviso.ENVIADO else logger.warning
+        registrar("asistencia_caso_aviso", caso_id=caso_id, resultado=resultado.value)
