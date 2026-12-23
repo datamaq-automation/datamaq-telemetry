@@ -122,22 +122,22 @@ def test_jwt_incluye_rol_e_iat():
 # --- Dependencias de autorización ---
 
 
-def test_requiere_rol_admin_rechaza_operador():
+def test_requiere_rol_superadmin_rechaza_operador():
     try:
-        deps.requiere_rol_admin({"rol": "operador"})
+        deps.requiere_rol_superadmin({"rol": "operador"})
         raise AssertionError("Se esperaba HTTPException 403")
     except HTTPException as e:
         assert e.status_code == 403
 
 
-def test_requiere_rol_admin_acepta_superadmin():
-    claims = deps.requiere_rol_admin({"rol": "superadmin"})
+def test_requiere_rol_superadmin_acepta_superadmin():
+    claims = deps.requiere_rol_superadmin({"rol": "superadmin"})
     assert claims["rol"] == "superadmin"
 
 
-def test_requiere_rol_admin_rechaza_admin_extinto():
+def test_requiere_rol_superadmin_rechaza_admin():
     try:
-        deps.requiere_rol_admin({"rol": "admin"})
+        deps.requiere_rol_superadmin({"rol": "admin"})
         raise AssertionError("Se esperaba HTTPException 403")
     except HTTPException as e:
         assert e.status_code == 403

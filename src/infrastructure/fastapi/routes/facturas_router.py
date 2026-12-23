@@ -17,6 +17,7 @@ from src.domain.telemetria.exceptions import (
     OcrNoDisponibleError,
     OcrTiempoExcedidoError,
 )
+from src.infrastructure.fastapi.acceso_costos import requiere_permiso_costos
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.error_handler import manejar_error_http
 from src.infrastructure.ocr.texto_pdf_escaneado import crear_extractor_pdf_escaneado
@@ -31,7 +32,7 @@ from src.infrastructure.settings.config import Settings, get_settings
 router = APIRouter(
     prefix="/api/v1/facturas",
     tags=["Facturas"],
-    dependencies=[Depends(get_usuario_actual)],
+    dependencies=[Depends(get_usuario_actual), Depends(requiere_permiso_costos)],
 )
 
 MAX_TAMANO_PDF_BYTES = 10 * 1024 * 1024

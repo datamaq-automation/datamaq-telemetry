@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
+from src.domain.auth.entities import AccesoPlantaUsuario
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
 from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
 from src.infrastructure.fastapi.dependencies import get_usuarios_repository
@@ -26,7 +27,7 @@ def _crear_token(rol: str, exp_minutos: int = 60, organizacion_id: str = ORG_DUR
     token_service = JwtTokenService(settings.API_SECRET_KEY)
     expira = datetime.now(timezone.utc) + timedelta(minutes=exp_minutos)
     return token_service.generar(
-        usuario_id="user-test-uuid",
+        usuario_id=f"user-test-uuid-{rol}",
         usuario="test@datamaq.com.ar",
         rol=rol,
         expira_en=expira,
@@ -46,9 +47,13 @@ def client():
     mock_users_repo.buscar_por_id.return_value = mock_usuario
     mock_users_repo.obtener_por_id.return_value = mock_usuario
     app.dependency_overrides[get_usuarios_repository] = lambda: mock_users_repo
-    # Política de acceso real contra el YAML, sin asignaciones: no depende de MySQL.
+    # Política de acceso real contra el YAML, con plantas asignadas solo al admin: no depende de MySQL.
     repo_accesos = MagicMock()
-    repo_accesos.listar_por_usuario.return_value = []
+    repo_accesos.listar_por_usuario.side_effect = lambda uid: (
+        [AccesoPlantaUsuario(uid, planta) for planta in (PLANTA_DURAX_ID, PLANTA_UPP_ID)]
+        if uid.endswith("-admin")
+        else []
+    )
     repo_yaml = YamlOrganizacionesRepository(data_dir="tests/fixtures/data_sintetica")
     app.dependency_overrides[get_organizaciones_repository] = lambda: repo_yaml
     app.dependency_overrides[get_acceso_plantas_use_case] = lambda: GestionarAccesoPlantasUseCase(
@@ -118,8 +123,7 @@ def test_endpoint_ahorros_cusum(client):
 
 
 def test_endpoint_lineas_base_gitops(client):
-    # Admin sin filas en user_facility_access: conserva el acceso a su organización (los operadores sin plantas
-    # no leen SGE; ver test_operador_sin_plantas_no_lee_endpoints_sge).
+    # Admin con la planta asignada (sin plantas no lee SGE; ver test_operador_sin_plantas_no_lee_endpoints_sge).
     token = _crear_token(rol="admin")
     resp = client.get(
         f"/api/v1/sge/plantas/{PLANTA_DURAX_ID}/linea-base",

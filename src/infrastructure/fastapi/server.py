@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from src.adapters.gateways.in_memory_event_broadcaster import InMemoryEventBroadcaster
 from src.domain.telemetria.services import debe_recibir_evento
 from src.domain.telemetria.servicios.alcance_tiempo_real import AlcanceTiempoReal
+from src.infrastructure.fastapi.acceso_costos import sin_importes
 from src.infrastructure.fastapi.alarma_tuya_loop import detener_alarma_tuya, iniciar_alarma_tuya
 from src.infrastructure.fastapi.app_wiring import registrar_middlewares_y_handlers, registrar_routers
 from src.infrastructure.fastapi.campanas_sosten import loop_campanas_activas as _loop_campanas_activas
@@ -113,7 +114,11 @@ def websocket_broadcast_callback(topico: str, datos: dict):
     enviados_ok = 0
     fallidos = 0
     omitidos_aislamiento = 0
-    for cliente in list(active_websockets):
+    clientes = list(active_websockets)
+    msg_sin_importes = msg
+    if any(not cliente.ve_costos for cliente in clientes):
+        msg_sin_importes = json.dumps({"topic": topico, "data": sin_importes(datos), "received_at": recibido_en})
+    for cliente in clientes:
         if not debe_recibir_evento(
             cliente.es_superadmin,
             cliente.organizacion_id,
@@ -124,7 +129,8 @@ def websocket_broadcast_callback(topico: str, datos: dict):
             omitidos_aislamiento += 1
             continue
         try:
-            asyncio.run_coroutine_threadsafe(cliente.websocket.send_text(msg), async_loop)
+            texto = msg if cliente.ve_costos else msg_sin_importes
+            asyncio.run_coroutine_threadsafe(cliente.websocket.send_text(texto), async_loop)
             enviados_ok += 1
         except Exception as exc:
             fallidos += 1

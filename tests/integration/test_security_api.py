@@ -2,7 +2,6 @@
 
 from src.infrastructure.fastapi.dependencies import (
     get_usuario_actual,
-    requiere_rol_admin,
     requiere_rol_superadmin,
 )
 from src.infrastructure.fastapi.server import create_app
@@ -47,7 +46,6 @@ def test_purge_requiere_superadmin():
     purge = [r for r in _rutas_api(app) if r.path == "/api/v1/system/purge"]
     assert len(purge) == 1
     assert requiere_rol_superadmin in _callables(purge[0].dependant)
-    assert requiere_rol_admin not in _callables(purge[0].dependant)
 
 
 def test_login_y_health_son_publicos():

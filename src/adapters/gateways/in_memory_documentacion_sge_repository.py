@@ -8,7 +8,7 @@ _CATALOGO_INICIAL_SGE: tuple[ArticuloSge, ...] = (
         id="sge-op-01",
         titulo="Procedimiento Operativo: Paradas Operativas y Horario Pico",
         categoria="operacion",
-        roles_permitidos=("operador",),
+        roles_permitidos=("operador", "admin"),
         resumen="Instrucciones de apagado secuencial para evitar demanda máxima...",
         puntos_clave=(
             "Escalonamiento de arranque de grandes motores",
@@ -22,7 +22,7 @@ _CATALOGO_INICIAL_SGE: tuple[ArticuloSge, ...] = (
         id="sge-pol-01",
         titulo="Política Energética y Compromiso de Desempeño Energético",
         categoria="politica",
-        roles_permitidos=("operador", "superadmin"),
+        roles_permitidos=("operador", "admin", "superadmin"),
         resumen=(
             "Declaración formal de la organización hacia la mejora continua de "
             "la eficiencia energética y reducción de emisiones."

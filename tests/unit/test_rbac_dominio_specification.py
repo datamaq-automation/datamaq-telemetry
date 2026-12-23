@@ -9,6 +9,7 @@ from src.domain.auth.rbac import (
     CATALOGO_PERMISOS,
     PERMISO_ADMIN_GESTIONAR,
     PERMISO_AUDITORIA_LEER,
+    PERMISO_COSTOS_LEER,
     PERMISO_DISPOSITIVOS_CALIBRAR,
     PERMISO_OPERACION_ESCRIBIR,
     PERMISO_SGE_ESCRIBIR,
@@ -32,7 +33,6 @@ from src.domain.auth.rbac import (
     evaluar_acceso,
 )
 from src.infrastructure.fastapi.dependencies import (
-    requiere_rol_admin,
     requiere_rol_auditor_o_superadmin,
     requiere_rol_escritura,
     requiere_rol_superadmin,
@@ -60,7 +60,7 @@ class TestPermisoValueObject:
 
 class TestRolSeguridad:
     def test_roles_vigentes_coinciden_con_matriz(self) -> None:
-        assert ROLES_VALIDOS == frozenset({"superadmin", "operador"})
+        assert ROLES_VALIDOS == frozenset({"superadmin", "admin", "operador"})
 
     def test_superadmin_posee_catalogo_completo(self) -> None:
         rol = RolSeguridad(" SUPERADMIN ")
@@ -78,8 +78,15 @@ class TestRolSeguridad:
         assert rol.tiene_permiso(PERMISO_OPERACION_ESCRIBIR)
         assert not rol.tiene_permiso(PERMISO_ADMIN_GESTIONAR)
         assert not rol.tiene_permiso(PERMISO_AUDITORIA_LEER)
+        assert not rol.tiene_permiso(PERMISO_COSTOS_LEER)
 
-    @pytest.mark.parametrize("rol_invalido", ["", "auditor", "AUDITOR_EXTERNO", "invitado", "admin"])
+    def test_admin_es_operador_mas_costos(self) -> None:
+        rol = RolSeguridad("admin")
+        assert rol.es_superadmin() is False
+        assert rol.permisos - RolSeguridad("operador").permisos == {PERMISO_COSTOS_LEER}
+        assert rol.permisos >= RolSeguridad("operador").permisos
+
+    @pytest.mark.parametrize("rol_invalido", ["", "auditor", "AUDITOR_EXTERNO", "invitado"])
     def test_rechaza_roles_retirados_o_inexistentes(self, rol_invalido: str) -> None:
         with pytest.raises(RolSeguridadInvalidoError):
             RolSeguridad(rol_invalido)
@@ -169,10 +176,9 @@ class TestFastAPIGuardsRBAC:
     def test_guards_superadmin_admin_auditoria(self) -> None:
         claims_super = {"sub": "1", "rol": "superadmin"}
         assert requiere_rol_superadmin(claims_super) == claims_super
-        assert requiere_rol_admin(claims_super) == claims_super
         assert requiere_rol_auditor_o_superadmin(claims_super) == claims_super
 
-        for guard in (requiere_rol_superadmin, requiere_rol_admin, requiere_rol_auditor_o_superadmin):
+        for guard in (requiere_rol_superadmin, requiere_rol_auditor_o_superadmin):
             with pytest.raises(HTTPException) as exc_op:
                 guard({"sub": "2", "rol": "operador"})
             assert exc_op.value.status_code == 403

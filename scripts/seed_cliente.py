@@ -86,8 +86,8 @@ def _obtener_password(password_env: str | None) -> str:
     sys.exit(1)
 
 
-# Roles que el alta puede asignar al usuario. "superadmin" queda fuera a propósito; "solo_lectura" no es parte del alcance.
-ROLES_ALTA: tuple[str, ...] = ("operador", "admin", "mantenimiento", "ingeniero", "auditor")
+# Roles que el alta puede asignar al usuario. "admin" es el gerente o dueño; "superadmin" queda fuera a propósito.
+ROLES_ALTA: tuple[str, ...] = ("operador", "admin")
 
 
 def construir_fila_espejo_organizacion(org_id: str, es_cooperativa: bool) -> OrganizationModel:

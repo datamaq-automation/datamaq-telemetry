@@ -32,6 +32,7 @@ def test_roles_validos_salen_de_la_fuente_de_autenticacion():
     assert ROLES_FUENTE.exists()
     assert set(roles) == {
         "superadmin",
+        "admin",
         "operador",
     }
 
@@ -41,10 +42,10 @@ def test_guards_dejan_pasar_exactamente_los_roles_que_su_codigo_dice():
     guards = guards_de_rol(roles)
 
     assert guards["requiere_rol_superadmin"] == {"superadmin"}
-    assert guards["requiere_rol_admin"] == {"superadmin"}
+    assert "requiere_rol_admin" not in guards  # se quitó: exigía superadmin y el nombre sugería el rol `admin`
     # auditor se retiró (datamaq#122): el registro de auditoría es solo del superadmin.
     assert guards["requiere_rol_auditor_o_superadmin"] == {"superadmin"}
-    assert guards["requiere_rol_escritura"] == {"superadmin", "operador"}
+    assert guards["requiere_rol_escritura"] == {"superadmin", "admin", "operador"}
 
 
 @pytest.fixture(scope="module")

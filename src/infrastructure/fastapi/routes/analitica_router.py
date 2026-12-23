@@ -20,6 +20,12 @@ from src.application.use_cases.reportar_consumo_periodo import (
     ReportarConsumoPeriodoUseCase,
 )
 from src.domain.telemetria.exceptions import PlantaNoEncontradaError
+from src.infrastructure.fastapi.acceso_costos import (
+    MOTIVO_IMPORTE_RESERVADO,
+    VeCostos,
+    requiere_permiso_costos,
+    sin_importes,
+)
 from src.infrastructure.fastapi.dependencies import (
     get_consultar_analitica_planta_use_case,
     get_recomendar_capacidad_convenida_use_case,
@@ -32,6 +38,18 @@ from src.infrastructure.settings.logger import get_logger
 router = APIRouter(prefix="/api/v1/analitica", tags=["Analítica SSOT de Planta"])
 logger = get_logger("analitica")
 _ERROR_INTERNO = "Ocurrió un error interno en el servidor"
+
+
+def _penalizaciones_sin_importe(resultado: AnaliticaPenalizacionesPlantaDTO) -> AnaliticaPenalizacionesPlantaDTO:
+    """Conserva horas e intervalos con bajo FP. Por período de facturación el importe es el único dato: no disponible."""
+    if resultado.penalizacion_estimada_ars is None:
+        return resultado
+    return sin_importes(resultado).model_copy(
+        update={
+            "disponible": resultado.disponible and resultado.periodo_facturacion is None,
+            "motivo_no_disponible": MOTIVO_IMPORTE_RESERVADO,
+        }
+    )
 
 
 @router.get(
@@ -70,6 +88,7 @@ def obtener_banco_capacitores_planta(
     summary="Obtener acumulado SSOT de penalizaciones por bajo FP",
 )
 def obtener_penalizaciones_planta(
+    ve_costos: VeCostos,
     planta_id: str = Query(..., description="ID de la planta industrial"),
     periodo_dias: int = Query(7, ge=1, le=30, description="Ventana de análisis en días"),
     periodo_facturacion: str | None = Query(
@@ -87,10 +106,10 @@ def obtener_penalizaciones_planta(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=_ERROR_INTERNO)
 
     try:
-        return use_case.obtener_penalizaciones(
+        resultado = use_case.obtener_penalizaciones(
             planta_id=planta_id, periodo_dias=periodo_dias, periodo_facturacion=periodo_facturacion
         )
-
+        return resultado if ve_costos else _penalizaciones_sin_importe(resultado)
     except Exception as err:
         logger.error("analitica_error_penalizaciones", exc_info=True, planta_id=planta_id, error=str(err))
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=_ERROR_INTERNO) from err
@@ -98,7 +117,7 @@ def obtener_penalizaciones_planta(
 
 @router.get(
     "/optimizacion-csc/{planta_id}",
-    dependencies=[Depends(resolver_planta_permitida)],
+    dependencies=[Depends(resolver_planta_permitida), Depends(requiere_permiso_costos)],
     response_model=OptimizacionCSCResponseDTO,
     status_code=status.HTTP_200_OK,
     summary="Recomendación determinista de Capacidad de Suministro Convenida (CSC) y ahorro estimado",

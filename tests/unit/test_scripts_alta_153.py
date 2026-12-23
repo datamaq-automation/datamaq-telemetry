@@ -35,7 +35,7 @@ def test_roles_de_alta_son_validos_y_excluyen_superadmin_y_solo_lectura():
     assert "operador" in seed_cliente.ROLES_ALTA
     assert "superadmin" not in seed_cliente.ROLES_ALTA
     assert "solo_lectura" not in seed_cliente.ROLES_ALTA
-    assert set(seed_cliente.ROLES_ALTA) == {"operador", "admin", "mantenimiento", "ingeniero", "auditor"}
+    assert set(seed_cliente.ROLES_ALTA) == {"operador", "admin"}
 
 
 def test_usuario_auth_no_tiene_metodo_copy_with():

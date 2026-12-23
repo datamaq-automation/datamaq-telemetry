@@ -11,6 +11,7 @@ from src.domain.telemetria.servicios.alcance_tiempo_real import AlcanceTiempoRea
 from src.domain.telemetria.servicios.pro15_payload import PREFIJO_PRO15
 from src.domain.telemetria.value_objects import MacAddress
 from src.infrastructure.auth.jwt_token_service import JwtTokenService
+from src.infrastructure.fastapi.acceso_costos import puede_ver_costos_ws
 from src.infrastructure.fastapi.acceso_oauth import integracion_oauth_vigente_ws
 from src.infrastructure.fastapi.dependencies import (
     extraer_token,
@@ -57,6 +58,8 @@ class ConnectedClient:
     claims: dict[str, Any] | None = None
     # UIDs de medidores a los que la vista en vivo de este cliente se suscribió explícitamente (#92, D1).
     suscripciones: set[str] = field(default_factory=set)
+    # False: los eventos le llegan con los importes en null (#318). Se resuelve al conectar.
+    ve_costos: bool = True
 
 
 def segmento_mac_del_topico(partes: list[str]) -> str | None:
@@ -196,6 +199,7 @@ async def autenticar_cliente_ws(websocket: WebSocket, settings: Settings, client
         organizacion_id=organizacion_id,
         es_superadmin=es_superadmin,
         plantas_permitidas=plantas_permitidas,
+        ve_costos=await asyncio.to_thread(puede_ver_costos_ws, websocket.app, claims),
     )
 
 

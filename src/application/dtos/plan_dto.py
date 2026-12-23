@@ -8,10 +8,9 @@ from src.application.dtos.tipos import FechaHoraUTC
 from src.domain.telemetria.value_objects import VisibilidadPlan
 
 
-class PlanCreateDTO(BaseModel):
+class _PlanBaseDTO(BaseModel):
     nombre: str
     descripcion: str
-    precio_mensual_ars: Decimal
     visibilidad: VisibilidadPlan
     retencion_dias: int
     granularidad_minutos: int
@@ -19,8 +18,14 @@ class PlanCreateDTO(BaseModel):
     canales_notificacion: list[str]
 
 
-class PlanResponseDTO(PlanCreateDTO):
+class PlanCreateDTO(_PlanBaseDTO):
+    precio_mensual_ars: Decimal
+
+
+class PlanResponseDTO(_PlanBaseDTO):
     id: str
+    # None: el rol del usuario no incluye la lectura de importes (Issue #318).
+    precio_mensual_ars: Decimal | None
     creado_en: FechaHoraUTC
     actualizado_en: FechaHoraUTC
     model_config = ConfigDict(from_attributes=True)

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict
 
 from src.application.use_cases.consultar_auditoria_cambios_ti import ConsultarAuditoriaCambiosTIUseCase
-from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_admin
+from src.infrastructure.fastapi.dependencies import get_usuario_actual, requiere_rol_superadmin
 from src.infrastructure.fastapi.dependencies_auditoria_ti import get_consultar_auditoria_cambios_ti
 from src.infrastructure.settings.config import get_settings
 
@@ -51,7 +51,7 @@ def _alcance(claims: dict[str, Any]) -> dict[str, Any]:
     response_model=AuditoriaChangesListResponseDTO,
     status_code=status.HTTP_200_OK,
     summary="Listar cambios de TI auditados",
-    dependencies=[Depends(requiere_rol_admin)],
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 async def listar_cambios_ti(
     usuario_actual: Annotated[dict[str, Any], Depends(get_usuario_actual)],
@@ -84,7 +84,7 @@ async def listar_cambios_ti(
     response_model=AuditoriaChangesTIDetailDTO,
     status_code=status.HTTP_200_OK,
     summary="Detalle de cambio de TI",
-    dependencies=[Depends(requiere_rol_admin)],
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 async def detalle_cambio_ti(
     cambio_id: int,

@@ -10,6 +10,7 @@ from src.application.dtos.asistente_dto import (
 from src.application.use_cases.asistente.procesar_pregunta_asistente import (
     ProcesarPreguntaAsistenteUseCase,
 )
+from src.infrastructure.fastapi.acceso_costos import requiere_permiso_costos
 from src.infrastructure.fastapi.dependencies import (
     get_procesar_pregunta_asistente_use_case,
     get_usuario_actual,
@@ -23,6 +24,8 @@ _ERROR_INTERNO = "Ocurrió un error interno en el servidor"
 
 @router.post(
     "/preguntar",
+    # Arma respuestas con datos de la planta y no filtra importes: cerrado sin `costos:leer` (decisión 2026-12-23).
+    dependencies=[Depends(requiere_permiso_costos)],
     response_model=PreguntaResponseDTO,
     status_code=status.HTTP_200_OK,
     summary="Consultar al Asistente Conversacional sobre el estado operativo de la planta",

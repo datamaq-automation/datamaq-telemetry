@@ -79,9 +79,22 @@ def test_politica_operador_sin_plantas_asignadas_no_ve_ninguna_planta():
     assert PoliticaAccesoPlantasService.resolver("operador", "org-a", PLANTAS, []) == []
 
 
-def test_politica_admin_sin_filas_sigue_viendo_toda_la_organizacion_con_cambio():
-    # Regresión: el cambio es solo para operador; otros roles conservan el acceso a su organización.
-    resultado = PoliticaAccesoPlantasService.resolver("admin", "org-a", PLANTAS, [])
+def test_politica_admin_sin_plantas_asignadas_no_ve_ninguna_planta():
+    # Decisión 2026-12-23: el gerente queda limitado a su organización y sus plantas, igual que el operador.
+    assert PoliticaAccesoPlantasService.resolver("admin", "org-a", PLANTAS, []) == []
+
+
+def test_politica_admin_ve_sus_plantas_y_ninguna_de_otra_organizacion():
+    accesos = [
+        AccesoPlantaUsuario(usuario_id="u-1", planta_id=p, puede_cambiar=True) for p in ("planta-garin", "planta-ajena")
+    ]
+    resultado = PoliticaAccesoPlantasService.resolver("admin", "org-a", PLANTAS, accesos)
+    assert [p.id for p, _ in resultado] == ["planta-garin"]
+
+
+def test_politica_otro_rol_sin_filas_sigue_viendo_toda_la_organizacion_con_cambio():
+    # Regresión: la regla es solo para los roles de cliente; otros conservan el acceso a su organización.
+    resultado = PoliticaAccesoPlantasService.resolver("solo_lectura", "org-a", PLANTAS, [])
     assert [(p.id, puede) for p, puede in resultado] == [("planta-garin", True), ("planta-pilar", True)]
 
 
