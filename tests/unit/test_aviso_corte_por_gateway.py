@@ -1,6 +1,9 @@
 """tests/unit/test_aviso_corte_por_gateway.py — El corte se avisa a las 2 horas y una vez por gateway (#323)."""
 
+import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -17,6 +20,8 @@ from src.domain.telemetria.value_objects import (
     ResultadoEnvioCorreo,
 )
 from src.infrastructure.auth.mensaje_corte import construir_mensaje_corte
+from src.infrastructure.paho_mqtt.mqtt_listener import MQTTListener, _ContextoDespachoMQTT, _despachar_mensaje_mqtt
+from src.infrastructure.settings.config import Settings
 from tests.fakes.telemetria import FakeAvisosCorteRepo, FakeDispositivosRepo, FakeTelemetriaRepo
 
 MAC = "8C8C29005309"
@@ -188,3 +193,53 @@ def test_un_reenvio_de_datos_viejos_cuenta_por_la_hora_en_que_llega(planta):
     assert all(a.resuelta_en == _min(130) for a in perdidas)
     assert all("a las 11:10 del 21/12" in (a.observaciones or "") for a in perdidas)
     assert len(planta.correo.mensajes) == 2
+
+
+def _listener(planta: _Planta) -> MQTTListener:
+    """El listener real, con repositorios en memoria y sin hilos."""
+    listener = MQTTListener.__new__(MQTTListener)
+    listener.settings = Settings()
+    listener._executor = SimpleNamespace(submit=lambda fn, *args: fn(*args))
+    listener._dedup = SimpleNamespace(es_duplicado=lambda _clave: False)
+    listener._consumo = MagicMock()
+    ctx = _ContextoDespachoMQTT(
+        repo_disp=planta.dispositivos,
+        repo_telem=planta.telemetria,
+        disponibilidad_use_case=None,
+        publicador=None,
+        permitir_auto_registro=False,
+    )
+    listener._ejecutar_ingesta = lambda topico, payload: _despachar_mensaje_mqtt(topico, payload, ctx)
+    return listener
+
+
+@pytest.mark.parametrize("retenido", [True, False])
+@pytest.mark.parametrize("prefijo", ["m/wifi", "pro15"])
+def test_un_retenido_al_reiniciar_no_cuenta_como_recepcion(planta, prefijo, retenido):
+    """Con el equipo caído, el backend reinicia y el broker le repite el último mensaje. En vivo sí cuenta."""
+    ahora = datetime.now(timezone.utc)
+    viejo = ahora - timedelta(hours=5)
+    planta.trafo_1.visto_por_ultima_vez = planta.trafo_2.visto_por_ultima_vez = viejo
+    minuto = (ahora - T0).total_seconds() / 60
+    planta.monitor(minuto)
+    assert len(planta.correo.mensajes) == 1
+
+    ResolvedorDispositivoIngesta.limpiar_cache()  # reinicio
+    MonitorearSaludDispositivosUseCase._cooldown_notificaciones.limpiar()
+    fase = {"v": 220.0, "i": 10.0, "p": 2200.0, "pf": 0.98}
+    if prefijo == "pro15":
+        topico = f"pro15/{MAC}/inst/v1"
+        payload = [{"id": medidor, "t": viejo.isoformat(), "f": [fase]} for medidor in (0, 1)]
+    else:
+        topico = f"m/wifi/{MAC}/inst"
+        payload = {"timestamp": viejo.isoformat(), "phase_r": fase}
+    mensaje = SimpleNamespace(topic=topico, payload=json.dumps(payload).encode(), retain=retenido)
+    _listener(planta)._on_message(None, None, mensaje)
+
+    volvio = planta.trafo_1.visto_por_ultima_vez > viejo
+    assert volvio is not retenido
+    if retenido:
+        for m in (1, 60, 130, 260):
+            planta.monitor(minuto + m)
+        assert planta.trafo_1.estado == EstadoDispositivo.OFFLINE
+        assert len(planta.correo.mensajes) == 1  # ni vuelta falsa ni segundo correo de corte

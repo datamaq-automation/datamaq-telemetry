@@ -96,6 +96,7 @@ regenerado.
   igual por los que volvieron.
 - La alerta la abre y la cierra solo el monitor, por hora de recepción. La ingesta no la cierra: la hora de un dato
   reenviado puede ser de hace horas.
+- Un mensaje retenido de `m/wifi` o `pro15` se descarta: el broker lo repite en cada reinicio y daría una vuelta falsa.
 
 ## Reintento del correo de corte y de vuelta (#322)
 

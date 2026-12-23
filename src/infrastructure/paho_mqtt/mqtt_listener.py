@@ -204,6 +204,16 @@ def _es_desconexion_limpia(reason_code: Any) -> bool:
     return reason_code == 0 or getattr(reason_code, "value", None) == 0 or str(reason_code) in ("0", "Success")
 
 
+def _es_retenido_de_medidor(msg: Any) -> bool:
+    """El broker repite el último valor retenido en cada suscripción: no indica que el medidor esté transmitiendo (#323).
+
+    No se pierden datos: el mensaje ya llegó en vivo o, si el backend estaba caído, llega encolado en la sesión
+    persistente (`MQTT_CLEAN_SESSION=False`), en los dos casos sin la marca. En el Automate un retenido puede ser el
+    aviso de desconexión, así que no se descarta.
+    """
+    return bool(getattr(msg, "retain", False)) and msg.topic.startswith(("m/wifi/", "pro15/"))
+
+
 def _registrar_log_paho(client, userdata, level, buf):
     if level == mqtt.MQTT_LOG_ERR:
         logger.error("mqtt_paho_log", mensaje=buf)
@@ -299,6 +309,9 @@ class MQTTListener:
                 )
             else:
                 logger.debug("mqtt_keepalive_descartado", topico=topic)
+            return
+        if _es_retenido_de_medidor(msg):
+            logger.debug("mqtt_retenido_descartado", topico=topic)
             return
         payload_bytes = msg.payload
         payload = decodificar_payload(topic, payload_bytes, self.settings.MQTT_MAX_PAYLOAD_BYTES, logger)
