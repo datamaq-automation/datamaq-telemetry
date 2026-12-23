@@ -13084,10 +13084,12 @@
     "/api/v1/asistente/preguntar": {
       "post": {
         "tags": [
-          "Asistente Conversacional"
+          "Asistente (retirado)"
         ],
-        "summary": "Consultar al Asistente Conversacional sobre el estado operativo de la planta",
+        "summary": "Retirada: responde un texto fijo que deriva al soporte",
+        "description": "No lee datos de la planta, no guarda la pregunta y no la envía a terceros.",
         "operationId": "preguntar_api_v1_asistente_preguntar_post",
+        "deprecated": true,
         "parameters": [
           {
             "name": "authorization",
@@ -22861,7 +22863,7 @@
             "type": "string",
             "minLength": 2,
             "title": "Pregunta",
-            "description": "Pregunta en lenguaje natural sobre telemetría o alertas"
+            "description": "Se valida por compatibilidad; no se lee ni se guarda"
           },
           "conversacion_id": {
             "anyOf": [
@@ -22873,13 +22875,15 @@
               }
             ],
             "title": "Conversacion Id",
-            "description": "ID opcional de conversación previa"
+            "description": "Sin uso",
+            "deprecated": true
           },
           "usuario_consiente_envio_groq": {
             "type": "boolean",
             "title": "Usuario Consiente Envio Groq",
-            "description": "Consentimiento explícito del usuario para enviar datos a Groq. Si False, respuesta local solo.",
-            "default": false
+            "description": "Sin uso",
+            "default": false,
+            "deprecated": true
           }
         },
         "type": "object",
@@ -22887,14 +22891,14 @@
           "pregunta"
         ],
         "title": "PreguntaRequestDTO",
-        "description": "Request para hacer una pregunta al asistente conversacional."
+        "description": "Pedido que manda la app publicada. Ningún campo se lee ni se guarda; quedan para no romper el contrato."
       },
       "PreguntaResponseDTO": {
         "properties": {
           "respuesta": {
             "type": "string",
             "title": "Respuesta",
-            "description": "Texto de respuesta en lenguaje natural"
+            "description": "Texto fijo que deriva al soporte"
           },
           "intencion_detectada": {
             "anyOf": [
@@ -22905,19 +22909,16 @@
                 "type": "null"
               }
             ],
-            "title": "Intencion Detectada",
-            "description": "Intención clasificada de la pregunta"
+            "title": "Intencion Detectada"
           },
           "consentimiento_requerido": {
             "type": "boolean",
             "title": "Consentimiento Requerido",
-            "description": "True si se requería consentimiento para Groq pero no fue otorgado",
             "default": false
           },
           "enviado_a_groq": {
             "type": "boolean",
             "title": "Enviado A Groq",
-            "description": "True si la respuesta fue generada por Groq",
             "default": false
           },
           "razon_sin_groq": {
@@ -22929,8 +22930,7 @@
                 "type": "null"
               }
             ],
-            "title": "Razon Sin Groq",
-            "description": "Razón por la que NO se envió a Groq (ej: 'sin_consentimiento', 'error_groq_fallback')"
+            "title": "Razon Sin Groq"
           }
         },
         "type": "object",
@@ -22938,7 +22938,7 @@
           "respuesta"
         ],
         "title": "PreguntaResponseDTO",
-        "description": "Response del asistente conversacional con información de auditoría."
+        "description": "Forma que valida la app publicada. Los campos de Groq quedan fijos: no hay envío a terceros."
       },
       "ProduccionHoyDTO": {
         "properties": {

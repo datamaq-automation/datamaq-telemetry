@@ -1,112 +1,62 @@
-# tests/unit/test_asistente_router.py
+"""tests/unit/test_asistente_router.py — `/asistente/preguntar` responde un texto fijo, sin leer datos (#321)."""
+
+from collections.abc import Iterator
+
+import pytest
 from fastapi.testclient import TestClient
 
-from src.application.use_cases.asistente.procesar_pregunta_asistente import (
-    ProcesarPreguntaAsistenteUseCase,
-)
-from src.domain.asistente.entities import RespuestaAsistente
-from src.infrastructure.fastapi.dependencies import (
-    get_procesar_pregunta_asistente_use_case,
-    get_usuario_actual,
-)
-from src.infrastructure.fastapi.routes.asistente_router import router as asistente_router
+from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.server import create_app
 from src.infrastructure.settings.config import get_settings
+from src.infrastructure.sqlalchemy.database import get_db_session
+
+RUTA = "/api/v1/asistente/preguntar"
 
 
-def mock_get_usuario_actual():
-    return {
-        "sub": "usr-test-123",
-        "rol": "operador",
-        "org": "org-garin",
-    }
+def _sin_base() -> None:
+    raise AssertionError("La ruta no debe abrir la base de datos")
 
 
-class _UseCaseFalso:
-    def __init__(self, respuesta: RespuestaAsistente | None = None, excepcion: Exception | None = None):
-        self._respuesta = respuesta
-        self._excepcion = excepcion
-        self.llamado_con: dict | None = None
-
-    def ejecutar(
-        self,
-        pregunta,
-        organizacion_id,
-        usuario_id,
-        conversacion_id=None,
-        usuario_consiente_envio_groq=False,
-    ):
-        self.llamado_con = {
-            "pregunta": pregunta,
-            "organizacion_id": organizacion_id,
-            "usuario_id": usuario_id,
-            "conversacion_id": conversacion_id,
-        }
-        if self._excepcion is not None:
-            raise self._excepcion
-        return self._respuesta
-
-
-def _cliente_con_use_case(use_case: ProcesarPreguntaAsistenteUseCase) -> TestClient:
+def _cliente(rol: str, organizacion_id: str | None) -> TestClient:
     app = create_app(get_settings())
-    # Apagado en create_app (D1): se monta a mano para seguir probando el router.
-    app.include_router(asistente_router)
-    app.dependency_overrides[get_usuario_actual] = mock_get_usuario_actual
-    app.dependency_overrides[get_procesar_pregunta_asistente_use_case] = lambda: use_case
+    app.dependency_overrides[get_usuario_actual] = lambda: {"sub": "u-1", "rol": rol, "org": organizacion_id}
+    app.dependency_overrides[get_db_session] = _sin_base
     return TestClient(app)
 
 
-def test_preguntar_responde_exito_con_intencion_detectada():
-    respuesta_esperada = RespuestaAsistente(
-        texto="Tenés 2 alertas activas de bajo factor de potencia.",
-        intencion="EXPLICAR_ALERTAS",
-    )
-    use_case = _UseCaseFalso(respuesta=respuesta_esperada)
-    client = _cliente_con_use_case(use_case)
+@pytest.fixture(params=["false", "true"])
+def bloqueo_de_costos(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("COSTOS_BLOQUEADOS_A_OPERADOR", request.param)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
-    response = client.post(
-        "/api/v1/asistente/preguntar",
-        json={"pregunta": "¿Por qué tengo alertas?", "conversacion_id": "conv-1"},
-    )
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["respuesta"] == respuesta_esperada.texto
-    assert data["intencion_detectada"] == "EXPLICAR_ALERTAS"
-    assert use_case.llamado_con == {
-        "pregunta": "¿Por qué tengo alertas?",
-        "organizacion_id": "org-garin",
-        "usuario_id": "usr-test-123",
-        "conversacion_id": "conv-1",
+@pytest.mark.usefixtures("bloqueo_de_costos")
+@pytest.mark.parametrize(("rol", "org"), [("operador", "org-1"), ("admin", "org-1"), ("superadmin", None)])
+def test_responde_el_texto_fijo_a_todos_los_roles(rol: str, org: str | None) -> None:
+    # Mismo cuerpo que manda la app publicada, con el consentimiento de IA encendido.
+    cuerpo = {"pregunta": "¿Cuántas alertas hay?", "conversacion_id": "c-1", "usuario_consiente_envio_groq": True}
+    respuesta = _cliente(rol, org).post(RUTA, json=cuerpo)
+    assert respuesta.status_code == 200, respuesta.text
+    datos = respuesta.json()
+    assert "Soporte Técnico WhatsApp" in datos.pop("respuesta")
+    assert datos == {
+        "intencion_detectada": None,
+        "consentimiento_requerido": False,
+        "enviado_a_groq": False,
+        "razon_sin_groq": None,
     }
 
 
-def test_preguntar_sin_conversacion_id_es_opcional():
-    respuesta_esperada = RespuestaAsistente(texto="Todos los dispositivos están operativos.", intencion="DESCONOCIDO")
-    use_case = _UseCaseFalso(respuesta=respuesta_esperada)
-    client = _cliente_con_use_case(use_case)
-
-    response = client.post("/api/v1/asistente/preguntar", json={"pregunta": "¿Cómo estamos?"})
-
-    assert response.status_code == 200
-    assert use_case.llamado_con["conversacion_id"] is None
+def test_exige_sesion(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AUTH_REQUIRED", "true")
+    get_settings.cache_clear()
+    try:
+        assert TestClient(create_app(get_settings())).post(RUTA, json={"pregunta": "hola"}).status_code == 401
+    finally:
+        get_settings.cache_clear()
 
 
-def test_preguntar_valida_longitud_minima_de_pregunta():
-    use_case = _UseCaseFalso(respuesta=RespuestaAsistente(texto="", intencion=None))
-    client = _cliente_con_use_case(use_case)
-
-    response = client.post("/api/v1/asistente/preguntar", json={"pregunta": "a"})
-
-    assert response.status_code == 422
-
-
-def test_preguntar_traduce_excepcion_interna_a_500():
-    use_case = _UseCaseFalso(excepcion=RuntimeError("el modelo de inferencia no respondió"))
-    client = _cliente_con_use_case(use_case)
-
-    response = client.post("/api/v1/asistente/preguntar", json={"pregunta": "¿Qué pasó con el medidor 3?"})
-
-    assert response.status_code == 500
-    assert response.json()["detail"] == "Ocurrió un error interno en el servidor"
-    assert "el modelo de inferencia no respondió" not in response.text
+def test_valida_la_pregunta() -> None:
+    assert _cliente("operador", "org-1").post(RUTA, json={"pregunta": "a"}).status_code == 422
