@@ -59,7 +59,7 @@ CIERRE = "Listo. Si necesitás algo más, escribime de nuevo."
 SIN_PLANTAS = "Todavía no tenés ninguna planta asignada. Pedile el acceso a quien administra la app en tu empresa."
 LIMITE_DE_PEDIDOS = (
     "Ya mandaste varios pedidos en la última hora. Podés seguir escribiendo en los que están abiertos. "
-    "Si es urgente, escribinos por «Soporte Técnico WhatsApp»."
+    "Si es urgente, escribinos por WhatsApp."
 )
 
 DESCRIPCION_SIN_DETALLE = "Pedido hecho con el asistente automático, sin más detalles."
