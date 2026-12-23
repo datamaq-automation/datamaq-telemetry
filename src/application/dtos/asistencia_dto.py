@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from src.application.dtos.tipos import FechaHoraUTC
 from src.domain.asistencia.entities import CasoAsistencia, MensajeAsistencia
@@ -14,6 +14,7 @@ from src.domain.asistencia.value_objects import (
     MotivoAsistencia,
     NivelHallazgo,
     OrigenCaso,
+    QuienAtiende,
 )
 
 
@@ -61,8 +62,11 @@ class FiltroCasosDTO(BaseModel):
     limite: int = Field(default=50, ge=1, le=200)
 
 
+TextoMensaje = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
 class EnviarMensajeRequestDTO(BaseModel):
-    texto: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    texto: TextoMensaje
     clave_envio: UUID = Field(description="La genera la app por mensaje: repetirla no lo duplica")
 
 
@@ -157,3 +161,42 @@ class CasoDTO(CasoResumenDTO):
     origen: OrigenCaso = Field(
         default=OrigenCaso.FORMULARIO, description="Con `asistente`, la descripción ya está entre los mensajes"
     )
+
+
+class ConversarRequestDTO(BaseModel):
+    texto: TextoMensaje | None = None
+    valor: str | None = Field(default=None, min_length=1, max_length=100, description="El de la opción elegida")
+    clave_envio: UUID = Field(description="La genera la app por mensaje: repetirla no lo duplica")
+
+    @model_validator(mode="after")
+    def exactamente_uno(self) -> "ConversarRequestDTO":
+        if (self.texto is None) == (self.valor is None):
+            raise ValueError("Va `texto` o `valor`, uno solo")
+        return self
+
+
+class ContextoPantallaDTO(BaseModel):
+    planta_id: str | None = Field(default=None, max_length=64)
+    dispositivo_id: str | None = Field(default=None, max_length=64)
+
+
+class EmpezarConversacionRequestDTO(ConversarRequestDTO):
+    contexto: ContextoPantallaDTO = Field(
+        default_factory=ContextoPantallaDTO,
+        description="La pantalla donde está el cliente. Lo que no puede ver se ignora",
+    )
+
+
+class ConversacionDTO(BaseModel):
+    id: str
+    atiende: QuienAtiende
+    mensajes: list[MensajeDTO]
+    puede_escribir: bool
+    caso_id: str | None = Field(description="Cuando existe, se sigue por las rutas del caso")
+
+
+class InicioAsistenciaDTO(BaseModel):
+    disponible: bool
+    texto: str = ""
+    opciones: list[OpcionDTO] = Field(default_factory=list)
+    conversacion: ConversacionDTO | None = Field(default=None, description="La que el usuario dejó sin terminar")

@@ -10,6 +10,7 @@ from pydantic import ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.domain.oauth.services import URIS_REDIRECT_CLAUDE_POR_DEFECTO
+from src.infrastructure.settings.asistencia import AjustesAsistencia
 from src.infrastructure.settings.automate import AjustesAutomate
 
 
@@ -30,7 +31,7 @@ def _describir_error(error: Any) -> str:
     return f"{campo}: {error['msg']}"
 
 
-class Settings(AjustesAutomate, BaseSettings):
+class Settings(AjustesAsistencia, AjustesAutomate, BaseSettings):
     # Database
     DB_HOST: str = "127.0.0.1"
     DB_PORT: int = 3306
@@ -163,11 +164,6 @@ class Settings(AjustesAutomate, BaseSettings):
     """
     ALERTAS_OFFLINE_DESTINATARIOS: str = ""
     """Destinatarios internos (separados por coma) para avisos de corte/recuperación de comunicación (#19)."""
-    ASISTENCIA_EMAIL_DESTINATARIOS: str = ""
-    """Destinatarios internos (separados por coma) del aviso de casos de asistencia (#321). Vacío: no se avisa."""
-    # Bandeja API de Chatwoot desde donde se contestan los casos (#325). El identificador es una credencial.
-    ASISTENCIA_CHATWOOT_URL: str = ""
-    ASISTENCIA_CHATWOOT_INBOX: str = ""
     ALERTAS_EMAIL_COOLDOWN_MINUTOS: int = 30
 
     # Logging
@@ -298,11 +294,6 @@ class Settings(AjustesAutomate, BaseSettings):
     def otp_hmac_configurada(self) -> bool:
         """True si la clave OTP es usable: >=16 caracteres y distinta de API_SECRET_KEY."""
         return len(self.OTP_HMAC_KEY) >= 16 and self.OTP_HMAC_KEY != self.API_SECRET_KEY
-
-    @property
-    def asistencia_responde(self) -> bool:
-        """Si el cliente puede escribir en sus casos. Si falta un dato de Chatwoot, no."""
-        return bool(self.ASISTENCIA_CHATWOOT_URL.strip() and self.ASISTENCIA_CHATWOOT_INBOX.strip())
 
     @property
     def auth_cookie_secure(self) -> bool:

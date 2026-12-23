@@ -2,7 +2,7 @@
 
 import math
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
@@ -19,7 +19,7 @@ from src.domain.asistencia.exceptions import (
     LimiteDeCasosError,
 )
 from src.domain.asistencia.ports import AvisoCasoPort, RepositorioCasosPort
-from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, ResultadoAviso
+from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, OrigenCaso, ResultadoAviso
 from src.domain.telemetria.ports import RepositorioDispositivosPort
 
 logger = structlog.get_logger("asistencia")
@@ -74,8 +74,17 @@ class CrearCasoUseCase:
         self._repo_dispositivos = repo_dispositivos
         self._auditoria = auditoria
 
-    def ejecutar(self, pedido: PedidoCaso, actor: ActorAsistencia) -> tuple[CasoAsistencia, bool]:
-        """Devuelve el caso y si es nuevo. El diagnóstico lo calcula el servidor, nunca lo manda el cliente."""
+    def ejecutar(
+        self,
+        pedido: PedidoCaso,
+        actor: ActorAsistencia,
+        origen: OrigenCaso = OrigenCaso.FORMULARIO,
+        al_crear: Callable[[CasoAsistencia], None] | None = None,
+    ) -> tuple[CasoAsistencia, bool]:
+        """Devuelve el caso y si es nuevo. El diagnóstico lo calcula el servidor, nunca lo manda el cliente.
+
+        `al_crear` corre antes de confirmar, en la misma transacción.
+        """
         existente = self._repetido(pedido)
         if existente is not None:
             return existente, False
@@ -91,6 +100,7 @@ class CrearCasoUseCase:
             estado=EstadoCaso.ABIERTO,
             creado_en=ahora,
             actualizado_en=ahora,
+            origen=origen,
         )
         try:
             self._repo.agregar(caso)
@@ -100,6 +110,8 @@ class CrearCasoUseCase:
             if existente is None:
                 raise
             return existente, False
+        if al_crear is not None:
+            al_crear(caso)
         auditar_caso(self._auditoria, "ASISTENCIA_CASO_CREADO", caso, actor)
         return caso, True
 
