@@ -149,6 +149,35 @@ def test_el_pase_crea_el_caso_y_recien_ahi_avisa(entorno: Entorno, avisos: list[
     assert entorno.client.get(INICIO).json()["conversacion"] is None
 
 
+def test_el_caso_incluye_toda_la_charla_en_orden(entorno: Entorno) -> None:
+    """La app muestra el caso solo con `Caso.mensajes`, sin volver a pedir la conversación."""
+    antes = _charlar(entorno, "La bomba hace ruido", "No llegan datos")
+    caso_id = _decir(entorno, antes, textos.OPCION_PERSONA).json()["caso_id"]
+    mensajes = entorno.client.get(f"{CASOS}/{caso_id}").json()["mensajes"]
+    assert [m["id"] for m in mensajes[: len(antes["mensajes"])]] == [m["id"] for m in antes["mensajes"]]
+    assert [m["texto"] for m in mensajes[len(antes["mensajes"]) :]] == [textos.OPCION_PERSONA, textos.PASE]
+    ids = [int(m["id"]) for m in mensajes]
+    assert ids == sorted(set(ids))
+    assert [m["texto"] for m in mensajes if m["autor"] == "yo"] == [
+        "La bomba hace ruido",
+        "No llegan datos",
+        textos.OPCION_PERSONA,
+    ]
+
+
+def test_un_caso_del_asistente_nunca_trae_sus_datos_en_null(entorno: Entorno) -> None:
+    """Pasa directo a una persona, sin decir el motivo."""
+    caso_id = _charlar(entorno, textos.OPCION_PERSONA)["caso_id"]
+    caso = entorno.client.get(f"{CASOS}/{caso_id}").json()
+    assert (caso["planta_id"], caso["motivo"]) == (PLANTA, "otro")
+    assert isinstance(caso["planta_nombre"], str) and caso["planta_nombre"]
+    assert isinstance(caso["diagnostico"]["hallazgos"], list)
+    assert isinstance(caso["diagnostico"]["sugerencia"], str) and caso["diagnostico"]["evaluado_en"]
+    esquema = entorno.app.openapi()["components"]["schemas"]["CasoDTO"]
+    for campo in ("planta_id", "planta_nombre", "motivo", "diagnostico"):
+        assert campo in esquema["required"] and "null" not in str(esquema["properties"][campo])
+
+
 def test_una_opcion_elegida_tarde_deja_la_conversacion_igual(entorno: Entorno) -> None:
     conversacion = _charlar(entorno, textos.OPCION_PERSONA)
     cuerpo = {"valor": "listo", "clave_envio": str(uuid4())}
@@ -189,7 +218,11 @@ def test_repetir_el_pase_no_crea_otro_caso(entorno: Entorno, avisos: list[str]) 
 def test_una_sola_conversacion_sin_terminar_por_usuario(entorno: Entorno) -> None:
     conversacion = _charlar(entorno, "Una cosa")
     otra_pestania = entorno.client.post(CONVERSACIONES, json={"valor": "motivo:sin_datos", "clave_envio": str(uuid4())})
-    assert otra_pestania.json()["id"] == conversacion["id"]
+    assert (otra_pestania.status_code, otra_pestania.json()["id"]) == (201, conversacion["id"])
+    previos, mensajes = conversacion["mensajes"], otra_pestania.json()["mensajes"]
+    assert [m["id"] for m in mensajes[: len(previos)]] == [m["id"] for m in previos]
+    agregado = mensajes[len(previos)]
+    assert (agregado["autor"], agregado["texto"]) == ("yo", "No llegan datos")
     assert entorno.client.get(INICIO).json()["conversacion"] == otra_pestania.json()
     assert _charlar(entorno, "Otra", rol="admin")["id"] != conversacion["id"]
 
