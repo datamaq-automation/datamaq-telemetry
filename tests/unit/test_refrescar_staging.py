@@ -44,9 +44,8 @@ from src.infrastructure.sqlalchemy.oauth_models import (
 )
 from src.infrastructure.sqlalchemy.repositories.asistencia_casos_repository import MySQLCasosAsistenciaRepository
 from tests.helpers.esquema import crear_esquema
+from tests.helpers.refresco_staging import RAIZ, SCRIPT, preparar_entorno_script
 
-RAIZ = Path(__file__).resolve().parents[2]
-SCRIPT = RAIZ / "scripts" / "refrescar_staging.sh"
 SQL_ANON = RAIZ / "scripts" / "sql" / "anonimizar_staging.sql"
 SQL_ANON_ASISTENCIA = RAIZ / "scripts" / "sql" / "anonimizar_staging_asistencia.sql"
 SQL_VERIF = RAIZ / "scripts" / "sql" / "verificar_anonimizacion_staging.sql"
@@ -324,37 +323,6 @@ def test_sql_anonimizacion_y_verificacion_eliminan_datos_sensibles():
         raw_conn.close()
 
 
-def _preparar_entorno_script(tmp_path: Path, *, mysql_stub: str) -> tuple[Path, Path, Path, dict[str, str]]:
-    stubs = tmp_path / "stubs"
-    stubs.mkdir()
-    backups = tmp_path / "backups"
-    backups.mkdir()
-    log = tmp_path / "calls.log"
-    log.write_text("", encoding="utf-8")
-
-    for cmd in ("ionice", "nice"):
-        p = stubs / cmd
-        p.write_text(f'#!/usr/bin/env bash\necho "{cmd} $*" >> "$LOG"\nexec "${{@:3}}"\n', encoding="utf-8")
-        p.chmod(0o755)
-
-    p_mysql = stubs / "mysql"
-    p_mysql.write_text(f"#!/usr/bin/env bash\n{mysql_stub}\n", encoding="utf-8")
-    p_mysql.chmod(0o755)
-
-    p_dump = stubs / "mysqldump"
-    p_dump.write_text(
-        '#!/usr/bin/env bash\necho "mysqldump $*" >> "$LOG"\necho "-- dump simulado"\n',
-        encoding="utf-8",
-    )
-    p_dump.chmod(0o755)
-
-    env = os.environ.copy()
-    env["PATH"] = f"{stubs}:{env['PATH']}"
-    env["LOG"] = str(log)
-    env["BACKUP_DIR"] = str(backups)
-    return backups, log, stubs, env
-
-
 def test_refrescar_staging_reutiliza_dump_reciente_limpia_temporal_y_registra_evidencia(tmp_path: Path):
     mysql_stub = """
 echo "mysql $*" >> "$LOG"
@@ -363,7 +331,7 @@ if [[ "$*" == *"-N -B"* ]]; then
     echo "0"
 fi
 """
-    backups, log, _, env = _preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
+    backups, log, _, env = preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
     dump = backups / "prod_reciente.sql.gz"
     dump.write_bytes(gzip.compress(b"CREATE TABLE t(x INT);"))
     informe_path = tmp_path / "evidencia.json"
@@ -399,7 +367,7 @@ if [[ "$*" == *"-N -B"* ]]; then
     echo "3"
 fi
 """
-    backups, log, _, env = _preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
+    backups, log, _, env = preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
     dump = backups / "prod_reciente.sql.gz"
     dump.write_bytes(gzip.compress(b"CREATE TABLE t(x INT);"))
     informe_path = tmp_path / "evidencia_fallo.json"
@@ -431,7 +399,7 @@ if [[ "$*" == *"-N -B"* ]]; then
     echo "0"
 fi
 """
-    backups, log, _, env = _preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
+    backups, log, _, env = preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
     dump_viejo = backups / "prod_viejo.sql.gz"
     dump_viejo.write_bytes(gzip.compress(b"CREATE TABLE t(x INT);"))
     hace_48h = (datetime.now(timezone.utc) - timedelta(hours=48)).timestamp()
@@ -500,7 +468,7 @@ cat >> "$LOG"
 if [[ "$*" == *"-N -B"* ]]; then echo "0"; fi
 if [[ "$*" == *"SHOW TABLES"* ]]; then echo "{"asistencia_casos" if tiene_tabla else ""}"; fi
 """
-    backups, log, _, env = _preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
+    backups, log, _, env = preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
     (backups / "prod_reciente.sql.gz").write_bytes(gzip.compress(b"CREATE TABLE t(x INT);"))
     argumentos = [str(SCRIPT), "--db-staging", "datamaq_staging", "--salida", str(tmp_path / "e.json")]
     res = subprocess.run(argumentos, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
@@ -515,7 +483,7 @@ if [[ "$*" == *"SHOW TABLES"* ]]; then echo "asistencia_casos"; exit 0; fi
 if grep -q "UPDATE asistencia_casos"; then exit 1; fi
 if [[ "$*" == *"-N -B"* ]]; then echo "0"; fi
 """
-    backups, log, _, env = _preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
+    backups, log, _, env = preparar_entorno_script(tmp_path, mysql_stub=mysql_stub)
     (backups / "prod_reciente.sql.gz").write_bytes(gzip.compress(b"CREATE TABLE t(x INT);"))
     argumentos = [str(SCRIPT), "--db-staging", "datamaq_staging", "--salida", str(tmp_path / "e.json")]
     res = subprocess.run(argumentos, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
