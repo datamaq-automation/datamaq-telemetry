@@ -15490,6 +15490,7 @@
             "type": "string",
             "enum": [
               "superadmin",
+              "admin",
               "operador"
             ],
             "title": "Rol",
@@ -16882,10 +16883,11 @@
             "type": "string",
             "enum": [
               "superadmin",
+              "admin",
               "operador"
             ],
             "title": "Rol",
-            "description": "superadmin u operador",
+            "description": "superadmin, admin (gerente o dueño) u operador",
             "default": "operador"
           },
           "organizacion_id": {
@@ -20538,6 +20540,7 @@
             "type": "string",
             "enum": [
               "superadmin",
+              "admin",
               "operador"
             ],
             "title": "Rol"
@@ -22544,18 +22547,6 @@
             "type": "string",
             "title": "Descripcion"
           },
-          "precio_mensual_ars": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
-              }
-            ],
-            "title": "Precio Mensual Ars"
-          },
           "visibilidad": {
             "$ref": "#/components/schemas/VisibilidadPlan"
           },
@@ -22577,18 +22568,30 @@
             },
             "type": "array",
             "title": "Canales Notificacion"
+          },
+          "precio_mensual_ars": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              }
+            ],
+            "title": "Precio Mensual Ars"
           }
         },
         "type": "object",
         "required": [
           "nombre",
           "descripcion",
-          "precio_mensual_ars",
           "visibilidad",
           "retencion_dias",
           "granularidad_minutos",
           "max_dispositivos",
-          "canales_notificacion"
+          "canales_notificacion",
+          "precio_mensual_ars"
         ],
         "title": "PlanCreateDTO"
       },
@@ -22601,11 +22604,6 @@
           "descripcion": {
             "type": "string",
             "title": "Descripcion"
-          },
-          "precio_mensual_ars": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Precio Mensual Ars"
           },
           "visibilidad": {
             "$ref": "#/components/schemas/VisibilidadPlan"
@@ -22633,6 +22631,18 @@
             "type": "string",
             "title": "Id"
           },
+          "precio_mensual_ars": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precio Mensual Ars"
+          },
           "creado_en": {
             "type": "string",
             "format": "date-time",
@@ -22648,13 +22658,13 @@
         "required": [
           "nombre",
           "descripcion",
-          "precio_mensual_ars",
           "visibilidad",
           "retencion_dias",
           "granularidad_minutos",
           "max_dispositivos",
           "canales_notificacion",
           "id",
+          "precio_mensual_ars",
           "creado_en",
           "actualizado_en"
         ],
