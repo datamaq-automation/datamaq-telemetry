@@ -32,7 +32,7 @@ las exportaciones CSV y `ahorros-cusum` (kWh). `datamaq_auditar_balance_factura`
 ## Cuándo se aplica un cambio de rol
 
 - **Costos, por HTTP y MCP:** de inmediato. Con el interruptor encendido se consulta el rol guardado en la base.
-- **Costos por WebSocket:** al reconectar.
+- **Costos y plantas por WebSocket:** en el siguiente latido (unos 25 s), sin reconectar.
 - **Todo lo demás, incluido el rol que muestra `/auth/me`:** al volver a iniciar sesión, porque va en el token. Con PAT
   es inmediato.
 
