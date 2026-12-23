@@ -13,7 +13,7 @@ from src.infrastructure.sqlalchemy.mysql_repositories import MySQLUsuariosReposi
 
 def construir_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Crea (idempotentemente) el usuario administrador de Datamaq Telemetry."
+        description="Crea (idempotentemente) el usuario administrador de Datamaq Telemetry, con rol superadmin."
     )
     parser.add_argument("--usuario", required=True, help="Nombre de usuario del administrador.")
     return parser
@@ -38,7 +38,7 @@ def main() -> None:
     try:
         repo = MySQLUsuariosRepository(db)
         use_case = GestionarUsuariosUseCase(repo, HashContrasenaService())
-        usuario = use_case.crear_usuario(args.usuario, contrasena, esta_activo=True, rol="admin")
+        usuario = use_case.crear_usuario(args.usuario, contrasena, esta_activo=True, rol="superadmin")
         print(f"[+] Usuario administrador listo: {usuario.usuario}")
     except Exception as e:
         print(f"[!] Error creando el usuario administrador: {e}", file=sys.stderr)
