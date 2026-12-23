@@ -27,9 +27,11 @@ from src.domain.telemetria.factura_distribuidora import (
 )
 from src.domain.telemetria.servicios.harmonics_thd import ThdFase
 from src.domain.telemetria.value_objects import (
+    EstadoAvisoCorte,
     EstadoDispositivo,
     LecturaPotenciaTemporal,
     MacAddress,
+    ResultadoEnvioCorreo,
 )
 
 
@@ -379,6 +381,21 @@ class NotificadorAlertasPort(ABC):
     ) -> bool:
         """Notifica que un dispositivo recuperó comunicación; por defecto delega en notificar_alerta_critica."""
         return self.notificar_alerta_critica(alerta, dispositivo, destinatarios)
+
+    def enviar_aviso_corte(
+        self,
+        alerta: AlertaDispositivo,
+        dispositivo: Dispositivo,
+        destinatarios: list[str],
+    ) -> ResultadoEnvioCorreo:
+        """Manda el correo que indica `alerta.aviso_correo`: corte, vuelta o los dos en uno (#322)."""
+        enviar = (
+            self.notificar_alerta_critica
+            if alerta.aviso_correo is EstadoAvisoCorte.CORTE_PENDIENTE
+            else self.notificar_recuperacion
+        )
+        enviado = enviar(alerta, dispositivo, destinatarios)
+        return ResultadoEnvioCorreo.ENVIADO if enviado else ResultadoEnvioCorreo.FALLIDO
 
 
 class RepositorioAuditoriaCambiosTIPort(ABC):

@@ -12,6 +12,7 @@ from src.domain.telemetria.value_objects import (
     Corriente,
     EnergiaActiva,
     EnergiaReactiva,
+    EstadoAvisoCorte,
     FactorPotencia,
     PotenciaActiva,
     PotenciaAparente,
@@ -174,6 +175,7 @@ def alerta_to_entity(m: DeviceAlertModel) -> AlertaDispositivo:
         observaciones=m.notes,
         ultima_deteccion_en=m.last_detected_at,
         ocurrencias=m.occurrences or 1,
+        aviso_correo=EstadoAvisoCorte(m.aviso_correo) if m.aviso_correo else None,
     )
 
 
@@ -194,4 +196,5 @@ def alerta_a_modelo(alerta: AlertaDispositivo, model: DeviceAlertModel) -> Devic
     model.notes = alerta.observaciones
     model.last_detected_at = alerta.ultima_deteccion_en
     model.occurrences = alerta.ocurrencias
+    model.aviso_correo = alerta.aviso_correo.value if alerta.aviso_correo else None
     return model

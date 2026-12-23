@@ -16,10 +16,13 @@ from src.domain.telemetria.ports import (
     RepositorioDispositivosPort,
     RepositorioTelemetriaPort,
 )
+from src.domain.telemetria.ports_avisos import RepositorioAvisosCortePort
 from src.domain.telemetria.services import CooldownNotificacionesAlertasService
 from src.domain.telemetria.value_objects import (
+    EstadoAvisoCorte,
     EstadoDispositivo,
     ReglaAlertaConectividad,
+    ResultadoEnvioCorreo,
     SeveridadAlerta,
 )
 
@@ -80,6 +83,7 @@ class MonitorearSaludDispositivosUseCase:
         regla: ReglaAlertaConectividad | None = None,
         generar_alerta: bool = True,
         repo_transiciones_automate: RepositorioTransicionesConectividadPort | None = None,
+        repo_avisos: RepositorioAvisosCortePort | None = None,
     ) -> None:
         """`generar_alerta=False` solo marca OFFLINE, sin abrir la alerta PÉRDIDA_COMUNICACIÓN (#19: su texto y su
         activación los decide el dueño; en producción la controla DISPOSITIVO_OFFLINE_ALERTA_HABILITADA)."""
@@ -90,6 +94,7 @@ class MonitorearSaludDispositivosUseCase:
         self._regla = regla or ReglaAlertaConectividad()
         self._generar_alerta = generar_alerta
         self._repo_transiciones_automate = repo_transiciones_automate
+        self._repo_avisos = repo_avisos
 
     @classmethod
     def configurar_notificador(
@@ -101,45 +106,38 @@ class MonitorearSaludDispositivosUseCase:
         cls._destinatarios = destinatarios or []
 
     @classmethod
-    def notificar_recuperacion(cls, alerta: AlertaDispositivo, dispositivo: Dispositivo) -> bool:
-        """Envía el aviso de vuelta a ONLINE (una vez por corte) y resetea el cooldown del dispositivo."""
-        cls._cooldown_notificaciones.resetear(dispositivo.id, alerta.tipo_alerta)
-        if cls._notificador and cls._destinatarios:
-            return cls._notificador.notificar_recuperacion(alerta, dispositivo, cls._destinatarios)
-        return False
+    def _hay_a_quien_avisar(cls) -> bool:
+        return cls._notificador is not None and bool(cls._destinatarios)
 
     @classmethod
-    def marcar_y_notificar_recuperacion(
-        cls,
-        alerta: AlertaDispositivo,
-        momento_vuelta: datetime,
-        dispositivo: Dispositivo | None = None,
-    ) -> None:
-        """Marca la alerta de pérdida de comunicación como resuelta con la hora de vuelta y notifica."""
+    def marcar_recuperacion(cls, alerta: AlertaDispositivo, momento_vuelta: datetime) -> None:
+        """Resuelve la alerta de corte con la hora de vuelta y deja pendiente el correo.
+
+        No lo manda: la llama también la ingesta, que no puede esperar al servidor de correo. Lo manda el monitor
+        en su próxima vuelta (#322). Quien llama guarda la alerta.
+        """
         hh_mm, dd_mm = formatear_fecha_hora_ba(momento_vuelta)
         alerta.marcar_resuelta(
             momento_vuelta,
             observaciones=f"Medidor volvió a transmitir a las {hh_mm} del {dd_mm}",
         )
-        if dispositivo is not None:
-            cls.notificar_recuperacion(alerta, dispositivo)
+        cls._cooldown_notificaciones.resetear(alerta.dispositivo_id, alerta.tipo_alerta)
+        if cls._hay_a_quien_avisar():
+            alerta.anotar_aviso_de_vuelta()
 
     def _despachar_alerta_conectividad(
         self, alerta: AlertaDispositivo, dev: Dispositivo, segundos_inactivo: float
     ) -> None:
+        if self._hay_a_quien_avisar():
+            # Reabierta tras cerrarla a mano: el corte ya se avisó hace poco y no se repite.
+            avisado = not self._cooldown_notificaciones.debe_notificar(alerta.dispositivo_id, alerta.tipo_alerta)
+            alerta.aviso_correo = EstadoAvisoCorte.CORTE_ENVIADO if avisado else EstadoAvisoCorte.CORTE_PENDIENTE
         self._repo_telemetria.guardar_alerta(alerta)
         if self._publicador:
             self._publicador.publicar_telemetria_en_vivo(
                 f"telemetria/alertas/{dev.device_uid.valor}",
                 AlertaMapper.to_dto(alerta).model_dump(mode="json"),
             )
-        if (
-            self._notificador
-            and self._destinatarios
-            and self._cooldown_notificaciones.debe_notificar(alerta.dispositivo_id, alerta.tipo_alerta)
-        ):
-            self._notificador.notificar_alerta_critica(alerta, dev, self._destinatarios)
-            self._cooldown_notificaciones.registrar_notificacion(alerta.dispositivo_id, alerta.tipo_alerta)
         if self._logger:
             self._logger.warning(
                 "alerta_corte_comunicacion_generada",
@@ -216,18 +214,46 @@ class MonitorearSaludDispositivosUseCase:
         alertas_abiertas = self._repo_telemetria.listar_alertas(dispositivo_id=dev.id, solo_abiertas=True)
         for alerta in alertas_abiertas:
             if alerta.tipo_alerta == "PÉRDIDA_COMUNICACIÓN":
-                hh_mm, dd_mm = formatear_fecha_hora_ba(dev.visto_por_ultima_vez)
-                alerta.marcar_resuelta(
-                    dev.visto_por_ultima_vez,
-                    observaciones=f"Medidor volvió a transmitir a las {hh_mm} del {dd_mm}",
-                )
+                self.marcar_recuperacion(alerta, dev.visto_por_ultima_vez)
                 self._repo_telemetria.guardar_alerta(alerta)
                 if self._publicador:
                     self._publicador.publicar_telemetria_en_vivo(
                         f"telemetria/alertas/{dev.device_uid.valor}",
                         AlertaMapper.to_dto(alerta).model_dump(mode="json"),
                     )
-                self.notificar_recuperacion(alerta, dev)
+
+    def _enviar_avisos_pendientes(self) -> None:
+        """Manda los correos de corte y de vuelta que falten. Lo que no sale se reintenta en la próxima vuelta (#322)."""
+        if self._repo_avisos is None or self._notificador is None or not self._destinatarios:
+            return
+        for alerta in self._repo_avisos.listar_pendientes():
+            dev = self._repo_dispositivos.obtener_por_id(alerta.dispositivo_id)
+            if dev is None or alerta.id is None or alerta.aviso_correo is None:
+                continue
+            resultado = self._notificador.enviar_aviso_corte(alerta, dev, self._destinatarios)
+            if resultado is ResultadoEnvioCorreo.ENVIADO:
+                self._registrar_envio(self._repo_avisos, alerta, alerta.id, alerta.aviso_correo)
+            elif self._logger:
+                self._logger.warning(
+                    "aviso_corte_pendiente",
+                    dispositivo_id=dev.id,
+                    aviso=alerta.aviso_correo.value,
+                    motivo=resultado.value,
+                )
+            if resultado is ResultadoEnvioCorreo.SIN_SERVIDOR:
+                return
+
+    def _registrar_envio(
+        self, repo: RepositorioAvisosCortePort, alerta: AlertaDispositivo, alerta_id: int, enviado: EstadoAvisoCorte
+    ) -> None:
+        registrado = repo.cambiar_estado(alerta_id, enviado, enviado.tras_enviar)
+        if enviado is not EstadoAvisoCorte.CORTE_PENDIENTE:
+            return
+        if registrado:
+            self._cooldown_notificaciones.registrar_notificacion(alerta.dispositivo_id, alerta.tipo_alerta)
+        else:
+            # El equipo volvió mientras salía el correo de corte: queda por avisar solo la vuelta.
+            repo.cambiar_estado(alerta_id, EstadoAvisoCorte.CORTE_Y_VUELTA_PENDIENTE, EstadoAvisoCorte.VUELTA_PENDIENTE)
 
     def ejecutar(self, ahora: datetime | None = None) -> list[AlertaResponseDTO]:
         """Evalúa el SLA de los dispositivos activos y apaga los desactivados que figuren ONLINE."""
@@ -239,4 +265,6 @@ class MonitorearSaludDispositivosUseCase:
             if alerta:
                 alertas_generadas.append(alerta)
 
+        if self._generar_alerta:
+            self._enviar_avisos_pendientes()
         return [AlertaMapper.to_dto(a) for a in alertas_generadas]

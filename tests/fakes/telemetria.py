@@ -1,5 +1,6 @@
 """tests/fakes/telemetria.py — Dobles en memoria compartidos para repositorios de telemetría y dispositivos (#388)."""
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import ClassVar
 
@@ -11,8 +12,9 @@ from src.domain.telemetria.entities import (
     LogEstadoDispositivo,
 )
 from src.domain.telemetria.ports import RepositorioDispositivosPort, RepositorioTelemetriaPort
+from src.domain.telemetria.ports_avisos import RepositorioAvisosCortePort
 from src.domain.telemetria.ports_cqrs import RepositorioPurgaTelemetriaPort
-from src.domain.telemetria.value_objects import LecturaPotenciaTemporal, MacAddress
+from src.domain.telemetria.value_objects import EstadoAvisoCorte, LecturaPotenciaTemporal, MacAddress
 
 
 class FakeDispositivosRepo(RepositorioDispositivosPort):
@@ -112,6 +114,8 @@ class FakeTelemetriaRepo(RepositorioTelemetriaPort, RepositorioPurgaTelemetriaPo
                 if existing.id == alerta.id:
                     self.alertas[idx] = alerta
                     return
+        else:
+            alerta.id = len(self.alertas) + 1
         self.alertas.append(alerta)
 
     def listar_alertas(
@@ -274,3 +278,27 @@ class SpyPurgaTelemetriaRepo(FakeTelemetriaRepo):
     def purgar_alertas_resueltas_anteriores_a(self, fecha_limite: datetime, batch_size: int = 1000) -> int:
         self.borrados.append("alertas")
         return 0
+
+
+class FakeAvisosCorteRepo(RepositorioAvisosCortePort):
+    """Lee las mismas alertas que `FakeTelemetriaRepo` y devuelve copias, como hace el repositorio de MySQL."""
+
+    def __init__(self, repo_telemetria: FakeTelemetriaRepo) -> None:
+        self._repo = repo_telemetria
+
+    def listar_pendientes(self, limite: int = 50) -> list[AlertaDispositivo]:
+        de_vuelta = (EstadoAvisoCorte.VUELTA_PENDIENTE, EstadoAvisoCorte.CORTE_Y_VUELTA_PENDIENTE)
+        pendientes = [
+            replace(a)
+            for a in self._repo.alertas
+            if a.aviso_correo in de_vuelta
+            or (a.aviso_correo is EstadoAvisoCorte.CORTE_PENDIENTE and not a.esta_resuelta)
+        ]
+        return sorted(pendientes, key=lambda a: a.disparada_en)[:limite]
+
+    def cambiar_estado(self, alerta_id: int, desde: EstadoAvisoCorte, hasta: EstadoAvisoCorte) -> bool:
+        alerta = self._repo.obtener_alerta_por_id(alerta_id)
+        if alerta is None or alerta.aviso_correo is not desde:
+            return False
+        alerta.aviso_correo = hasta
+        return True

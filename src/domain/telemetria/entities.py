@@ -16,6 +16,7 @@ from src.domain.telemetria.value_objects import (
     EnergiaActiva,
     EnergiaReactiva,
     EsquemaPotencia,
+    EstadoAvisoCorte,
     EstadoDispositivo,
     FactorPotencia,
     InterruptorCabecera,
@@ -463,6 +464,7 @@ class AlertaDispositivo:
     # Una alerta abierta se actualiza en cada nueva detección en vez de abrir otra (#19).
     ultima_deteccion_en: datetime | None = None
     ocurrencias: int = 1
+    aviso_correo: EstadoAvisoCorte | None = None
 
     def es_equivalente(self, otra: "AlertaDispositivo") -> bool:
         """Misma condición del mismo medidor: dispositivo, tipo y fase (BAJA_TENSION en R y en S son distintas)."""
@@ -482,6 +484,17 @@ class AlertaDispositivo:
         if self.resuelta_en and self.disparada_en:
             return max(0.0, round((self.resuelta_en - self.disparada_en).total_seconds(), 1))
         return None
+
+    def anotar_aviso_de_vuelta(self) -> None:
+        """Deja pendiente el correo de vuelta. Si el de corte no salió, los dos van en uno solo (#322).
+
+        Una alerta sin estado se abrió antes de #322 o sin destinatarios: igual se avisa que el equipo volvió.
+        """
+        self.aviso_correo = (
+            EstadoAvisoCorte.CORTE_Y_VUELTA_PENDIENTE
+            if self.aviso_correo is EstadoAvisoCorte.CORTE_PENDIENTE
+            else EstadoAvisoCorte.VUELTA_PENDIENTE
+        )
 
     def marcar_resuelta(self, timestamp: datetime | None = None, observaciones: str | None = None) -> None:
         self.esta_resuelta = True

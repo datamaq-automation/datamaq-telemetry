@@ -84,3 +84,23 @@ regenerado.
   quedan como están hasta que el dueño autorice correr el script de consolidación.
 - Las alertas de evento del medidor (`IngestarTelemetriaUseCase._procesar_event`) no pasan por
   `_despachar_alerta_fn` y no se deduplican: no aparecieron en el diagnóstico.
+
+## Reintento del correo de corte y de vuelta (#322)
+
+`device_alerts.aviso_correo` guarda qué correo falta. Solo los manda el monitor, cada 60 s y con
+`DISPOSITIVO_OFFLINE_ALERTA_HABILITADA` encendida; la ingesta solo deja anotado que el equipo volvió.
+
+| Momento | Estado |
+|---|---|
+| Se abre la alerta | `corte_pendiente` |
+| Sale el correo de corte | `corte_enviado` |
+| El equipo vuelve y el corte ya se avisó | `vuelta_pendiente` |
+| El equipo vuelve y el corte no se avisó | `corte_y_vuelta_pendiente`: un solo correo con las dos cosas |
+| Sale el último correo | `completo` |
+
+- `NULL`: no hay nada que mandar. Si una alerta abierta en `NULL` se resuelve porque el equipo volvió, y hay
+  destinatarios, pasa a `vuelta_pendiente`.
+- Si no hay conexión con el servidor de correo, se corta esa vuelta. Si falla un mensaje, se sigue con los demás.
+- Puede salir repetido si el servicio se cae entre que el correo sale y se guarda el resultado. Se prefiere eso a perderlo.
+- Cerrar una alerta a mano no avisa que el equipo volvió. Si sigue sin transmitir, el monitor abre otra.
+- Sin índice: con 200.000 alertas en MySQL 8 la consulta tardó unos 0,3 s, una vez por minuto.

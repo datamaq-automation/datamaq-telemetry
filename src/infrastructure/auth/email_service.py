@@ -12,6 +12,7 @@ import structlog
 from src.domain.auth.ports import ServicioEmailPort
 from src.domain.telemetria.entities import AlertaDispositivo, Dispositivo
 from src.domain.telemetria.ports import NotificadorAlertasPort
+from src.domain.telemetria.value_objects import EstadoAvisoCorte, ResultadoEnvioCorreo
 
 logger = structlog.get_logger("email_service")
 
@@ -173,6 +174,11 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         return self._enviar_smtp(msg, log_event, ", ".join(destinatarios))
 
     def _enviar_smtp(self, msg: EmailMessage, log_event: str, destinatario: str) -> bool:
+        return self._entregar(msg, log_event, destinatario) is ResultadoEnvioCorreo.ENVIADO
+
+    def _entregar(self, msg: EmailMessage, log_event: str, destinatario: str) -> ResultadoEnvioCorreo:
+        """Un error antes de mandar el mensaje (conexión, TLS, usuario) es del servidor; después, de ese mensaje."""
+        resultado = ResultadoEnvioCorreo.SIN_SERVIDOR
         try:
             with smtplib.SMTP(self.host, self.port, local_hostname="datamaq.com.ar", timeout=10) as server:
                 server.ehlo("datamaq.com.ar")
@@ -181,18 +187,34 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
                     server.ehlo("datamaq.com.ar")
                 if self.user and self.password:
                     server.login(self.user, self.password)
+                resultado = ResultadoEnvioCorreo.FALLIDO
                 server.send_message(msg)
-            logger.info(f"{log_event}_enviado", destinatario=_enmascarar_direcciones(destinatario))
-            return True
+                resultado = ResultadoEnvioCorreo.ENVIADO
         except Exception as exc:
-            # Sin traceback (por eso no `exception`): las excepciones de smtplib repiten la dirección rechazada.
-            logger.error(  # noqa: TRY400
-                f"{log_event}_fallido",
-                tipo=type(exc).__name__,
-                error=_enmascarar_direcciones(str(exc)),
-                destinatario=_enmascarar_direcciones(destinatario),
-            )
-            return False
+            # Si el servidor ya aceptó el mensaje, un error al despedirse no lo convierte en no enviado (#322).
+            if resultado is not ResultadoEnvioCorreo.ENVIADO:
+                # Sin traceback (por eso no `exception`): las excepciones de smtplib repiten la dirección rechazada.
+                logger.error(  # noqa: TRY400
+                    f"{log_event}_fallido",
+                    tipo=type(exc).__name__,
+                    error=_enmascarar_direcciones(str(exc)),
+                    destinatario=_enmascarar_direcciones(destinatario),
+                )
+                return resultado
+        logger.info(f"{log_event}_enviado", destinatario=_enmascarar_direcciones(destinatario))
+        return resultado
+
+    def enviar_aviso_corte(
+        self, alerta: AlertaDispositivo, dispositivo: Dispositivo, destinatarios: list[str]
+    ) -> ResultadoEnvioCorreo:
+        if self.app_env == "test":
+            logger.info("email_aviso_corte_simulado_test", dispositivo=dispositivo.id, aviso=alerta.aviso_correo)
+            return ResultadoEnvioCorreo.ENVIADO
+        if alerta.aviso_correo is EstadoAvisoCorte.CORTE_PENDIENTE:
+            msg = _construir_mensaje_alerta_critica(alerta, dispositivo, destinatarios, self.from_email)
+            return self._entregar(msg, "email_alerta_critica", ", ".join(destinatarios))
+        msg = _construir_mensaje_recuperacion(alerta, dispositivo, destinatarios, self.from_email)
+        return self._entregar(msg, "email_alerta_recuperacion", ", ".join(destinatarios))
 
     def notificar_alerta_critica(
         self,
@@ -231,18 +253,32 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
             )
             return True
 
-        msg = EmailMessage()
-        msg["Subject"] = f"[RESUELTA] Medidor volvió a transmitir — {dispositivo.nombre}"
-        msg["From"] = formataddr(("Datamaq Telemetry Alerting", self.from_email))
-        msg["To"] = ", ".join(destinatarios)
-        msg["Date"] = formatdate(localtime=True)
-        msg["Message-ID"] = make_msgid(domain="datamaq.com.ar")
-        msg.set_content(
-            f"Dispositivo: {dispositivo.nombre}\n"
-            f"Estado: comunicación restablecida\n"
-            f"Detalle: {alerta.observaciones or alerta.mensaje}\n"
-        )
+        msg = _construir_mensaje_recuperacion(alerta, dispositivo, destinatarios, self.from_email)
         return self._enviar_smtp(msg, "email_alerta_recuperacion", ", ".join(destinatarios))
+
+
+def _construir_mensaje_recuperacion(
+    alerta: AlertaDispositivo,
+    dispositivo: Dispositivo,
+    destinatarios: list[str],
+    from_email: str,
+) -> EmailMessage:
+    """Aviso de vuelta. Si el de corte nunca salió, este cuenta las dos cosas (#322)."""
+    con_corte = alerta.aviso_correo is EstadoAvisoCorte.CORTE_Y_VUELTA_PENDIENTE
+    titulo = "Medidor estuvo sin comunicación y volvió a transmitir" if con_corte else "Medidor volvió a transmitir"
+    msg = EmailMessage()
+    msg["Subject"] = f"[RESUELTA] {titulo} — {dispositivo.nombre}"
+    msg["From"] = formataddr(("Datamaq Telemetry Alerting", from_email))
+    msg["To"] = ", ".join(destinatarios)
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain="datamaq.com.ar")
+    msg.set_content(
+        f"Dispositivo: {dispositivo.nombre}\n"
+        f"Estado: comunicación restablecida\n"
+        + (f"Corte: {alerta.mensaje}\n" if con_corte else "")
+        + f"Detalle: {alerta.observaciones or alerta.mensaje}\n"
+    )
+    return msg
 
 
 def _construir_mensaje_alerta_critica(

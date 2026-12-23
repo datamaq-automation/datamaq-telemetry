@@ -14,6 +14,28 @@ from src.domain.telemetria.exceptions import (
 )
 
 
+class EstadoAvisoCorte(str, Enum):
+    """Qué correo de «medidor sin comunicación» falta mandar por una alerta (#322). Sin valor: no hay nada que mandar."""
+
+    CORTE_PENDIENTE = "corte_pendiente"
+    CORTE_ENVIADO = "corte_enviado"
+    VUELTA_PENDIENTE = "vuelta_pendiente"
+    CORTE_Y_VUELTA_PENDIENTE = "corte_y_vuelta_pendiente"
+    COMPLETO = "completo"
+
+    @property
+    def tras_enviar(self) -> "EstadoAvisoCorte":
+        return EstadoAvisoCorte.CORTE_ENVIADO if self is EstadoAvisoCorte.CORTE_PENDIENTE else EstadoAvisoCorte.COMPLETO
+
+
+class ResultadoEnvioCorreo(str, Enum):
+    """`SIN_SERVIDOR` afecta a todos los correos; `FALLIDO`, solo al que se intentó mandar."""
+
+    ENVIADO = "enviado"
+    FALLIDO = "fallido"
+    SIN_SERVIDOR = "sin_servidor"
+
+
 class EstadoDispositivo(str, Enum):
     ONLINE = "ONLINE"
     OFFLINE = "OFFLINE"

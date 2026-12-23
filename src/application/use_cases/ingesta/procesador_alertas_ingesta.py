@@ -116,7 +116,6 @@ def _auto_resolver_alertas_fn(
     repo_telemetria: RepositorioTelemetriaPort,
     publicador: PublicadorEventosPort | None,
     logger: LoggerPort | None,
-    dispositivo: Dispositivo | None = None,
 ) -> None:
     alertas_abiertas = repo_telemetria.listar_alertas(
         dispositivo_id=dispositivo_id,
@@ -127,7 +126,7 @@ def _auto_resolver_alertas_fn(
             if a.tipo_alerta == "PÉRDIDA_COMUNICACIÓN":
                 from src.application.use_cases.monitorear_salud_dispositivos import MonitorearSaludDispositivosUseCase
 
-                MonitorearSaludDispositivosUseCase.marcar_y_notificar_recuperacion(a, recorded_at, dispositivo)
+                MonitorearSaludDispositivosUseCase.marcar_recuperacion(a, recorded_at)
             else:
                 a.marcar_resuelta(
                     recorded_at,
@@ -500,7 +499,6 @@ class ProcesadorAlertasIngesta:
             repo_telemetria,
             publicador,
             logger,
-            dispositivo=dispositivo,
         )
 
     @classmethod

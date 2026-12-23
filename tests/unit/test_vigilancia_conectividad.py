@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from src.infrastructure.fastapi import vigilancia_conectividad
 from src.infrastructure.settings.config import Settings
+from src.infrastructure.sqlalchemy.repositories.avisos_corte_repository import MySQLAvisosCorteRepository
 
 
 def test_la_vigilancia_usa_el_umbral_y_la_alerta_de_la_configuracion():
@@ -19,6 +20,7 @@ def test_la_vigilancia_usa_el_umbral_y_la_alerta_de_la_configuracion():
     kwargs = monitor_cls.call_args.kwargs
     assert kwargs["regla"].timeout_segundos == 1200
     assert kwargs["generar_alerta"] is False
+    assert isinstance(kwargs["repo_avisos"], MySQLAvisosCorteRepository)
 
 
 def test_por_defecto_la_alerta_de_offline_esta_apagada():

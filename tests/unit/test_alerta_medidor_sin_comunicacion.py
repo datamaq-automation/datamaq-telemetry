@@ -16,7 +16,7 @@ from src.domain.telemetria.value_objects import (
 )
 from src.infrastructure.fastapi import vigilancia_conectividad
 from src.infrastructure.settings.config import Settings
-from tests.fakes.telemetria import FakeDispositivosRepo, FakeTelemetriaRepo
+from tests.fakes.telemetria import FakeAvisosCorteRepo, FakeDispositivosRepo, FakeTelemetriaRepo
 
 
 class _FakeNotificador(NotificadorAlertasPort):
@@ -58,6 +58,7 @@ def test_punto_1_texto_alerta_buenos_aires_sin_uid_ni_emoji():
     monitor = MonitorearSaludDispositivosUseCase(
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
+        repo_avisos=FakeAvisosCorteRepo(repo_tel),
         regla=ReglaAlertaConectividad(timeout_segundos=900),
         generar_alerta=True,
     )
@@ -115,6 +116,7 @@ def test_punto_3_un_aviso_al_abrir_otro_al_volver_y_resolucion_automatica():
     monitor = MonitorearSaludDispositivosUseCase(
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
+        repo_avisos=FakeAvisosCorteRepo(repo_tel),
         regla=ReglaAlertaConectividad(timeout_segundos=900),
         generar_alerta=True,
     )
@@ -141,6 +143,10 @@ def test_punto_3_un_aviso_al_abrir_otro_al_volver_y_resolucion_automatica():
     assert len(alertas_resueltas) >= 1
     assert alertas_resueltas[0].resuelta_en == t_vuelta
     assert "10:15 del 21/12" in (alertas_resueltas[0].observaciones or "")
+    # La ingesta no manda correos: sale en la vuelta siguiente del monitor, una sola vez.
+    assert notif.recuperaciones == []
+    monitor.ejecutar(ahora=t_vuelta + timedelta(minutes=1))
+    monitor.ejecutar(ahora=t_vuelta + timedelta(minutes=2))
     assert len(notif.recuperaciones) == 1
     _resetear_monitor()
 
@@ -176,6 +182,7 @@ def test_punto_4_no_alerta_desactivados_ni_equipos_que_nunca_transmitieron():
     monitor = MonitorearSaludDispositivosUseCase(
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
+        repo_avisos=FakeAvisosCorteRepo(repo_tel),
         regla=ReglaAlertaConectividad(timeout_segundos=900),
         generar_alerta=True,
     )
@@ -207,6 +214,7 @@ def test_punto_5_primera_activacion_offline_genera_una_sola_alerta_y_un_aviso():
     monitor = MonitorearSaludDispositivosUseCase(
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
+        repo_avisos=FakeAvisosCorteRepo(repo_tel),
         regla=ReglaAlertaConectividad(timeout_segundos=900),
         generar_alerta=True,
     )
