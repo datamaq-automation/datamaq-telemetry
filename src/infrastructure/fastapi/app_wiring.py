@@ -31,7 +31,6 @@ from src.infrastructure.fastapi.routes.oauth_router import router as oauth_route
 from src.infrastructure.fastapi.routes.organizaciones_router import router as organizaciones_router
 from src.infrastructure.fastapi.routes.planes_router import router as planes_router
 from src.infrastructure.fastapi.routes.planta_estructura_router import router as planta_estructura_router
-from src.infrastructure.fastapi.routes.presupuestos_router import router as presupuestos_router
 from src.infrastructure.fastapi.routes.produccion_router import router as produccion_router
 from src.infrastructure.fastapi.routes.sgc_registros_router import router as sgc_registros_router
 from src.infrastructure.fastapi.routes.sgc_router import router as sgc_router
@@ -117,7 +116,6 @@ def registrar_routers(app: FastAPI) -> None:
         asistente_router,
         tokens_mcp_router,
         facturas_router,
-        presupuestos_router,
     )
     for router in routers:
         app.include_router(router)
