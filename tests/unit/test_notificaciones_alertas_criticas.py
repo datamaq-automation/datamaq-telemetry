@@ -205,6 +205,7 @@ def test_construir_mensaje_alerta_critica_formato():
         dispositivo=disp,
         destinatarios=["operaciones@datamaq.com.ar"],
         from_email="no-reply@datamaq.com.ar",
+        app_url="https://app-dev.example",
     )
 
     assert "CRÍTICA" in msg["Subject"]
@@ -217,6 +218,7 @@ def test_construir_mensaje_alerta_critica_formato():
     payload_text = msg.get_body(preferencelist=("plain",)).get_content()
     assert "Inversión severa de polaridad" in payload_text
     assert "Compresor Central" in payload_text
+    assert "https://app-dev.example" in payload_text
 
     payload_html = msg.get_body(preferencelist=("html",)).get_content()
     assert "Alerta Eléctrica Crítica" in payload_html

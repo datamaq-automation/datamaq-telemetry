@@ -50,6 +50,7 @@ def test_balance_energia_con_sobreconteo_detecta_error_metrologico():
     )
 
     assert bal.estado == EstadoBalanceEnergia.SOBRECONTEO
+    assert "Revisar TI" not in bal.detalle and bal.detalle.endswith("Si se repite, avisanos.")
     assert bal.es_auditable_iso50001 is False
     assert bal.residual_kwh == pytest.approx(-100.0)
 

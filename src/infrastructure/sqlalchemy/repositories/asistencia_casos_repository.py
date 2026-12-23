@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from src.domain.asistencia.entities import CasoAsistencia, Diagnostico, Hallazgo, PedidoCaso
 from src.domain.asistencia.exceptions import CasoDuplicadoError
 from src.domain.asistencia.ports import RepositorioCasosPort
-from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, NivelHallazgo, ResultadoAviso
+from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, NivelHallazgo, OrigenCaso, ResultadoAviso
+from src.domain.telemetria.textos_alerta import para_el_cliente
 from src.infrastructure.sqlalchemy.models_asistencia import CasoAsistenciaModel
 
 
@@ -38,7 +39,7 @@ def _diagnostico_desde_json(datos: dict[str, Any]) -> Diagnostico:
         Hallazgo(
             codigo=h["codigo"],
             nivel=NivelHallazgo(h["nivel"]),
-            texto=h["texto"],
+            texto=para_el_cliente(h["texto"]),
             dispositivo_id=h["dispositivo_id"],
             dispositivo_nombre=h["dispositivo_nombre"],
             medido_en=datetime.fromisoformat(h["medido_en"]) if h["medido_en"] else None,
@@ -65,6 +66,7 @@ def _a_entidad(fila: CasoAsistenciaModel) -> CasoAsistencia:
         creado_en=fila.creado_en,
         actualizado_en=fila.actualizado_en,
         aviso=ResultadoAviso(fila.aviso),
+        origen=OrigenCaso(fila.origen) if fila.origen else OrigenCaso.FORMULARIO,
     )
 
 
@@ -89,6 +91,7 @@ class MySQLCasosAsistenciaRepository(RepositorioCasosPort):
                 usuario_id=pedido.usuario_id,
                 clave_envio=pedido.clave_envio,
                 aviso=caso.aviso.value,
+                origen=caso.origen.value,
                 creado_en=caso.creado_en,
                 actualizado_en=caso.actualizado_en,
             )
@@ -130,6 +133,7 @@ class MySQLCasosAsistenciaRepository(RepositorioCasosPort):
     def cambiar_estado(self, caso_id: str, estado: EstadoCaso, momento: datetime) -> None:
         fila = self.db.get_one(CasoAsistenciaModel, caso_id)
         fila.estado, fila.actualizado_en = estado.value, momento
+        fila.resuelto_en = momento if estado is EstadoCaso.RESUELTO else None
         self.db.flush()
 
     def registrar_aviso(self, caso_id: str, resultado: ResultadoAviso) -> None:

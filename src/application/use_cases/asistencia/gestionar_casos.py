@@ -2,7 +2,7 @@
 
 import math
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
@@ -19,7 +19,7 @@ from src.domain.asistencia.exceptions import (
     LimiteDeCasosError,
 )
 from src.domain.asistencia.ports import AvisoCasoPort, RepositorioCasosPort
-from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, ResultadoAviso
+from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, OrigenCaso, ResultadoAviso
 from src.domain.telemetria.ports import RepositorioDispositivosPort
 
 logger = structlog.get_logger("asistencia")
@@ -35,12 +35,12 @@ class ActorAsistencia:
     ip: str | None = None
 
 
-def _ahora() -> datetime:
+def ahora_utc() -> datetime:
     # Sin fracción: MySQL redondea al segundo y la hora guardada podría quedar en el futuro.
     return datetime.now(timezone.utc).replace(microsecond=0)
 
 
-def _auditar(
+def auditar_caso(
     auditoria: RegistrarEventoAuditoriaUseCase, accion: str, caso: CasoAsistencia, actor: ActorAsistencia, **mas: str
 ) -> None:
     """Confirma la transacción. Nunca incluye la descripción: puede tener datos personales."""
@@ -74,12 +74,21 @@ class CrearCasoUseCase:
         self._repo_dispositivos = repo_dispositivos
         self._auditoria = auditoria
 
-    def ejecutar(self, pedido: PedidoCaso, actor: ActorAsistencia) -> tuple[CasoAsistencia, bool]:
-        """Devuelve el caso y si es nuevo. El diagnóstico lo calcula el servidor, nunca lo manda el cliente."""
+    def ejecutar(
+        self,
+        pedido: PedidoCaso,
+        actor: ActorAsistencia,
+        origen: OrigenCaso = OrigenCaso.FORMULARIO,
+        al_crear: Callable[[CasoAsistencia], None] | None = None,
+    ) -> tuple[CasoAsistencia, bool]:
+        """Devuelve el caso y si es nuevo. El diagnóstico lo calcula el servidor, nunca lo manda el cliente.
+
+        `al_crear` corre antes de confirmar, en la misma transacción.
+        """
         existente = self._repetido(pedido)
         if existente is not None:
             return existente, False
-        ahora = _ahora()
+        ahora = ahora_utc()
         self._exigir_cupo(pedido.usuario_id, ahora)
         diagnostico = self._diagnosticar.ejecutar(pedido.planta_id, pedido.motivo, pedido.dispositivo_id)
         equipo = self._repo_dispositivos.obtener_por_id(pedido.dispositivo_id) if pedido.dispositivo_id else None
@@ -91,6 +100,7 @@ class CrearCasoUseCase:
             estado=EstadoCaso.ABIERTO,
             creado_en=ahora,
             actualizado_en=ahora,
+            origen=origen,
         )
         try:
             self._repo.agregar(caso)
@@ -100,7 +110,9 @@ class CrearCasoUseCase:
             if existente is None:
                 raise
             return existente, False
-        _auditar(self._auditoria, "ASISTENCIA_CASO_CREADO", caso, actor)
+        if al_crear is not None:
+            al_crear(caso)
+        auditar_caso(self._auditoria, "ASISTENCIA_CASO_CREADO", caso, actor)
         return caso, True
 
     def _repetido(self, pedido: PedidoCaso) -> CasoAsistencia | None:
@@ -144,9 +156,11 @@ class CambiarEstadoCasoUseCase:
             raise CasoNoEncontradoError(caso_id)
         if caso.estado is estado:
             return caso
-        ahora = _ahora()
+        ahora = ahora_utc()
         self._repo.cambiar_estado(caso_id, estado, ahora)
-        _auditar(self._auditoria, "ASISTENCIA_CASO_ESTADO", caso, actor, antes=caso.estado.value, despues=estado.value)
+        auditar_caso(
+            self._auditoria, "ASISTENCIA_CASO_ESTADO", caso, actor, antes=caso.estado.value, despues=estado.value
+        )
         return replace(caso, estado=estado, actualizado_en=ahora)
 
 

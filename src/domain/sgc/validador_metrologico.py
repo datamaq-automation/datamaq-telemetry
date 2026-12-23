@@ -12,6 +12,7 @@ from src.domain.telemetria.servicios.analizador_fasorial import (
     EvaluacionRotacionFase,
 )
 from src.domain.telemetria.servicios.evaluador_anomalias_fases import EvaluadorAnomaliasFasesService
+from src.domain.telemetria.textos_alerta import sin_aviso
 
 UMBRAL_CORRIENTE_MARCHA_A = 1.0
 UMBRAL_FP_ANORMAL = 0.50
@@ -179,13 +180,13 @@ class ValidadorMetrologicoService:
             tipo_instalacion=tipo_inst,
             fases_con_ti=fases_con_ti,
         ):
-            mensajes.append(alerta.mensaje)
+            mensajes.append(sin_aviso(alerta.mensaje))
         alerta_sec = EvaluadorAnomaliasFasesService.evaluar_alerta_secuencia_fases(
             lectura.dispositivo_id,
             lectura,
         )
         if alerta_sec is not None:
-            mensajes.append(alerta_sec.mensaje)
+            mensajes.append(sin_aviso(alerta_sec.mensaje))
         return tuple(mensajes)
 
 

@@ -320,6 +320,7 @@ class TestConstruirMensajeAlertaCritica:
             dispositivo=disp,
             destinatarios=["ops@datamaq.com.ar"],
             from_email="alertas@datamaq.com.ar",
+            app_url="https://app-dev.example",
         )
 
         # Headers
@@ -369,6 +370,7 @@ class TestConstruirMensajeAlertaCritica:
             dispositivo=disp,
             destinatarios=["ops@datamaq.com.ar"],
             from_email="no-reply@datamaq.com.ar",
+            app_url="https://app-dev.example",
         )
 
         plain = msg.get_body(preferencelist=("plain",)).get_content()
@@ -395,6 +397,7 @@ class TestConstruirMensajeAlertaCritica:
             dispositivo=disp,
             destinatarios=["ops@datamaq.com.ar"],
             from_email="no-reply@datamaq.com.ar",
+            app_url="https://app-dev.example",
         )
 
         plain = msg.get_body(preferencelist=("plain",)).get_content()

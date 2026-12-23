@@ -38,6 +38,7 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         use_tls: bool = True,
         from_email: str = "no-reply@datamaq.com.ar",
         app_env: str = "production",
+        app_url: str = "https://app.datamaq.com.ar",
     ):
         self.host = host
         self.port = port
@@ -46,6 +47,7 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
         self.use_tls = use_tls
         self.from_email = from_email
         self.app_env = app_env
+        self.app_url = app_url
 
     def enviar_email_recuperacion(self, destinatario: str, enlace_restablecimiento: str) -> bool:
         if self.app_env == "test":
@@ -232,7 +234,7 @@ class SmtpEmailService(ServicioEmailPort, NotificadorAlertasPort):
             )
             return True
 
-        msg = _construir_mensaje_alerta_critica(alerta, dispositivo, destinatarios, self.from_email)
+        msg = _construir_mensaje_alerta_critica(alerta, dispositivo, destinatarios, self.from_email, self.app_url)
         return self._enviar_smtp(msg, "email_alerta_critica", ", ".join(destinatarios))
 
 
@@ -241,6 +243,7 @@ def _construir_mensaje_alerta_critica(
     dispositivo: Dispositivo,
     destinatarios: list[str],
     from_email: str,
+    app_url: str,
 ) -> EmailMessage:
     msg = EmailMessage()
     msg["Subject"] = f"🚨 [CRÍTICA] Alerta Eléctrica en {dispositivo.nombre} — {alerta.tipo_alerta}"
@@ -269,7 +272,7 @@ def _construir_mensaje_alerta_critica(
         f"Valor Umbral: {umbral}\n"
         f"Fecha y Hora: {fecha_utc}\n"
         f"Detalle: {alerta.mensaje}\n\n"
-        f"Acción recomendada: Ingrese a https://www.datamaq.com.ar para inspeccionar el estado del tablero.\n"
+        f"Acción recomendada: Ingrese a {app_url} para ver el detalle.\n"
     )
     msg.set_content(texto_plano)
 

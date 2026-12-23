@@ -25,3 +25,21 @@ class LimiteDeCasosError(DominioAsistenciaError):
     def __init__(self, segundos_restantes: int) -> None:
         super().__init__("Límite de casos alcanzado")
         self.segundos_restantes = segundos_restantes
+
+
+class CanalApagadoError(DominioAsistenciaError):
+    """No hay dónde contestar los casos: el cliente no puede escribir."""
+
+
+class ConversacionNoEncontradaError(DominioAsistenciaError):
+    """No existe o no es del usuario: el mensaje no distingue los dos casos."""
+
+
+class ConversacionCerradaError(DominioAsistenciaError):
+    """Terminó sin caso. Para escribir hay que empezar otra."""
+
+
+class LimiteDeMensajesError(DominioAsistenciaError):
+    def __init__(self, segundos_restantes: int) -> None:
+        super().__init__("Límite de mensajes alcanzado")
+        self.segundos_restantes = segundos_restantes

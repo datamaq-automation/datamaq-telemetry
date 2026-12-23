@@ -3,7 +3,15 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, NivelHallazgo, ResultadoAviso
+from src.domain.asistencia.value_objects import (
+    AutorMensaje,
+    EntregaMensaje,
+    EstadoCaso,
+    MotivoAsistencia,
+    NivelHallazgo,
+    OrigenCaso,
+    ResultadoAviso,
+)
 from src.domain.telemetria.entities import AlertaDispositivo, Dispositivo, LecturaInstantanea
 
 
@@ -57,3 +65,32 @@ class CasoAsistencia:
     creado_en: datetime
     actualizado_en: datetime
     aviso: ResultadoAviso = ResultadoAviso.PENDIENTE
+    origen: OrigenCaso = OrigenCaso.FORMULARIO
+
+
+@dataclass(frozen=True)
+class PedidoMensaje:
+    """Lo que escribe el cliente en una conversación. `clave_envio` evita duplicarlo al reintentar."""
+
+    conversacion_id: str
+    usuario_id: str
+    texto: str
+    clave_envio: str
+
+
+@dataclass(frozen=True)
+class OpcionMensaje:
+    titulo: str
+    valor: str
+
+
+@dataclass(frozen=True)
+class MensajeAsistencia:
+    id: int
+    conversacion_id: str
+    autor: AutorMensaje
+    texto: str
+    entrega: EntregaMensaje
+    creado_en: datetime
+    usuario_id: str | None = None  # None en las respuestas de DataMaq
+    opciones: tuple[OpcionMensaje, ...] = ()

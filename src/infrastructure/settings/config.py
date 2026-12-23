@@ -10,6 +10,7 @@ from pydantic import ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.domain.oauth.services import URIS_REDIRECT_CLAUDE_POR_DEFECTO
+from src.infrastructure.settings.asistencia import AjustesAsistencia
 from src.infrastructure.settings.automate import AjustesAutomate
 
 
@@ -30,7 +31,7 @@ def _describir_error(error: Any) -> str:
     return f"{campo}: {error['msg']}"
 
 
-class Settings(AjustesAutomate, BaseSettings):
+class Settings(AjustesAsistencia, AjustesAutomate, BaseSettings):
     # Database
     DB_HOST: str = "127.0.0.1"
     DB_PORT: int = 3306
@@ -163,8 +164,6 @@ class Settings(AjustesAutomate, BaseSettings):
     """
     ALERTAS_OFFLINE_DESTINATARIOS: str = ""
     """Destinatarios internos (separados por coma) para avisos de corte/recuperación de comunicación (#19)."""
-    ASISTENCIA_EMAIL_DESTINATARIOS: str = ""
-    """Destinatarios internos (separados por coma) del aviso de casos de asistencia (#321). Vacío: no se avisa."""
     ALERTAS_EMAIL_COOLDOWN_MINUTOS: int = 30
 
     # Logging

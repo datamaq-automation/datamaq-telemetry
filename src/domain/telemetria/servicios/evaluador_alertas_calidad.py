@@ -9,6 +9,7 @@ from src.domain.telemetria.servicios.analizador_calidad_metrologica import (
 from src.domain.telemetria.servicios.evaluador_anomalias_fases import (
     EvaluadorAnomaliasFasesService,
 )
+from src.domain.telemetria.textos_alerta import AVISO_TABLERO
 from src.domain.telemetria.value_objects import SeveridadAlerta
 
 # Los umbrales de THD_V (5 % y 8 %) son internos. La norma se cita solo como referencia, sin afirmar cumplimiento.
@@ -229,7 +230,7 @@ class EvaluadorAlertasCalidadService(EvaluadorAnomaliasFasesService):
                         mensaje=(
                             f"Posible inversión de polaridad en Transformador de Corriente (TI) de Fase {nombre_fase}: "
                             f"P={p_val}W, I={i_val}A. "
-                            f"Verificar el sentido de la flecha física o invertir la polaridad por software en 192.168.4.1."
+                            f"{AVISO_TABLERO}"
                         ),
                         disparada_en=t_disparo,
                         fase=nombre_fase,
@@ -351,7 +352,7 @@ class EvaluadorAlertasCalidadService(EvaluadorAnomaliasFasesService):
                             valor_umbral=umbral_thd_v_warning,
                             unidad="%",
                             categoria="DISTORSION_ARMONICA",
-                            observaciones="Supera el umbral interno. Verificar presencia de cargas no lineales o variadores de velocidad.",
+                            observaciones="Supera el umbral interno. Suele deberse a cargas no lineales, como los variadores de velocidad.",
                         )
                     )
 

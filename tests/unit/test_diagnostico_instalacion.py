@@ -94,7 +94,7 @@ def test_diagnostico_instalacion_ti_duplicado_y_desconectado():
     assert diag.potencia_estimada_simetrica_w == pytest.approx(177000.0, rel=1e-2)
     assert diag.factor_potencia_estimado_simetrico == 0.94
     assert diag.accion_correctiva_sugerida is not None
-    assert "Reubicar sensor toroidal del canal R" in diag.accion_correctiva_sugerida
+    assert "El canal R parece medir la Fase S." in diag.accion_correctiva_sugerida
     assert "Fase T" in diag.accion_correctiva_sugerida
 
 

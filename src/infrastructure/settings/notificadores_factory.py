@@ -31,6 +31,7 @@ class ProduccionNotificadoresFactory(NotificadoresFactoryPort):
             use_tls=self._settings.SMTP_TLS,
             from_email=self._settings.SMTP_FROM,
             app_env=self._settings.APP_ENV,
+            app_url=self._settings.FRONTEND_URL,
         )
 
     def publicador_eventos(self) -> PublicadorEventosPort:

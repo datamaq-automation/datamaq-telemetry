@@ -149,10 +149,10 @@ def test_sgc_item4_nc_auditoria_traza_superadmin_y_orden_cambio(entorno_item4: t
     h_op = {"Authorization": f"Bearer {_token('usr-op', 'operador_item4', 'operador', ORG_ID)}"}
     h_sa = {"Authorization": f"Bearer {_token('usr-sa', 'sa_item4', 'superadmin', None)}"}
 
-    # Crear puesta como operador y avanzar hasta VALIDACION_METROLOGICA
+    # Crear puesta como superadmin y avanzar hasta VALIDACION_METROLOGICA
     res_create = client.post(
         f"/api/v1/sgc/plantas/{PLANTA_ID}/puestas",
-        headers=h_op,
+        headers=h_sa,
         json={
             "orden_trabajo_id": "OT-ITEM4-1",
             "dispositivo_id": DISP_ID,
@@ -167,7 +167,7 @@ def test_sgc_item4_nc_auditoria_traza_superadmin_y_orden_cambio(entorno_item4: t
         assert (
             client.patch(
                 f"/api/v1/sgc/puestas/{puesta_id}/estado",
-                headers=h_op,
+                headers=h_sa,
                 json={"estado_destino": destino},
             ).status_code
             == 200
@@ -176,7 +176,7 @@ def test_sgc_item4_nc_auditoria_traza_superadmin_y_orden_cambio(entorno_item4: t
     # 3b: Registrar calibración TI y verificar traza en auditoria_cambios_ti
     res_cal1 = client.post(
         f"/api/v1/sgc/puestas/{puesta_id}/calibracion-ti",
-        headers=h_op,
+        headers=h_sa,
         json={"ct_ratio": 100.0, "operador_responsable": "operador_item4"},
     )
     assert res_cal1.status_code == 200, res_cal1.text
@@ -187,7 +187,7 @@ def test_sgc_item4_nc_auditoria_traza_superadmin_y_orden_cambio(entorno_item4: t
     # Generar NC metrológica abierta (potencia negativa en fase R)
     res_val_nc = client.post(
         f"/api/v1/sgc/puestas/{puesta_id}/validar-metrologia",
-        headers=h_op,
+        headers=h_sa,
         json={"fase_r": {"tension_v": 220.0, "corriente_a": 10.0, "potencia_activa_w": -2000.0}},
     )
     assert res_val_nc.status_code == 200, res_val_nc.text

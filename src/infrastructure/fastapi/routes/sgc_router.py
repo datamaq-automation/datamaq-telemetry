@@ -17,65 +17,38 @@ from src.application.dtos.sgc_dto import (
     ResolverNoConformidadSgcRequestDTO,
     ValidarLecturaSgcRequestDTO,
 )
-from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
 from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
 from src.application.use_cases.gestionar_puesta_en_servicio import GestionarPuestaEnServicioUseCase
-from src.domain.auth.rbac import POLITICA_ESCRITURA, POLITICA_SUPERADMIN, evaluar_acceso
 from src.domain.sgc.exceptions import DominioSgcException, HomologacionBloqueadaError, PuestaEnServicioInvalidaError
 from src.domain.telemetria.ports import RepositorioDispositivosPort
 from src.infrastructure.fastapi.auditoria_superadmin import auditar_lectura_superadmin
-from src.infrastructure.fastapi.auth_dependencies import get_acceso_plantas_use_case
 from src.infrastructure.fastapi.dependencies import (
     get_dispositivos_repository,
     get_registrar_auditoria_use_case,
-    get_usuario_actual,
     repo_organizaciones_resuelto,
+    requiere_rol_superadmin,
 )
 from src.infrastructure.fastapi.dependencies_sgc import get_sgc_use_case
 from src.infrastructure.fastapi.planta_ownership import resolver_planta_permitida
 from src.infrastructure.pdf.generador_acta_sgc import generar_pdf_acta_homologacion
-from src.infrastructure.settings.config import get_settings
 
-
-def _exigir_permiso_sgc(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if get_settings().AUTH_REQUIRED and not evaluar_acceso(claims, POLITICA_ESCRITURA):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="permiso_insuficiente")
-    return claims
-
-
-def _exigir_superadmin_sgc(claims: Annotated[dict[str, Any], Depends(get_usuario_actual)]) -> dict[str, Any]:
-    if get_settings().AUTH_REQUIRED and not evaluar_acceso(claims, POLITICA_SUPERADMIN):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="permiso_insuficiente")
-    return claims
+# La puesta en servicio y la calibración de los TI las libera DataMaq, no el cliente. Las no conformidades indican cómo
+# corregir un TI dentro del tablero (#327).
+Superadmin = Annotated[dict[str, Any], Depends(requiere_rol_superadmin)]
 
 
 def _exigir_acceso_puesta(
     puesta_id: str,
     request: Request,
-    claims: Annotated[dict[str, Any], Depends(get_usuario_actual)],
-    acceso_plantas: Annotated[GestionarAccesoPlantasUseCase, Depends(get_acceso_plantas_use_case)],
+    claims: Superadmin,
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
 ) -> None:
-    """Misma regla de planta que listar y crear. Ajena e inexistente responden igual."""
-    no_encontrada = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="puesta_no_encontrada")
     puesta = use_case.obtener(puesta_id)
     if puesta is None:
-        raise no_encontrada
-    if evaluar_acceso(claims, POLITICA_SUPERADMIN):
-        planta = repo_organizaciones_resuelto().obtener_planta_por_id(puesta.planta_id)
-        if planta and planta.organizacion_id:
-            auditar_lectura_superadmin(
-                claims,
-                planta.organizacion_id,
-                "puesta_en_servicio",
-                puesta_id,
-                request=request,
-            )
-        return
-    try:
-        resolver_planta_permitida(claims, acceso_plantas, puesta.planta_id, request=request)
-    except HTTPException as exc:
-        raise no_encontrada from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="puesta_no_encontrada")
+    planta = repo_organizaciones_resuelto().obtener_planta_por_id(puesta.planta_id)
+    if planta and planta.organizacion_id:
+        auditar_lectura_superadmin(claims, planta.organizacion_id, "puesta_en_servicio", puesta_id, request=request)
 
 
 _ACCESO_PUESTA = [Depends(_exigir_acceso_puesta)]
@@ -106,7 +79,7 @@ def _traducir_error_sgc(exc: DominioSgcException) -> HTTPException:
 router = APIRouter(
     prefix="/api/v1/sgc",
     tags=["SGC - ISO 9001:2015"],
-    dependencies=[Depends(get_usuario_actual)],
+    dependencies=[Depends(requiere_rol_superadmin)],
 )
 
 
@@ -122,15 +95,13 @@ def listar_puestas_en_servicio(
     "/plantas/{planta_id}/puestas",
     response_model=PuestaEnServicioResponseDTO,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(_exigir_permiso_sgc), Depends(_exigir_dispositivo_de_planta)],
+    dependencies=[Depends(_exigir_dispositivo_de_planta)],
 )
 def crear_puesta_en_servicio(
     planta_id_resuelto: Annotated[str, Depends(resolver_planta_permitida)],
     body: CrearPuestaEnServicioRequestDTO,
-    claims: Annotated[dict[str, Any], Depends(_exigir_permiso_sgc)],
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
 ) -> PuestaEnServicioResponseDTO:
-    _ = claims
     try:
         return use_case.crear(planta_id_resuelto, body)
     except DominioSgcException as exc:
@@ -152,11 +123,9 @@ def obtener_puesta_en_servicio(
 def avanzar_estado_puesta(
     puesta_id: str,
     body: AvanzarEstadoSgcRequestDTO,
-    claims: Annotated[dict[str, Any], Depends(_exigir_permiso_sgc)],
+    claims: Superadmin,
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
 ) -> PuestaEnServicioResponseDTO:
-    if body.estado_destino == "HOMOLOGADA":
-        _exigir_superadmin_sgc(claims)
     try:
         return use_case.avanzar_estado(puesta_id, body, actor=_actor_desde_claims(claims))
     except DominioSgcException as exc:
@@ -169,7 +138,7 @@ def avanzar_estado_puesta(
 def registrar_calibracion_ti_puesta(
     puesta_id: str,
     body: RegistrarCalibracionTIRequestDTO,
-    claims: Annotated[dict[str, Any], Depends(_exigir_permiso_sgc)],
+    claims: Superadmin,
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
 ) -> PuestaEnServicioResponseDTO:
     try:
@@ -182,10 +151,8 @@ def registrar_calibracion_ti_puesta(
 def validar_metrologia_puesta(
     puesta_id: str,
     body: ValidarLecturaSgcRequestDTO,
-    claims: Annotated[dict[str, Any], Depends(_exigir_permiso_sgc)],
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
 ) -> dict[str, Any]:
-    _ = claims
     try:
         puesta_dto, reporte = use_case.validar_metrologia(puesta_id, body)
     except DominioSgcException as exc:
@@ -207,7 +174,7 @@ def validar_metrologia_puesta(
 def resolver_no_conformidad_puesta(
     puesta_id: str,
     body: ResolverNoConformidadSgcRequestDTO,
-    claims: Annotated[dict[str, Any], Depends(_exigir_superadmin_sgc)],
+    claims: Superadmin,
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
     auditoria: Annotated[RegistrarEventoAuditoriaUseCase, Depends(get_registrar_auditoria_use_case)],
 ) -> PuestaEnServicioResponseDTO:
@@ -238,7 +205,7 @@ def resolver_no_conformidad_puesta(
 def crear_orden_cambio_sgc(
     planta_id_resuelto: Annotated[str, Depends(resolver_planta_permitida)],
     body: CrearOrdenCambioSgcRequestDTO,
-    claims: Annotated[dict[str, Any], Depends(_exigir_superadmin_sgc)],
+    claims: Superadmin,
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
 ) -> OrdenCambioSgcResponseDTO:
     try:
@@ -250,11 +217,9 @@ def crear_orden_cambio_sgc(
 @router.get("/puestas/{puesta_id}/acta", dependencies=_ACCESO_PUESTA)
 def descargar_acta_homologacion(
     puesta_id: str,
-    claims: Annotated[dict[str, Any], Depends(_exigir_superadmin_sgc)],
     use_case: Annotated[GestionarPuestaEnServicioUseCase, Depends(get_sgc_use_case)],
     formato: Annotated[Literal["json", "pdf"], Query()] = "json",
 ) -> Response:
-    _ = claims
     try:
         acta = use_case.emitir_acta(puesta_id)
     except DominioSgcException as exc:

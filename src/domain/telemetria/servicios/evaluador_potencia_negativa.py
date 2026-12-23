@@ -9,6 +9,7 @@ from src.domain.telemetria.entities import (
     LecturaInstantanea,
     SeveridadAlerta,
 )
+from src.domain.telemetria.textos_alerta import AVISO_TABLERO
 
 
 class EvaluadorPotenciaNegativaService:
@@ -47,9 +48,7 @@ class EvaluadorPotenciaNegativaService:
             tipo_alerta="POTENCIA_NEGATIVA",
             severidad=SeveridadAlerta.CRITICAL,
             mensaje=(
-                f"Inyeccion de potencia detectada: P={p_val:.1f} W "
-                f"(< {umbral_p_minima_w:.0f} W). Verificar polaridad del TI "
-                f"o rotacion angular de correccion."
+                f"Inyección de potencia detectada: P={p_val:.1f} W (< {umbral_p_minima_w:.0f} W). {AVISO_TABLERO}"
             ),
             disparada_en=t_disparo,
             fase="TOTAL",
@@ -57,9 +56,5 @@ class EvaluadorPotenciaNegativaService:
             valor_umbral=umbral_p_minima_w,
             unidad="W",
             categoria="POLARIDAD_TI",
-            observaciones=(
-                "Si medidor no tiene generacion, verificar: "
-                "1) Polaridad de TI (P1→fuente), 2) Valor de correccion_angular_fases en YAML, "
-                "3) Cableado de tension vs. TI mismo."
-            ),
+            observaciones="Si la planta no genera energía, la potencia medida puede no ser correcta.",
         )

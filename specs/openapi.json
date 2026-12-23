@@ -13590,6 +13590,674 @@
         }
       }
     },
+    "/api/v1/asistencia/casos/{caso_id}/mensajes": {
+      "post": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Enviar Mensaje",
+        "description": "Escribe en el caso. Si estaba resuelto, lo reabre. El superadmin contesta desde Chatwoot, no por acá.",
+        "operationId": "enviar_mensaje_api_v1_asistencia_casos__caso_id__mensajes_post",
+        "parameters": [
+          {
+            "name": "caso_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Caso Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnviarMensajeRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoDTO"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "La `clave_envio` ya se había usado: el mensaje no se duplica",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoDTO"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimiteDeMensajesDTO"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/asistencia/casos/{caso_id}/leido": {
+      "post": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Marcar Leido",
+        "description": "Hasta qué mensaje leyó el usuario. Nunca retrocede. Para el superadmin no guarda nada.",
+        "operationId": "marcar_leido_api_v1_asistencia_casos__caso_id__leido_post",
+        "parameters": [
+          {
+            "name": "caso_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Caso Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcarLeidoRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/asistencia/sin-leer": {
+      "get": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Contar Sin Leer",
+        "operationId": "contar_sin_leer_api_v1_asistencia_sin_leer_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SinLeerDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/asistencia/inicio": {
+      "get": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Iniciar Panel",
+        "description": "Saludo y primeras opciones. No guarda nada: la conversación nace con el primer mensaje.",
+        "operationId": "iniciar_panel_api_v1_asistencia_inicio_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InicioAsistenciaDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/asistencia/conversaciones": {
+      "post": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Empezar Conversacion",
+        "description": "Primer mensaje. Si el usuario ya tenía una conversación sin terminar, sigue en esa.",
+        "operationId": "empezar_conversacion_api_v1_asistencia_conversaciones_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmpezarConversacionRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversacionDTO"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "La `clave_envio` ya se había usado, o la opción llegó tarde",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversacionDTO"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimiteDeMensajesDTO"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/asistencia/conversaciones/{conversacion_id}/mensajes": {
+      "post": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Seguir Conversacion",
+        "description": "El asistente contesta en la misma respuesta. Si ya atiende una persona, el mensaje queda para ella.",
+        "operationId": "seguir_conversacion_api_v1_asistencia_conversaciones__conversacion_id__mensajes_post",
+        "parameters": [
+          {
+            "name": "conversacion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversacion Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversarRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversacionDTO"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "La `clave_envio` ya se había usado, o la opción llegó tarde",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversacionDTO"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimiteDeMensajesDTO"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/asistencia/conversaciones/{conversacion_id}": {
+      "get": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Obtener Conversacion",
+        "description": "Solo para su autor. Con caso, además tiene que ver la planta.",
+        "operationId": "obtener_conversacion_api_v1_asistencia_conversaciones__conversacion_id__get",
+        "parameters": [
+          {
+            "name": "conversacion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversacion Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversacionDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/asistencia/conversaciones/{conversacion_id}/leido": {
+      "post": {
+        "tags": [
+          "Asistencia técnica"
+        ],
+        "summary": "Marcar Conversacion Leida",
+        "description": "Para una conversación que contestó una persona antes de haber caso.",
+        "operationId": "marcar_conversacion_leida_api_v1_asistencia_conversaciones__conversacion_id__leido_post",
+        "parameters": [
+          {
+            "name": "conversacion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversacion Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcarLeidoRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/tokens-mcp": {
       "get": {
         "tags": [
@@ -16591,6 +17259,11 @@
             "type": "boolean",
             "title": "Creado Por Mi"
           },
+          "respuestas_sin_leer": {
+            "type": "integer",
+            "title": "Respuestas Sin Leer",
+            "default": 0
+          },
           "descripcion": {
             "type": "string",
             "title": "Descripcion"
@@ -16609,6 +17282,25 @@
             ],
             "title": "Creado Por",
             "description": "Correo de quien lo abrió. Solo lo recibe `superadmin`"
+          },
+          "mensajes": {
+            "items": {
+              "$ref": "#/components/schemas/MensajeDTO"
+            },
+            "type": "array",
+            "title": "Mensajes",
+            "description": "Del más viejo al más nuevo"
+          },
+          "puede_escribir": {
+            "type": "boolean",
+            "title": "Puede Escribir",
+            "description": "Falso con el canal apagado y para `superadmin`",
+            "default": false
+          },
+          "origen": {
+            "$ref": "#/components/schemas/OrigenCaso",
+            "description": "Con `asistente`, la descripción ya está entre los mensajes",
+            "default": "formulario"
           }
         },
         "type": "object",
@@ -16684,6 +17376,11 @@
           "creado_por_mi": {
             "type": "boolean",
             "title": "Creado Por Mi"
+          },
+          "respuestas_sin_leer": {
+            "type": "integer",
+            "title": "Respuestas Sin Leer",
+            "default": 0
           }
         },
         "type": "object",
@@ -16945,6 +17642,36 @@
         ],
         "title": "ConsumoMqttResponseDTO"
       },
+      "ContextoPantallaDTO": {
+        "properties": {
+          "planta_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planta Id"
+          },
+          "dispositivo_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositivo Id"
+          }
+        },
+        "type": "object",
+        "title": "ContextoPantallaDTO"
+      },
       "ContratoIntervalosNilmDTO": {
         "properties": {
           "contrato": {
@@ -16992,6 +17719,91 @@
           "medidor"
         ],
         "title": "ContratoIntervalosNilmDTO"
+      },
+      "ConversacionDTO": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "atiende": {
+            "$ref": "#/components/schemas/QuienAtiende"
+          },
+          "mensajes": {
+            "items": {
+              "$ref": "#/components/schemas/MensajeDTO"
+            },
+            "type": "array",
+            "title": "Mensajes"
+          },
+          "puede_escribir": {
+            "type": "boolean",
+            "title": "Puede Escribir"
+          },
+          "caso_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caso Id",
+            "description": "Cuando existe, se sigue por las rutas del caso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "atiende",
+          "mensajes",
+          "puede_escribir",
+          "caso_id"
+        ],
+        "title": "ConversacionDTO"
+      },
+      "ConversarRequestDTO": {
+        "properties": {
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor",
+            "description": "El de la opción elegida"
+          },
+          "clave_envio": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Clave Envio",
+            "description": "La genera la app por mensaje: repetirla no lo duplica"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave_envio"
+        ],
+        "title": "ConversarRequestDTO"
       },
       "CoordenadasNodoUnifilarDTO": {
         "properties": {
@@ -18740,6 +19552,52 @@
         ],
         "title": "EditarRegistroSgcRequestDTO"
       },
+      "EmpezarConversacionRequestDTO": {
+        "properties": {
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor",
+            "description": "El de la opción elegida"
+          },
+          "clave_envio": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Clave Envio",
+            "description": "La genera la app por mensaje: repetirla no lo duplica"
+          },
+          "contexto": {
+            "$ref": "#/components/schemas/ContextoPantallaDTO",
+            "description": "La pantalla donde está el cliente. Lo que no puede ver se ignora"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave_envio"
+        ],
+        "title": "EmpezarConversacionRequestDTO"
+      },
       "EnergiaAgregadaDTO": {
         "properties": {
           "periodo": {
@@ -18770,6 +19628,37 @@
           "periodo"
         ],
         "title": "EnergiaAgregadaDTO"
+      },
+      "EntregaMensaje": {
+        "type": "string",
+        "enum": [
+          "pendiente",
+          "entregado"
+        ],
+        "title": "EntregaMensaje",
+        "description": "`pendiente`: está guardado, pero DataMaq todavía no lo recibió."
+      },
+      "EnviarMensajeRequestDTO": {
+        "properties": {
+          "texto": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Texto"
+          },
+          "clave_envio": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Clave Envio",
+            "description": "La genera la app por mensaje: repetirla no lo duplica"
+          }
+        },
+        "type": "object",
+        "required": [
+          "texto",
+          "clave_envio"
+        ],
+        "title": "EnviarMensajeRequestDTO"
       },
       "EstadisticaCiclosDTO": {
         "properties": {
@@ -20393,6 +21282,42 @@
         ],
         "title": "HitoPlanAccionResponseDTO"
       },
+      "InicioAsistenciaDTO": {
+        "properties": {
+          "disponible": {
+            "type": "boolean",
+            "title": "Disponible"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto",
+            "default": ""
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionDTO"
+            },
+            "type": "array",
+            "title": "Opciones"
+          },
+          "conversacion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversacionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La que el usuario dejó sin terminar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "disponible"
+        ],
+        "title": "InicioAsistenciaDTO"
+      },
       "InterruptorCabeceraDTO": {
         "properties": {
           "tag": {
@@ -21045,6 +21970,25 @@
         ],
         "title": "LecturaProcesoResponseDTO"
       },
+      "LimiteDeMensajesDTO": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "const": "limite_de_mensajes",
+            "title": "Detail",
+            "default": "limite_de_mensajes"
+          },
+          "segundos": {
+            "type": "integer",
+            "title": "Segundos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segundos"
+        ],
+        "title": "LimiteDeMensajesDTO"
+      },
       "LineaBaseResponseDTO": {
         "properties": {
           "id": {
@@ -21319,6 +22263,20 @@
         },
         "type": "object",
         "title": "MaquinaUpdateDTO"
+      },
+      "MarcarLeidoRequestDTO": {
+        "properties": {
+          "hasta_mensaje_id": {
+            "type": "string",
+            "pattern": "^[0-9]{1,18}$",
+            "title": "Hasta Mensaje Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hasta_mensaje_id"
+        ],
+        "title": "MarcarLeidoRequestDTO"
       },
       "MeResponseDTO": {
         "properties": {
@@ -21620,6 +22578,55 @@
           "etiqueta_ml"
         ],
         "title": "MedidorNilmDTO"
+      },
+      "MensajeDTO": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Opaco: el orden es el de la lista"
+          },
+          "autor": {
+            "type": "string",
+            "enum": [
+              "yo",
+              "otra_persona",
+              "asistente",
+              "datamaq"
+            ],
+            "title": "Autor"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto",
+            "description": "Texto plano, sin formato"
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Creado En"
+          },
+          "entrega": {
+            "$ref": "#/components/schemas/EntregaMensaje"
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionDTO"
+            },
+            "type": "array",
+            "title": "Opciones",
+            "description": "Valen solo las del último mensaje"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "autor",
+          "texto",
+          "creado_en",
+          "entrega"
+        ],
+        "title": "MensajeDTO"
       },
       "MetadatosPlacaDTO": {
         "properties": {
@@ -22702,6 +23709,25 @@
         "title": "OAuthTokenResponseDTO",
         "description": "Respuesta estándar RFC 6749 para emisión de tokens."
       },
+      "OpcionDTO": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "valor": {
+            "type": "string",
+            "title": "Valor",
+            "description": "Opaco: se devuelve tal cual al elegir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo",
+          "valor"
+        ],
+        "title": "OpcionDTO"
+      },
       "Operacion2FAResponseDTO": {
         "properties": {
           "exito": {
@@ -22946,6 +23972,15 @@
           "actualizado_en"
         ],
         "title": "OrganizacionResponseDTO"
+      },
+      "OrigenCaso": {
+        "type": "string",
+        "enum": [
+          "formulario",
+          "asistente"
+        ],
+        "title": "OrigenCaso",
+        "description": "`asistente`: la descripción ya está entre los mensajes de la conversación."
       },
       "OrigenClasificacionCarga": {
         "type": "string",
@@ -24124,6 +25159,14 @@
         "type": "object",
         "title": "PurgaSolicitudDTO",
         "description": "Cuerpo de `POST /api/v1/system/purge` (datamaq#119).\n\nSin `confirmar` la ruta simula: cuenta lo que borraría y no borra nada.\n`confirmar_retencion_menor` habilita recortar por debajo del piso de retención de una tabla."
+      },
+      "QuienAtiende": {
+        "type": "string",
+        "enum": [
+          "asistente",
+          "persona"
+        ],
+        "title": "QuienAtiende"
       },
       "ReemplazarRegistroSgcRequestDTO": {
         "properties": {
@@ -25554,6 +26597,20 @@
           "referenciaIso"
         ],
         "title": "SgeDocArticleDTO"
+      },
+      "SinLeerDTO": {
+        "properties": {
+          "casos": {
+            "type": "integer",
+            "title": "Casos",
+            "description": "Casos con respuestas de DataMaq que el usuario no leyó"
+          }
+        },
+        "type": "object",
+        "required": [
+          "casos"
+        ],
+        "title": "SinLeerDTO"
       },
       "SolicitarRecuperacionDTO": {
         "properties": {

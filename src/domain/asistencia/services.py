@@ -7,8 +7,10 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 
 from src.domain.asistencia.entities import Diagnostico, EvidenciaEquipo, Hallazgo
+from src.domain.asistencia.textos_alarma import describir_alarma
 from src.domain.asistencia.value_objects import MotivoAsistencia, NivelHallazgo
 from src.domain.telemetria.entities import AlertaDispositivo, Dispositivo, LecturaInstantanea
+from src.domain.telemetria.textos_alerta import NO_ABRAS_EL_TABLERO
 from src.domain.telemetria.value_objects import EstadoDispositivo, SeveridadAlerta
 
 # Seguridad eléctrica: ninguna sugerencia puede llevar a un cliente a abrir un tablero.
@@ -21,7 +23,9 @@ SUGERENCIAS: dict[MotivoAsistencia, str] = {
         "Si tenés otra medición de la misma hora, contanos los valores en un caso. "
         "No abras el tablero para medir: eso lo hace solo personal electricista habilitado."
     ),
-    MotivoAsistencia.ALARMA: "Si no sabés qué hacer con una alarma, abrí un caso y contanos cuál es.",
+    MotivoAsistencia.ALARMA: (
+        f"Si no sabés qué hacer con una alarma, abrí un caso y contanos cuál es. {NO_ABRAS_EL_TABLERO}"
+    ),
     MotivoAsistencia.USO_DE_LA_APP: "Abrí un caso y contanos qué querés hacer y en qué pantalla estás.",
     MotivoAsistencia.OTRO: "Abrí un caso y contanos qué necesitás.",
 }
@@ -127,7 +131,7 @@ def _detectada_en(alerta: AlertaDispositivo) -> datetime:
 
 def _alarma(equipo: Dispositivo, alerta: AlertaDispositivo) -> Hallazgo:
     nivel = NivelHallazgo.PROBLEMA if alerta.severidad is SeveridadAlerta.CRITICAL else NivelHallazgo.ATENCION
-    texto = f"Alarma abierta: {alerta.mensaje.rstrip('. ')}." + ("" if equipo.esta_activo else _AVISO_INACTIVO)
+    texto = describir_alarma(alerta) + ("" if equipo.esta_activo else _AVISO_INACTIVO)
     return _hallazgo(equipo, "alarma_abierta", nivel, texto, _detectada_en(alerta))
 
 
