@@ -50,6 +50,11 @@ facturas ni importes por ningún canal cuando la variable esté encendida.
 encendido; JWT, OAuth y PAT; MCP; WebSocket; aislamiento de `admin` ante otra organización y otra planta; cambio de rol
 con el token ya emitido; falla de la base; y una red de seguridad sobre el OpenAPI.
 
+## Orden de activación
+Corregido el 2026-12-23: verificar que no haya cuentas `admin`, backend con el bloqueo apagado, app con las vistas
+apagadas, gerentes con sus plantas, vistas, bloqueo. La app publicada (`a880a8f`) cierra la sesión de un `admin`, así que
+no se asigna ninguno antes de publicarla. Pasos, vuelta atrás y validación en staging: `docs/roles-y-costos.md`.
+
 ## 5. Commits
 Rol en el dominio y los guards; bloqueo de costos; scripts; documentación.
 
