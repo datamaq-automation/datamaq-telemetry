@@ -273,6 +273,7 @@ POLITICA_SUPERADMIN: EspecificacionAcceso = SinClientIdOAuth() & TieneRol(frozen
 POLITICA_ADMIN: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_ADMIN_GESTIONAR)
 POLITICA_AUDITORIA: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_AUDITORIA_LEER)
 POLITICA_ESCRITURA: EspecificacionAcceso = SinClientIdOAuth() & TienePermiso(PERMISO_OPERACION_ESCRIBIR)
+POLITICA_REGISTROS_SGC: EspecificacionAcceso = POLITICA_SUPERADMIN & SinTokenPAT()
 POLITICA_ESCRITURA_SGE: EspecificacionAcceso = SinClientIdOAuth() & SinTokenPAT() & TieneRolPermitidoSGE()
 
 

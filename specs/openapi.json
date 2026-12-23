@@ -10557,6 +10557,708 @@
         }
       }
     },
+    "/api/v1/sgc/registros/plantillas/{tipo}": {
+      "get": {
+        "tags": [
+          "SGC - Registros"
+        ],
+        "summary": "Obtener Plantilla Registro",
+        "description": "Campos de la plantilla vigente, con su tipo y lo que se exige para liberar.",
+        "operationId": "obtener_plantilla_registro_api_v1_sgc_registros_plantillas__tipo__get",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TipoRegistroSgc"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlantillaSgcResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sgc/registros": {
+      "get": {
+        "tags": [
+          "SGC - Registros"
+        ],
+        "summary": "Listar Registros",
+        "operationId": "listar_registros_api_v1_sgc_registros_get",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TipoRegistroSgc"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EstadoRegistroSgc"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Estado"
+            }
+          },
+          {
+            "name": "planta_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planta Id"
+            }
+          },
+          {
+            "name": "dispositivo_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dispositivo Id"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegistroSgcResponseDTO"
+                  },
+                  "title": "Response Listar Registros Api V1 Sgc Registros Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "SGC - Registros"
+        ],
+        "summary": "Crear Registro",
+        "operationId": "crear_registro_api_v1_sgc_registros_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrearRegistroSgcRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistroSgcResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sgc/registros/{registro_id}": {
+      "get": {
+        "tags": [
+          "SGC - Registros"
+        ],
+        "summary": "Obtener Registro",
+        "operationId": "obtener_registro_api_v1_sgc_registros__registro_id__get",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Registro Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistroSgcResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "SGC - Registros"
+        ],
+        "summary": "Editar Registro",
+        "operationId": "editar_registro_api_v1_sgc_registros__registro_id__patch",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Registro Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditarRegistroSgcRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistroSgcResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sgc/registros/{registro_id}/liberar": {
+      "post": {
+        "tags": [
+          "SGC - Registros"
+        ],
+        "summary": "Liberar Registro",
+        "operationId": "liberar_registro_api_v1_sgc_registros__registro_id__liberar_post",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Registro Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistroSgcResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sgc/registros/{registro_id}/no-liberar": {
+      "post": {
+        "tags": [
+          "SGC - Registros"
+        ],
+        "summary": "No Liberar Registro",
+        "operationId": "no_liberar_registro_api_v1_sgc_registros__registro_id__no_liberar_post",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Registro Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoLiberarRegistroSgcRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistroSgcResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sgc/registros/{registro_id}/reemplazos": {
+      "post": {
+        "tags": [
+          "SGC - Registros"
+        ],
+        "summary": "Reemplazar Registro",
+        "description": "Crea un borrador que corrige a un registro cerrado, con sus mismos datos.",
+        "operationId": "reemplazar_registro_api_v1_sgc_registros__registro_id__reemplazos_post",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Registro Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "datamaq_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datamaq Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReemplazarRegistroSgcRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistroSgcResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios": {
       "post": {
         "tags": [
@@ -15038,6 +15740,45 @@
         ],
         "title": "CampanaResponseDTO"
       },
+      "CampoPlantillaSgcDTO": {
+        "properties": {
+          "clave": {
+            "type": "string",
+            "title": "Clave"
+          },
+          "seccion": {
+            "type": "string",
+            "title": "Seccion"
+          },
+          "etiqueta": {
+            "type": "string",
+            "title": "Etiqueta"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoCampo"
+          },
+          "exigencia": {
+            "$ref": "#/components/schemas/Exigencia"
+          },
+          "opciones": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Opciones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave",
+          "seccion",
+          "etiqueta",
+          "tipo",
+          "exigencia",
+          "opciones"
+        ],
+        "title": "CampoPlantillaSgcDTO"
+      },
       "CargaCreateDTO": {
         "properties": {
           "nombre": {
@@ -16088,6 +16829,39 @@
           "fecha_programada"
         ],
         "title": "CrearPuestaEnServicioRequestDTO"
+      },
+      "CrearRegistroSgcRequestDTO": {
+        "properties": {
+          "tipo": {
+            "$ref": "#/components/schemas/TipoRegistroSgc"
+          },
+          "planta_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Planta Id"
+          },
+          "dispositivo_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Dispositivo Id"
+          },
+          "datos": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Datos",
+            "description": "Campos de la plantilla. Puede estar incompleto."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "planta_id",
+          "dispositivo_id"
+        ],
+        "title": "CrearRegistroSgcRequestDTO"
       },
       "CrearTokenMcpRequestDTO": {
         "properties": {
@@ -17287,6 +18061,23 @@
         "type": "object",
         "title": "DispositivoUpdateDTO"
       },
+      "EditarRegistroSgcRequestDTO": {
+        "properties": {
+          "datos": {
+            "additionalProperties": true,
+            "type": "object",
+            "minProperties": 1,
+            "title": "Datos",
+            "description": "Solo los campos que cambian; null borra el campo."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "datos"
+        ],
+        "title": "EditarRegistroSgcRequestDTO"
+      },
       "EnergiaAgregadaDTO": {
         "properties": {
           "periodo": {
@@ -17487,6 +18278,15 @@
         ],
         "title": "EstadoMetrologicoLectura"
       },
+      "EstadoRegistroSgc": {
+        "type": "string",
+        "enum": [
+          "BORRADOR",
+          "LIBERADO",
+          "NO_LIBERADO"
+        ],
+        "title": "EstadoRegistroSgc"
+      },
       "EstadoResumenProduccion": {
         "type": "string",
         "enum": [
@@ -17618,6 +18418,16 @@
           "origen"
         ],
         "title": "EventoDisponibilidadResponseDTO"
+      },
+      "Exigencia": {
+        "type": "string",
+        "enum": [
+          "OPCIONAL",
+          "INFORMADO",
+          "CUMPLIDO"
+        ],
+        "title": "Exigencia",
+        "description": "Qué se le pide al campo para liberar el registro."
       },
       "FacturaDistribuidoraResponseDTO": {
         "properties": {
@@ -20452,6 +21262,22 @@
         ],
         "title": "NoConformidadSgcDTO"
       },
+      "NoLiberarRegistroSgcRequestDTO": {
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Motivo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "title": "NoLiberarRegistroSgcRequestDTO"
+      },
       "NodoUnifilarDTO": {
         "properties": {
           "id": {
@@ -22053,6 +22879,36 @@
         ],
         "title": "PlantaResponseDTO"
       },
+      "PlantillaSgcResponseDTO": {
+        "properties": {
+          "tipo": {
+            "$ref": "#/components/schemas/TipoRegistroSgc"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "campos": {
+            "items": {
+              "$ref": "#/components/schemas/CampoPlantillaSgcDTO"
+            },
+            "type": "array",
+            "title": "Campos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "version",
+          "titulo",
+          "campos"
+        ],
+        "title": "PlantillaSgcResponseDTO"
+      },
       "PosicionLayoutDTO": {
         "properties": {
           "x_porcentaje": {
@@ -22682,6 +23538,22 @@
         "title": "PurgaSolicitudDTO",
         "description": "Cuerpo de `POST /api/v1/system/purge` (datamaq#119).\n\nSin `confirmar` la ruta simula: cuenta lo que borraría y no borra nada.\n`confirmar_retencion_menor` habilita recortar por debajo del piso de retención de una tabla."
       },
+      "ReemplazarRegistroSgcRequestDTO": {
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Motivo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "title": "ReemplazarRegistroSgcRequestDTO"
+      },
       "RegimenOperacionDTO": {
         "properties": {
           "indice": {
@@ -22877,6 +23749,170 @@
           "versionDoc"
         ],
         "title": "RegistroCapacitacionResponseDTO"
+      },
+      "RegistroSgcResponseDTO": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoRegistroSgc"
+          },
+          "plantilla_version": {
+            "type": "string",
+            "title": "Plantilla Version"
+          },
+          "planta_id": {
+            "type": "string",
+            "title": "Planta Id"
+          },
+          "dispositivo_id": {
+            "type": "string",
+            "title": "Dispositivo Id"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoRegistroSgc"
+          },
+          "datos": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Datos"
+          },
+          "creado_por": {
+            "type": "string",
+            "title": "Creado Por"
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Creado En"
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Actualizado En"
+          },
+          "cerrado_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cerrado Por",
+            "description": "Quién liberó o no liberó."
+          },
+          "cerrado_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cerrado En"
+          },
+          "motivo_no_liberado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo No Liberado"
+          },
+          "reemplaza_a_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reemplaza A Id"
+          },
+          "motivo_reemplazo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Reemplazo"
+          },
+          "reemplazado_por_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reemplazado Por Id"
+          },
+          "recepcion_pendiente": {
+            "type": "boolean",
+            "title": "Recepcion Pendiente",
+            "description": "Sin recepción firmada ni respuesta al correo."
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "integridad_verificada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Integridad Verificada",
+            "description": "La huella coincide con el contenido; null en un borrador."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tipo",
+          "plantilla_version",
+          "planta_id",
+          "dispositivo_id",
+          "estado",
+          "datos",
+          "creado_por",
+          "creado_en",
+          "actualizado_en",
+          "cerrado_por",
+          "cerrado_en",
+          "motivo_no_liberado",
+          "reemplaza_a_id",
+          "motivo_reemplazo",
+          "reemplazado_por_id",
+          "recepcion_pendiente",
+          "sha256",
+          "integridad_verificada"
+        ],
+        "title": "RegistroSgcResponseDTO"
       },
       "ReporteConsumoPeriodoResponseDTO": {
         "properties": {
@@ -24033,6 +25069,22 @@
         "title": "TipoCampana",
         "description": "Cómo se aísla la carga durante la medición.\n\n`ACTIVA` sirve para lo que se puede prender a voluntad (pava, horno, lavarropas):\nse mide la línea de base, se prende, y la diferencia es la carga.\n\n`PASIVA` existe porque una heladera no se prende cuando uno quiere: se apaga todo\nlo demás y se observa un rato largo, dejando que el termostato haga su ciclo. Es\ntambién el único camino para un termotanque, que arranca cuando se le enfría el agua."
       },
+      "TipoCampo": {
+        "type": "string",
+        "enum": [
+          "TEXTO",
+          "CONTROL",
+          "ENTERO",
+          "NUMERO",
+          "FECHA",
+          "FECHA_HORA",
+          "OPCION",
+          "MAC",
+          "SHA256",
+          "ENLACE_DRIVE"
+        ],
+        "title": "TipoCampo"
+      },
       "TipoProcesoCarga": {
         "type": "string",
         "enum": [
@@ -24042,6 +25094,14 @@
         ],
         "title": "TipoProcesoCarga",
         "description": "Qué mueve el motor en la planta. Lo usa el análisis por proceso (bombeo de agua o de pasta)."
+      },
+      "TipoRegistroSgc": {
+        "type": "string",
+        "enum": [
+          "FR-15",
+          "FR-17"
+        ],
+        "title": "TipoRegistroSgc"
       },
       "TipoVariableProceso": {
         "type": "string",
