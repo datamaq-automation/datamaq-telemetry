@@ -6,7 +6,7 @@ import secrets
 from functools import lru_cache
 from typing import Any, Literal
 
-from pydantic import ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.domain.oauth.services import URIS_REDIRECT_CLAUDE_POR_DEFECTO
@@ -68,6 +68,9 @@ class Settings(AjustesAsistencia, AjustesAutomate, BaseSettings):
     DISPOSITIVO_OFFLINE_ALERTA_HABILITADA: bool = False
     # Sin comunicación durante este lapso, se abre esa alerta y se avisa por correo, una vez por gateway (#323).
     DISPOSITIVO_OFFLINE_ALERTA_TIMEOUT_S: int = 7200
+    # Potencia negativa y TI invertido: |P| tiene que superar este % de S. Con solo capacitores conectados, un error de
+    # ángulo pequeño vuelve negativa a P sin que haya nada mal (#329). 0 = sin este filtro.
+    ALERTA_POTENCIA_NEGATIVA_MIN_PCT_S: float = Field(default=3.0, ge=0, lt=100)
     # Fallback OCR de `/api/v1/facturas/parsear-pdf` para PDF escaneados (#197). Apagado por defecto: con False un PDF
     # sin texto nativo responde como siempre (422). Para encenderlo hace falta Tesseract con el idioma `spa` instalado
     # en el servidor; sin él cada PDF escaneado responde 503. No se activa en producción hasta validarlo con facturas reales.
