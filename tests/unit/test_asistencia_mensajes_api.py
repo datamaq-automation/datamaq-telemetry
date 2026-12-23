@@ -39,6 +39,7 @@ def entorno() -> Iterator[Entorno]:
 def _canal(entorno: Entorno, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(get_settings(), "ASISTENCIA_CHATWOOT_URL", "https://crm.example")
     monkeypatch.setattr(get_settings(), "ASISTENCIA_CHATWOOT_INBOX", "identificador-de-prueba")
+    monkeypatch.setattr(get_settings(), "ASISTENCIA_CHATWOOT_WEBHOOK_SECRET", "secreto-de-prueba")
     yield
     for modelo in (CasoAsistenciaModel, ConversacionAsistenciaModel, LecturaAsistenciaModel, MensajeAsistenciaModel):
         entorno.db.execute(delete(modelo))

@@ -38,6 +38,7 @@ from src.infrastructure.fastapi.asistencia_comun import (
     exigir_sesion_propia,
     respuesta_por_limite,
 )
+from src.infrastructure.fastapi.asistencia_relectura import ConRelectura
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.dependencies_asistencia import (
     get_avisar_caso,
@@ -68,11 +69,13 @@ class _Turnos:
         avisar: Annotated[Callable[[str, str, MotivoAsistencia], None], Depends(get_avisar_caso)],
         tareas: BackgroundTasks,
         response: Response,
+        relectura: ConRelectura,
     ) -> None:
         self._vista = vista
         self._avisar = avisar
         self._tareas = tareas
         self._response = response
+        self._relectura = relectura
 
     def responder(self, turno: Callable[[], ResultadoTurno]) -> ConversacionDTO | JSONResponse:
         try:
@@ -89,6 +92,7 @@ class _Turnos:
         if caso is not None:
             planta = self._vista.nombre_planta(caso.pedido.planta_id)
             self._tareas.add_task(self._avisar, caso.id, planta, caso.pedido.motivo)
+        self._relectura.enviar()
         return self._vista.conversacion(resultado.conversacion)
 
 
@@ -101,11 +105,13 @@ _RESPUESTAS: dict[int | str, dict[str, object]] = {
 
 
 @router.get("/inicio", response_model=InicioAsistenciaDTO, dependencies=[Depends(get_usuario_actual)])
-def iniciar_panel(vista: Vista, use_case: Conversar) -> InicioAsistenciaDTO:
+def iniciar_panel(vista: Vista, use_case: Conversar, relectura: ConRelectura) -> InicioAsistenciaDTO:
     """Saludo y primeras opciones. No guarda nada: la conversación nace con el primer mensaje."""
     if not (use_case.encendido and vista.puede_escribir and vista.nombres_plantas):
         return InicioAsistenciaDTO(disponible=False)
     menu, pendiente = EstadoGuion(), use_case.sin_terminar(vista.usuario_id)
+    if pendiente is not None:
+        relectura.al_abrir(pendiente.id)
     return InicioAsistenciaDTO(
         disponible=True,
         texto=menu.pregunta,
@@ -164,8 +170,9 @@ Propia = Annotated[Conversacion, Depends(_propia)]
 @router.get(
     "/conversaciones/{conversacion_id}", response_model=ConversacionDTO, dependencies=[Depends(get_usuario_actual)]
 )
-def obtener_conversacion(conversacion: Propia, vista: Vista) -> ConversacionDTO:
+def obtener_conversacion(conversacion: Propia, vista: Vista, relectura: ConRelectura) -> ConversacionDTO:
     """Solo para su autor. Con caso, además tiene que ver la planta."""
+    relectura.al_abrir(conversacion.id)
     return vista.conversacion(conversacion)
 
 

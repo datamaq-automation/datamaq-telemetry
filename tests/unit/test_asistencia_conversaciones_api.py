@@ -29,7 +29,13 @@ from tests.helpers.asistencia import AJENA, CASOS, PLANTA, SIN_ASIGNAR, Entorno,
 INICIO = "/api/v1/asistencia/inicio"
 CONVERSACIONES = "/api/v1/asistencia/conversaciones"
 SIN_LEER = "/api/v1/asistencia/sin-leer"
-CREDENCIALES = {"URL": "https://crm.example", "INBOX": "bandeja", "CUENTA": "1", "BOT_TOKEN": "token-de-prueba"}
+CREDENCIALES = {
+    "URL": "https://crm.example",
+    "INBOX": "bandeja",
+    "WEBHOOK_SECRET": "secreto-de-prueba",
+    "CUENTA": "1",
+    "BOT_TOKEN": "token-de-prueba",
+}
 
 
 @pytest.fixture(scope="module")

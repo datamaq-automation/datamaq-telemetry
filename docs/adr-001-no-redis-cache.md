@@ -70,7 +70,8 @@ entre procesos**, que es distinta de "velocidad de lectura":
   `--workers 2`). En ese escenario el `rate_limiter` (`autenticar_usuario.py`,
   `recuperar_contrasena.py`) cuenta intentos por proceso y se vuelve inconsistente, y el fan-out
   del WebSocket `inst` no alcanza a clientes conectados a otro worker. Redis (contadores + pub/sub)
-  es la herramienta correcta ahí.
+  es la herramienta correcta ahí. Lo mismo vale para el aviso `asistencia/conversacion` de `/ws/live` (#325):
+  sale solo hacia los clientes conectados al proceso que recibió el webhook.
 - **Más de una instancia del backend** (segundo VPS, o separar el consumer MQTT del API HTTP).
 - **Colas de trabajo diferido** (evaluación de alertas, downsampling) si la ingesta llegara a
   bloquear el request path. A 520 filas/día no lo hace.

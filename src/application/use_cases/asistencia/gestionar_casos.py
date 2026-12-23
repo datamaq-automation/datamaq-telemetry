@@ -19,6 +19,7 @@ from src.domain.asistencia.exceptions import (
     LimiteDeCasosError,
 )
 from src.domain.asistencia.ports import AvisoCasoPort, RepositorioCasosPort
+from src.domain.asistencia.ports_mensajes import RepositorioConversacionesPort
 from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, OrigenCaso, ResultadoAviso
 from src.domain.telemetria.ports import RepositorioDispositivosPort
 
@@ -68,8 +69,11 @@ class CrearCasoUseCase:
         diagnosticar: DiagnosticarUseCase,
         repo_dispositivos: RepositorioDispositivosPort,
         auditoria: RegistrarEventoAuditoriaUseCase,
+        conversaciones: RepositorioConversacionesPort | None = None,
     ) -> None:
+        """`conversaciones`: con el canal encendido, todo caso llega a donde contesta DataMaq."""
         self._repo = repo
+        self._conversaciones = conversaciones
         self._diagnosticar = diagnosticar
         self._repo_dispositivos = repo_dispositivos
         self._auditoria = auditoria
@@ -112,6 +116,8 @@ class CrearCasoUseCase:
             return existente, False
         if al_crear is not None:
             al_crear(caso)
+        elif self._conversaciones is not None:
+            self._conversaciones.abrir_para_caso(caso.id, pedido.usuario_id, ahora)
         auditar_caso(self._auditoria, "ASISTENCIA_CASO_CREADO", caso, actor)
         return caso, True
 

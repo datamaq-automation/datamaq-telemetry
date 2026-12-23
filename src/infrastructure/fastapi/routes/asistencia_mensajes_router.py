@@ -22,6 +22,7 @@ from src.infrastructure.fastapi.asistencia_comun import (
     exigir_sesion_propia,
     respuesta_por_limite,
 )
+from src.infrastructure.fastapi.asistencia_relectura import ConRelectura
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.dependencies_asistencia import (
     get_consultar_casos_use_case,
@@ -48,6 +49,7 @@ def enviar_mensaje(
     vista: Vista,
     use_case: Annotated[EnviarMensajeUseCase, Depends(get_enviar_mensaje_use_case)],
     response: Response,
+    relectura: ConRelectura,
 ) -> CasoDTO | JSONResponse:
     """Escribe en el caso. Si estaba resuelto, lo reabre. El superadmin contesta desde Chatwoot, no por acá."""
     if vista.es_superadmin:
@@ -60,6 +62,7 @@ def enviar_mensaje(
         raise error_http(exc) from exc
     if not es_nuevo:
         response.status_code = status.HTTP_200_OK
+    relectura.enviar()
     return vista.detalle(caso)
 
 

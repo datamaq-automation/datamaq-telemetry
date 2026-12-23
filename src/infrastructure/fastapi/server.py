@@ -17,6 +17,8 @@ from src.domain.telemetria.servicios.alcance_tiempo_real import AlcanceTiempoRea
 from src.infrastructure.fastapi.acceso_costos import sin_importes
 from src.infrastructure.fastapi.alarma_tuya_loop import detener_alarma_tuya, iniciar_alarma_tuya
 from src.infrastructure.fastapi.app_wiring import registrar_middlewares_y_handlers, registrar_routers
+from src.infrastructure.fastapi.asistencia_en_vivo import avisos_en_vivo
+from src.infrastructure.fastapi.asistencia_loop import detener_asistencia, iniciar_asistencia
 from src.infrastructure.fastapi.campanas_sosten import loop_campanas_activas as _loop_campanas_activas
 from src.infrastructure.fastapi.dependencies import (
     get_mqtt_listener,
@@ -237,6 +239,8 @@ async def lifespan(app: FastAPI):
     conectividad_task = asyncio.create_task(loop_vigilancia_conectividad())
 
     alarma_tuya = iniciar_alarma_tuya(get_settings())
+    avisos_en_vivo.conectar(active_websockets, async_loop)
+    asistencia_task = iniciar_asistencia(get_settings())
 
     logger.info("servidor_datamaq_listo", websockets_route="/ws/live", docs_route="/docs")
 
@@ -257,6 +261,7 @@ async def lifespan(app: FastAPI):
         except asyncio.CancelledError:
             pass
     await detener_alarma_tuya(*alarma_tuya)
+    await detener_asistencia(asistencia_task)
     listener_mqtt = get_mqtt_listener()
     if listener_mqtt is not None:
         listener_mqtt.stop()

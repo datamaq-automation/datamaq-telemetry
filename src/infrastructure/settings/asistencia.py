@@ -9,6 +9,8 @@ class AjustesAsistencia(BaseSettings):
     # Bandeja API de Chatwoot desde donde se contestan los casos (#325). El identificador es una credencial.
     ASISTENCIA_CHATWOOT_URL: str = ""
     ASISTENCIA_CHATWOOT_INBOX: str = ""
+    # Secreto con el que esa bandeja firma sus webhooks (credencial).
+    ASISTENCIA_CHATWOOT_WEBHOOK_SECRET: str = ""
     # Asistente automático: número de cuenta y token del Agent Bot (credencial). Si falta uno, no hay asistente.
     ASISTENCIA_CHATWOOT_CUENTA: str = ""
     ASISTENCIA_CHATWOOT_BOT_TOKEN: str = ""
@@ -16,7 +18,12 @@ class AjustesAsistencia(BaseSettings):
     @property
     def asistencia_responde(self) -> bool:
         """Si el cliente puede escribir en sus casos. Si falta un dato de Chatwoot, no."""
-        return bool(self.ASISTENCIA_CHATWOOT_URL.strip() and self.ASISTENCIA_CHATWOOT_INBOX.strip())
+        datos = (
+            self.ASISTENCIA_CHATWOOT_URL,
+            self.ASISTENCIA_CHATWOOT_INBOX,
+            self.ASISTENCIA_CHATWOOT_WEBHOOK_SECRET,
+        )
+        return all(dato.strip() for dato in datos)
 
     @property
     def asistencia_con_asistente(self) -> bool:

@@ -24,6 +24,7 @@ from src.infrastructure.fastapi.routes.asistencia_conversaciones_router import (
 )
 from src.infrastructure.fastapi.routes.asistencia_mensajes_router import router as asistencia_mensajes_router
 from src.infrastructure.fastapi.routes.asistencia_router import router as asistencia_router
+from src.infrastructure.fastapi.routes.asistencia_webhook_router import router as asistencia_webhook_router
 from src.infrastructure.fastapi.routes.asistente_router import router as asistente_router
 from src.infrastructure.fastapi.routes.audit_router import router as audit_router
 from src.infrastructure.fastapi.routes.auth_router import router as auth_router
@@ -120,6 +121,7 @@ def registrar_routers(app: FastAPI) -> None:
         oauth_router,
         asistente_router,
         asistencia_router,
+        asistencia_webhook_router,
         asistencia_mensajes_router,
         asistencia_conversaciones_router,
         tokens_mcp_router,

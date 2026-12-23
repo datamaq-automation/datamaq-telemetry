@@ -5,8 +5,8 @@
 
 ## 1. Objetivo y Contexto
 DataMaq contesta los casos desde Chatwoot y el cliente lee y responde en la app. La app habla solo con este backend, que guarda los
-mensajes y es la fuente del caso y de su estado. Con `ASISTENCIA_CHATWOOT_URL` o `ASISTENCIA_CHATWOOT_INBOX` vacías, nadie puede
-escribir y todo lo demás sigue igual.
+mensajes y es la fuente del caso y de su estado. Si falta `ASISTENCIA_CHATWOOT_URL`,
+`ASISTENCIA_CHATWOOT_INBOX` o `ASISTENCIA_CHATWOOT_WEBHOOK_SECRET`, nadie puede escribir y todo lo demás sigue igual.
 
 ### Contrato HTTP (`/api/v1/asistencia`)
 
@@ -46,6 +46,31 @@ escribir y todo lo demás sigue igual.
 - Errores propios: 404 `conversacion_no_encontrada` y 409 `conversacion_cerrada`.
 - Los textos están en `src/domain/asistencia/textos_guion.py`. Los aprueba el dueño antes de producción.
 
+### Aviso a la app por `/ws/live`
+
+```json
+{"topic": "asistencia/conversacion", "data": {"conversacion_id": "…", "caso_id": "… o null"}, "received_at": "…"}
+```
+
+- Dice que algo cambió, sin el texto. La app vuelve a pedir el caso o la conversación, y `GET /sin-leer`. Puede llegar repetido, y se
+  pierde si el socket estaba cortado: al reconectar hay que pedir todo de nuevo.
+- Con caso lo recibe quien ve la planta, y `superadmin`. Sin caso, solo su autor.
+- Depende de que haya un solo proceso (`docs/adr-001-no-redis-cache.md`).
+
+### Chatwoot (v4.21.0)
+
+- **Entrada:** `POST /webhooks/chatwoot`, autenticado por la firma: HMAC-SHA256 de `"{timestamp}.{cuerpo}"` con el secreto de la bandeja.
+  401 si no coincide o tiene más de 5 minutos, 413 con más de 1 MB (antes de calcular la firma) y 404 con el canal apagado.
+- El webhook no trae el mensaje a la base: solo pide releer esa conversación por la API pública. Se ignora con 200 todo lo que no sea un
+  mensaje público de una persona o un cambio de estado que este servidor no hizo.
+- **Sin consultas por reloj.** Se relee al llegar un webhook, al abrir la conversación (como mucho cada 30 s) y una vez al arrancar, para
+  las no resueltas. Cada 30 s se mira solo la base local, por envíos para reintentar y conversaciones abandonadas.
+- **Chatwoot no reintenta un webhook de bandeja.** Si se pierde uno, el mensaje aparece en la próxima relectura.
+- **Salida:** primero se lee y después se escribe, así un envío sin confirmar no se repite. Los fallos se espacian de 1 minuto a 1 hora.
+- **Una persona interviene antes del pase:** el asistente calla y nace el caso, si ya se sabe la planta.
+- El token del asistente alcanza a toda la cuenta. El número de conversación sale solo de la respuesta de Chatwoot al abrirla, y antes
+  de escribir se comprueba que sea de ese contacto.
+
 ## 2. Dominio & Puertos
 - `asistencia_conversaciones`: una por caso. Sin `caso_id`, el cliente habla con el robot y el caso todavía no existe. Guarda el enlace
   con Chatwoot y la próxima vez que hay que atenderla.
@@ -55,10 +80,11 @@ escribir y todo lo demás sigue igual.
   `cerrada_en`. Mensajes y lecturas se borran por `conversacion_id`. El plazo no está definido y no hay purga.
 
 ## 3. Casos de Uso & DTOs
-- `EnviarMensajeUseCase`, `ConsultarMensajesUseCase` y `ConversarUseCase`, con las reglas del guion en `GuionAsistencia`. El envío a Chatwoot
-  con su relectura y el correo van en otros PR.
+- `EnviarMensajeUseCase`, `ConsultarMensajesUseCase` y `ConversarUseCase`, con las reglas del guion en `GuionAsistencia`. `SincronizarConversacionesUseCase`
+  lleva y trae los mensajes de Chatwoot. El correo al cliente va en otro PR.
 - El texto no va a logs ni a la auditoría.
 - **Staging:** el refresco reemplaza los textos y borra el enlace con Chatwoot de producción.
 
 ## 4. Matriz de Pruebas
-`tests/integration/test_asistencia_mensajes_api.py`, `test_asistencia_conversaciones_api.py`, `tests/unit/test_asistencia_guion.py` y `tests/unit/test_refrescar_staging_asistencia_mensajes.py`.
+En `tests/unit/`: `test_asistencia_mensajes_api.py`, `test_asistencia_conversaciones_api.py`, `test_asistencia_guion.py`,
+`test_asistencia_sincronizacion.py`, `test_asistencia_tiempo_real.py` y `test_refrescar_staging_asistencia_mensajes.py`.
