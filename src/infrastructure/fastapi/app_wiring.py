@@ -33,6 +33,7 @@ from src.infrastructure.fastapi.routes.planes_router import router as planes_rou
 from src.infrastructure.fastapi.routes.planta_estructura_router import router as planta_estructura_router
 from src.infrastructure.fastapi.routes.presupuestos_router import router as presupuestos_router
 from src.infrastructure.fastapi.routes.produccion_router import router as produccion_router
+from src.infrastructure.fastapi.routes.sgc_registros_router import router as sgc_registros_router
 from src.infrastructure.fastapi.routes.sgc_router import router as sgc_router
 from src.infrastructure.fastapi.routes.sge_planes_router import router as sge_planes_router
 from src.infrastructure.fastapi.routes.sge_router import router as sge_router
@@ -107,6 +108,7 @@ def registrar_routers(app: FastAPI) -> None:
         sge_router,
         sge_planes_router,
         sgc_router,
+        sgc_registros_router,
         usuarios_router,
         analitica_router,
         produccion_router,

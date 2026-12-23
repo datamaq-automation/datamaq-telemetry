@@ -143,6 +143,8 @@ class TestSpecificationRBAC:
             "rol": "operador",
             "scopes": ["telemetry:read"],
         }
+        # Los claims que arma `resolver_usuario_pat`: usan `tipo`, no `token_type`.
+        claims_pat_reales = {"sub": "user-1", "tipo": "pat", "token_id": "tok-1", "rol": "superadmin"}
         claims_pat_por_id = {
             "sub": "user-1",
             "pat_id": "pat-123",
@@ -154,6 +156,7 @@ class TestSpecificationRBAC:
         assert evaluar_acceso(claims_pat_solo_lectura, POLITICA_ESCRITURA_SGE) is False
         assert evaluar_acceso(claims_pat_con_rol, POLITICA_ESCRITURA_SGE) is False
         assert evaluar_acceso(claims_pat_por_id, POLITICA_ESCRITURA_SGE) is False
+        assert evaluar_acceso(claims_pat_reales, POLITICA_ESCRITURA_SGE) is False
 
         # Usuarios humanos con rol permitido siguen aceptados
         for rol in ("operador", "admin", "superadmin"):
