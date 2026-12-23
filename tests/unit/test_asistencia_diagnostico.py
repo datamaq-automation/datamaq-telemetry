@@ -162,3 +162,10 @@ def test_motivos_que_no_revisan_equipos_solo_sugieren(motivo: MotivoAsistencia) 
 
 def test_planta_sin_equipos() -> None:
     assert [h.codigo for h in _evaluar(SIN_DATOS)] == ["planta_sin_equipos"]
+
+
+@pytest.mark.parametrize("motivo", [SIN_DATOS, DUDOSA])
+def test_la_sugerencia_advierte_que_no_abra_el_tablero(motivo: MotivoAsistencia) -> None:
+    sugerencia = DiagnosticadorAsistencia(900).evaluar(motivo, [EvidenciaEquipo(_equipo())], AHORA).sugerencia
+    assert "No abras el tablero" in sugerencia
+    assert "solo personal electricista habilitado" in sugerencia

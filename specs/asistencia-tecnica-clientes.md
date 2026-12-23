@@ -68,6 +68,9 @@ Fechas en ISO 8601 UTC. Sin importes en ninguna respuesta.
 `equipo_inactivo`, `equipo_sin_registros`, `lectura_reciente`, `lectura_atrasada`, `lectura_sin_valores`, `alarma_abierta`,
 `sin_alarmas_abiertas`, `planta_sin_equipos`. Pueden sumarse otros: la app muestra `texto` y `nivel` aunque no conozca el código.
 
+**Seguridad eléctrica:** ninguna sugerencia puede llevar al cliente a abrir un tablero. `sin_datos` y `medicion_dudosa` lo advierten
+de forma expresa.
+
 **Más adelante:** las respuestas dentro del caso serían campos y rutas nuevos, sin romper este contrato. No se construyen acá.
 
 **`POST /asistente/preguntar`** conserva su forma, que la app publicada valida: texto fijo que deriva al «Soporte Técnico
