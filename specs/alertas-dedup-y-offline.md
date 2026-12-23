@@ -84,3 +84,36 @@ regenerado.
   quedan como están hasta que el dueño autorice correr el script de consolidación.
 - Las alertas de evento del medidor (`IngestarTelemetriaUseCase._procesar_event`) no pasan por
   `_despachar_alerta_fn` y no se deduplican: no aparecieron en el diagnóstico.
+
+## Aviso de corte: a las 2 horas y una vez por gateway (#323)
+
+- OFFLINE se marca a los 15 minutos (`DISPOSITIVO_OFFLINE_TIMEOUT_S`). La alerta y el correo, a las 2 horas
+  (`DISPOSITIVO_OFFLINE_ALERTA_TIMEOUT_S`). Con 15 minutos habrían salido unos 324 correos en 13,5 días.
+- Un gateway es un UID físico: los medidores internos de un Pro15 comparten correo, con la lista de equipos.
+- **Un solo correo de corte:** si calla todo el gateway, sus equipos cuentan desde la última recepción de cualquiera de
+  ellos y cruzan el umbral juntos. Si calla uno solo, se avisa ese.
+- **Un solo correo de vuelta:** se espera a los demás equipos del gateway, hasta 15 minutos. Si alguno no vuelve, se avisa
+  igual por los que volvieron.
+- La alerta la abre y la cierra solo el monitor, por hora de recepción. La ingesta no la cierra: la hora de un dato
+  reenviado puede ser de hace horas.
+- Un mensaje retenido de `m/wifi` o `pro15` se descarta: el broker lo repite en cada reinicio y daría una vuelta falsa.
+
+## Reintento del correo de corte y de vuelta (#322)
+
+`device_alerts.aviso_correo` guarda qué correo falta. Solo los manda el monitor, cada 60 s y con
+`DISPOSITIVO_OFFLINE_ALERTA_HABILITADA` encendida.
+
+| Momento | Estado |
+|---|---|
+| Se abre la alerta | `corte_pendiente` |
+| Sale el correo de corte | `corte_enviado` |
+| El equipo vuelve y el corte ya se avisó | `vuelta_pendiente` |
+| El equipo vuelve y el corte no se avisó | `corte_y_vuelta_pendiente`: un solo correo con las dos cosas |
+| Sale el último correo | `completo` |
+
+- `NULL`: no hay nada que mandar. Si una alerta abierta en `NULL` se resuelve porque el equipo volvió, y hay
+  destinatarios, pasa a `vuelta_pendiente`.
+- Si no hay conexión con el servidor de correo, se corta esa vuelta. Si falla un mensaje, se sigue con los demás.
+- Puede salir repetido si el servicio se cae entre que el correo sale y se guarda el resultado. Se prefiere eso a perderlo.
+- Cerrar una alerta a mano no avisa que el equipo volvió. Si sigue sin transmitir, el monitor abre otra.
+- Sin índice: con 200.000 alertas en MySQL 8 la consulta tardó unos 0,3 s, una vez por minuto.

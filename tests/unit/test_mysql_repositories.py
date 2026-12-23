@@ -335,6 +335,7 @@ class _FakeAlertModel:
         self.measured_value = None
         self.threshold_value = None
         self.unit = "V"
+        self.aviso_correo = None
         self.category = "TENSION"
         self.notes = None
         self.last_detected_at = None

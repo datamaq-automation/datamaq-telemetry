@@ -40,7 +40,7 @@ def test_monitorear_salud_dispositivos_detecta_corte_y_auto_resuelve():
         "timestamp": hace_10_min.isoformat(),
         "phase_r": {"v": 220.0, "i": 10.0, "p": 2200.0, "pf": 0.98},
     }
-    usecase_ingesta.ejecutar(f"m/wifi/{mac_str}/inst", payload_inst)
+    usecase_ingesta.ejecutar(f"m/wifi/{mac_str}/inst", payload_inst, hora_recepcion=hace_10_min)
 
     dev = repo_dev.obtener_por_uid(mac)
     assert dev is not None
@@ -52,7 +52,7 @@ def test_monitorear_salud_dispositivos_detecta_corte_y_auto_resuelve():
     repo_dev.guardar(dev)
 
     # 2. Ejecutar Watchdog MonitorearSaludDispositivosUseCase
-    regla = ReglaAlertaConectividad(timeout_segundos=300)  # 5 min
+    regla = ReglaAlertaConectividad(timeout_segundos=300, segundos_para_alertar=300)  # 5 min
     watchdog = MonitorearSaludDispositivosUseCase(
         repo_dispositivos=repo_dev,
         repo_telemetria=repo_tel,
@@ -78,7 +78,10 @@ def test_monitorear_salud_dispositivos_detecta_corte_y_auto_resuelve():
         "timestamp": hace_1_seg.isoformat(),
         "phase_r": {"v": 220.0, "i": 10.0, "p": 2200.0, "pf": 0.98},
     }
-    usecase_ingesta.ejecutar(f"m/wifi/{mac_str}/inst", payload_recuperacion)
+    usecase_ingesta.ejecutar(f"m/wifi/{mac_str}/inst", payload_recuperacion, hora_recepcion=hace_1_seg)
+
+    # La cierra el monitor en su vuelta siguiente, por hora de recepción (#323)
+    watchdog.ejecutar(ahora=hace_1_seg)
 
     # Verificar que la alerta previa de PÉRDIDA_COMUNICACIÓN fue auto-resuelta
     alertas_abiertas = repo_tel.listar_alertas(dispositivo_id=dev.id, solo_abiertas=True)

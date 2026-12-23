@@ -93,9 +93,9 @@ def test_agregado_de_una_hora_coincide_con_la_suma_de_mensajes_del_log(monkeypat
 
     with patch.object(mqtt_listener, "datetime", reloj):
         for payload in payloads:
-            listener._on_message(None, None, MagicMock(topic="m/wifi/ECC9FF005306/inst", payload=payload))
+            listener._on_message(None, None, MagicMock(retain=False, topic="m/wifi/ECC9FF005306/inst", payload=payload))
         # Un tópico ajeno al equipo se loguea pero no suma a ningún equipo.
-        listener._on_message(None, None, MagicMock(topic="auto24v4m/X/inst", payload=b'{"a": 1}'))
+        listener._on_message(None, None, MagicMock(retain=False, topic="auto24v4m/X/inst", payload=b'{"a": 1}'))
 
     datos = listener._consumo.extraer()
     contador = datos[("ECC9FF005306", HORA)]
@@ -109,7 +109,9 @@ def test_mensaje_descartado_por_tamano_no_suma(monkeypatch):
     listener, logueados = _listener_con_contador_real(monkeypatch)
     listener.settings = MagicMock(MQTT_MAX_PAYLOAD_BYTES=5)
 
-    listener._on_message(None, None, MagicMock(topic="m/wifi/ECC9FF005306/inst", payload=b'{"demasiado": 1}'))
+    listener._on_message(
+        None, None, MagicMock(retain=False, topic="m/wifi/ECC9FF005306/inst", payload=b'{"demasiado": 1}')
+    )
 
     assert listener._consumo.extraer() == {}
     assert logueados == []
