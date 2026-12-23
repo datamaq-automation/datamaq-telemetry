@@ -20,6 +20,7 @@ FUENTES = [
     *sorted((RAIZ / "domain/telemetria/servicios").glob("evaluador_*.py")),
     RAIZ / "domain/telemetria/servicios/analizador_fasorial.py",
     RAIZ / "domain/asistencia/services.py",
+    RAIZ / "domain/sge/servicios/balance_energia.py",
     RAIZ / "domain/asistencia/textos_alarma.py",
     RAIZ / "domain/asistencia/textos_guion.py",
     RAIZ / "application/use_cases/ingesta/procesador_alertas_ingesta.py",
@@ -31,7 +32,9 @@ PEDIDO = re.compile(
     r"|corr(egir|egí|ija)|inspeccion(ar|á|e)|redistribu(ir|í|ya)|cambi(ar|á|e)|ajust(ar|á|e)|abr(ir|í|a)|medí|mida)\b",
     re.I,
 )
-LUGAR = re.compile(r"\b(TIs?|transformador(es)?|toroidal|borner?as?|bornes?|tablero|fases?|cableado|polaridad)\b", re.I)
+LUGAR = re.compile(
+    r"\b(TIs?|transformador(es)?|toroidal|borner?as?|bornes?|tablero|fases?|cableado|conexionado|polaridad)\b", re.I
+)
 
 
 def _pide_tocar_el_tablero(texto: str) -> bool:
@@ -52,6 +55,20 @@ def _textos(ruta: Path) -> list[str]:
         elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str) and id(nodo) not in omitir:
             textos.append(nodo.value)
     return textos
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Reubicar sensor toroidal del canal R que abraza conductor de Fase S hacia Fase R física.",
+        "Conectar circuito secundario del sensor toroidal en canal de Fase T.",
+        "Corregir conexionado en campo.",
+        "Hay que desconectar o reubicar el TI secundario a su conductor correspondiente.",
+        "Los circuitos hijos superan a la cabecera. Revisar TI.",
+    ],
+)
+def test_el_control_reconoce_los_pedidos_que_se_publicaron(texto: str) -> None:
+    assert _pide_tocar_el_tablero(texto)
 
 
 @pytest.mark.parametrize("ruta", FUENTES, ids=lambda r: r.name)
