@@ -11,13 +11,15 @@ from src.domain.asistencia.value_objects import MotivoAsistencia, NivelHallazgo
 from src.domain.telemetria.entities import AlertaDispositivo, Dispositivo, LecturaInstantanea
 from src.domain.telemetria.value_objects import EstadoDispositivo, SeveridadAlerta
 
+# Seguridad eléctrica: ninguna sugerencia puede llevar a un cliente a abrir un tablero.
 SUGERENCIAS: dict[MotivoAsistencia, str] = {
     MotivoAsistencia.SIN_DATOS: (
-        "Si un equipo no envía datos, revisá que tenga alimentación y que la red de la planta funcione. "
-        "Si sigue igual, abrí un caso."
+        "Fijate si hubo un corte de luz o si se cayó internet en la planta. Si sigue igual, abrí un caso. "
+        "No abras el tablero: eso lo hace solo personal electricista habilitado."
     ),
     MotivoAsistencia.MEDICION_DUDOSA: (
-        "Compará estos valores con otro instrumento, a la misma hora. Si no coinciden, abrí un caso y contanos qué mediste."
+        "Si tenés otra medición de la misma hora, contanos los valores en un caso. "
+        "No abras el tablero para medir: eso lo hace solo personal electricista habilitado."
     ),
     MotivoAsistencia.ALARMA: "Si no sabés qué hacer con una alarma, abrí un caso y contanos cuál es.",
     MotivoAsistencia.USO_DE_LA_APP: "Abrí un caso y contanos qué querés hacer y en qué pantalla estás.",

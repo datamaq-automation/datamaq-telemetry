@@ -68,6 +68,9 @@ Fechas en ISO 8601 UTC. Sin importes en ninguna respuesta.
 `equipo_inactivo`, `equipo_sin_registros`, `lectura_reciente`, `lectura_atrasada`, `lectura_sin_valores`, `alarma_abierta`,
 `sin_alarmas_abiertas`, `planta_sin_equipos`. Pueden sumarse otros: la app muestra `texto` y `nivel` aunque no conozca el código.
 
+**Seguridad eléctrica:** ninguna sugerencia puede llevar al cliente a abrir un tablero. `sin_datos` y `medicion_dudosa` lo advierten
+de forma expresa.
+
 **Más adelante:** las respuestas dentro del caso serían campos y rutas nuevos, sin romper este contrato. No se construyen acá.
 
 **`POST /asistente/preguntar`** conserva su forma, que la app publicada valida: texto fijo que deriva al «Soporte Técnico
@@ -87,6 +90,8 @@ deja de exigir `costos:leer`: si no, el técnico recibiría 403 con el bloqueo e
 - **Límite de altas:** se cuenta en la base, así sobrevive a un reinicio.
 - **Aviso:** sale después de responder, para que un correo lento no demore el alta. Destino en
   `ASISTENCIA_EMAIL_DESTINATARIOS` (vacía por defecto). Lleva planta, motivo y enlace a `FRONTEND_URL` + `/asistencia/casos/{id}`.
+- **Staging:** el refresco anonimiza descripción, nombre del equipo y diagnóstico de los casos
+  (`scripts/sql/anonimizar_staging_asistencia.sql`), solo si la copia de producción ya tiene la tabla.
 - **Auditoría:** alta, cambio de estado y lecturas de `superadmin`. La descripción no va a logs, auditoría ni correo.
 
 ## 4. Matriz de Pruebas

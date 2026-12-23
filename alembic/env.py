@@ -22,6 +22,7 @@ from src.infrastructure.sqlalchemy import models_consumo_mqtt  # noqa: F401  iso
 from src.infrastructure.sqlalchemy import models_parametros_regulatorios  # noqa: F401  isort:skip
 from src.infrastructure.sqlalchemy import models_facturas  # noqa: F401  isort:skip
 from src.infrastructure.sqlalchemy import models_tokens_mcp  # noqa: F401  isort:skip
+from src.infrastructure.sqlalchemy import models_asistencia  # noqa: F401  isort:skip
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
