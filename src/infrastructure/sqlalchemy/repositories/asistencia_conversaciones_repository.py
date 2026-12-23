@@ -1,19 +1,22 @@
 """src/infrastructure/sqlalchemy/repositories/asistencia_conversaciones_repository.py — Conversaciones de asistencia (#325)."""
 
 from collections.abc import Collection, Sequence
+from dataclasses import asdict
 from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import ColumnElement, and_, func, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from src.domain.asistencia.conversacion import Conversacion
 from src.domain.asistencia.entities import MensajeAsistencia, OpcionMensaje, PedidoMensaje
 from src.domain.asistencia.exceptions import CasoDuplicadoError
+from src.domain.asistencia.guion import EstadoGuion, PasoGuion
 from src.domain.asistencia.ports_mensajes import RepositorioConversacionesPort
-from src.domain.asistencia.value_objects import AutorMensaje, EntregaMensaje, QuienAtiende
+from src.domain.asistencia.value_objects import AutorMensaje, EntregaMensaje, MotivoAsistencia, QuienAtiende
 from src.infrastructure.sqlalchemy.models_asistencia import (
     CasoAsistenciaModel,
     ConversacionAsistenciaModel,
@@ -34,6 +37,29 @@ def _a_entidad(fila: MensajeAsistenciaModel) -> MensajeAsistencia:
         creado_en=fila.creado_en,
         usuario_id=fila.usuario_id,
         opciones=tuple(OpcionMensaje(o["titulo"], o["valor"]) for o in fila.opciones_json or ()),
+    )
+
+
+def _guion_desde_json(datos: dict[str, Any]) -> EstadoGuion:
+    return EstadoGuion(
+        **{
+            **datos,
+            "paso": PasoGuion(datos["paso"]),
+            "motivo": MotivoAsistencia(datos["motivo"]) if datos["motivo"] else None,
+            "opciones": tuple(OpcionMensaje(**o) for o in datos["opciones"]),
+        }
+    )
+
+
+def _a_conversacion(fila: ConversacionAsistenciaModel) -> Conversacion:
+    return Conversacion(
+        id=fila.id,
+        usuario_id=fila.usuario_id,
+        atiende=QuienAtiende(fila.atiende),
+        actualizada_en=fila.actualizada_en,
+        caso_id=fila.caso_id,
+        guion=_guion_desde_json(fila.guion_json) if fila.guion_json else None,
+        cerrada_en=fila.cerrada_en,
     )
 
 
@@ -67,6 +93,79 @@ class MySQLConversacionesAsistenciaRepository(RepositorioConversacionesPort):
             return self.db.scalars(select(C.id).where(C.caso_id == caso_id).with_for_update()).one()
         return fila.id
 
+    def obtener(self, conversacion_id: str, bloquear: bool = False) -> Conversacion | None:
+        # Con bloqueo hay que releer: la fila puede haber cambiado desde que este pedido la vio.
+        fila = self.db.get(C, conversacion_id, populate_existing=bloquear, with_for_update=bloquear or None)
+        return _a_conversacion(fila) if fila else None
+
+    def en_curso(self, usuario_id: str) -> Conversacion | None:
+        fila = self.db.scalars(select(C).where(C.en_curso_de == usuario_id)).one_or_none()
+        return _a_conversacion(fila) if fila else None
+
+    def abrir(self, usuario_id: str, guion: EstadoGuion, momento: datetime) -> Conversacion:
+        fila = ConversacionAsistenciaModel(
+            id=str(uuid4()),
+            usuario_id=usuario_id,
+            en_curso_de=usuario_id,
+            atiende=QuienAtiende.ASISTENTE.value,
+            guion_json=asdict(guion),
+            creada_en=momento,
+            actualizada_en=momento,
+            fallos=0,
+        )
+        try:
+            with self.db.begin_nested():
+                self.db.add(fila)
+        except IntegrityError:
+            return _a_conversacion(
+                self.db.scalars(select(C).where(C.en_curso_de == usuario_id).with_for_update()).one()
+            )
+        self.agregar_del_asistente(fila.id, guion.pregunta, guion.opciones, momento)
+        return _a_conversacion(fila)
+
+    def guardar(self, conversacion: Conversacion) -> None:
+        fila = self.db.get_one(C, conversacion.id)
+        fila.caso_id, fila.atiende = conversacion.caso_id, conversacion.atiende.value
+        fila.guion_json = asdict(conversacion.guion) if conversacion.guion else None
+        fila.actualizada_en, fila.cerrada_en = conversacion.actualizada_en, conversacion.cerrada_en
+        if conversacion.caso_id is not None or conversacion.cerrada_en is not None:
+            fila.en_curso_de = None
+        self.db.flush()
+
+    def agregar_del_asistente(
+        self,
+        conversacion_id: str,
+        texto: str,
+        opciones: Sequence[OpcionMensaje],
+        momento: datetime,
+        pedido: tuple[str, str] | None = None,
+    ) -> None:
+        usuario_id, clave_envio = pedido or (None, None)
+        self._insertar(
+            MensajeAsistenciaModel(
+                conversacion_id=conversacion_id,
+                autor=AutorMensaje.ASISTENTE.value,
+                usuario_id=usuario_id,
+                clave_envio=clave_envio,
+                texto=texto,
+                opciones_json=[asdict(o) for o in opciones],
+                entrega=EntregaMensaje.PENDIENTE.value,
+                creado_en=momento,
+            )
+        )
+        self._encolar(conversacion_id, momento)
+
+    def confirmar(self) -> None:
+        self.db.commit()
+
+    def _insertar(self, fila: MensajeAsistenciaModel) -> None:
+        self.db.add(fila)
+        try:
+            self.db.flush()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise CasoDuplicadoError from exc
+
     def agregar(self, pedido: PedidoMensaje, momento: datetime) -> MensajeAsistencia:
         fila = MensajeAsistenciaModel(
             conversacion_id=pedido.conversacion_id,
@@ -77,12 +176,7 @@ class MySQLConversacionesAsistenciaRepository(RepositorioConversacionesPort):
             entrega=EntregaMensaje.PENDIENTE.value,
             creado_en=momento,
         )
-        self.db.add(fila)
-        try:
-            self.db.flush()
-        except IntegrityError as exc:
-            self.db.rollback()
-            raise CasoDuplicadoError from exc
+        self._insertar(fila)
         self._encolar(pedido.conversacion_id, momento)
         return _a_entidad(fila)
 
@@ -153,9 +247,12 @@ class MySQLConversacionesAsistenciaRepository(RepositorioConversacionesPort):
     def casos_sin_leer(self, plantas: Collection[str], usuario_id: str, desde: datetime) -> int:
         consulta = (
             select(func.count(func.distinct(C.id)))
-            .join(CasoAsistenciaModel, CasoAsistenciaModel.id == C.caso_id)
+            .outerjoin(CasoAsistenciaModel, CasoAsistenciaModel.id == C.caso_id)
             .join(M, M.conversacion_id == C.id)
             .outerjoin(L, and_(L.conversacion_id == C.id, L.usuario_id == usuario_id))
-            .where(CasoAsistenciaModel.planta_id.in_(plantas), *self._condicion_sin_leer(desde))
+            .where(
+                or_(CasoAsistenciaModel.planta_id.in_(plantas), C.en_curso_de == usuario_id),
+                *self._condicion_sin_leer(desde),
+            )
         )
         return self.db.scalar(consulta) or 0

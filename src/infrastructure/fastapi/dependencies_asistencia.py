@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from src.application.use_cases.asistencia.conversar import ConversarUseCase
 from src.application.use_cases.asistencia.diagnosticar import DiagnosticarUseCase
 from src.application.use_cases.asistencia.gestionar_casos import (
     AvisarCasoUseCase,
@@ -73,6 +74,19 @@ def get_enviar_mensaje_use_case(db: Db, settings: Config) -> EnviarMensajeUseCas
 
 def get_consultar_mensajes_use_case(db: Db, settings: Config) -> ConsultarMensajesUseCase:
     return ConsultarMensajesUseCase(MySQLConversacionesAsistenciaRepository(db), settings.asistencia_responde)
+
+
+def get_conversar_use_case(
+    db: Db,
+    dispositivos: Dispositivos,
+    diagnosticar: Annotated[DiagnosticarUseCase, Depends(get_diagnosticar_use_case)],
+    crear_caso: Annotated[CrearCasoUseCase, Depends(get_crear_caso_use_case)],
+    enviar_en_caso: Annotated[EnviarMensajeUseCase, Depends(get_enviar_mensaje_use_case)],
+    settings: Config,
+) -> ConversarUseCase:
+    repo = MySQLConversacionesAsistenciaRepository(db)
+    encendido = settings.asistencia_con_asistente
+    return ConversarUseCase(repo, dispositivos, diagnosticar, crear_caso, enviar_en_caso, encendido)
 
 
 def get_avisar_caso(settings: Config) -> Callable[[str, str, MotivoAsistencia], None]:

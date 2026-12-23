@@ -15,7 +15,13 @@ from src.application.dtos.asistencia_dto import (
 from src.application.use_cases.asistencia.gestionar_casos import ConsultarCasosUseCase
 from src.application.use_cases.asistencia.gestionar_mensajes import EnviarMensajeUseCase
 from src.domain.asistencia.exceptions import DominioAsistenciaError, LimiteDeMensajesError
-from src.infrastructure.fastapi.asistencia_comun import Actor, Vista, error_http, exigir_sesion_propia
+from src.infrastructure.fastapi.asistencia_comun import (
+    Actor,
+    Vista,
+    error_http,
+    exigir_sesion_propia,
+    respuesta_por_limite,
+)
 from src.infrastructure.fastapi.dependencies import get_usuario_actual
 from src.infrastructure.fastapi.dependencies_asistencia import (
     get_consultar_casos_use_case,
@@ -49,11 +55,7 @@ def enviar_mensaje(
     try:
         caso, es_nuevo = use_case.ejecutar(caso_id, body.texto, str(body.clave_envio), vista.plantas_visibles, actor)
     except LimiteDeMensajesError as exc:
-        return JSONResponse(
-            LimiteDeMensajesDTO(segundos=exc.segundos_restantes).model_dump(),
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            {"Retry-After": str(exc.segundos_restantes)},
-        )
+        return respuesta_por_limite(exc)
     except DominioAsistenciaError as exc:
         raise error_http(exc) from exc
     if not es_nuevo:

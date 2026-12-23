@@ -28,6 +28,13 @@ VENTANA_MENSAJES = timedelta(minutes=10)
 VENTANA_SIN_LEER = timedelta(days=30)
 
 
+def exigir_cupo_de_mensajes(repo: RepositorioConversacionesPort, usuario_id: str, ahora: datetime) -> None:
+    envios = repo.envios_desde(usuario_id, ahora - VENTANA_MENSAJES)
+    if len(envios) >= MAX_MENSAJES_POR_VENTANA:
+        libera = envios[-MAX_MENSAJES_POR_VENTANA] + VENTANA_MENSAJES
+        raise LimiteDeMensajesError(max(1, math.ceil((libera - ahora).total_seconds())))
+
+
 class EnviarMensajeUseCase:
     def __init__(
         self,
@@ -52,7 +59,7 @@ class EnviarMensajeUseCase:
         if not self._canal_encendido:
             raise CanalApagadoError
         ahora = ahora_utc()
-        self._exigir_cupo(actor.usuario_id, ahora)
+        exigir_cupo_de_mensajes(self._conversaciones, actor.usuario_id, ahora)
         conversacion_id = self._conversaciones.abrir_para_caso(caso_id, caso.pedido.usuario_id, ahora)
         try:
             pedido = PedidoMensaje(conversacion_id, actor.usuario_id, texto, clave_envio)
@@ -84,12 +91,6 @@ class EnviarMensajeUseCase:
             raise ClaveEnvioReutilizadaError
         return True
 
-    def _exigir_cupo(self, usuario_id: str, ahora: datetime) -> None:
-        envios = self._conversaciones.envios_desde(usuario_id, ahora - VENTANA_MENSAJES)
-        if len(envios) >= MAX_MENSAJES_POR_VENTANA:
-            libera = envios[-MAX_MENSAJES_POR_VENTANA] + VENTANA_MENSAJES
-            raise LimiteDeMensajesError(max(1, math.ceil((libera - ahora).total_seconds())))
-
 
 class ConsultarMensajesUseCase:
     """`usuario_id=None` es quien contesta desde Chatwoot: no tiene respuestas sin leer."""
@@ -102,13 +103,19 @@ class ConsultarMensajesUseCase:
         conversacion_id = self._repo.de_caso(caso_id)
         return self._repo.listar(conversacion_id) if conversacion_id else []
 
+    def listar_conversacion(self, conversacion_id: str) -> list[MensajeAsistencia]:
+        return self._repo.listar(conversacion_id)
+
+    def marcar_conversacion_leida(self, conversacion_id: str, usuario_id: str, hasta_mensaje_id: int) -> None:
+        self._repo.marcar_leido(conversacion_id, usuario_id, hasta_mensaje_id)
+
     def sin_leer(self, casos: Sequence[str], usuario_id: str | None) -> dict[str, int]:
         if usuario_id is None or not casos:
             return {}
         return self._repo.sin_leer(casos, usuario_id, ahora_utc() - VENTANA_SIN_LEER)
 
     def casos_sin_leer(self, plantas: Collection[str], usuario_id: str | None) -> int:
-        if usuario_id is None or not plantas:
+        if usuario_id is None:
             return 0
         return self._repo.casos_sin_leer(plantas, usuario_id, ahora_utc() - VENTANA_SIN_LEER)
 

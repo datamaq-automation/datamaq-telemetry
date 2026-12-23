@@ -3,20 +3,32 @@
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 
-from src.application.dtos.asistencia_dto import CasoDTO, CasoResumenDTO, DiagnosticoDTO, MensajeDTO
+from src.application.dtos.asistencia_dto import (
+    CasoDTO,
+    CasoResumenDTO,
+    ConversacionDTO,
+    DiagnosticoDTO,
+    LimiteDeMensajesDTO,
+    MensajeDTO,
+)
 from src.application.dtos.auth_dto import PlantaAccesoDTO
 from src.application.use_cases.asistencia.gestionar_casos import ActorAsistencia
 from src.application.use_cases.asistencia.gestionar_mensajes import ConsultarMensajesUseCase
 from src.application.use_cases.gestionar_acceso_plantas import GestionarAccesoPlantasUseCase
-from src.domain.asistencia.entities import CasoAsistencia
+from src.domain.asistencia.conversacion import Conversacion
+from src.domain.asistencia.entities import CasoAsistencia, MensajeAsistencia
 from src.domain.asistencia.exceptions import (
     CanalApagadoError,
     CasoNoEncontradoError,
     ClaveEnvioReutilizadaError,
+    ConversacionCerradaError,
+    ConversacionNoEncontradaError,
     DominioAsistenciaError,
     EquipoNoEncontradoError,
     LimiteDeCasosError,
+    LimiteDeMensajesError,
 )
 from src.domain.auth.ports import RepositorioUsuariosPort
 from src.domain.auth.rbac import POLITICA_SESION_PROPIA, evaluar_acceso
@@ -56,6 +68,10 @@ def error_http(exc: DominioAsistenciaError) -> HTTPException:
         return HTTPException(status.HTTP_404_NOT_FOUND, detail="dispositivo_no_encontrado")
     if isinstance(exc, CasoNoEncontradoError):
         return HTTPException(status.HTTP_404_NOT_FOUND, detail="caso_no_encontrado")
+    if isinstance(exc, ConversacionNoEncontradaError):
+        return HTTPException(status.HTTP_404_NOT_FOUND, detail="conversacion_no_encontrada")
+    if isinstance(exc, ConversacionCerradaError):
+        return HTTPException(status.HTTP_409_CONFLICT, detail="conversacion_cerrada")
     if isinstance(exc, ClaveEnvioReutilizadaError):
         return HTTPException(status.HTTP_409_CONFLICT, detail="clave_envio_reutilizada")
     if isinstance(exc, CanalApagadoError):
@@ -64,6 +80,15 @@ def error_http(exc: DominioAsistenciaError) -> HTTPException:
         espera = {"Retry-After": str(exc.segundos_restantes)}
         return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="limite_de_casos", headers=espera)
     raise exc
+
+
+def respuesta_por_limite(exc: LimiteDeMensajesError) -> JSONResponse:
+    """Los segundos van también en el cuerpo: la app no lee la cabecera."""
+    return JSONResponse(
+        LimiteDeMensajesDTO(segundos=exc.segundos_restantes).model_dump(),
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        {"Retry-After": str(exc.segundos_restantes)},
+    )
 
 
 class VistaCasos:
@@ -95,6 +120,16 @@ class VistaCasos:
         """El superadmin contesta desde Chatwoot: no tiene respuestas por leer."""
         return None if self.es_superadmin else self.usuario_id
 
+    @property
+    def nombres_plantas(self) -> dict[str, str]:
+        return {p.id: p.nombre for p in self._plantas.values()}
+
+    @property
+    def puede_escribir(self) -> bool:
+        """El superadmin contesta desde Chatwoot, y un token de acceso no es una persona."""
+        propia = evaluar_acceso(self._claims, POLITICA_SESION_PROPIA)
+        return self.mensajes.canal_encendido and not self.es_superadmin and propia
+
     def nombre_planta(self, planta_id: str) -> str:
         return self._plantas[planta_id].nombre if planta_id in self._plantas else planta_id
 
@@ -113,12 +148,22 @@ class VistaCasos:
             descripcion=caso.pedido.descripcion,
             diagnostico=DiagnosticoDTO.model_validate(caso.diagnostico),
             creado_por=autor.usuario if autor else None,
+            mensajes=self._mensajes(self.mensajes.listar(caso.id)),
+            puede_escribir=self.puede_escribir,
             origen=caso.origen,
-            mensajes=[MensajeDTO.desde_mensaje(m, self.usuario_id) for m in self.mensajes.listar(caso.id)],
-            puede_escribir=self.mensajes.canal_encendido
-            and not self.es_superadmin
-            and evaluar_acceso(self._claims, POLITICA_SESION_PROPIA),
         )
+
+    def conversacion(self, conversacion: Conversacion) -> ConversacionDTO:
+        return ConversacionDTO(
+            id=conversacion.id,
+            atiende=conversacion.atiende,
+            mensajes=self._mensajes(self.mensajes.listar_conversacion(conversacion.id)),
+            puede_escribir=self.puede_escribir and conversacion.cerrada_en is None,
+            caso_id=conversacion.caso_id,
+        )
+
+    def _mensajes(self, mensajes: list[MensajeAsistencia]) -> list[MensajeDTO]:
+        return [MensajeDTO.desde_mensaje(m, self.usuario_id) for m in mensajes]
 
     def auditar_lectura(self, casos: list[CasoAsistencia]) -> None:
         """Un evento por organización cuyos casos leyó un superadmin."""
