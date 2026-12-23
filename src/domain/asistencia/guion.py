@@ -8,7 +8,7 @@ from datetime import datetime
 from enum import Enum
 from zoneinfo import ZoneInfo
 
-from src.domain.asistencia import textos_guion as textos
+import src.domain.asistencia.textos_guion as textos
 from src.domain.asistencia.entities import Diagnostico, Hallazgo, OpcionMensaje
 from src.domain.asistencia.value_objects import MotivoAsistencia, NivelHallazgo
 
