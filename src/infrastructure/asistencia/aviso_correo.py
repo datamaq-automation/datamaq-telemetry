@@ -46,7 +46,8 @@ class CorreoAlCliente(CorreoClientePort):
     def avisar(self, direccion: str, planta: str, caso_id: str) -> ResultadoEnvioCorreo:
         cuerpo = (
             f"Hola. Ya respondimos tu pedido de asistencia de la planta {' '.join(planta.split())}.\n\n"
-            f"Podés leer la respuesta y contestar acá: {self._url_app}/asistencia/casos/{caso_id}\n"
+            f"Podés leer la respuesta y contestar acá: {self._url_app}/asistencia/casos/{caso_id}\n\n"
+            "No respondas a este correo: no nos llega a tu pedido.\n"
         )
         return self._correo.entregar_texto(
             [direccion], "DataMaq respondió tu pedido de asistencia", cuerpo, "email_asistencia_respuesta"

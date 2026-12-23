@@ -93,7 +93,8 @@ def test_avisa_a_quien_abrio_con_el_enlace_y_sin_el_contenido(correos: Correos) 
             [CLIENTE],
             "DataMaq respondió tu pedido de asistencia",
             f"Hola. Ya respondimos tu pedido de asistencia de la planta {PLANTA}.\n\n"
-            f"Podés leer la respuesta y contestar acá: {APP_DE_PRODUCCION}/asistencia/casos/{correos.caso_id}\n",
+            f"Podés leer la respuesta y contestar acá: {APP_DE_PRODUCCION}/asistencia/casos/{correos.caso_id}\n\n"
+            "No respondas a este correo: no nos llega a tu pedido.\n",
             "email_asistencia_respuesta",
         )
     ]
