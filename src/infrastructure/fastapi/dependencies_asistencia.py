@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from src.application.use_cases.asistencia.avisar_respuestas import AvisarRespuestasUseCase
 from src.application.use_cases.asistencia.conversar import ConversarUseCase
 from src.application.use_cases.asistencia.diagnosticar import DiagnosticarUseCase
 from src.application.use_cases.asistencia.gestionar_casos import (
@@ -18,12 +19,18 @@ from src.application.use_cases.asistencia.gestionar_mensajes import ConsultarMen
 from src.application.use_cases.asistencia.sincronizar import SincronizarConversacionesUseCase
 from src.application.use_cases.gestionar_auditoria import RegistrarEventoAuditoriaUseCase
 from src.domain.asistencia.canal import CanalAtencionPort
+from src.domain.asistencia.correo_cliente import PoliticaCorreoCliente
 from src.domain.asistencia.services import DiagnosticadorAsistencia
 from src.domain.asistencia.value_objects import MotivoAsistencia
 from src.domain.telemetria.ports import LoggerPort, RepositorioDispositivosPort
-from src.infrastructure.asistencia.aviso_correo import AvisoCasoPorCorreo
+from src.infrastructure.asistencia.aviso_correo import AvisoCasoPorCorreo, CorreoAlCliente
 from src.infrastructure.auth.email_service import SmtpEmailService
 from src.infrastructure.fastapi.asistencia_en_vivo import avisar_cambio
+from src.infrastructure.fastapi.auth_dependencies import (
+    get_acceso_plantas_use_case,
+    get_accesos_planta_repository,
+    get_usuarios_repository,
+)
 from src.infrastructure.fastapi.dependencies import get_dispositivos_repository
 from src.infrastructure.settings.config import Settings, get_settings
 from src.infrastructure.sqlalchemy.database import get_db_session, get_session_factory
@@ -33,6 +40,7 @@ from src.infrastructure.sqlalchemy.repositories.asistencia_casos_repository impo
 from src.infrastructure.sqlalchemy.repositories.asistencia_conversaciones_repository import (
     MySQLConversacionesAsistenciaRepository,
 )
+from src.infrastructure.sqlalchemy.repositories.asistencia_correo_repository import MySQLCorreoAsistenciaRepository
 from src.infrastructure.sqlalchemy.repositories.asistencia_enlaces_repository import (
     MySQLEnlacesAsistenciaRepository,
 )
@@ -126,9 +134,8 @@ def crear_sincronizador(
     )
 
 
-def get_avisar_caso(settings: Config) -> Callable[[str, str, MotivoAsistencia], None]:
-    """Función que corre después de responder. Abre su propia sesión: la del pedido ya puede estar cerrada."""
-    correo = SmtpEmailService(
+def _correo(settings: Settings) -> SmtpEmailService:
+    return SmtpEmailService(
         host=settings.SMTP_HOST,
         port=settings.SMTP_PORT,
         user=settings.SMTP_USER,
@@ -137,8 +144,27 @@ def get_avisar_caso(settings: Config) -> Callable[[str, str, MotivoAsistencia], 
         from_email=settings.SMTP_FROM,
         app_env=settings.APP_ENV,
     )
-    destinatarios = [d.strip() for d in settings.ASISTENCIA_EMAIL_DESTINATARIOS.split(",") if d.strip()]
-    aviso = AvisoCasoPorCorreo(correo, destinatarios, settings.FRONTEND_URL)
+
+
+def crear_avisar_respuestas(db: Session, settings: Settings, logger: LoggerPort) -> AvisarRespuestasUseCase:
+    """Fuera de un pedido HTTP: lo usa el bucle de fondo."""
+    usuarios = get_usuarios_repository(db)
+    app_url = settings.FRONTEND_URL.rstrip("/")
+    return AvisarRespuestasUseCase(
+        MySQLCorreoAsistenciaRepository(db),
+        usuarios,
+        get_acceso_plantas_use_case(get_accesos_planta_repository(db), usuarios),
+        CorreoAlCliente(_correo(settings), app_url),
+        PoliticaCorreoCliente(
+            settings.ASISTENCIA_CORREO_CLIENTE.strip().lower(), settings.asistencia_internos, app_url
+        ),
+        logger,
+    )
+
+
+def get_avisar_caso(settings: Config) -> Callable[[str, str, MotivoAsistencia], None]:
+    """Función que corre después de responder. Abre su propia sesión: la del pedido ya puede estar cerrada."""
+    aviso = AvisoCasoPorCorreo(_correo(settings), settings.asistencia_internos, settings.FRONTEND_URL)
 
     def avisar(caso_id: str, planta_nombre: str, motivo: MotivoAsistencia) -> None:
         with get_session_factory()() as db:

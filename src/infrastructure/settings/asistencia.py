@@ -14,6 +14,13 @@ class AjustesAsistencia(BaseSettings):
     # Asistente automático: número de cuenta y token del Agent Bot (credencial). Si falta uno, no hay asistente.
     ASISTENCIA_CHATWOOT_CUENTA: str = ""
     ASISTENCIA_CHATWOOT_BOT_TOKEN: str = ""
+    # Correo al cliente cuando no leyó la respuesta: `apagado`, `internos` (solo a ASISTENCIA_EMAIL_DESTINATARIOS) o
+    # `clientes` (a cualquiera, y solo si FRONTEND_URL es la app de producción). Otro valor equivale a `apagado`.
+    ASISTENCIA_CORREO_CLIENTE: str = "apagado"
+
+    @property
+    def asistencia_internos(self) -> list[str]:
+        return [d.strip() for d in self.ASISTENCIA_EMAIL_DESTINATARIOS.split(",") if d.strip()]
 
     @property
     def asistencia_responde(self) -> bool:
