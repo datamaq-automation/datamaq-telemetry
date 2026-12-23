@@ -47,7 +47,8 @@ class BalanceEnergiaService:
             return (
                 EstadoBalanceEnergia.SOBRECONTEO,
                 False,
-                f"Sobreconteo: los circuitos hijos ({suma_hijos:.1f} kWh) superan a la cabecera ({energia_padre_kwh:.1f} kWh). Revisar TI.",
+                f"Sobreconteo: los circuitos hijos ({suma_hijos:.1f} kWh) superan a la cabecera ({energia_padre_kwh:.1f} kWh). "
+                "La medición puede no ser correcta. Si se repite, avisanos.",
             )
         if residual_pct <= cls.TOLERANCIA_PERDIDAS_MAXIMA_PCT:
             return (

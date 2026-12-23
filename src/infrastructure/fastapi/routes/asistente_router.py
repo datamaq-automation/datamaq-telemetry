@@ -11,9 +11,7 @@ from src.infrastructure.fastapi.dependencies import get_usuario_actual
 router = APIRouter(prefix="/api/v1/asistente", tags=["Asistente (retirado)"])
 
 # Nombra solo lo que la app publicada ya muestra: la pantalla de asistencia técnica puede llegar después.
-RESPUESTA_FIJA = (
-    "Este asistente ya no responde preguntas. Para recibir ayuda, escribinos por «Soporte Técnico WhatsApp»."
-)
+RESPUESTA_FIJA = "Este asistente ya no responde preguntas. Para recibir ayuda, escribinos por WhatsApp."
 
 
 @router.post(

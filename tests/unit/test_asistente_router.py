@@ -40,7 +40,7 @@ def test_responde_el_texto_fijo_a_todos_los_roles(rol: str, org: str | None) -> 
     respuesta = _cliente(rol, org).post(RUTA, json=cuerpo)
     assert respuesta.status_code == 200, respuesta.text
     datos = respuesta.json()
-    assert "Soporte Técnico WhatsApp" in datos.pop("respuesta")
+    assert "escribinos por WhatsApp" in datos.pop("respuesta")
     assert datos == {
         "intencion_detectada": None,
         "consentimiento_requerido": False,
