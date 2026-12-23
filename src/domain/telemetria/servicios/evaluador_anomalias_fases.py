@@ -15,6 +15,7 @@ from src.domain.telemetria.servicios.evaluador_ti_desconectado import (
 from src.domain.telemetria.servicios.evaluador_tis_misma_fase import (
     EvaluadorTisMismaFaseService,
 )
+from src.domain.telemetria.textos_alerta import AVISO_TABLERO
 from src.domain.telemetria.value_objects import SeveridadAlerta
 
 
@@ -130,7 +131,7 @@ class EvaluadorAnomaliasFasesService:
                     severidad=SeveridadAlerta.WARNING,
                     mensaje=(
                         f"Desfasaje fasorial cruzado de 60° detectado entre Fase {f1} y Fase {f2}: "
-                        f"FP_{f1}={fp1:.2f}, FP_{f2}={fp2:.2f} con potencias reactivas opuestas compensadas."
+                        f"FP_{f1}={fp1:.2f}, FP_{f2}={fp2:.2f} con potencias reactivas opuestas compensadas. {AVISO_TABLERO}"
                     ),
                     disparada_en=t_disparo,
                     fase=f"{f1}-{f2}",
@@ -138,7 +139,7 @@ class EvaluadorAnomaliasFasesService:
                     valor_umbral=0.55,
                     unidad="",
                     categoria="INSTALACION",
-                    observaciones="Verificar secuencia y conexión de bornes de tensión o rotar canales de TI.",
+                    observaciones=f"La potencia de las fases {f1} y {f2} puede no ser correcta.",
                 )
         return None
 
@@ -160,7 +161,7 @@ class EvaluadorAnomaliasFasesService:
             mensaje=(
                 f"Posible cruce de Transformador de Corriente (TI) en Fase {fase}: "
                 f"FP={fp_valor:.2f} anormalmente bajo con I={i_val:.1f}A "
-                f"mientras las otras fases registran FP promedio={promedio_otras:.2f}."
+                f"mientras las otras fases registran FP promedio={promedio_otras:.2f}. {AVISO_TABLERO}"
             ),
             disparada_en=t_disparo,
             fase=fase,
@@ -168,7 +169,7 @@ class EvaluadorAnomaliasFasesService:
             valor_umbral=umbral_fp_anormal,
             unidad="",
             categoria="INSTALACION",
-            observaciones="Verificar que el canal de corriente y tension correspondan a la misma fase fisica.",
+            observaciones=f"La potencia de la Fase {fase} puede no ser correcta.",
         )
 
     evaluar_alerta_tis_en_misma_fase = EvaluadorTisMismaFaseService.evaluar_alerta_tis_en_misma_fase
@@ -211,15 +212,11 @@ class EvaluadorAnomaliasFasesService:
         sev = SeveridadAlerta.CRITICAL if es_critico else SeveridadAlerta.WARNING
         umbral = umbral_critico if es_critico else umbral_warning
         msg = (
-            f"Desbalance critico de corriente entre fases: {desbalance:.1f}% (Maximo critico: {umbral_critico:.1f}%)."
+            f"Desbalance crítico de corriente entre fases: {desbalance:.1f}% (Máximo crítico: {umbral_critico:.1f}%)."
             if es_critico
-            else f"Desbalance de corriente elevado: {desbalance:.1f}% (Limite advertencia: {umbral_warning:.1f}%)."
+            else f"Desbalance de corriente elevado: {desbalance:.1f}% (Límite advertencia: {umbral_warning:.1f}%)."
         )
-        obs = (
-            "Desbalance severo. Redistribuir cargas monofasicas entre las tres fases."
-            if es_critico
-            else "Carga asimetrica entre fases. Evaluar balanceo de lineas."
-        )
+        obs = "Desbalance severo entre las tres fases." if es_critico else "Carga asimétrica entre fases."
 
         return AlertaDispositivo(
             id=None,
@@ -263,7 +260,7 @@ class EvaluadorAnomaliasFasesService:
                 severidad=SeveridadAlerta.CRITICAL,
                 mensaje=(
                     f"Secuencia de fases inversa detectada ({sec}). "
-                    "Peligro de rotacion contraria y rotura mecanica en motores trifasicos."
+                    f"Peligro de rotación contraria y rotura mecánica en motores trifásicos. {AVISO_TABLERO}"
                 ),
                 disparada_en=t_disparo,
                 fase="3F",
@@ -271,7 +268,7 @@ class EvaluadorAnomaliasFasesService:
                 valor_umbral=None,
                 unidad="",
                 categoria="SUMINISTRO",
-                observaciones="Invertir dos fases en el tablero principal de alimentacion.",
+                observaciones="Un motor trifásico puede girar al revés.",
             )
 
         return None
@@ -302,8 +299,8 @@ class EvaluadorAnomaliasFasesService:
                 tipo_alerta="SOBRECOMPENSACION_REACTIVA",
                 severidad=SeveridadAlerta.WARNING,
                 mensaje=(
-                    f"Sobrecompensacion reactiva capacitiva hacia la red: Q={q_val:.1f} var "
-                    f"con P={p_val:.1f} W. Riesgo de sobretension y penalizaciones."
+                    f"Sobrecompensación reactiva capacitiva hacia la red: Q={q_val:.1f} var "
+                    f"con P={p_val:.1f} W. Riesgo de sobretensión y penalizaciones."
                 ),
                 disparada_en=t_disparo,
                 fase="TOTAL",

@@ -7,6 +7,7 @@ from src.domain.telemetria.entities import LecturaInstantanea
 from src.domain.telemetria.servicios.evaluador_anomalias_fases import EvaluadorAnomaliasFasesService
 from src.domain.telemetria.servicios.evaluador_ti_desconectado import EvaluadorTiDesconectadoService
 from src.domain.telemetria.servicios.evaluador_tis_misma_fase import EvaluadorTisMismaFaseService
+from src.domain.telemetria.textos_alerta import SI_SE_REPITE, sin_aviso
 from src.domain.telemetria.value_objects import DiagnosticoInstalacion, EstadoMetrologicoLectura
 
 
@@ -37,46 +38,40 @@ class EvaluadorDiagnosticoInstalacionService:
             dispositivo_id=dispositivo_id, lectura=lectura, fases_con_ti=fases_con_ti
         )
         for a in alertas_mf:
-            anomalias.append(f"TIS_EN_MISMA_FASE: {a.mensaje}")
+            anomalias.append(f"TIS_EN_MISMA_FASE: {sin_aviso(a.mensaje)}")
             if a.fase and "-" in a.fase:
                 partes = a.fase.split("-")
                 dup, base = partes[0], partes[1]
                 comprometidas.add(dup)
-                acciones.append(
-                    f"Reubicar sensor toroidal del canal {dup} que abraza conductor de Fase {base} hacia Fase {dup} física."
-                )
+                acciones.append(f"El canal {dup} parece medir la Fase {base}.")
             elif a.fase and "R" in a.fase and "S" in a.fase:
                 dup = cls._determinar_fase_duplicada_subordinada("R", "S", lectura)
                 comprometidas.add(dup)
                 base = "S" if dup == "R" else "R"
-                acciones.append(
-                    f"Reubicar sensor toroidal del canal {dup} que abraza conductor de Fase {base} hacia Fase {dup} física."
-                )
+                acciones.append(f"El canal {dup} parece medir la Fase {base}.")
 
         alertas_desc = EvaluadorTiDesconectadoService.evaluar_alerta_ti_desconectado(
             dispositivo_id=dispositivo_id, lectura=lectura, fases_con_ti=fases_con_ti
         )
         for a in alertas_desc:
-            anomalias.append(f"TI_DESCONECTADO: {a.mensaje}")
+            anomalias.append(f"TI_DESCONECTADO: {sin_aviso(a.mensaje)}")
             if a.fase:
                 comprometidas.add(a.fase)
-                acciones.append(f"Conectar circuito secundario del sensor toroidal en canal de Fase {a.fase}.")
+                acciones.append(f"No se mide la corriente de la Fase {a.fase}.")
 
         alertas_cruce = EvaluadorAnomaliasFasesService.evaluar_alerta_cruce_ti(
             dispositivo_id=dispositivo_id, lectura=lectura, fases_con_ti=fases_con_ti
         )
         for a in alertas_cruce:
-            anomalias.append(f"CRUCE_TI_FASE: {a.mensaje}")
+            anomalias.append(f"CRUCE_TI_FASE: {sin_aviso(a.mensaje)}")
             if a.fase and "-" in a.fase:
                 partes = a.fase.split("-")
                 for p in partes:
                     comprometidas.add(p)
-                acciones.append(
-                    f"Verificar secuencia y bornes de tensión o rotar TIs entre fases {partes[0]} y {partes[1]}."
-                )
+                acciones.append(f"Las fases {partes[0]} y {partes[1]} parecen estar cruzadas.")
             elif a.fase:
                 comprometidas.add(a.fase)
-                acciones.append(f"Corregir cruce de bornes en canal de Fase {a.fase}.")
+                acciones.append(f"La medición de la Fase {a.fase} parece estar cruzada.")
 
         return comprometidas, anomalias, acciones
 
@@ -107,7 +102,7 @@ class EvaluadorDiagnosticoInstalacionService:
         fases_con_ti: list[str] | set[str] | None = None,
         dispositivo_id: str = "",
     ) -> DiagnosticoInstalacion:
-        """Determina el estado metrológico integral y acciones correctivas para la lectura."""
+        """Determina el estado metrológico. `accion_correctiva_sugerida` la lee el cliente: no pide tocar el tablero."""
         fases_esperadas = [f.strip().upper() for f in fases_con_ti] if fases_con_ti is not None else ["R", "S", "T"]
 
         comprometidas, anomalias, acciones = cls._identificar_comprometidas_y_anomalias(
@@ -124,7 +119,7 @@ class EvaluadorDiagnosticoInstalacionService:
 
         p_estimada = cls._estimar_potencia_simetrica(validas, lectura)
         fp_estimado = cls._estimar_factor_potencia_simetrico(validas, lectura)
-        accion_final = " ".join(acciones) if acciones else None
+        accion_final = " ".join((*acciones, SI_SE_REPITE)) if acciones else None
 
         return DiagnosticoInstalacion(
             estado_metrologico=estado,

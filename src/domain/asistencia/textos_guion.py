@@ -4,6 +4,7 @@ Los aprueba el dueño. Ninguno puede llevar a abrir un tablero ni prometer un pl
 """
 
 from src.domain.asistencia.value_objects import MotivoAsistencia
+from src.domain.telemetria.textos_alerta import NO_ABRAS_EL_TABLERO
 
 SALUDO = "Hola. Soy el asistente automático de DataMaq. ¿En qué te ayudo?"
 PREGUNTA_MOTIVO = "¿Sobre qué es?"
@@ -34,6 +35,7 @@ SUGERENCIAS: dict[MotivoAsistencia, str] = {
         "Desde acá no puedo saber si esos valores son correctos. Si tenés otra medición de la misma hora, contánosla. "
         "No abras el tablero para medir: eso lo hace solo personal electricista habilitado."
     ),
+    MotivoAsistencia.ALARMA: NO_ABRAS_EL_TABLERO,
 }
 PREGUNTA_RESULTADO = "¿Te alcanza con esto o preferís hablar con una persona?"
 

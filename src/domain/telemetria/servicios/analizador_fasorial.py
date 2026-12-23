@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from src.domain.telemetria.entities import LecturaInstantanea, MedicionFase
+from src.domain.telemetria.textos_alerta import AVISO_TABLERO, sin_aviso
 
 # Los medidores envían módulos y potencias por fase, no los ángulos entre tensiones: la secuencia no se
 # puede determinar con esos datos (los 0/-120/+120 que usa este servicio son un supuesto, no una medición).
@@ -202,8 +203,7 @@ class AnalizadorFasorialService:
                 q_var = d.potencia_reactiva_var
                 if p_w is not None and q_var is not None and abs(p_w) < 2000.0 and q_var < -5000.0:
                     anomalias_cap.append(
-                        f"Fase {nom_fase}: Carga puramente capacitiva (posible banco de capacitores energizado con planta en vacío; "
-                        "no aplicar rotación por FP máximo sin contraste presencial)"
+                        f"Fase {nom_fase}: Carga puramente capacitiva (posible banco de capacitores energizado con planta en vacío)"
                     )
         return anomalias_cap
 
@@ -222,7 +222,7 @@ class AnalizadorFasorialService:
         fases_vigiladas = {f.upper() for f in fases_con_ti} if fases_con_ti else {"R", "S", "T"}
 
         for a in alertas_mf:
-            alertas_fasoriales.append(f"[CRÍTICO] TIs en misma fase: {a.mensaje}")
+            alertas_fasoriales.append(f"[CRÍTICO] TIs en misma fase: {sin_aviso(a.mensaje)}")
             if a.fase and "R" in a.fase and "S" in a.fase:
                 if (diag_r.fp_original or 0.0) < (diag_s.fp_original or 0.0):
                     estado_r = "DUPLICADO (en Fase S)"
@@ -230,7 +230,7 @@ class AnalizadorFasorialService:
                     estado_s = "DUPLICADO (en Fase R)"
 
         for a in alertas_desc:
-            alertas_fasoriales.append(f"[CRÍTICO] TI Desconectado: {a.mensaje}")
+            alertas_fasoriales.append(f"[CRÍTICO] TI Desconectado: {sin_aviso(a.mensaje)}")
             if a.fase == "R":
                 estado_r = "DESCONECTADO"
             elif a.fase == "S":
@@ -302,19 +302,16 @@ class AnalizadorFasorialService:
 
         if alertas_mf or alertas_desc:
             gen = "Anomalía crítica en cableado de Transformadores de Corriente (TIs): " + "; ".join(alertas_fasoriales)
-            rec = "Revisar tablero eléctrico: verificar TIs en misma fase y conexiones de secundarios abiertos."
+            rec = AVISO_TABLERO
         elif anomalias:
             gen = "Desfasaje fasorial detectado en fases secundarias: " + "; ".join(anomalias)
-            rec = (
-                "Verificar físicamente el orden de bornes de tensión y polaridad de transformadores de corriente "
-                "en el medidor antes de intervenir la configuración."
-            )
+            rec = AVISO_TABLERO
         elif rotacion_correcta:
             gen = "Sin indicios de TI mal asociado en las fases evaluadas; la secuencia de fases no se verifica."
             rec = "Estas reglas no sugieren intervenir el cableado. La secuencia de fases se comprueba en sitio."
         else:
             gen = "No se puede evaluar la asociación de los TIs con las lecturas disponibles."
-            rec = "Verificar que el medidor esté enviando lecturas con carga y que los TIs estén conectados."
+            rec = "Faltan lecturas con carga para evaluar la medición."
 
         if no_evaluables:
             gen += f" Faltan datos para evaluar las fases: {', '.join(no_evaluables)}."

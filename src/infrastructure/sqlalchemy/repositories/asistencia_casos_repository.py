@@ -12,6 +12,7 @@ from src.domain.asistencia.entities import CasoAsistencia, Diagnostico, Hallazgo
 from src.domain.asistencia.exceptions import CasoDuplicadoError
 from src.domain.asistencia.ports import RepositorioCasosPort
 from src.domain.asistencia.value_objects import EstadoCaso, MotivoAsistencia, NivelHallazgo, OrigenCaso, ResultadoAviso
+from src.domain.telemetria.textos_alerta import para_el_cliente
 from src.infrastructure.sqlalchemy.models_asistencia import CasoAsistenciaModel
 
 
@@ -38,7 +39,7 @@ def _diagnostico_desde_json(datos: dict[str, Any]) -> Diagnostico:
         Hallazgo(
             codigo=h["codigo"],
             nivel=NivelHallazgo(h["nivel"]),
-            texto=h["texto"],
+            texto=para_el_cliente(h["texto"]),
             dispositivo_id=h["dispositivo_id"],
             dispositivo_nombre=h["dispositivo_nombre"],
             medido_en=datetime.fromisoformat(h["medido_en"]) if h["medido_en"] else None,
