@@ -7,6 +7,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.application.dtos.tipos import FechaHoraUTC
+from src.domain.telemetria.exceptions import TipoInstalacionInvalidoError
+from src.domain.telemetria.servicios.calibracion_medidor import normalizar_tipo_instalacion
 
 
 class DispositivoBaseDTO(BaseModel):
@@ -33,14 +35,20 @@ class DispositivoBaseDTO(BaseModel):
 
 
 class DispositivoCreateDTO(DispositivoBaseDTO):
-    pass
+    @field_validator("tipo_instalacion")
+    @classmethod
+    def validar_tipo_instalacion(cls, v: str) -> str:
+        try:
+            return normalizar_tipo_instalacion(v)
+        except TipoInstalacionInvalidoError as error:
+            raise ValueError(error.mensaje) from error
 
 
 class DispositivoUpdateDTO(BaseModel):
     nombre: str | None = Field(None, min_length=1, max_length=120)
     ubicacion_tag: str | None = Field(None, max_length=150)
     numero_serie: str | None = Field(None, max_length=100)
-    tipo_instalacion: str | None = Field(None, description="3P4W, 3P3W, 1P2W, CONSUMO, GENERACION")
+    tipo_instalacion: str | None = Field(None, description="CONSUMO, GENERACION_FV o 1P2W")
     fases_con_ti: str | None = Field(None, description="R,S,T o S,T o R,T")
     ct_fases_invertidas: str | None = Field(None, description="R,S,T o R o S")
     correccion_angular_fases: str | None = Field(None, description="Ej: R:-60,S:60")

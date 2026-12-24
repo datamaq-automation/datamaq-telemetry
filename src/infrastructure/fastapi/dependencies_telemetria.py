@@ -30,6 +30,7 @@ from src.infrastructure.sqlalchemy.mysql_repositories import (
     MySQLSuscripcionesRepository,
     MySQLTelemetriaRepository,
 )
+from src.infrastructure.sqlalchemy.repositories.calibracion_guardada_repository import MySQLLectorCalibracion
 from src.infrastructure.sqlalchemy.repositories.consumo_mqtt_repository import RepositorioConsumoMqttSqlAlchemy
 from src.infrastructure.sqlalchemy.repositories.parametros_regulatorios_repository import (
     RepositorioParametrosRegulatoriosSqlAlchemy,
@@ -82,6 +83,7 @@ def get_dispositivos_use_case(
         deps.repo_organizaciones_resuelto(db),
         MySQLPlanesRepository(db),
         repo_suscripciones=MySQLSuscripcionesRepository(db),
+        lector_calibracion=MySQLLectorCalibracion(db),
     )
 
 

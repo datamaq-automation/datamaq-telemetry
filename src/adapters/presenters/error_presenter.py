@@ -41,6 +41,7 @@ from src.domain.sge.exceptions import (
 )
 from src.domain.telemetria.exceptions import (
     AlertaNoEncontradaError,
+    CalibracionNoPermitidaError,
     CampoGestionadoPorYamlError,
     DispositivoNoEncontradoError,
     DominioTelemetriaException,
@@ -107,6 +108,7 @@ class ErrorPresenter:
             (
                 RolNoAutorizadoParaPrevisualizacionError,
                 CapacitacionNoAutorizadaParaRolError,
+                CalibracionNoPermitidaError,
             ),
         ):
             return 403, {"error": "Forbidden", "mensaje": exc.mensaje}
