@@ -71,6 +71,9 @@ que haga falta aclarar.
 **Enlaces:** entre archivos del repo, relativos. Nunca `file:///`. Lo de otro repo se nombra con el repo delante
 (`app-datamaq/docs/x.md`).
 
+`scripts/verificar_markdown.py` falla si hay un enlace roto o una spec sin estado. Corre en el gauntlet, también cuando el
+PR es solo de documentación.
+
 ## Licencia y Developer Certificate of Origin (DCO)
 
 El código se publica bajo la licencia **GNU Affero General Public License v3.0 o posterior** (`AGPL-3.0-or-later`,
