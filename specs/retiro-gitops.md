@@ -1,5 +1,7 @@
 # Diagnóstico y plan: retirar GitOps y usar solo MySQL
 
+> **Estado:** en construcción (Epic 0-datamaq-orquestador#287)
+
 **Fecha:** 2026-12-23 · **Epic:** 0-datamaq-orquestador#287 · **Base:** `develop` en `58a511bc`
 
 Este documento no cambia nada: describe el estado y el plan. Los números de Issue de las tablas son del repo `0-datamaq-orquestador`. Los clientes figuran como «planta A» u «organización B».
@@ -404,66 +406,33 @@ Sin menciones.
 
 ### Documentación de telemetry
 
-| Archivo | Líneas |
-|---|---|
-| `AGENTS.md` | 86, 88, 89, 108, 154, 155, 157 |
-| `CHANGELOG.md` | 22, 35, 46 |
-| `CONVENTIONS.md` | 44, 45, 74 |
-| `README.md` | 22, 87, 90, 92, 233, 265 |
-| `docs/README.md` | 49 |
-| `docs/arquitectura-puertos-y-flujo-mqtt.md` | 40, 45, 52, 63, 64, 65, 66, 67, 93, 109, 152 |
-| `docs/arquitectura-sge-isa95.md` | 5, 56, 61, 62, 152 |
-| `docs/auditoria-gap-iso50001.md` | 22, 26, 38 |
-| `docs/captura_banco_automate.md` | 52, 94 |
-| `docs/diagnostico_ti.md` | 297 |
-| `docs/frontend-integration-guide.md` | 66, 97, 327, 345, 348 |
-| `docs/informe-cambios-contrato-facturas.md` | 4, 12, 42 |
-| `docs/ops/src-permisos-drop-in.md` | 21 |
-| `docs/runbook-release.md` | 20, 33 |
-| `spec.md` | 237, 238, 239, 240, 254 |
-| `specs/ci-cd-deuda-dependencias.md` | 183 |
-| `specs/deploy-dumps-y-rollback.md` | 31, 37, 38, 39 |
-| `specs/desacoplamiento-facturas-distribuidora-mem.md` | 6, 24, 34, 35, 36, 85, 90, 104 |
-| `specs/energia-registrada-edelap.md` | 4, 41, 49, 61, 68, 143, 144, 147, 157, 159, 193 |
-| `specs/factura-distribuidora.md` | 9, 71, 77, 79, 80, 243, 244, 248, 276, 280, 281, 284 y 8 más |
-| `specs/facturacion-integral-cammesa-mem.md` | 32, 33, 45, 46, 117, 127, 141, 153, 154 |
-| `specs/ingesta-harmonics-thd.md` | 17 |
-| `specs/nilm-fase3-integracion.md` | 14 |
-| `specs/pivot-suscripcion.md` | 15 |
-| `specs/potencia-contratada-y-adquirida.md` | 18, 34, 103, 133 |
-| `specs/reporte-diario-telegram-json.md` | 68, 92, 159 |
-| `specs/saas-gratuito-consultoria.md` | 13, 291 |
-| `specs/slugs-legibles-en-url.md` | 21, 22, 25, 42, 44, 65, 68 |
-| `specs/spec-issue-23.md` | 26, 74 |
-| `specs/spec-ti-glosario.md` | 34, 69, 91 |
-| `specs/tarifas-en-sql.md` | 25, 27, 74 |
-| `specs/thd-visualizacion-calidad-energia.md` | 5, 32, 52 |
-| `specs/unifilar-latencia-resumen-historico.md` | 27, 48, 63, 64 |
+Los documentos se reordenaron después de este relevamiento. Para la lista actual:
+`git grep -nE "organizaciones\.yml|datamaq-data|GitOps" -- '*.md'`.
 
 ### Repo `app-datamaq`
 
 | Archivo | Líneas |
 |---|---|
-| `docs/contratos-api.md` | 458 |
-| `specs/desacoplamiento-facturas-distribuidora-mem.md` | 61 |
-| `specs/factura-distribuidora.md` | 93 |
-| `specs/facturas-planta-alfa-datos-reales.md` | 24 |
-| `specs/modelo-tecnico-cooperativas.md` | 16 |
-| `specs/mt_voltage_visualization.md` | 17 |
-| `specs/observabilidad-logging.md` | 87 |
-| `tests/unit/contratoDispositivos.test.ts` | 46 |
+| `app-datamaq/docs/contratos-api.md` | 458 |
+| `app-datamaq/specs/desacoplamiento-facturas-distribuidora-mem.md` | 61 |
+| `app-datamaq/specs/factura-distribuidora.md` | 93 |
+| `app-datamaq/specs/facturas-planta-alfa-datos-reales.md` | 24 |
+| `app-datamaq/specs/modelo-tecnico-cooperativas.md` | 16 |
+| `app-datamaq/specs/mt_voltage_visualization.md` | 17 |
+| `app-datamaq/specs/observabilidad-logging.md` | 87 |
+| `app-datamaq/tests/unit/contratoDispositivos.test.ts` | 46 |
 
 ### Repo `datamaq-sgc`
 
 | Archivo | Líneas |
 |---|---|
-| `01-contexto-y-alcance/DQ-01-contexto-organizacion.md` | 15 |
-| `05-operacion/PR-04-diseno-desarrollo-software.md` | 13, 33 |
-| `05-operacion/PR-08-control-de-cambios.md` | 21 |
-| `06-evaluacion/DQ-15-indicadores-y-satisfaccion.md` | 23 |
-| `08-seguridad-informacion/SGSI-03-declaracion-aplicabilidad-soa.md` | 125 |
-| `08-seguridad-informacion/SGSI-05-desarrollo-seguro-y-cambios-ci.md` | 12, 47 |
-| `plantillas/FR-11-inventario-activos-informacion.md` | 18 |
+| `datamaq-sgc/01-contexto-y-alcance/DQ-01-contexto-organizacion.md` | 15 |
+| `datamaq-sgc/05-operacion/PR-04-diseno-desarrollo-software.md` | 13, 33 |
+| `datamaq-sgc/05-operacion/PR-08-control-de-cambios.md` | 21 |
+| `datamaq-sgc/06-evaluacion/DQ-15-indicadores-y-satisfaccion.md` | 23 |
+| `datamaq-sgc/08-seguridad-informacion/SGSI-03-declaracion-aplicabilidad-soa.md` | 125 |
+| `datamaq-sgc/08-seguridad-informacion/SGSI-05-desarrollo-seguro-y-cambios-ci.md` | 12, 47 |
+| `datamaq-sgc/plantillas/FR-11-inventario-activos-informacion.md` | 18 |
 
 ### Repo `www-datamaq`
 
@@ -477,18 +446,18 @@ Sin menciones.
 
 | Archivo | Líneas |
 |---|---|
-| `AGENTS.md` | 6, 108 |
-| `CONTRIBUTING.md` | 3 |
-| `.agents/GOTCHAS.md` | 43, 44, 102, 104, 115, 116, 133, 134, 136 |
-| `docs/evaluaciones/2026-12-20_telemetry-sgen-sgc.md` | 36, 48, 182 |
-| `docs/historial-protocolos.md` | 32, 310, 311, 575, 695 |
-| `docs/historial/TODO-hasta-2026-10-10.md` | 23, 41, 100, 104, 112, 145, 146, 196, 202, 256, 266, 307 y 40 más |
-| `docs/operacion-telemetry/docs/guia-configuracion-automate-planta.md` | 99 |
-| `docs/operacion-telemetry/docs/informe-respuesta-tgbt-permisos-planta.md` | 13, 27, 148 |
-| `docs/operacion-telemetry/docs/informe-respuesta-unifilar-v2.md` | 13 |
-| `docs/operacion-telemetry/docs/plan-conexion-medidor-2-los-constituyentes.md` | 8, 37 |
-| `docs/operacion-telemetry/docs/topologia-medidores.md` | 4, 35, 69, 72 |
-| `docs/runbook-runner-autoalojado.md` | 69 |
+| `0-datamaq-orquestador/AGENTS.md` | 6, 108 |
+| `0-datamaq-orquestador/CONTRIBUTING.md` | 3 |
+| `0-datamaq-orquestador/.agents/GOTCHAS.md` | 43, 44, 102, 104, 115, 116, 133, 134, 136 |
+| `0-datamaq-orquestador/docs/evaluaciones/2026-12-20_telemetry-sgen-sgc.md` | 36, 48, 182 |
+| `0-datamaq-orquestador/docs/historial-protocolos.md` | 32, 310, 311, 575, 695 |
+| `0-datamaq-orquestador/docs/historial/TODO-hasta-2026-10-10.md` | 23, 41, 100, 104, 112, 145, 146, 196, 202, 256, 266, 307 y 40 más |
+| `0-datamaq-orquestador/docs/operacion-telemetry/docs/guia-configuracion-automate-planta.md` | 99 |
+| `0-datamaq-orquestador/docs/operacion-telemetry/docs/informe-respuesta-tgbt-permisos-planta.md` | 13, 27, 148 |
+| `0-datamaq-orquestador/docs/operacion-telemetry/docs/informe-respuesta-unifilar-v2.md` | 13 |
+| `0-datamaq-orquestador/docs/operacion-telemetry/docs/plan-conexion-medidor-2-los-constituyentes.md` | 8, 37 |
+| `0-datamaq-orquestador/docs/operacion-telemetry/docs/topologia-medidores.md` | 4, 35, 69, 72 |
+| `0-datamaq-orquestador/docs/runbook-runner-autoalojado.md` | 69 |
 
 Hay además 1 archivo(s) cuyo nombre identifica a un cliente; no se listan acá.
 

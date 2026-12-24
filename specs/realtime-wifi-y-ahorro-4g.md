@@ -1,7 +1,7 @@
 # Ráfaga solo en Wi-Fi y modo de ahorro en 4G
 
-> **Estado:** spec, sin código. Requiere decisiones del dueño (sección 7) antes de implementar.
-> **Relacionado:** `specs/rafaga-por-cliente-y-tope.md` (#92), y el incidente `incidentes/2026-10-29_beta-cuota-datos-agotada.md`.
+> **Estado:** en duda. Sin código: faltan las decisiones del dueño de la sección 7.
+> **Relacionado:** `docs/tiempo-real.md` (#92), y el incidente `incidentes/2026-10-29_beta-cuota-datos-agotada.md`.
 > **Regla del dueño (2026-10-29):** Wi-Fi tiene ráfaga; 4G (chip) no la tiene y el equipo entra en modo de ahorro de datos.
 
 ## 1. Objetivo y contexto

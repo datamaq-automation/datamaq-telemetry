@@ -1,6 +1,6 @@
 # Spec: integración NILM Fase 3 (lado telemetry)
 
-> **Estado:** en curso · **Fecha:** 2026-11-21 · **Dueño:** orquestadora (padre), decide el dueño
+> **Estado:** en construcción (falta la prueba de punta a punta con `datamaq-ml`) · **Fecha:** 2026-11-21 · **Dueño:** orquestadora (padre), decide el dueño
 > **Issue:** `datamaq-automation/datamaq#208`
 > **Decisiones aplicables:** `decisions/2026-11-21_desagregacion-nilm-arquitectura-batch-diario.md` (con adenda del 2026-11-21)
 > **Repos afectados:** `datamaq-telemetry` (este), `datamaq-ml` (produce el JSON; PR #1 mergeado en `develop`, `e9ad9703`)

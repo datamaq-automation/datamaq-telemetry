@@ -1,5 +1,7 @@
 # Especificación: Reporte Diario Dual por Telegram (Resumen Humano + Diccionario JSON)
 
+> **Estado:** en duda. El programa vive en la VPS (`/usr/local/bin/alertas-logs.py`), no en este repo.
+
 - **Fecha:** 2026-11-09
 - **Objetivo:** Emitir cada mañana a las 08:00 ART (`alertas-logs-resumen.service`) **dos mensajes consecutivos** al canal de Telegram:
   1. **Mensaje 1 (Ejecutivo / Humano):** Resumen visual, ultra-sintético (lectura en 5 segundos) con semáforos de estado, métricas de host y sondas.
