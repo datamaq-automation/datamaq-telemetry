@@ -1,6 +1,6 @@
 """src/infrastructure/fastapi/solo_lectura_middleware.py — Guard de método para la API de solo lectura (develop/api-dev).
 
-Decisión 2026-10-29 (spec `specs/develop-replica-y-flujo-en-vivo.md` 3.4, D1): aplica a **todas** las sesiones de
+Decisión 2026-10-29 (`docs/tiempo-real.md`, D1): aplica a **todas** las sesiones de
 api-dev, no solo a una cuenta. Va como middleware ASGI, por fuera de los guards de rol, así que no depende de cómo
 esté armado cada router. Solo se registra cuando `API_SOLO_LECTURA=true`.
 """

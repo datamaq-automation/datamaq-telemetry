@@ -1,4 +1,4 @@
-# Especificación Técnica: Integración del Powermeter Automate 24V-4M
+# Integración del Powermeter Automate 24V-4M
 
 ## 1. Alcance y Contexto
 

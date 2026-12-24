@@ -1,6 +1,6 @@
 # Spec: conversaciones de asistencia
 
-> **Estado:** en implementación · **Fecha:** 2026-12-23 · **Issue:** `datamaq-automation/0-datamaq-orquestador#325`
+> **Estado:** en construcción (en `develop`, falta la prueba en staging y publicar) · **Fecha:** 2026-12-23 · **Issue:** `datamaq-automation/0-datamaq-orquestador#325`
 > **Decisión:** `decisions/2026-12-23_asistencia-responde-desde-chatwoot.md` (repo padre)
 
 ## 1. Objetivo y Contexto

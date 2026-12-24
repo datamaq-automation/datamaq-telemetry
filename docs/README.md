@@ -1,83 +1,58 @@
-# Índice Maestro de Documentación Técnica — Datamaq Telemetry
+# Índice de la documentación
 
-> **Repositorio:** `datamaq-telemetry` (Backend FastAPI, Ingestión MQTT y Motor de Analítica)  
-> **Última Actualización:** 2026-09-13  
-> **Estado:** Documentación Centralizada y Sincronizada
+`docs/` explica cómo funciona y cómo se opera hoy. Lo que se está construyendo está en [`specs/`](../specs), las decisiones
+en `decisions/` del repo orquestador y lo pendiente en Issues. Las reglas están en [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
-Bienvenido al centro de documentación técnica del backend de telemetría de energía DataMaq. Los documentos canónicos vivos están organizados temáticamente según el área técnica:
+## Para integrar la app
 
----
+| Pregunta | Documento |
+|---|---|
+| ¿Cómo se usa la API desde la app? | [`frontend-integration-guide.md`](frontend-integration-guide.md) |
+| ¿Cómo se entra y cuánto dura una sesión? | [`acceso-y-sesiones.md`](acceso-y-sesiones.md) |
+| ¿Qué puede hacer cada rol? | [`roles-y-permisos.md`](roles-y-permisos.md), con el anexo generado [`matriz-roles-permisos.md`](matriz-roles-permisos.md) |
+| ¿Cómo llegan los datos en vivo? | [`tiempo-real.md`](tiempo-real.md) |
 
-## 🗺️ Documentación Canónica Viva
+## Medición y análisis
 
-### 1. Integración Frontend & Contratos de API (`app-datamaq`)
+| Pregunta | Documento |
+|---|---|
+| ¿Qué históricos hay y cuánto se guardan? | [`historicos-de-telemetria.md`](historicos-de-telemetria.md) |
+| ¿Cuándo se abre y se cierra una alerta? | [`alertas.md`](alertas.md) |
+| ¿Cómo se detecta un transformador de corriente mal conectado? | [`deteccion-anomalias-fases-y-polaridad.md`](deteccion-anomalias-fases-y-polaridad.md) |
+| ¿Cómo se usa el diagnóstico de la instalación de TI? | [`diagnostico_ti.md`](diagnostico_ti.md) |
+| ¿Cómo se separa el consumo por carga? | [`desagregacion-cargas-nilm.md`](desagregacion-cargas-nilm.md) |
+| ¿Cómo se infiere si una máquina está en marcha? | [`disponibilidad-maquina-diseno-conceptual.md`](disponibilidad-maquina-diseno-conceptual.md) |
+| ¿De dónde salen las facturas y el costo estimado? | [`facturas-y-costo-estimado.md`](facturas-y-costo-estimado.md) |
+| ¿Cómo se lee una factura escaneada? | [`ocr-fallback-facturas.md`](ocr-fallback-facturas.md) y su prueba, [`validacion-ocr-facturas-reales.md`](validacion-ocr-facturas-reales.md) |
+| ¿Qué pide ISO 50001 y qué falta? | [`auditoria-gap-iso50001.md`](auditoria-gap-iso50001.md) |
+| ¿Cómo se cargan los registros del SGC? | [`registros-sgc.md`](registros-sgc.md) |
 
-* 📄 [`docs/frontend-integration-guide.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/frontend-integration-guide.md)  
-  *Guía Canónica de Integración Web / SPA:* Contrato unificado que cubre:
-  - **Autenticación:** Sesión por cookie `HttpOnly` (`datamaq_token`), endpoints `/login`, `/logout`, `/me`, acceso stateless `/guest` y matriz de permisos por roles (`admin`, `operador`, `invitado`).
-  - **Telemetría en Tiempo Real:** WebSocket `/ws/live` con autenticación en handshake.
-  - **Telemetría REST:** `/latest` e `/instantaneous` con remuestreo inteligente (`granularity`).
-  - **Analítica de Calidad y Compensación de Reactiva:** Bloque [`AnaliticaCalidadEnergiaDTO`](file:///home/agustin/proyectos_software/datamaq-telemetry/src/application/dtos/telemetria_dto.py#L18-L27) (*Thin Client / Backend SSOT*), dimensionamiento de $Q_c$ (kVAr), catálogo de bancos comerciales, recargo tarifario ENRE en ARS, desbalances $\text{VUR}$/$\text{IUR}$ y estados de red.
-  - **Alertas e Incidentes:** `GET /api/v1/alertas` y `PATCH /api/v1/alertas/{id}/resolver`.
-  - **Metrología 2-TI:** `PATCH /api/v1/dispositivos/{id}` (`fases_con_ti`, `tipo_instalacion`).
-  - **Topología Unifilar y Layout 2D:** `/api/v1/planta/unifilar` y `/api/v1/planta/layout`.
-* 📄 [`docs/informe-cambios-contrato-facturas.md`](informe-cambios-contrato-facturas.md)  
-  *Informe de Cambios de Contrato — Facturas de la distribuidora (2026-09-28):* sin cambios de forma; cambian los datos de BETA (12 facturas EDELAP reales, sin documentos de energía) y la semántica de `potenciaAdquirida*Kw` (demanda registrada). Incluye los pendientes del frontend (404 por slug en Facturas) y cómo leer `/openapi.json` por Tailscale o SSH.
+## Equipos
 
----
+| Pregunta | Documento |
+|---|---|
+| ¿Qué mensajes manda cada equipo? | [`powermeter_mqtt_protocol.md`](powermeter_mqtt_protocol.md) |
+| ¿Cómo se configura un medidor? | [`provisioning_guide.md`](provisioning_guide.md) |
+| ¿Cómo se integra el autómata Automate? | [`integracion-automate-plc.md`](integracion-automate-plc.md) |
+| ¿Cómo se capturan sus mensajes en el banco? | [`captura_banco_automate.md`](captura_banco_automate.md) |
 
-### 2. Protocolos de Hardware & Dispositivos IoT (Powermeter ESP32)
+## Arquitectura
 
-* 📄 [`docs/powermeter_mqtt_protocol.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/powermeter_mqtt_protocol.md)  
-  *Protocolo MQTT:* Mapa completo de tópicos (`inst`, `acc`, `energyio`, `status`, `event`, `add`, `onoff`, `conf`), esquemas JSON (formatos compacto por fase y extendido), cadencia de publicación (300s estándar / ráfagas sub-minutales), QoS y perfiles de conexión.
-* 📄 [`docs/provisioning_guide.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/provisioning_guide.md)  
-  *Guía de Aprovisionamiento en Campo:* Procedimiento CLI (`scripts/provision_device.py`) e interfaz web local (`192.168.4.1`) para conectar medidores al servidor propio de Datamaq o restaurar al broker oficial de fábrica. Configuración obligatoria del broker: `mqtt.datamaq.com.ar:8883`, `TLS-SERVER-AUTH` con CA ISRG Root X1 y usuario `datamaq_device`.
-* 📄 [`docs/informe-cambios-contrato-telemetria.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/informe-cambios-contrato-telemetria.md)  
-  *Informe de Cambios de Contrato (backend → frontend):* Handoff del saneamiento de la API de telemetría — timestamps con offset explícito, estado `SIN_DATOS` en los enums normativos, potencia aparente unificada en $S = V \cdot I$, y umbrales de carga mínima para desbalance de corriente y dimensionamiento de reactiva. Incluye antes/después con datos reales, los contratos TypeScript actualizados y la deuda de contrato pendiente.
-* 📄 `docs/informe-respuesta-tgbt-permisos-planta.md` (documentación operativa en repo privado)  
-  *Respuesta al informe de delegación del frontend (2026-09-13):* el nivel TGBT no requería migración (la topología vive en el YAML ISA-95, `tipo: tgbt` ya existía) — se declaran los TGBT reales de Alfa y BETA y se cierra el vocabulario de `tipo`; `user_facility_access` + `GET /auth/me` con `plantas[]`/`planta_activa_id` y política por rol; `nombre_maquina` en el unifilar. Incluye lo que rompe al frontend y su checklist.
-* 📄 `docs/troubleshooting-conectividad-dispositivos.md` (documentación operativa en repo privado)  
-  *Diagnóstico de Conectividad de Medidores:* Árbol de decisión para separar fallo de Wi-Fi vs. fallo de broker, playbook de comandos (log de Mosquitto, barrido de LAN, prueba end-to-end con `mosquitto_pub`, `status.json` del equipo) y bitácora del incidente del 2026-09-01.
-* 📄 [`docs/deteccion-anomalias-fases-y-polaridad.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/deteccion-anomalias-fases-y-polaridad.md)  
-  *Detección de Anomalías Eléctricas:* Algoritmos matemáticos en dominio para detección automática de inversión de polaridad en transformadores de corriente (`TI_INVERTIDO`) y cruce de fases (CT Mismatch). El orden de secuencia de fases no se determina todavía (#526).
+| Pregunta | Documento |
+|---|---|
+| ¿Cómo viaja un mensaje hasta la base? | [`arquitectura-puertos-y-flujo-mqtt.md`](arquitectura-puertos-y-flujo-mqtt.md) |
+| ¿Cómo se organizan empresa, planta y medidor? | [`arquitectura-sge-isa95.md`](arquitectura-sge-isa95.md) |
+| ¿Qué tablas hay? | [`database_erd.md`](database_erd.md) (generado) |
+| ¿Por qué no hay Redis? | [`adr-001-no-redis-cache.md`](adr-001-no-redis-cache.md) |
+| ¿Qué dio el piloto de pruebas de mutación? | [`piloto_mutation_testing.md`](piloto_mutation_testing.md) (generado) |
 
----
+## Operación
 
-### 3. Modelo de Datos, Persistencia y Gobernanza
+| Pregunta | Documento |
+|---|---|
+| ¿Cómo se publica y se vuelve atrás? | [`deploy.md`](deploy.md) |
+| ¿Cómo se opera el proceso NILM en la VPS? | [`runbook-nilm-vps.md`](runbook-nilm-vps.md) |
+| ¿Cómo se respalda la base? | [`seguridad/respaldos.md`](seguridad/respaldos.md) |
+| ¿Cómo se evita que `src/` quede sin lectura? | [`ops/src-permisos-drop-in.md`](ops/src-permisos-drop-in.md) |
 
-* 📄 [`docs/arquitectura-sge-isa95.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/arquitectura-sge-isa95.md)  
-  *Arquitectura de Datos SGE e ISA-95:* Jerarquía industrial de activos (Empresa -> Sitio/Planta -> Área/Topología Eléctrica -> Unidad/Medidor IoT), requisitos de ISO 50001 (Fronteras, USEs, Línea de Base y EnPIs) y persistencia GitOps declarativa en `./data/`.
-* 📄 [`docs/database_erd.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/database_erd.md)  
-  *Diagrama Entidad-Relación (ERD):* Diagrama Mermaid autogenerado de todas las tablas MySQL, índices B-Tree, columnas de ingeniería y matriz de políticas de retención.
-* 📄 [`docs/arquitectura-puertos-y-flujo-mqtt.md`](./arquitectura-puertos-y-flujo-mqtt.md)  
-  *Puertos, adaptadores y flujo MQTT:* Diagrama de clases del puerto `RepositorioDispositivosPort` con su decorador de datos maestros, y diagrama de secuencia del camino de un mensaje desde el broker hasta la persistencia.
-* 📄 [`docs/adr-001-no-redis-cache.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/adr-001-no-redis-cache.md)  
-  *ADR-001 — No incorporar Redis como cache sobre MySQL:* Decisión fundamentada con métricas reales de producción (buffer pool hit 99,999 %, 7 q/s, base de 79 MB en RAM). Define los disparadores concretos (múltiples workers, múltiples instancias, colas diferidas) que sí justificarían revisarla.
-* 📄 [`docs/to_www-datamaq.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/to_www-datamaq.md)  
-  *Directiva de Negocio y Modelo Freemium:* Especificación del modelo comercial de DataMaq ($0 de por vida, Ciclo PRO de 60 días incluido en obras/consultorías, bifurcación Free entre Vitrina Pública Anonimizada de 30 días y Monitoreo Privado Básico de 14 días).
-* 📄 [`docs/devops-mejoras-2026-09-13.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/devops-mejoras-2026-09-13.md)  
-  *Plan de Mejoras DevOps:* Estado (hecho / descartado / pendiente de dato) de las 9 mejoras derivadas del incidente en que el pipeline `CD Deploy` estuvo roto ~14 horas por un secret commiteado con `DEPLOY_SSH_USER=root`. Guard anti-`.env` en CI, límites de cgroup, actualización de Actions a Node 24.
-
----
-
-### 4. Analítica de Procesos — Diseño Conceptual (Exploratorio)
-
-* 📄 [`docs/disponibilidad-maquina-diseno-conceptual.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/disponibilidad-maquina-diseno-conceptual.md)
-  *Disponibilidad de Máquina a partir del Comportamiento Energético:* Documento de diseño conceptual sobre cómo inferir marcha / parada programada / parada no programada desde las variables eléctricas. Cubre certezas y dudas abiertas, segmentación modal de regímenes de potencia (binning logarítmico, persistencia topológica 1-D, barrido de ancho de banda, dinámica temporal |ΔP| y estacionariedad), calibración de umbrales marcha/parada, desagregación de cargas para medidores agregados (NILM: clustering por nivel vs. detección de eventos ΔP), comparación Reglas vs. ML supervisado, y el roadmap secuencial de implementación.
-
-* 📄 [`docs/desagregacion-cargas-nilm.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/desagregacion-cargas-nilm.md)
-  *Desagregación de Cargas (NILM) sobre un Medidor Agregado:* Implementación del paso 4 del roadmap anterior. Cubre qué es y qué no es inferible a 300 s de cadencia (tabla por aparato), el catálogo genérico de `Carga`, las campañas de caracterización activa y pasiva que miden firmas reales poniendo el medidor en ráfaga sin tocar la cadencia permanente, la detección de escalones (ΔP, ΔQ) y su emparejado en episodios, la desambiguación por duración de cargas resistivas indistinguibles en potencia, el motor batch idempotente de atribución de kWh contra el contador acumulado, el residual `NO_ATRIBUIDO` como salida de primera clase, y el bucle de corrección humana que construye el dataset etiquetado.
-
-* 📄 [`docs/asistente-conversacional-diseno.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/asistente-conversacional-diseno.md)
-  *Asistente Conversacional (retirado, #321):* diseño histórico. Lo reemplaza la asistencia técnica con reglas propias, sin IA ni terceros (`specs/asistencia-tecnica-clientes.md`).
-
----
-
-## ⚡ Guías de Desarrollo Rápidas
-
-* 📄 `docs/entornos.md` (documentación operativa en repo privado)
-  *Entornos del proyecto:* rutas absolutas de cada entorno de desarrollo (laptop y PC de escritorio) y del entorno de producción (VPS vía `ssh vps`).
-* Para el historial cronológico de cambios de la plataforma: [`CHANGELOG.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/CHANGELOG.md)
-* Para convenciones de código, Clean Architecture y nomenclatura de DTOs: [`CONVENTIONS.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/CONVENTIONS.md)
-* Para instrucciones de agentes y reglas de dependencias: [`AGENTS.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/AGENTS.md)
-* Para puesta en marcha, scripts y catálogo de endpoints: [`README.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/README.md)
+Los documentos con datos de clientes o de la infraestructura (entornos, conectividad, topología) están en el repo privado.

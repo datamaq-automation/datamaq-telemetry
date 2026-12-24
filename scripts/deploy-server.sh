@@ -262,7 +262,7 @@ ssh -A -o ForwardAgent=yes -T -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SS
     # Va antes del backup y del stop: sin el token, /health/build no informa el commit y el deploy se revertiría al
     # final. Mejor fallar ahora, con la base intacta.
     if ! grep -qE '^OBSERVABILITY_TOKEN=[^[:space:]"]' .env 2>/dev/null; then
-        abortar_con_rollback "falta OBSERVABILITY_TOKEN en .env: sin él /health/build no informa el commit y no se puede verificar el deploy. Cargarlo (ver docs/runbook-release.md) y reintentar."
+        abortar_con_rollback "falta OBSERVABILITY_TOKEN en .env: sin él /health/build no informa el commit y no se puede verificar el deploy. Cargarlo (ver docs/deploy.md) y reintentar."
     fi
 
     echo "==> Escribiendo metadatos de build (build_info.json)..."

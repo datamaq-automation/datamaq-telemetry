@@ -2,7 +2,7 @@
 
 Cubre el componente de energía (kWh en vivo x $/kWh de la última factura) y que el componente de
 potencia quede siempre "s/d" explícito (no existe tracking de demanda máxima en vivo todavía, ver
-`specs/costo-estimado-periodo-en-curso.md`).
+`docs/facturas-y-costo-estimado.md`).
 """
 
 from datetime import datetime

@@ -43,10 +43,33 @@ Decisión completa: `decisions/2026-11-27_ci-obligatorio-en-develop-y-gate-de-me
 ## Requisitos de calidad
 
 - `ruff check .` y `ruff format --check .` sin errores ni warnings.
-- `pyright` sin diagnósticos (configuración estricta del repo).
-- Tests unitarios con cobertura ≥ 85 % y tests de integración en verde.
+- `pyright` sin diagnósticos (modo `standard`).
+- Tests unitarios con cobertura ≥ 90 % y tests de integración en verde.
 - Los `__init__.py` de `src/` y `tests/` quedan en 0 bytes.
 - Imports absolutos (`from src....`), nunca relativos.
+
+## Documentación
+
+Cada archivo responde una sola pregunta. Dónde va cada cosa:
+
+| Qué | Dónde |
+|---|---|
+| Cómo funciona o cómo se opera hoy | `docs/`, con su línea en `docs/README.md` |
+| Lo que se está construyendo, o está aprobado y pendiente | `specs/` |
+| Por qué se decidió algo | `decisions/` del repo orquestador |
+| Lo pendiente | Issues |
+
+**Cuándo escribir una spec:** antes de un cambio que toca varias capas o varios repos, o que necesita una aprobación. Un
+arreglo chico no lleva spec: alcanza con el Issue y el PR.
+
+**Cuándo borrarla:** en el PR que termina el trabajo. Lo que siga vigente pasa a `docs/`; lo que falte, a un Issue. El
+historial queda en git.
+
+**Estado:** toda spec dice en sus primeras 15 líneas `> **Estado:** en construcción`, `aprobada` o `en duda`, y después lo
+que haga falta aclarar.
+
+**Enlaces:** entre archivos del repo, relativos. Nunca `file:///`. Lo de otro repo se nombra con el repo delante
+(`app-datamaq/docs/x.md`).
 
 ## Licencia y Developer Certificate of Origin (DCO)
 

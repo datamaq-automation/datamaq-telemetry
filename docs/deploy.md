@@ -272,3 +272,20 @@ Si el runner `datamaq-ci` está caído y existe una falla crítica en producció
 Con `audit_logs` vacía, dos operaciones auditadas simultáneas pueden chocar en MySQL (error 1213, *deadlock*) y una
 falla. Se vio en una base descartable, en 9 de 12 intentos; con registros previos no pasó en 150. No afecta a una base
 con historia. En una nueva, hacer un primer inicio de sesión antes de abrirla a varios usuarios.
+
+---
+
+## Requisitos y límites que no se ven en los comandos
+
+- **`OBSERVABILITY_TOKEN` tiene que estar en el `.env` del servicio.** Sin él `/health/build` no informa el commit y
+  `scripts/deploy-server.sh` revierte. Lo carga el dueño, sin mostrarlo:
+  ```bash
+  printf 'OBSERVABILITY_TOKEN=%s\n' "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" >> .env
+  ```
+- **`scripts/deploy-server.sh` se corre desde afuera de la VPS**, por SSH y sin ser root.
+- **Datos maestros:** el deploy trae todo `origin/main` de `datamaq-data`. Revisar antes qué cambios entran. El rollback
+  no los revierte: si un YAML nuevo rompe el arranque, hay que volver `data/` a mano.
+- **`deploy/mosquitto/` no se despliega con el backend.** La configuración del broker se cambia aparte, con su propia
+  autorización: la ACL solo deja a cada medidor en sus tópicos si su usuario es su `device_uid`.
+- **Certificación completa:** `scripts/certificar_deploy.py --entorno produccion --commit <sha> --rapido`, con
+  `OBSERVABILITY_TOKEN` exportado. `token_ausente` es que falta; `token_sin_efecto`, que no coincide con el del servicio.

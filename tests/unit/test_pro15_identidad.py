@@ -1,6 +1,6 @@
 """tests/unit/test_pro15_identidad.py — identidad (MAC, medidor_id) del Pro15.
 
-Escritos según specs/ingesta-pro15-multimedidor.md (sección 4).
+Ver docs/powermeter_mqtt_protocol.md §7.
 """
 
 from datetime import datetime, timezone

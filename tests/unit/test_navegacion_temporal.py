@@ -1,6 +1,6 @@
 """tests/unit/test_navegacion_temporal.py — `hasta` y `datos_desde` en los históricos de potencia.
 
-Spec: `specs/navegacion-temporal-telemetria.md`.
+Ver `docs/historicos-de-telemetria.md`.
 """
 
 from datetime import datetime, timedelta, timezone

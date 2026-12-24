@@ -70,7 +70,7 @@ class FacturaDistribuidora:
 
     Potencia y energía pueden venir facturadas por proveedores DISTINTOS en la misma planta:
     confirmado por el dueño que BETA recibe la potencia de EdeLAP y la energía de CAMMESA en dos
-    PDFs separados del mismo período (ver `specs/factura-distribuidora.md` §1, nota 2026-09-24).
+    PDFs separados del mismo período (ver `docs/facturas-y-costo-estimado.md`).
     Por eso cada instancia es un documento (`tipo_dato`), no "el período completo" — dos
     instancias con el mismo `planta_id` y `periodo` pero distinto `tipo_dato` representan el
     mismo mes facturado por dos proveedores. Un registro `tipo_dato="potencia"` tiene poblados

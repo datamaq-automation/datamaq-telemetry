@@ -266,12 +266,12 @@ def test_superadmin_que_llega_despues_corre_la_marca(renovaciones):
     assert marca_renovacion.ultima > 0.0
 
 
-# --- Tests de Infraestructura WS (#92 specs/rafaga-por-cliente-y-tope.md §6) ---
+# --- Tests de Infraestructura WS (#92 docs/tiempo-real.md) ---
 
 
 @pytest.mark.asyncio
 async def test_subscribe_entrante_actualiza_alcance():
-    """Mensaje subscribe entrante actualiza el alcance de la conexión (specs/rafaga-por-cliente-y-tope.md §6)."""
+    """Mensaje subscribe entrante actualiza el alcance de la conexión (docs/tiempo-real.md)."""
     server.active_websockets.clear()
     ws = AsyncMock()
     ws.receive_text.side_effect = [
@@ -293,7 +293,7 @@ async def test_subscribe_entrante_actualiza_alcance():
 
 
 def test_cliente_que_cierra_quita_alcance():
-    """Desconexión saca el equipo del alcance (specs/rafaga-por-cliente-y-tope.md §6)."""
+    """Desconexión saca el equipo del alcance (docs/tiempo-real.md)."""
     server.active_websockets.clear()
     ws = AsyncMock()
     cliente = ConnectedClient(

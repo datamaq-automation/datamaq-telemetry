@@ -73,7 +73,7 @@ se quitó el `schedule` por los minutos de Actions (`decisions/2026-10-27_ci-sol
 Ojo: con esa decisión, el CI de `ci.yml` corre solo en el PR a `main`, así que la verificación del
 `.lock` en CI ocurre recién en el PR de release; en `develop` la cubre el gauntlet local.
 
-**Ref:** `decisions/2026-09-29_ci-cd-lockfile-deuda.md` (D1–D4), `specs/done/ci-cd-deuda-dependencias.md`
+**Ref:** `decisions/2026-09-29_ci-cd-lockfile-deuda.md` (D1–D4), `0-datamaq-orquestador/specs/done/ci-cd-deuda-dependencias.md`
 
 ## Entornos (Development vs Producción)
 
@@ -214,7 +214,7 @@ SendMessage(to="agustin", ...) (envío directo al dueño, saltándose padre)
 - **Dueño:** Clarificación de negocio, detalles técnicos de este repo que padre no puede responder
   - Padre te indicará explícitamente si traspasar pregunta al dueño
 
-Ver `memory/clarificar-destinatario-preguntas.md` para tabla de criterios.
+La tabla de criterios está en la memoria de la sesión (`clarificar-destinatario-preguntas.md`), fuera del repo.
 
 ## Optimización de Tokens y Hardware Local (CPU, RAM, iGPU)
 

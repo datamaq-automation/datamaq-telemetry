@@ -39,11 +39,14 @@ $$\vec{I}_{medida} = -\vec{I}_{real} = \vec{I}_{real} \angle 180^\circ$$
 ### 1.3 Algoritmo de Detección en Dominio
 Para evitar falsas alarmas provocadas por ruido residual cuando la fase está en vacío ($I < 2\text{ A}$), se define una guarda de corriente y potencia:
 
-$$\text{Condición de TI Invertido en Fase } k: \quad (I_k \ge I_{min}) \land (P_k \le -P_{umbral}) \land (P_{total\_otras\_fases} > 0)$$
+$$\text{Condición de TI Invertido en Fase } k: \quad (I_k \ge I_{min}) \land (P_k \le -P_{umbral}) \land (|P_k| > 0.03 \cdot S_k)$$
 
-* **Parámetros Recomendados:**
+* **Parámetros vigentes** (`evaluar_alerta_ti_invertido`; solo en instalaciones de tipo `CONSUMO`):
   * $I_{min} = 5.0\text{ A}$
   * $P_{umbral} = 500\text{ W}$
+  * 3 % de la potencia aparente de la fase (`ALERTA_POTENCIA_NEGATIVA_MIN_PCT_S`; 0 apaga este filtro). Con solo el banco
+    de capacitores conectado, un error de ángulo pequeño del TI cambia el signo de P. Costo aceptado: con la planta casi
+    parada, un TI invertido se detecta recién cuando vuelve la carga (#329).
 * **Tipo de Alerta:** `TI_INVERTIDO`
 * **Severidad:** `WARNING`
 * **Mensaje:** `"Posible inversión de polaridad en Transformador de Corriente (TI) de Fase {fase}: P={P_k}W con I={I_k}A."`

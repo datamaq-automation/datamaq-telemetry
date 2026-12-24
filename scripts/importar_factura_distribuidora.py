@@ -11,7 +11,7 @@ Uso:
   .venv/bin/python scripts/importar_factura_distribuidora.py <ruta_pdf> <planta_id> --tipo potencia|energia
 
 `--tipo potencia` usa el parser de EdeLAP, `--tipo energia` el de CAMMESA (únicos dos
-proveedores con parser real hoy, ver specs/factura-distribuidora.md §"Pendientes").
+proveedores con parser real hoy, ver docs/facturas-y-costo-estimado.md).
 """
 
 from __future__ import annotations

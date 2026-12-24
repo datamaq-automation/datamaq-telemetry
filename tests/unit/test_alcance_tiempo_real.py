@@ -25,7 +25,7 @@ def test_alcance_sin_clientes_es_vacio():
 
 
 def test_alcance_solo_suscripto():
-    """Con suscripción a A, el alcance contiene A y no B (specs/rafaga-por-cliente-y-tope.md §6)."""
+    """Con suscripción a A, el alcance contiene A y no B (docs/tiempo-real.md)."""
     alcance = alcance_de_suscripciones([["ECC9FF005306"]])
     assert "ECC9FF005306" in alcance.dispositivos
     assert "D48C49005304" not in alcance.dispositivos
@@ -33,7 +33,7 @@ def test_alcance_solo_suscripto():
 
 
 def test_union_de_suscripciones_sin_duplicar():
-    """Dos clientes sobre A dan un solo A en el alcance (specs/rafaga-por-cliente-y-tope.md §6)."""
+    """Dos clientes sobre A dan un solo A en el alcance (docs/tiempo-real.md)."""
     alcance = alcance_de_suscripciones([["ECC9FF005306"], ["ECC9FF005306"]])
     assert alcance.dispositivos == frozenset({"ECC9FF005306"})
 
@@ -64,7 +64,7 @@ def test_cubre():
 
 
 def test_tope_por_minuto_ventana_deslizante():
-    """N+1 renovaciones en 60 s: solo N pasan (specs/rafaga-por-cliente-y-tope.md §6, D2: N=2)."""
+    """N+1 renovaciones en 60 s: solo N pasan (docs/tiempo-real.md, D2: N=2)."""
     limitador = LimitadorRafagaService(ventana_segundos=60.0, max_renovaciones=2)
     uid = "ECC9FF005306"
 

@@ -1,6 +1,6 @@
 # Spec: asistencia técnica a clientes en el backend
 
-> **Estado:** contrato confirmado por el padre (2026-12-23), en implementación · **Fecha:** 2026-12-23 · **Issue:** `datamaq-automation/0-datamaq-orquestador#321`
+> **Estado:** en construcción (en `develop`, falta la prueba en staging y publicar) · **Fecha:** 2026-12-23 · **Issue:** `datamaq-automation/0-datamaq-orquestador#321`
 > **Decisión:** `decisions/2026-12-23_asistencia-tecnica-a-clientes-en-la-app.md` (repo padre)
 
 ## 1. Objetivo y Contexto
