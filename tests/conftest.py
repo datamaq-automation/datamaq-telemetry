@@ -38,6 +38,10 @@ for _variable in VARIABLES_GIT_DE_HOOK:
 Settings.model_config["env_file"] = None
 get_settings.cache_clear()
 
+# `models` y sus módulos hijos se importan entre sí: solo cargan bien si `models` va primero. Sin esto, un archivo de test
+# que importe antes un hijo falla o pasa según el orden, y el orden cambia al repartir la suite en partes.
+import src.infrastructure.sqlalchemy.models  # noqa: E402, F401
+
 
 # 3. Red bloqueada fuera de los tests marcados `mysql`.
 class ConexionExternaBloqueadaError(ConnectionRefusedError):

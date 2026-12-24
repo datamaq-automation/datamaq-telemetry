@@ -4,9 +4,12 @@ Los disparadores se comparan parseando el YAML, no buscando texto: un `push:` co
 `on:` (que deja `deploy.yml` para reactivarlo) no es un disparador y no tiene que contar.
 """
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -247,9 +250,27 @@ def test_ci_nightly_instala_en_un_venv_nuevo_por_corrida():
 
 
 def test_ci_yml_sin_cache_ni_artefactos_de_actions():
-    """Issue #396 (CI-3): ci.yml usa cache: pip nativo de setup-python sin actions/upload-artifact y publica Step Summary."""
+    """Issue #396 (CI-3): cache: pip nativo de setup-python, Step Summary y ningún artefacto salvo la cobertura.
+
+    Excepción del 2026-12-24 (decisión técnica del padre): unir la cobertura de las partes necesita pasar un archivo entre
+    jobs. El repo es público y los artefactos los descarga cualquiera: solo rutas y líneas, con retención de 1 día.
+    """
     contenido = CI_YML.read_text(encoding="utf-8")
-    assert "actions/upload-artifact" not in contenido, "ci.yml no debe usar upload-artifact (#396)"
+    subidas = [
+        (job_id, paso)
+        for job_id, job in yaml.safe_load(contenido)["jobs"].items()
+        for paso in job["steps"]
+        if "actions/upload-artifact" in paso.get("uses", "")
+    ]
+    assert [job_id for job_id, _ in subidas] == ["unitarios"]
+    assert contenido.count("actions/upload-artifact@") == 1
+    assert subidas[0][1]["with"] == {
+        "name": "cobertura-${{ matrix.parte }}",
+        "path": "reports/cobertura.${{ matrix.parte }}",
+        "if-no-files-found": "error",
+        "retention-days": 1,
+        "overwrite": True,
+    }
     assert 'cache: "pip"' in contenido or "cache: pip" in contenido, "ci.yml debe usar cache: pip en setup-python"
     assert "publicar_step_summary.py" in contenido, "ci.yml debe publicar en Step Summary (#396)"
 
@@ -314,3 +335,55 @@ def test_deploy_server_main_sin_fetch_forzado_ni_reset_hard():
     )
     assert "reset --hard" not in bloque_main, "El bloque de main no debe usar reset --hard"
     assert 'merge --ff-only "origin/$DEPLOY_BRANCH"' in bloque_main
+
+
+CHECK_REQUERIDO = "Gauntlet (integridad, ruff, pyright, unit, cobertura, integración)"
+
+
+def _verificar_resultado(**resultados: str) -> int:
+    """Corre el paso real del job final con los resultados que GitHub le pasaría."""
+    paso = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))["jobs"]["gauntlet"]["steps"][0]
+    base = dict.fromkeys(("CONTROLES", "ALCANCE", "UNITARIOS", "INTEGRACION"), "success") | {"SOLO_DOCS": "false"}
+    assert set(paso["env"]) == set(base)
+    entorno = {"PATH": os.environ["PATH"], **base, **resultados}
+    return subprocess.run(["bash", "-e", "-c", paso["run"]], env=entorno, capture_output=True, check=False).returncode
+
+
+def test_el_check_requerido_espera_a_todos_los_jobs_y_corre_siempre():
+    """La protección de develop exige este nombre: un job nuevo tiene que entrar en `needs`."""
+    contenido = CI_YML.read_text(encoding="utf-8")
+    jobs = yaml.safe_load(contenido)["jobs"]
+    final = jobs["gauntlet"]
+    assert final["name"] == CHECK_REQUERIDO
+    assert set(final["needs"]) == set(jobs) - {"gauntlet"}
+    assert final["if"] == "always()"
+    assert "continue-on-error" not in contenido
+
+
+def test_el_check_requerido_da_verde_solo_si_todo_paso():
+    assert _verificar_resultado() == 0
+    assert _verificar_resultado(SOLO_DOCS="true", UNITARIOS="skipped", INTEGRACION="skipped") == 0
+
+
+@pytest.mark.parametrize("parte", ["CONTROLES", "ALCANCE", "UNITARIOS", "INTEGRACION"])
+@pytest.mark.parametrize("resultado", ["failure", "cancelled", "skipped", ""])
+@pytest.mark.parametrize("solo_docs", ["false", ""])
+def test_el_check_requerido_da_rojo_si_una_parte_no_paso(parte: str, resultado: str, solo_docs: str):
+    assert _verificar_resultado(**{parte: resultado, "SOLO_DOCS": solo_docs}) != 0
+
+
+@pytest.mark.parametrize("parte", ["CONTROLES", "UNITARIOS"])
+def test_en_un_pr_de_documentacion_una_falla_tambien_da_rojo(parte: str):
+    resultados = {"UNITARIOS": "skipped", "INTEGRACION": "skipped", parte: "failure"}
+    assert _verificar_resultado(SOLO_DOCS="true", **resultados) != 0
+
+
+def test_las_partes_cubren_todas_las_etapas_y_coinciden_con_la_union():
+    contenido = CI_YML.read_text(encoding="utf-8")
+    partes = yaml.safe_load(contenido)["jobs"]["unitarios"]["strategy"]["matrix"]["parte"]
+    total = len(partes)
+    assert partes == list(range(1, total + 1))
+    assert f"--parte=${{{{ matrix.parte }}}}/{total}" in contenido
+    assert f"--unir-cobertura={total}" in contenido
+    assert "--etapas=0,1,2,3,6" in contenido
+    assert "--etapas=5" in contenido

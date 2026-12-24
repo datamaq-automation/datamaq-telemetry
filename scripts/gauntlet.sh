@@ -18,6 +18,8 @@ FORCE_FAST=false
 FORCE_FULL=false
 NO_COLOR_FLAG=false
 ETAPAS=""  # --etapas=0,1,2 corre solo esas; vacío, todas.
+PARTE=""  # --parte=2/4 corre esa parte de los tests unitarios; la cobertura se mide después, sobre la unión.
+UNIR=""  # --unir-cobertura=4 une las 4 partes y aplica los umbrales. No corre etapas.
 REPORTS_DIR="$ROOT_DIR/reports"
 REPORT_JSON="$REPORTS_DIR/gauntlet-resumen.json"
 
@@ -35,6 +37,15 @@ for arg in "$@"; do
         --etapas=*)
             ETAPAS="${arg#--etapas=}"
             [[ "$ETAPAS" =~ ^[0-6](,[0-6])*$ ]] || { echo "ERROR: --etapas espera números de 0 a 6 separados por comas."; exit 2; }
+            ;;
+        --parte=*)
+            PARTE="${arg#--parte=}"
+            ETAPAS=4
+            [[ "$PARTE" =~ ^[1-9]/[1-9]$ ]] || { echo "ERROR: --parte espera K/N, por ejemplo 2/4."; exit 2; }
+            ;;
+        --unir-cobertura=*)
+            UNIR="${arg#--unir-cobertura=}"
+            [[ "$UNIR" =~ ^[1-9]$ ]] || { echo "ERROR: --unir-cobertura espera la cantidad de partes."; exit 2; }
             ;;
         --json)
             shift
@@ -111,6 +122,25 @@ _get_load_avg() {
 _calc_duration() {
     python3 -c "t0=$1; t1=$2; diff=t1-t0; mins=int(diff//60); secs=diff%60; print(f'{mins}m {secs:.1f}s' if mins>0 else (f'{secs:.1f}s' if secs>=1 else f'{secs*1000:.0f}ms'))"
 }
+
+# Une la cobertura de todas las partes y aplica sobre el total los mismos umbrales que la corrida completa.
+unir_cobertura() {
+    local -a datos=()
+    local k total
+    for k in $(seq 1 "$UNIR"); do
+        [ -s "$REPORTS_DIR/cobertura.$k" ] || { echo "ERROR: falta la cobertura de la parte $k de $UNIR."; return 1; }
+        datos+=("$REPORTS_DIR/cobertura.$k")
+    done
+    export COVERAGE_FILE="$REPORTS_DIR/cobertura.unida"
+    python3 -m coverage combine --keep "${datos[@]}" || return 1
+    python3 -m coverage report --precision=2 > .coverage_report.txt || { tail -n 5 .coverage_report.txt; return 1; }
+    total=$(python3 -m coverage report --format=total --precision=2) || return 1
+    echo "Total coverage: ${total}%" >> .coverage_report.txt
+    python3 scripts/verificar_cobertura_umbrales.py --cov-file .coverage_report.txt
+}
+if [ -n "$UNIR" ]; then
+    if unir_cobertura; then exit 0; else exit 14; fi
+fi
 
 START_ALL=$(_time_now)
 START_ISO=$(_time_iso)
@@ -303,10 +333,19 @@ run_stage "3" "tipado_pyright" "Tipado Estricto: pyright" "$PYRIGHT"
 run_unit_tests_with_coverage() {
     local cov_file=".coverage_report.txt"
     local status=0
+    local -a seleccion=(tests/unit tests/domain tests/application tests/infrastructure)
+    local -a umbral=(--cov-fail-under=90)
 
-    $PYTEST tests/unit tests/domain tests/application tests/infrastructure -n auto \
+    if [ -n "$PARTE" ]; then
+        mapfile -t seleccion < <(python3 scripts/partes_de_tests.py "$PARTE" "${seleccion[@]}")
+        [ ${#seleccion[@]} -gt 0 ] || { echo "ERROR: la parte $PARTE no tiene tests."; return 1; }
+        umbral=(--cov-fail-under=0)
+        export COVERAGE_FILE="$REPORTS_DIR/cobertura.${PARTE%/*}"
+    fi
+
+    $PYTEST "${seleccion[@]}" -n auto \
         --durations=25 \
-        --cov=src --cov-branch --cov-report=term-missing:skip-covered --cov-fail-under=90 --tb=short \
+        --cov=src --cov-branch --cov-report=term-missing:skip-covered "${umbral[@]}" --tb=short \
         --junitxml="$REPORTS_DIR/junit-unit.xml" > "$cov_file" 2>&1 || status=$?
 
     # Guardar los 25 tests más lentos en reports/durations.txt (#380)
@@ -343,6 +382,12 @@ except Exception as e:
         return $status
     fi
 
+    if [ -n "$PARTE" ]; then
+        grep -E "===+ [0-9]+ passed" "$cov_file"
+        head -n 12 "$REPORTS_DIR/durations.txt" 2>/dev/null || true
+        return 0
+    fi
+
     # Verificación de umbrales específicos (#391 / TST-5: global >= 90% y src/domain >= 90%)
     if ! python3 scripts/verificar_cobertura_umbrales.py --cov-file "$cov_file"; then
         return 1
@@ -368,6 +413,6 @@ TOTAL_DUR_HUMAN=$(_calc_duration "$START_ALL" "$END_ALL")
 _finalize_report "pass" 0 "full"
 
 echo -e "\n${BOLD}${GREEN}======================================================================${RESET}"
-echo -e "${BOLD}${GREEN}  ✓ GAUNTLET SUPERADO${ETAPAS:+ (solo etapas $ETAPAS)} — Tiempo total: ${TOTAL_DUR_HUMAN}  ${RESET}"
+echo -e "${BOLD}${GREEN}  ✓ GAUNTLET SUPERADO${ETAPAS:+ (solo etapas $ETAPAS${PARTE:+, parte $PARTE})} — Tiempo total: ${TOTAL_DUR_HUMAN}  ${RESET}"
 echo -e "${BOLD}${GREEN}======================================================================${RESET}\n"
 exit 0
