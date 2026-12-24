@@ -123,3 +123,55 @@ def test_solo_lectura_sigue_recibiendo_403(cliente, db):
 
     assert r.status_code == 403
     assert _en_planta(db, "planta-a1") == 0
+
+
+CALIBRACIONES = [
+    {"tipo_instalacion": "GENERACION_FV"},
+    {"fases_con_ti": "R"},
+    {"ct_fases_invertidas": "R"},
+    {"correccion_angular_fases": "R:-30"},
+    {"invertido": True},
+    {"orden_fases": ["S", "R", "T"]},
+    {"ct_ratio": 40},
+]
+VALORES_INICIALES = {
+    "tipo_instalacion": "consumo",
+    "fases_con_ti": "T,S,R",
+    "ct_fases_invertidas": "",
+    "correccion_angular_fases": "",
+    "invertido": False,
+    "orden_fases": ["R", "S", "T"],
+    "ct_ratio": None,
+}
+
+
+def _alta_con(client: TestClient, **extra: object):
+    cuerpo = {"device_uid": "AABBCCDDEE28", "nombre": "medidor nuevo", "planta_id": "planta-a1", **extra}
+    return client.post("/api/v1/dispositivos", json=cuerpo)
+
+
+@pytest.mark.parametrize("rol", ["operador", "admin"])
+@pytest.mark.parametrize("calibracion", CALIBRACIONES, ids=lambda c: next(iter(c)))
+def test_un_cliente_no_fija_la_calibracion_al_registrar(cliente, db, rol, calibracion):
+    r = _alta_con(cliente({**OPERADOR_A, "rol": rol}, ["planta-a1"]), **calibracion)
+
+    assert r.status_code == 403
+    assert next(iter(calibracion)) in r.json()["detail"]
+    assert db.query(DeviceModel).count() == 0
+
+
+@pytest.mark.parametrize("rol", ["operador", "admin"])
+@pytest.mark.parametrize("extra", [{}, VALORES_INICIALES], ids=["sin_campos", "valores_iniciales"])
+def test_un_cliente_registra_sin_calibrar(cliente, db, rol, extra):
+    r = _alta_con(cliente({**OPERADOR_A, "rol": rol}, ["planta-a1"]), **extra)
+
+    assert r.status_code == 200, r.text
+    assert _en_planta(db, "planta-a1") == 1
+
+
+def test_el_superadmin_fija_la_calibracion_al_registrar(cliente, db):
+    r = _alta_con(cliente({"sub": "u0", "rol": "superadmin"}), fases_con_ti="R", correccion_angular_fases="R:-30")
+
+    assert r.status_code == 200, r.text
+    fila = db.query(DeviceModel).one()
+    assert (fila.phases_with_ct, fila.ct_phase_angle_offsets) == ("R", "R:-30")
