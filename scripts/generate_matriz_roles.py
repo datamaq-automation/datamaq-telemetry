@@ -260,7 +260,7 @@ def generar() -> str:
         "",
         "`requiere_permiso_costos` solo restringe con `COSTOS_BLOQUEADOS_A_OPERADOR` encendido; apagado (por defecto) pasan "
         "todos los roles. Las rutas técnicas que devuelven algún importe no llevan guard: lo entregan en null "
-        "(`docs/roles-y-costos.md`).",
+        "(`docs/roles-y-permisos.md`).",
         "",
         "## Resumen por guard",
         "",
