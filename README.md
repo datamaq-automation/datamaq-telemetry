@@ -121,8 +121,6 @@ El esquema se gestiona con **Alembic** (fuente de verdad: `src/infrastructure/sq
 
 ---
 
----
-
 ## ▶️ Ejecución en Local
 
 ### Iniciar la API y el Servicio de Ingesta MQTT:
@@ -138,16 +136,17 @@ El esquema se gestiona con **Alembic** (fuente de verdad: `src/infrastructure/sq
 
 ---
 
-## 🔌 Catálogo de Endpoints REST
+## 🔌 Endpoints principales
+
+La lista completa está en `/docs` (con `API_EXPOSE_DOCS`) y en `specs/openapi.json`. La estructura de una planta no se
+modifica por API.
 
 | Módulo | Método & Ruta | Descripción |
 |---|---|---|
 | **Planes SaaS** | `GET /api/v1/planes?solo_publicos=true` | Catálogo de planes freemium/privados |
 | | `POST /api/v1/planes` | Crear nuevo plan de suscripción |
 | **Organizaciones** | `GET /api/v1/organizaciones` | Listar clientes y organizaciones |
-| | `POST /api/v1/organizaciones` | Registrar nueva organización |
 | **Plantas** | `GET /api/v1/plantas?organizacion_id=...` | Listar sedes/establecimientos |
-| | `POST /api/v1/plantas` | Registrar nueva planta |
 | **Dispositivos** | `GET /api/v1/dispositivos?planta_id=...` | Listar medidores Powermeter |
 | | `POST /api/v1/dispositivos` | Provisionar / registrar medidor |
 | | `GET /api/v1/dispositivos/{id}` | Obtener detalle de medidor por UUID o MAC |
@@ -158,11 +157,8 @@ El esquema se gestiona con **Alembic** (fuente de verdad: `src/infrastructure/sq
 | **Alertas** | `GET /api/v1/alertas?device_id=...&solo_abiertas=true` | Consultar alarmas activas / historial |
 | | `PATCH /api/v1/alertas/{id}/resolver` | Marcar alerta como resuelta / atendida (`POST` también soportado) |
 | **Topología Unifilar & Layout** | `GET /api/v1/planta/unifilar?planta_id=...` | Obtener árbol de nodos unifilares de la planta |
-| | `PUT /api/v1/plantas/{planta_id}/unifilar` | Persistir estructura de nodos unifilares |
 | | `GET /api/v1/planta/layout?planta_id=...` | Obtener zonas 2D y ubicación porcentual de medidores |
-| | `PUT /api/v1/plantas/{planta_id}/layout` | Persistir zonas y coordenadas de layout |
 | **Autenticación** | `POST /api/v1/auth/login` | Iniciar sesión (emite cookie `HttpOnly` + token JWT) |
-| | `POST /api/v1/auth/guest` | Acceso rápido como invitado (stateless, cookie `HttpOnly`, solo lectura) |
 | | `POST /api/v1/auth/logout` | Cerrar sesión (borra la cookie) |
 | | `GET /api/v1/auth/me` | Obtener identidad y rol de la sesión actual |
 | **Desagregación de Cargas** | `GET`/`POST` `/api/v1/cargas` | Catálogo de cargas detrás de un medidor agregado |
@@ -173,19 +169,19 @@ El esquema se gestiona con **Alembic** (fuente de verdad: `src/infrastructure/sq
 | | `POST /api/v1/cargas/analisis?device_id=...` | Disparar el batch de detección y atribución (idempotente) |
 | | `GET /api/v1/cargas/atribucion?device_id=...` | kWh por carga del período, con el residual `NO_ATRIBUIDO` explícito |
 | | `PATCH /api/v1/cargas/intervalos/{id}/corregir` | Corrección humana; construye el dataset etiquetado |
-| **Sistema** | `POST /api/v1/system/purge` | Ejecutar purga de telemetría expirada (solo admin) |
+| **Sistema** | `POST /api/v1/system/purge` | Ejecutar purga de telemetría expirada (solo `superadmin`) |
 
 
 ---
 
 ## ⚡ Ingesta y Optimización de Base de Datos
 
-1. **Live Stream en Tiempo Real:** Los paquetes MQTT entrantes se emiten de inmediato al WebSocket `/ws/live` para visualización sin retardo.
+1. **Live Stream en Tiempo Real:** Los paquetes MQTT entrantes se emiten al WebSocket `/ws/live`, solo a quien puede ver esa planta. Ver [`docs/tiempo-real.md`](docs/tiempo-real.md).
 2. **Downsampling a 5 Minutos:** Las mediciones instantáneas se persisten en MySQL con un intervalo configurable (por defecto cada 300 segundos), reduciendo el volumen de disco sin perder resolución de curvas de carga.
 3. **Heartbeat Throttling (60s):** El estado `ONLINE` y `last_seen_at` del medidor se actualiza en la base de datos a lo sumo 1 vez por minuto, evitando escrituras redundantes continuas.
 4. **Caché en Memoria:** La resolución de dirección MAC a identificador interno utiliza una caché en memoria de alta velocidad.
 5. **Purga Segura:** Vía API o CLI por lotes (`python scripts/purge_telemetry.py --days 7 --batch-size 1000`).
-6. **Campañas de Caracterización:** Durante una ventana declarada, las lecturas se guardan además a caudal completo (1-5 s) en `campaign_samples`, un sumidero paralelo que **no altera el downsampling ni la serie permanente**. Es la única forma de medir la firma de una carga cuyo encendido dura menos que el intervalo de muestreo. Ver [`docs/desagregacion-cargas-nilm.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/desagregacion-cargas-nilm.md).
+6. **Campañas de Caracterización:** Durante una ventana declarada, las lecturas se guardan además a caudal completo (1-5 s) en `campaign_samples`, un sumidero paralelo que **no altera el downsampling ni la serie permanente**. Es la única forma de medir la firma de una carga cuyo encendido dura menos que el intervalo de muestreo. Ver [`docs/desagregacion-cargas-nilm.md`](docs/desagregacion-cargas-nilm.md).
 
 ---
 
@@ -213,13 +209,10 @@ El esquema se gestiona con **Alembic** (fuente de verdad: `src/infrastructure/sq
 ## 🧪 Pruebas y Calidad de Código (Gauntlet)
 
 ```bash
-# Gauntlet completo (integridad, estilo, tipado, cobertura >=88%, integración)
-./scripts/ci.sh
+# Gauntlet completo (ci.sh y pre-push.sh son alias)
+APP_ENV=test ./scripts/gauntlet.sh
 
-# Gauntlet pre-push (etapas 1-4, sin integración)
-./scripts/pre-push.sh
-
-# Push y Despliegue con Feedback en Vivo (CI & CD Deploy en VPS)
+# Gauntlet, push y seguimiento del CI. No despliega
 ./push.sh               # o bien: git push-watch
 ```
 
@@ -259,11 +252,7 @@ conexión **se saltean**. Para que en CI pasen a ser obligatorios (faltar la con
 
 ### Post-Deploy Validation (Smoke Test)
 
-Después de cada despliegue, se ejecutan smoke tests automáticamente en CI para validar:
-- ✓ Conectividad a BD (status 200/503)
-- ✓ Migraciones sincronizadas
-- ✓ Datos maestros (datamaq-data) cargados
-- ✓ No hay logs CRITICAL en startup
+Los workflows de deploy consultan `/health/ready` del servidor publicado después de cada despliegue. A mano:
 
 ```bash
 # Ejecutar tests de router/salud (local)
@@ -282,24 +271,14 @@ Desde la interfaz web de configuración del Powermeter (`http://192.168.4.1`) o 
 python scripts/provision_device.py --profile datamaq --broker-host [TU_IP_O_DOMINIO]
 ```
 
-Para más detalles, consulta la [Guía de Aprovisionamiento](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/provisioning_guide.md) y la [Especificación MQTT](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/powermeter_mqtt_protocol.md).
+Para más detalles, consulta la [Guía de Aprovisionamiento](docs/provisioning_guide.md) y la [Especificación MQTT](docs/powermeter_mqtt_protocol.md).
 
 ---
 
-## 🌐 Despliegue en VPS (Producción con Systemd)
+## 🌐 Despliegue en VPS
 
-1. Copiar el archivo de servicio a systemd:
-   ```bash
-   sudo cp systemd/datamaq-api.service /etc/systemd/system/
-   sudo systemctl daemon-reload
-   sudo systemctl enable datamaq-api --now
-   ```
-
-2. Ver estado y logs:
-   ```bash
-   sudo systemctl status datamaq-api
-   journalctl -u datamaq-api -f
-   ```
+El servicio de producción es `datamaq-telemetry.service`. Publicar, verificar y volver atrás:
+[`docs/deploy.md`](docs/deploy.md). El resto de la documentación: [`docs/README.md`](docs/README.md).
 
 ---
 
