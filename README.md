@@ -214,6 +214,9 @@ APP_ENV=test ./scripts/gauntlet.sh
 
 # Gauntlet, push y seguimiento del CI. No despliega
 ./push.sh               # o bien: git push-watch
+
+# Rama temática: push, PR a develop y espera del CI. No mergea; termina con error si un check da rojo
+./scripts/publicar_pr.sh --titulo "fix: ..." --cuerpo cuerpo.md
 ```
 
 Antes de correr los tests, la configuración debe permitir arrancar la app. Si copiás `.env.example` tal cual, `APP_ENV=production` exige una `API_SECRET_KEY` fuerte, y los tests fallan sin ella. Para desarrollo local, definí estas variables (o ponelas en `.env`):
