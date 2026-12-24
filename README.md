@@ -69,7 +69,7 @@ uv venv --python 3.12 .venv
 uv pip sync --python .venv/bin/python requirements.lock   # versiones exactas, las mismas que CI y producción
 ```
 
-`scripts/pre-push.sh` (el hook de pre-push) exige que `.venv/` exista y sea Python 3.12, y avisa si
+`scripts/controles_rapidos.sh` (el hook de pre-push) exige que `.venv/` exista y sea Python 3.12, y avisa si
 lo instalado no coincide con `requirements.lock`.
 
 Python 3.12 es la versión de producción y de CI. `requirements.txt` declara los rangos aceptados;
@@ -212,7 +212,7 @@ modifica por API.
 # Gauntlet completo (ci.sh y pre-push.sh son alias)
 APP_ENV=test ./scripts/gauntlet.sh
 
-# Gauntlet, push y seguimiento del CI. No despliega
+# Controles rápidos (hook), push y seguimiento del CI. No despliega
 ./push.sh               # o bien: git push-watch
 
 # Rama temática: push, PR a develop y espera del CI. No mergea; termina con error si un check da rojo
