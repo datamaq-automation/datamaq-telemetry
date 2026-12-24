@@ -26,6 +26,7 @@ from src.domain.telemetria.services import (
     CooldownNotificacionesAlertasService,
     FiltroPersistenciaTemporalService,
 )
+from src.domain.telemetria.servicios.evaluador_potencia_negativa import FRACCION_MINIMA_DE_S
 from src.domain.telemetria.servicios.supresor_rafagas_alertas import SupresorRafagasAlertasService
 from src.domain.telemetria.value_objects import SeveridadAlerta
 
@@ -210,6 +211,7 @@ def _evaluar_ti_fn(
     tipo_inst = getattr(dispositivo, "tipo_instalacion", "CONSUMO")
     fases_ti_list = [f.strip().upper() for f in getattr(dispositivo, "fases_con_ti", "R,S,T").split(",")]
     alertas_ti_raw = AnalizadorCalidadEnergiaService.evaluar_alerta_ti_invertido(
+        fraccion_minima_s=ProcesadorAlertasIngesta.fraccion_minima_s,
         dispositivo_id=dispositivo.id,
         lectura=lectura,
         tipo_instalacion=tipo_inst,
@@ -330,6 +332,7 @@ def _evaluar_potencia_negativa_fn(
         lectura=lectura,
         tipo_instalacion=tipo_inst,
         umbral_p_minima_w=-100.0,
+        fraccion_minima_s=ProcesadorAlertasIngesta.fraccion_minima_s,
     )
     alerta = ProcesadorAlertasIngesta._filtro_persistencia.procesar_alerta(
         dispositivo.id, alerta_raw, categoria="POTENCIA_NEGATIVA", ahora=recorded_at
@@ -347,6 +350,7 @@ class ProcesadorAlertasIngesta:
     _supresor_rafagas: ClassVar[SupresorRafagasAlertasService] = SupresorRafagasAlertasService()
     _notificador: ClassVar[NotificadorAlertasPort | None] = None
     _destinatarios: ClassVar[list[str]] = []
+    fraccion_minima_s: ClassVar[float] = FRACCION_MINIMA_DE_S
 
     _evaluar_tension = staticmethod(_evaluar_tension_fn)
     _evaluar_desbalance = staticmethod(_evaluar_desbalance_fn)
