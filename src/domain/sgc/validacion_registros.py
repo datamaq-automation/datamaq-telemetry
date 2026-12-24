@@ -6,7 +6,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -25,6 +25,12 @@ TOLERANCIA_CONTEO_PCT = 1
 LARGO_MAXIMO_TEXTO = 1000
 FRACCION_UMBRAL_MARCHA = 0.3
 REDONDEO_UMBRAL_W = 1.0
+SEPARACION_MAXIMA_DATOS = timedelta(minutes=10)
+ESPERA_MAXIMA_WIFI = timedelta(minutes=5)
+DESVIO_MAXIMO_HORA_S = 5
+RECONEXIONES_MAXIMAS = 2
+# Admiten signo solo si la polaridad es «negativa explicada»: por ejemplo, con generación propia.
+POTENCIAS_CON_SIGNO = frozenset({"p_detenida_w", "p_andando_w"})
 
 _PATRON_MAC = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}")
 _PATRON_SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -54,10 +60,10 @@ def _error_texto(valor: Any) -> str | None:
     return None
 
 
-def _error_numero(valor: Any) -> str | None:
+def _error_numero(valor: Any, *, con_signo: bool = False) -> str | None:
     if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not math.isfinite(valor):
         return "tiene que ser un número"
-    return None if valor >= 0 else "no puede ser negativo"
+    return None if con_signo or valor >= 0 else "no puede ser negativo"
 
 
 def _error_entero(valor: Any) -> str | None:
@@ -130,7 +136,8 @@ def validar_datos(plantilla: PlantillaRegistro, datos: Mapping[str, Any]) -> lis
         if campo is None:
             problemas.append(ProblemaRegistro(clave, clave, f"no existe en {plantilla.tipo.value} {plantilla.version}"))
             continue
-        error = _error_de_tipo(campo, valor)
+        con_signo = clave in POTENCIAS_CON_SIGNO and datos.get("polaridad_ti") == "negativa_explicada"
+        error = _error_numero(valor, con_signo=True) if con_signo else _error_de_tipo(campo, valor)
         if error:
             problemas.append(ProblemaRegistro(clave, campo.etiqueta, error))
     return problemas
@@ -215,6 +222,8 @@ def _problemas_medicion(datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
     comparaciones = 0
     for magnitud, etiqueta in MAGNITUDES_FR17:
         valores = [datos.get(f"{magnitud}_{columna}") for columna, _ in COLUMNAS_COMPARACION]
+        if valores[2] is None:  # Desde FR-17 0.17, la potencia compara contra las exactitudes en cuadratura.
+            valores[2] = datos.get(f"{magnitud}_tolerancia")
         presentes = [v for v in valores if v is not None]
         if not presentes:
             continue
@@ -230,6 +239,93 @@ def _problemas_medicion(datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
     return problemas
 
 
+def _intervalo(datos: Mapping[str, Any], desde: str, hasta: str) -> timedelta | None:
+    if datos.get(desde) is None or datos.get(hasta) is None:
+        return None
+    return datetime.fromisoformat(datos[hasta]) - datetime.fromisoformat(datos[desde])
+
+
+def _problemas_online(datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
+    """Dos datos seguidos y el último reciente al verificar (PR-15 y PR-16, paso 9)."""
+    problemas: list[ProblemaRegistro] = []
+    entre_datos = _intervalo(datos, "online_dato_1_en", "online_dato_2_en")
+    if entre_datos is not None and not timedelta(0) < entre_datos <= SEPARACION_MAXIMA_DATOS:
+        motivo = "tiene que ser posterior al primero, por no más de 10 minutos"
+        problemas.append(ProblemaRegistro("online_dato_2_en", "Hora del segundo dato", motivo))
+    antiguedad = _intervalo(datos, "online_dato_2_en", "online_verificado_en")
+    if antiguedad is not None and not timedelta(0) <= antiguedad <= SEPARACION_MAXIMA_DATOS:
+        motivo = "el último dato tiene que ser de no más de 10 minutos antes"
+        problemas.append(ProblemaRegistro("online_verificado_en", "Fecha y hora de la verificación", motivo))
+    return problemas
+
+
+def _problemas_red_y_hora(datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
+    """Desvío de la hora y respaldo por WiFi de FR-15. Sin respaldo se puede liberar; con un «sí» sin horas, no."""
+    problemas: list[ProblemaRegistro] = []
+    desvio = datos.get("desvio_hora_s")
+    if desvio is not None and desvio > DESVIO_MAXIMO_HORA_S:
+        problemas.append(
+            ProblemaRegistro("desvio_hora_s", "Desvío de la hora", f"supera los {DESVIO_MAXIMO_HORA_S} segundos")
+        )
+    if datos.get("wifi_dato_posterior") is True:
+        espera = _intervalo(datos, "wifi_desconexion_en", "wifi_dato_en")
+        if espera is None or not timedelta(0) < espera <= ESPERA_MAXIMA_WIFI:
+            motivo = "faltan las dos horas, o el dato no llegó dentro de los 5 minutos posteriores a la desconexión"
+            problemas.append(ProblemaRegistro("wifi_dato_en", "Hora del dato recibido por WiFi", motivo))
+    return problemas
+
+
+def _problemas_polaridad(datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
+    """Una potencia negativa se admite con su causa por escrito, por ejemplo generación propia (PR-16, paso 7)."""
+    if datos.get("polaridad_ti") != "negativa_explicada":
+        return []
+    exigidos = (
+        ("polaridad_causa", "Causa de la potencia negativa"),
+        ("polaridad_comprobo", "Quién comprobó la causa"),
+    )
+    return [
+        ProblemaRegistro(clave, etiqueta, "falta completar, porque la polaridad es «negativa explicada»")
+        for clave, etiqueta in exigidos
+        if not datos.get(clave)
+    ]
+
+
+def _problemas_secuencia(datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
+    """Con «no», solo se libera si la secuencia es propia de la instalación (PR-16, «Secuencia de fases incorrecta»)."""
+    if datos.get("secuencia_fases") != "no":
+        return []
+    if datos.get("secuencia_comparacion") != "igual":
+        motivo = "con la secuencia en «no» solo se libera si la del tablero es igual"
+        return [ProblemaRegistro("secuencia_comparacion", "Comparación de la secuencia con el tablero", motivo)]
+    exigidos = (
+        ("secuencia_tension_ti", "Cada tensión corresponde al TI de su misma fase"),
+        ("secuencia_informada", "Secuencia informada al cliente"),
+        ("secuencia_informada_a", "A quién se informó la secuencia"),
+        ("secuencia_informada_fecha", "Cuándo se informó la secuencia"),
+    )
+    return [
+        ProblemaRegistro(clave, etiqueta, "falta cumplir, porque la secuencia es «no»")
+        for clave, etiqueta in exigidos
+        if not datos.get(clave)
+    ]
+
+
+def _problemas_reconexiones(datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
+    cantidad = datos.get("reconexiones_cantidad")
+    if cantidad is None or cantidad <= RECONEXIONES_MAXIMAS:
+        return []
+    return [ProblemaRegistro("reconexiones_cantidad", "Cuántas reconexiones hubo", "tienen que ser menos de 3")]
+
+
+def _problemas_cos_fi(plantilla: PlantillaRegistro, datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
+    compara_potencia = (
+        datos.get("validacion_medicion") == "aceptable" and datos.get("potencia_activa_patron") is not None
+    )
+    if plantilla.campo("cos_fi_origen") is None or not compara_potencia or datos.get("cos_fi_origen"):
+        return []
+    return [ProblemaRegistro("cos_fi_origen", "De dónde sale el cos φ", "falta completar")]
+
+
 def problemas_para_liberar(plantilla: PlantillaRegistro, datos: Mapping[str, Any]) -> list[ProblemaRegistro]:
     """Lista completa de lo que impide liberar. Vacía si se puede."""
     problemas = [
@@ -237,9 +333,19 @@ def problemas_para_liberar(plantilla: PlantillaRegistro, datos: Mapping[str, Any
         for campo in plantilla.campos
         if (motivo := _falta_para_liberar(campo, datos.get(campo.clave)))
     ]
+    # Los campos que una versión no tiene no llegan a `datos`: esas reglas no le agregan exigencias.
+    problemas += _problemas_online(datos)
     if plantilla.tipo is TipoRegistroSgc.FR_15:
-        return problemas + _problemas_conteo(datos)
-    return problemas + _problemas_umbral(datos) + _problemas_medicion(datos)
+        return problemas + _problemas_conteo(datos) + _problemas_red_y_hora(datos)
+    return [
+        *problemas,
+        *_problemas_umbral(datos),
+        *_problemas_medicion(datos),
+        *_problemas_cos_fi(plantilla, datos),
+        *_problemas_polaridad(datos),
+        *_problemas_secuencia(datos),
+        *_problemas_reconexiones(datos),
+    ]
 
 
 def recepcion_pendiente(datos: Mapping[str, Any]) -> bool:
