@@ -69,17 +69,6 @@ Tres roles: `superadmin`, `admin` y `operador`. Qué puede cada uno, y qué impo
 [`roles-y-permisos.md`](roles-y-permisos.md). La estructura de planta no se modifica por API: se declara en los datos
 maestros.
 
---- | :---: | :---: | :---: |
-| Consultas de Telemetría (`/api/v1/telemetria/*`, `/ws/live`) | ✅ Lectura | ✅ Lectura | ✅ Lectura |
-| Consulta de Dispositivos, Plantas, Organizaciones y Planes (`GET`) | ✅ Lectura | ✅ Lectura | ✅ Lectura |
-| Alta y Edición de Dispositivos y Metrología (`POST`, `PUT`, `PATCH`) | ❌ 403 Forbidden | ✅ Escritura | ✅ Escritura |
-| Gestión de Planes (`POST /api/v1/planes`) | ❌ 403 Forbidden | ✅ Escritura | ✅ Escritura |
-| Alta de Plantas y Organizaciones | — | — | **No existe por API**: se declaran en `data/organizaciones.yml` (commit al backend). |
-| Consulta de Alertas (`GET /api/v1/alertas`) | ✅ Lectura | ✅ Lectura | ✅ Lectura |
-| Resolución de Alertas (`PATCH /api/v1/alertas/{id}/resolver`) | ❌ 403 Forbidden | ✅ Escritura | ✅ Escritura |
-| Modificación de Diagrama Unifilar y Layout | — | — | **No existe por API** (los `PUT` respondían 200 sin persistir; eliminados el 2026-09-13). Responden `405`. |
-| Purga de Telemetría (`POST /api/v1/system/purge`) | ❌ 403 Forbidden | ❌ 403 Forbidden | ❌ 403 Forbidden (solo `superadmin`; sin `confirmar` simula y no borra) |
-
 ---
 
 ## 3. Canales de Telemetría: Tiempo Real (WS) vs. Histórico (REST)
@@ -100,11 +89,10 @@ maestros.
 
 ### 3.1 Canal en Tiempo Real (`WS /ws/live`)
 * **Handshake Autenticado:** Requiere cookie `datamaq_token` o header `Authorization: Bearer`.
-* **Alcance:** cada cliente recibe solo los eventos de las plantas que puede ver.
+* **Alcance:** global solo para `superadmin`. El resto recibe los eventos de las plantas que puede ver.
 * **Suscripción, ráfaga y códigos de cierre:** [`tiempo-real.md`](tiempo-real.md). Sin mandar `subscribe`, el medidor
   sigue publicando cada 5 minutos.
-* **Formato del Mensaje:**
-`{"topic": "m/wifi/<UID>/inst", "data": …, "received_at": "…Z"}`. En `inst`, `data` es un `LecturaInstantaneaDTO` (§4.1).
+* **Formato del Mensaje:** `{"topic": "m/wifi/<UID>/inst", "data": …, "received_at": "…Z"}`. En `inst`, `data` es un `LecturaInstantaneaDTO` (§4.1).
 
 ---
 
