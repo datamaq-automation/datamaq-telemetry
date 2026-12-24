@@ -2,7 +2,7 @@
 
 Contra el diseño ACTUAL: el evaluador es puro (devuelve la alerta cruda) y la persistencia la decide
 FiltroPersistenciaTemporalService (2 lecturas consecutivas o 3 s). La spec original proponía un contador
-en telemetria_anomalias; ver specs/detector-potencia-negativa.md, sección "Desvío de diseño".
+en telemetria_anomalias; ver docs/alertas.md.
 """
 
 from datetime import datetime, timedelta, timezone

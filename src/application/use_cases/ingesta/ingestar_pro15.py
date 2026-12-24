@@ -3,7 +3,7 @@
 Un topic `pro15/{MAC}/{sub}/v1` trae un bloque por medidor interno (id 0, 1, …). Cada bloque se resuelve a
 su propia fila (MAC, medidor_id) y se despacha con la misma lógica que el resto de la ingesta.
 
-Ver specs/ingesta-pro15-multimedidor.md. `onoff` solo actualiza el equipo (medidor 0); `status` se trata como
+Ver docs/powermeter_mqtt_protocol.md §7. `onoff` solo actualiza el equipo (medidor 0); `status` se trata como
 en el resto de equipos (log de estado del medidor 0).
 """
 

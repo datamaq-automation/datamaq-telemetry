@@ -2,7 +2,7 @@
 
 Con `INGESTA_PERSISTENCIA_HABILITADA=false` (api-dev), la ingesta sigue recibiendo y publicando en vivo, pero
 ningún método que escribe llega a la base. Envolver el repositorio en vez de tocar cada caso de uso deja un único
-punto de corte (decisión 2026-10-29, spec `specs/develop-replica-y-flujo-en-vivo.md` 3.2).
+punto de corte (decisión 2026-10-29, `docs/tiempo-real.md`).
 """
 
 from typing import Any

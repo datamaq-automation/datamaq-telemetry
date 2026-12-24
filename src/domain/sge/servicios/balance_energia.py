@@ -31,7 +31,7 @@ class BalanceEnergiaService:
 
     TOLERANCIA_PERDIDAS_MAXIMA_PCT = 0.04
     TOLERANCIA_PERDIDAS_ELEVADAS_PCT = 0.10
-    # Umbral interno, sin respaldo normativo documentado (ver specs/thd-visualizacion-calidad-energia.md).
+    # Umbral interno, sin respaldo normativo documentado (ver docs/historicos-de-telemetria.md).
     UMBRAL_THD_I_CRITICO_PCT = 15.0
 
     @classmethod

@@ -1,8 +1,8 @@
 """src/infrastructure/pdfplumber/parser_factura_distribuidora.py.
 
 Implementaciones de ParserFacturaDistribuidoraPort con la librería `pdfplumber` (pure-Python,
-sin binarios de sistema). Ver `specs/factura-distribuidora.md` §2.1/§2.2 para la justificación
-de la elección y el detalle del caso real (BETA: potencia de EdeLAP, energía de CAMMESA).
+sin binarios de sistema). Ver `docs/facturas-y-costo-estimado.md` para lo que representa
+cada documento (caso real, BETA: potencia de EdeLAP, energía de CAMMESA).
 
 Nota de diseño (sesión 2026-09-24, segunda pasada): se verificaron 3 facturas reales —dos de
 EdeLAP (períodos 2023-12 y 2024-11, mismo cliente) y una de CAMMESA (período 2024-01)— leyendo

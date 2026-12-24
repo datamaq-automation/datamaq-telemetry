@@ -2,7 +2,7 @@
 
 Puro (stdlib). Convierte los mensajes ``pro15/{MAC}/{sub}/v1`` a los formatos por fase que ya entiende
 la ingesta, separando cada medidor interno (``id`` 0, 1, …). Las fases van por POSICIÓN (0→R, 1→S, 2→T),
-sin clave ``n``. Ver specs/ingesta-pro15-multimedidor.md.
+sin clave ``n``. Ver docs/powermeter_mqtt_protocol.md §7.
 
 Nunca lanza ante payload malformado: devuelve listas/dicts vacíos y el caso de uso decide qué registrar.
 """

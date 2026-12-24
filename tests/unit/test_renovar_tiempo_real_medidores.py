@@ -84,7 +84,7 @@ def test_renovacion_solo_de_suscriptos():
 
 
 def test_reconexion_en_bucle_respeta_tope():
-    """10 suscripciones en 60 s sobre A: como máximo N=2 comandos enviados (specs/rafaga-por-cliente-y-tope.md §6)."""
+    """10 suscripciones en 60 s sobre A: como máximo N=2 comandos enviados (docs/tiempo-real.md)."""
     limitador = LimitadorRafagaService(ventana_segundos=60.0, max_renovaciones=2)
     repo = _repo()
     comando = _Comando()

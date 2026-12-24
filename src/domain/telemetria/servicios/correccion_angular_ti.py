@@ -2,7 +2,7 @@
 
 Corrección angular de TI por fase, calculada desde V, I y P.
 
-Convención (spec ``trafo2-los-constituyentes-fases.md``, A2): ``correccion_angular_fases: "X:alfa"``
+Convención (A2): ``correccion_angular_fases: "X:alfa"``
 rota el fasor de potencia en -alfa. Si el ángulo bruto de una fase es φ_bruto y la corrección es alfa,
 el ángulo almacenado es φ_almacenado = φ_bruto - alfa (mod 360).
 
