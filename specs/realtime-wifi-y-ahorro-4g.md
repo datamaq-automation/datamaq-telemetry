@@ -1,6 +1,6 @@
 # Ráfaga solo en Wi-Fi y modo de ahorro en 4G
 
-> **Estado:** en duda. Sin código: faltan las decisiones del dueño de la sección 7.
+> **Estado:** en duda. Sin empezar: faltan las decisiones D1 a D6 del dueño.
 > **Relacionado:** `docs/tiempo-real.md` (#92), y el incidente `incidentes/2026-10-29_beta-cuota-datos-agotada.md`.
 > **Regla del dueño (2026-10-29):** Wi-Fi tiene ráfaga; 4G (chip) no la tiene y el equipo entra en modo de ahorro de datos.
 
