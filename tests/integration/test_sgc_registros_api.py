@@ -35,7 +35,7 @@ from src.infrastructure.sqlalchemy.models_sgc import RegistroSgcModel
 from src.infrastructure.sqlalchemy.models_tokens_mcp import TokenAccesoPersonalModel
 from src.infrastructure.sqlalchemy.repositories.auditoria_repository import MySQLAuditoriaRepository
 from tests.helpers.esquema import crear_esquema
-from tests.helpers.registros_sgc import datos_fr15, datos_fr17
+from tests.helpers.registros_sgc import datos_fr15, datos_fr15_v04, datos_fr17, datos_fr17_v07
 
 BASE = "/api/v1/sgc/registros"
 PAT = "dmk_live_prueba_registros_sgc_0123456789"
@@ -291,7 +291,7 @@ def test_filtros_plantilla_y_errores_de_entrada(entorno: Entorno) -> None:
     assert len(ids(limite=1, offset=1)) == 1
 
     plantilla = entorno.pedir("GET", "/plantillas/FR-17").json()
-    assert plantilla["version"] == "0.7"
+    assert plantilla["version"] == "0.17"
     assert {c["clave"] for c in plantilla["campos"]} >= set(datos_fr17())
 
     base = {"tipo": "FR-15", "planta_id": PLANTA, "dispositivo_id": DISPOSITIVO}
@@ -315,6 +315,23 @@ def test_las_lecturas_de_registros_de_un_cliente_quedan_auditadas(entorno: Entor
     consulta = select(AuditLogModel).where(AuditLogModel.recurso_tipo == "sgc_registro")
     lecturas = [e for e in entorno.db.execute(consulta).scalars() if e.accion == "LECTURA_SUPERADMIN_ORGANIZACION"]
     assert [e.metadatos["registros"] for e in lecturas if e.metadatos] == [[registro_id], [registro_id]]
+
+
+@pytest.mark.parametrize(
+    ("tipo", "version", "datos"), [("FR-15", "0.4", datos_fr15_v04), ("FR-17", "0.7", datos_fr17_v07)]
+)
+def test_un_registro_guardado_con_la_version_anterior_se_lee(
+    entorno: Entorno, tipo: str, version: str, datos: Any
+) -> None:
+    registro_id = entorno.crear(tipo)
+    entorno.db.execute(update(RegistroSgcModel).values(plantilla_version=version, datos_json=datos()))
+    entorno.db.commit()
+
+    assert entorno.pedir("POST", f"/{registro_id}/liberar").status_code == 200
+    leido = entorno.pedir("GET", f"/{registro_id}").json()
+    assert (leido["plantilla_version"], leido["datos"]) == (version, datos())
+    assert leido["integridad_verificada"] is True
+    assert [r["id"] for r in entorno.pedir("GET").json()] == [registro_id]
 
 
 @pytest.mark.mysql

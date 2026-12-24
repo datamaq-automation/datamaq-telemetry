@@ -1,10 +1,10 @@
-"""tests/helpers/registros_sgc.py — Datos ficticios completos de FR-15 y FR-17 (#260)."""
+"""tests/helpers/registros_sgc.py — Datos ficticios completos de FR-15 y FR-17, por versión (#260, #332)."""
 
 from typing import Any
 
 HUELLA = "a" * 64
 
-_COMUNES: dict[str, Any] = {
+_COMUNES_ANTERIORES: dict[str, Any] = {
     "trabajo": "Puesta en marcha de prueba",
     "fecha_trabajo": "2026-12-22",
     "intervinientes": "Técnica de prueba",
@@ -24,9 +24,9 @@ _COMUNES: dict[str, Any] = {
 }
 
 
-def datos_fr15() -> dict[str, Any]:
+def datos_fr15_v04() -> dict[str, Any]:
     return {
-        **_COMUNES,
+        **_COMUNES_ANTERIORES,
         "entrada_usada": "P1",
         "entrada_cuenta": "Unidades terminadas",
         "unidad_por_pulso": "1 unidad",
@@ -64,9 +64,9 @@ def datos_fr15() -> dict[str, Any]:
     }
 
 
-def datos_fr17() -> dict[str, Any]:
+def datos_fr17_v07() -> dict[str, Any]:
     return {
-        **_COMUNES,
+        **_COMUNES_ANTERIORES,
         "punto_medicion": "Línea de prueba",
         "ti_relacion": "200/5",
         "ti_clase": "0,5",
@@ -93,4 +93,71 @@ def datos_fr17() -> dict[str, Any]:
         "validacion_medicion": "pendiente",
         "recibe_armonicos": True,
         "reconexiones_menos_de_3": True,
+    }
+
+
+def _sin(datos: dict[str, Any], *claves: str) -> dict[str, Any]:
+    return {k: v for k, v in datos.items() if k not in claves}
+
+
+_COMUNES: dict[str, Any] = {
+    "modelo": "Modelo de prueba",
+    "garantia_comprobante": "Comprobante de prueba",
+    "garantia_vencimiento": "2027-12-22",
+    "sistemas_confirmo_alcance": True,
+    "online_dos_datos": True,
+    "online_dato_1_en": "2026-12-22T14:50:00-03:00",
+    "online_dato_2_en": "2026-12-22T14:55:00-03:00",
+    "online_verifico": "Técnica de prueba",
+    "online_verificado_en": "2026-12-22T15:00:00-03:00",
+}
+_REEMPLAZADOS = (
+    "puerto_8883_probado",
+    "sistemas_confirmo",
+    "online_red_definitiva",
+    "online_red_definitiva_verifico",
+    "online_red_definitiva_en",
+    "umbral_marcha_cargado",
+)
+
+
+def datos_fr15() -> dict[str, Any]:
+    """FR-15 0.11: el equipo queda sin respaldo por WiFi, que no impide liberar."""
+    anteriores = _sin(
+        datos_fr15_v04(),
+        *_REEMPLAZADOS,
+        "online_por_cable",
+        "online_por_cable_en",
+        "online_por_wifi",
+        "online_cable_reconectado",
+    )
+    return {
+        **anteriores,
+        **_COMUNES,
+        "red_probada_cable": True,
+        "red_probada_wifi": False,
+        "desvio_hora_s": 2,
+        "contrasena_panel": "si",
+        "p1_sube_contador": True,
+        "p1_contador_id": 101,
+        "wifi_dato_posterior": False,
+        "cable_reconectado_dato": True,
+        "umbral_marcha": "si",
+    }
+
+
+def datos_fr17() -> dict[str, Any]:
+    """FR-17 0.17, con la validación y la secuencia de fases pendientes, que no impiden liberar."""
+    return {
+        **_sin(datos_fr17_v07(), *_REEMPLAZADOS, "sin_alerta_comunicacion"),
+        **_COMUNES,
+        "red_probada": True,
+        "armonicos_opcion": "Opción de prueba",
+        "contrasena_panel_probada": True,
+        "online_a_los_15_min": True,
+        "polaridad_ti": "ok",
+        "secuencia_fases": "pendiente",
+        "reconexiones_desde": "2026-12-22T13:50:00-03:00",
+        "reconexiones_cantidad": 0,
+        "reconexiones_quien": "Técnica de prueba",
     }
