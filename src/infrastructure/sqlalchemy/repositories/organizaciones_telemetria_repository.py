@@ -35,6 +35,7 @@ from src.infrastructure.sqlalchemy.models_layout import FacilityDeviceLayoutMode
 from src.infrastructure.sqlalchemy.repositories.facturas_distribuidora_repository import (
     MySQLFacturasDistribuidoraRepository,
 )
+from src.infrastructure.sqlalchemy.repositories.lineas_base_sge_repository import MySQLLineasBaseSgeRepository
 from src.infrastructure.yaml.repositories.organizaciones_repository import (
     _parsear_interruptor,
     _parsear_metadatos_placa,
@@ -191,9 +192,26 @@ class MySQLOrganizacionesTelemetriaRepository(RepositorioOrganizacionesPort):
             return [_mapear_row_a_nodo_unifilar(r) for r in rows]
 
     def obtener_lineas_base_planta(self, planta_id: str) -> list[dict]:
-        from src.infrastructure.yaml.repositories.organizaciones_repository import YamlOrganizacionesRepository
-
-        return YamlOrganizacionesRepository().obtener_lineas_base_planta(planta_id)
+        with self._get_session() as session:
+            lineas = MySQLLineasBaseSgeRepository(session).listar_por_planta(planta_id)
+            nombres = {n.id: n.nombre for n in self.obtener_nodos_unifilar(planta_id)} if lineas else {}
+        return [
+            {
+                "id": lb.id,
+                "nombre": lb.nombre,
+                "nodo_id": lb.nodo_id,
+                "nodo_nombre": nombres.get(lb.nodo_id, ""),
+                "sec_referencia_kwh_unidad": lb.sec_referencia_kwh_unidad,
+                "potencia_base_kw": lb.potencia_base_kw,
+                "periodo_referencia_desde": lb.periodo_referencia_desde.isoformat(),
+                "periodo_referencia_hasta": lb.periodo_referencia_hasta.isoformat(),
+                "congelada_en": lb.congelada_en.isoformat(),
+                "autorizado_por": lb.autorizado_por,
+                "activa": lb.vigente,
+                "tolerancia_perdidas_pct": lb.tolerancia_perdidas_pct,
+            }
+            for lb in lineas
+        ]
 
     def obtener_zonas_planta(self, planta_id: str) -> list[ZonaPlanta]:
         with self._get_session() as session:

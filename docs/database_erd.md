@@ -551,6 +551,26 @@ erDiagram
         string motivo_reemplazo
     }
 
+    SGE_LINEAS_BASE {
+        string id PK
+        string planta_id
+        string nodo_id
+        string vigente_de
+        string nombre
+        double sec_referencia_kwh_unidad
+        double potencia_base_kw
+        date periodo_referencia_desde
+        date periodo_referencia_hasta
+        date congelada_en
+        string autorizado_por
+        string tipo_fuente
+        string fuente
+        double unidades_producidas
+        double tolerancia_perdidas_pct
+        string reemplaza_a_id
+        datetime creado_en
+    }
+
     SGE_PLANES_ACCION {
         string id PK
         string planta_id
@@ -1381,6 +1401,31 @@ erDiagram
 - `idx_sgc_registros_dispositivo`: (`dispositivo_id`)
 - `idx_sgc_registros_planta_estado`: (`planta_id`, `estado`)
 - `uq_sgc_registros_reemplaza_a` (UNIQUE): (`reemplaza_a_id`)
+
+### Tabla `sge_lineas_base`
+
+| Columna | Tipo SQL | Clave / Restricción | Nullable |
+| :--- | :--- | :--- | :--- |
+| `id` | `VARCHAR(64)` | **PRIMARY KEY** | No |
+| `planta_id` | `VARCHAR(64)` | - | No |
+| `nodo_id` | `VARCHAR(64)` | - | No |
+| `vigente_de` | `VARCHAR(64)` | - | Sí |
+| `nombre` | `VARCHAR(150)` | - | No |
+| `sec_referencia_kwh_unidad` | `DOUBLE` | - | No |
+| `potencia_base_kw` | `DOUBLE` | - | No |
+| `periodo_referencia_desde` | `DATE` | - | No |
+| `periodo_referencia_hasta` | `DATE` | - | No |
+| `congelada_en` | `DATE` | - | No |
+| `autorizado_por` | `VARCHAR(150)` | - | No |
+| `tipo_fuente` | `VARCHAR(30)` | - | No |
+| `fuente` | `TEXT` | - | No |
+| `unidades_producidas` | `DOUBLE` | - | Sí |
+| `tolerancia_perdidas_pct` | `DOUBLE` | - | No |
+| `reemplaza_a_id` | `VARCHAR(64)` | - | Sí |
+| `creado_en` | `DATETIME` | - | No |
+
+**Índices:**
+- `idx_sge_lineas_base_planta`: (`planta_id`)
 
 ### Tabla `sge_planes_accion`
 

@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Date, Float, Index, String, Text
+from sqlalchemy import JSON, Date, Double, Float, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.sqlalchemy.models import Base, UtcDateTime, ahora_utc, generate_uuid
@@ -51,4 +51,33 @@ class RegistroCapacitacionSgeModel(Base):
     fecha_completado: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     version_doc: Mapped[str] = mapped_column(String(50), nullable=False)
     comentarios: Mapped[str | None] = mapped_column(Text, nullable=True)
+    creado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)
+
+
+class LineaBaseSgeModel(Base):
+    """Línea de base energética congelada (ISO 50001 §6.5). Las filas no se editan: se reemplazan."""
+
+    __tablename__ = "sge_lineas_base"
+    __table_args__ = (
+        Index("idx_sge_lineas_base_planta", "planta_id"),
+        UniqueConstraint("vigente_de", name="uq_sge_lineas_base_vigente"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    planta_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    nodo_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    vigente_de: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    """El `nodo_id` mientras está vigente y NULL después: la clave única admite una sola vigente por nodo."""
+    nombre: Mapped[str] = mapped_column(String(150), nullable=False)
+    sec_referencia_kwh_unidad: Mapped[float] = mapped_column(Double, nullable=False)
+    potencia_base_kw: Mapped[float] = mapped_column(Double, nullable=False)
+    periodo_referencia_desde: Mapped[date] = mapped_column(Date, nullable=False)
+    periodo_referencia_hasta: Mapped[date] = mapped_column(Date, nullable=False)
+    congelada_en: Mapped[date] = mapped_column(Date, nullable=False)
+    autorizado_por: Mapped[str] = mapped_column(String(150), nullable=False)
+    tipo_fuente: Mapped[str] = mapped_column(String(30), nullable=False)
+    fuente: Mapped[str] = mapped_column(Text, nullable=False)
+    unidades_producidas: Mapped[float | None] = mapped_column(Double, nullable=True)
+    tolerancia_perdidas_pct: Mapped[float] = mapped_column(Double, nullable=False)
+    reemplaza_a_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     creado_en: Mapped[datetime] = mapped_column(UtcDateTime, default=ahora_utc, nullable=False)

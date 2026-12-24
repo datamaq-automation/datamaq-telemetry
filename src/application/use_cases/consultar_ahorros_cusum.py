@@ -164,7 +164,7 @@ class ConsultarAhorrosCusumUseCase:
         lineas_raw = self._repo_org.obtener_lineas_base_planta(planta_id)
         if not lineas_raw:
             raise LineaBaseNoEncontradaError(
-                f"No hay Líneas de Base Energética (EnB) declaradas para la planta {planta_id} en organizaciones.yml."
+                f"No hay Líneas de Base Energética (EnB) declaradas para la planta {planta_id}."
             )
         lb_data = (
             next((lb for lb in lineas_raw if lb.get("id") == linea_base_id), None)
