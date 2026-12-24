@@ -7,7 +7,7 @@ Cómo se lee: "Roles que pasan" es lo que deja el guard de rol que la ruta decla
 
 Con `AUTH_REQUIRED` apagado, `get_usuario_actual` devuelve `{"sub": "anon", "rol": "superadmin"}`: todos los guards dejan pasar y la matriz no aplica. Es un comportamiento de desarrollo.
 
-`requiere_permiso_costos` solo restringe con `COSTOS_BLOQUEADOS_A_OPERADOR` encendido; apagado (por defecto) pasan todos los roles. Las rutas técnicas que devuelven algún importe no llevan guard: lo entregan en null (`docs/roles-y-costos.md`).
+`requiere_permiso_costos` solo restringe con `COSTOS_BLOQUEADOS_A_OPERADOR` encendido; apagado (por defecto) pasan todos los roles. Las rutas técnicas que devuelven algún importe no llevan guard: lo entregan en null (`docs/roles-y-permisos.md`).
 
 ## Resumen por guard
 

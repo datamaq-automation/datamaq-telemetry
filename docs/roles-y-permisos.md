@@ -1,6 +1,12 @@
-# Roles de usuario y acceso a costos
+# Roles y permisos
 
-Issue `0-datamaq-orquestador#318`, decisión 2026-12-23 (tres roles con vistas propias).
+Documento único sobre roles. Decisión 2026-12-23 (tres roles con vistas propias), Issue `0-datamaq-orquestador#318`.
+**Estado:** en el código; falta activarlo en producción (ver «Orden de activación»).
+
+Qué rol pasa en cada ruta: [`matriz-roles-permisos.md`](matriz-roles-permisos.md), anexo que se genera desde el código con
+`scripts/generate_matriz_roles.py`. Las reglas están en `src/domain/auth/rbac.py`; los tres roles, en `RolUsuario`
+(`src/application/dtos/auth_dto.py`). Los roles `invitado`, `invitado_global`, `auditor`, `mantenimiento` e `ingeniero` ya
+no existen.
 
 | Rol | Nombre en pantalla | Alcance | Facturas e importes |
 |---|---|---|---|
@@ -9,6 +15,9 @@ Issue `0-datamaq-orquestador#318`, decisión 2026-12-23 (tres roles con vistas p
 | `operador` | Técnico de mantenimiento | Su organización, solo las plantas asignadas | No, con el bloqueo encendido |
 
 - `admin` tiene los permisos del `operador` más `costos:leer`. No administra usuarios: eso es de `superadmin`.
+- Cambiar un rol, asignar plantas, dar de alta o de baja un usuario y purgar datos: solo `superadmin`.
+- La organización sale del token. Las plantas, de la asignación de cada usuario (`planta_ownership.py`). Una planta ajena
+  responde 404.
 - Un `admin` sin plantas asignadas, o sin organización, no ve ninguna planta (igual que el `operador`).
 
 ## El interruptor
