@@ -222,11 +222,11 @@ if [ "$ES_MODO_DOCS" = true ]; then
         exit 10
     fi
 
-    # Stage 1: Integridad inits y tests de detección de modo rápido
+    # Stage 1: Integridad inits, tests de detección de modo rápido y enlaces y estados de la documentación
     T0=$(_time_now)
     LOAD_S1=$(_get_load_avg)
     echo -e "\n${BOLD}${CYAN}==> [1/2] Integridad de inits y test de detección modo rápido (load: ${LOAD_S1})${RESET}"
-    if $PYTEST tests/test_empty_inits.py tests/unit/test_deteccion_modo_rapido.py -q --no-header --junitxml="$REPORTS_DIR/junit-unit.xml"; then
+    if $PYTEST tests/test_empty_inits.py tests/unit/test_deteccion_modo_rapido.py -q --no-header --junitxml="$REPORTS_DIR/junit-unit.xml" && python3 scripts/verificar_markdown.py; then
         T1=$(_time_now)
         dur=$(python3 -c "print(f'{$T1-$T0:.2f}')")
         _record_stage "1" "integridad_y_modo_rapido" "pass" "$dur" "0" "$LOAD_S1"
@@ -281,8 +281,8 @@ run_stage() {
 # Stage 0: Secretos (D-2) -> exit 10 ante fallo
 run_stage "0" "guard_secrets" "Guard: sin .env reales trackeados" "bash scripts/guard_secrets.sh"
 
-# Stage 1: Integridad (__init__.py de 0 bytes) -> exit 11 ante fallo
-run_stage "1" "integridad_inits" "Integridad: __init__.py de 0 bytes" "$PYTEST tests/test_empty_inits.py -q --no-header"
+# Stage 1: Integridad (__init__.py de 0 bytes) y documentación (enlaces y estado de las specs) -> exit 11 ante fallo
+run_stage "1" "integridad_inits" "Integridad: __init__.py de 0 bytes y documentación" "$PYTEST tests/test_empty_inits.py -q --no-header && python3 scripts/verificar_markdown.py"
 
 # Stage 2: Estilo y Formato -> exit 12 ante fallo
 run_stage "2" "estilo_formato" "Estilo & Formato: ruff check + format" "ruff check . && ruff format --check ."
