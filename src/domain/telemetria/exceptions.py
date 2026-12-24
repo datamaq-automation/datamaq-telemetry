@@ -79,6 +79,18 @@ class CampoGestionadoPorYamlError(DominioTelemetriaException):
     """Lanzada cuando se intenta escribir por API un campo que el YAML declara para ese medidor."""
 
 
+class CalibracionNoPermitidaError(DominioTelemetriaException):
+    """Un usuario que no es de DataMaq intentó cambiar la calibración de un medidor (#328)."""
+
+
+class CalibracionFueraDeRutaError(DominioTelemetriaException):
+    """El campo se cambia por la ruta de calibración, que pide motivo y audita (#328)."""
+
+
+class TipoInstalacionInvalidoError(DominioTelemetriaException):
+    """`tipo_instalacion` con un valor que el código no reconoce (#328)."""
+
+
 class PlanNoEncontradoError(DominioTelemetriaException):
     """Lanzada al activar/extender una suscripción con un plan_id que no existe en el catálogo."""
 

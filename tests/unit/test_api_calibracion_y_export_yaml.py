@@ -78,8 +78,9 @@ def test_calibracion_sin_token_responde_401(db_session: Session) -> None:
     assert response.status_code == 401
 
 
-def test_calibracion_operador_responde_403(db_session: Session) -> None:
-    app = _crear_app(db_session, claims={"id": "user-op", "sub": "user-op", "rol": "operador"})
+@pytest.mark.parametrize("rol", ["operador", "admin", "invitado"])
+def test_calibracion_de_un_cliente_responde_403(db_session: Session, rol: str) -> None:
+    app = _crear_app(db_session, claims={"id": "user-op", "sub": "user-op", "rol": rol})
     client = TestClient(app)
     response = client.patch(
         f"/api/v1/dispositivos/{DEV_ID}/calibracion",

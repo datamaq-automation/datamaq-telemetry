@@ -19408,7 +19408,7 @@
               }
             ],
             "title": "Tipo Instalacion",
-            "description": "3P4W, 3P3W, 1P2W, CONSUMO, GENERACION"
+            "description": "CONSUMO, GENERACION_FV o 1P2W"
           },
           "fases_con_ti": {
             "anyOf": [

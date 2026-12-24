@@ -104,11 +104,12 @@ def register_dispositivo(
 def _auditar_cambios_dispositivo(
     audit_use_case: RegistrarEventoAuditoriaUseCase | None,
     dev_previo: object | None,
-    dto: DispositivoUpdateDTO,
+    dev_guardado: object,
     device_id: str,
     claims: dict | None,
     request: Request | None,
 ) -> None:
+    """Compara lo que había con lo que quedó en la base, no con lo que se pidió (#328)."""
     if audit_use_case is None or dev_previo is None:
         return
     ip = request.client.host if request and request.client else None
@@ -122,12 +123,11 @@ def _auditar_cambios_dispositivo(
         "fases_con_ti",
         "ct_fases_invertidas",
         "correccion_angular_fases",
-        "ct_ratio",
     )
     cambios_calibracion = {
-        c: {"anterior": getattr(dev_previo, c, None), "nuevo": getattr(dto, c, None)}
+        c: {"anterior": getattr(dev_previo, c, None), "nuevo": getattr(dev_guardado, c, None)}
         for c in campos_calibracion
-        if getattr(dto, c, None) is not None and getattr(dto, c, None) != getattr(dev_previo, c, None)
+        if getattr(dev_guardado, c, None) != getattr(dev_previo, c, None)
     }
     if cambios_calibracion:
         try:
@@ -150,7 +150,8 @@ def _auditar_cambios_dispositivo(
 
     # 2. Cambio de tarifa
     prev_tarifa = getattr(dev_previo, "categoria_tarifaria", None)
-    if dto.categoria_tarifaria is not None and dto.categoria_tarifaria != prev_tarifa:
+    nueva_tarifa = getattr(dev_guardado, "categoria_tarifaria", None)
+    if nueva_tarifa != prev_tarifa:
         try:
             audit_use_case.ejecutar(
                 RegistrarAuditLogDTO(
@@ -166,7 +167,7 @@ def _auditar_cambios_dispositivo(
                     metadatos={
                         "categoria_tarifaria": {
                             "anterior": prev_tarifa,
-                            "nuevo": dto.categoria_tarifaria,
+                            "nuevo": nueva_tarifa,
                         }
                     },
                 )
@@ -219,7 +220,7 @@ def update_dispositivo(
             organizacion_id=(claims or {}).get("org"),
             es_superadmin=_es_superadmin_o_sin_auth(claims),
         )
-        _auditar_cambios_dispositivo(audit_use_case, dev_previo, dto, device_id, claims, request)
+        _auditar_cambios_dispositivo(audit_use_case, dev_previo, resultado, device_id, claims, request)
         return resultado
     except Exception as e:
         manejar_error_http(e)
