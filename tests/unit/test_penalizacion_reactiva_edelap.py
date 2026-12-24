@@ -2,12 +2,8 @@
 
 Penalización reactiva EDELAP T5M12 con el régimen 1992 (tg phi <= 0,62 => 0; mayor => sin precio).
 
-Fixtures reales (Tg. Fi. por bloque, punta/valle/resto, de la factura):
-- 2024-08 (EDELAP/2024-08.pdf, Nº 0020-01914132): 0,431 / 0,438 / 0,426 => sin cargo reactivo.
-- 2023-12 (EDELAP/2023-12.pdf, Nº 0020-01719216): 0,483 / 0,492 / 0,481 => sin cargo reactivo.
-
-Ninguna factura de data/ supera 0,62, así que el caso "sin precio" usa un valor sintético
-(0,63) justo por encima del límite. No es una factura real.
+Los valores son inventados (Tg. Fi. por bloque, punta/valle/resto): dos períodos bajo el límite, sin cargo
+reactivo, y un caso "sin precio" (0,63) justo por encima.
 """
 
 from decimal import Decimal
@@ -22,11 +18,11 @@ REPO = RepositorioParametrosRegulatoriosEnMemoria()
 LIMITE_TG_FI_REGIMEN_1992 = REPO.limite_tg_fi_regimen_1992("EDELAP", "T5M12")
 
 
-def test_factura_real_2024_08_tg_fi_bajo_limite_da_penalizacion_cero():
+def test_2024_08_tg_fi_bajo_limite_da_penalizacion_cero():
     penalizacion = calcular_penalizacion_reactiva_edelap(
         periodo="2024-08",
         fuente_archivo="Cliente Beta - EDELAP/2024-08.pdf",
-        tg_fi_por_bloque=(Decimal("0.431"), Decimal("0.438"), Decimal("0.426")),
+        tg_fi_por_bloque=(Decimal("0.410"), Decimal("0.450"), Decimal("0.420")),
         limite_tg_fi=LIMITE_TG_FI_REGIMEN_1992,
     )
 
@@ -36,14 +32,14 @@ def test_factura_real_2024_08_tg_fi_bajo_limite_da_penalizacion_cero():
     assert penalizacion.tarifa == "T5M12"
     assert penalizacion.periodo == "2024-08"
     assert penalizacion.fuente_archivo == "Cliente Beta - EDELAP/2024-08.pdf"
-    assert penalizacion.tg_fi_maximo == Decimal("0.438")
+    assert penalizacion.tg_fi_maximo == Decimal("0.450")
 
 
-def test_factura_real_2023_12_tg_fi_bajo_limite_da_penalizacion_cero():
+def test_2023_12_tg_fi_bajo_limite_da_penalizacion_cero():
     penalizacion = calcular_penalizacion_reactiva_edelap(
         periodo="2023-12",
         fuente_archivo="Cliente Beta - EDELAP/2023-12.pdf",
-        tg_fi_por_bloque=(Decimal("0.483"), Decimal("0.492"), Decimal("0.481")),
+        tg_fi_por_bloque=(Decimal("0.500"), Decimal("0.510"), Decimal("0.490")),
         limite_tg_fi=LIMITE_TG_FI_REGIMEN_1992,
     )
 

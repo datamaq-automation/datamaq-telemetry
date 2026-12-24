@@ -86,27 +86,27 @@ def test_planta_sin_facturas_no_reporta_invalidas():
 
 
 _REGISTRADA = dict(
-    energia_registrada_punta_kwh=68310.0,
-    energia_registrada_resto_kwh=187506.0,
-    energia_registrada_valle_kwh=59994.0,
-    energia_registrada_total_kwh=315810.0,
+    energia_registrada_punta_kwh=64170.0,
+    energia_registrada_resto_kwh=200340.0,
+    energia_registrada_valle_kwh=57744.0,
+    energia_registrada_total_kwh=322254.0,
 )
 
 
 def test_energia_registrada_coherente_es_valida():
-    repo = _repo([_factura(**_REGISTRADA, energia_reactiva_punta_kvarh=29538.0)])
+    repo = _repo([_factura(**_REGISTRADA, energia_reactiva_punta_kvarh=28368.0)])
     assert verificar_facturas_plantas(repo)["invalidas"] == 0
 
 
 def test_energia_registrada_con_suma_de_franjas_distinta_del_total_es_invalida():
     """D6: el total guardado es el impreso en la factura; si no coincide con las franjas, algo
     se copió mal."""
-    repo = _repo([_factura(**{**_REGISTRADA, "energia_registrada_total_kwh": 315811.0})])
+    repo = _repo([_factura(**{**_REGISTRADA, "energia_registrada_total_kwh": 322255.0})])
     assert verificar_facturas_plantas(repo)["invalidas"] == 1
 
 
 def test_energia_registrada_incompleta_es_invalida():
-    repo = _repo([_factura(energia_registrada_total_kwh=315810.0)])
+    repo = _repo([_factura(energia_registrada_total_kwh=322254.0)])
     assert verificar_facturas_plantas(repo)["invalidas"] == 1
 
 

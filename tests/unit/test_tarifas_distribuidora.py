@@ -2,9 +2,7 @@
 
 Penalización por exceso de potencia con tarifa de distribuidora verificada (Edesur T3 MT, 2025-07).
 
-Fixture: factura real "Planta Norte - EDESUR/2025-07.pdf", LSP A 9904-02469153 17.
-Renglones: Cap.Sum.Conv T3 848,40 kW = 3.521.212,94; adquirida 930,00 kW;
-Recargo Exceso Potencia T3 122,40 kW = 508.010,91.
+Los valores salen de la carga inicial de parámetros regulatorios (`parametros_regulatorios_iniciales.py`).
 """
 
 from decimal import Decimal

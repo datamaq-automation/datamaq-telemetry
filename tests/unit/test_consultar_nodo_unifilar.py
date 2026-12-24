@@ -436,8 +436,8 @@ def test_resumen_nodo_acometida_expone_triada_de_demanda(use_case):
         importe_total_ars=1000.0,
         potencia_contratada_punta_kw=800.0,
         potencia_contratada_fuera_punta_kw=850.0,
-        potencia_adquirida_punta_kw=1049.0,
-        potencia_adquirida_fuera_punta_kw=1082.0,
+        potencia_adquirida_punta_kw=1017.0,
+        potencia_adquirida_fuera_punta_kw=1058.0,
     )
     use_case.repo_organizaciones.obtener_facturas_planta.return_value = [factura]
     use_case.repo_telemetria.obtener_ultima_instantanea.return_value = _lectura(DEV_1, 500_000.0)
@@ -455,8 +455,8 @@ def test_resumen_nodo_acometida_expone_triada_de_demanda(use_case):
 
     assert resumen.potencia_contratada_punta_kw == 800.0
     assert resumen.potencia_contratada_fuera_punta_kw == 850.0
-    assert resumen.ultima_potencia_adquirida_punta_kw == 1049.0
-    assert resumen.ultima_potencia_adquirida_fuera_punta_kw == 1082.0
+    assert resumen.ultima_potencia_adquirida_punta_kw == 1017.0
+    assert resumen.ultima_potencia_adquirida_fuera_punta_kw == 1058.0
     assert resumen.potencia_adquirida_punta_en_curso_kw == 720.0
     assert resumen.potencia_adquirida_fuera_punta_en_curso_kw == 680.0
 

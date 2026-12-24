@@ -249,7 +249,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
         contratada_punta = _numero_kw(contratadas_m.group(1), "Potencia contratada punta")
         contratada_fp = _numero_kw(contratadas_m.group(2), "Potencia contratada fuera de punta")
 
-        # Demanda registrada por el medidor ("241609298 Potencia punta 605 583 1.800 1049 R"): es la
+        # Demanda registrada por el medidor ("100000001 Potencia punta 596 565 1.800 1017 R"): es la
         # medición, no un derivado de contratada + exceso (que pondría la contratada en un mes sin
         # exceso, ej. 2024-02 con 508 kW). Un cambio de medidor duplica la línea con 0, por eso el
         # máximo. Fuera de punta = máx(resto, valle), verificado contra las 11 facturas con exceso.
@@ -269,7 +269,7 @@ class ParserFacturaPotenciaEdelap(ParserFacturaDistribuidoraPort):
 
         importe_potencia, importe_neto, importe_impuestos = _extraer_importes_edelap(texto)
 
-        # El PDF real trae "Vencimientos Recargo\n1º 10/12/2024 21.031.736,78" (verificado con las
+        # El PDF real trae "Vencimientos Recargo\n1º 10/12/2024 20.877.663,46" (verificado con las
         # 11 facturas de BETA 2023-12..2024-11); se tolera también el "1º2º" pegado en la cabecera.
         vencimiento_m = re.search(
             r"Vencimientos Recargo\s*1[ºo°]\s*(?:2[ºo°]\s*)?\d{2}/\d{2}/\d{4}\s+([\d.]+,\d{2})", texto

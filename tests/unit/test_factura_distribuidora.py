@@ -22,19 +22,19 @@ def _factura(**overrides) -> FacturaDistribuidora:
         periodo="2026-08",
         proveedor="EDELAP",
         tipo_dato="potencia",
-        numero_factura="0020-01988580",
-        importe_total_ars=21031736.78,
+        numero_factura="0020-00012411",
+        importe_total_ars=20877663.46,
         tarifa="T5M12",
         dias_facturados=30,
-        energia_activa_punta_kwh=68310.0,
-        energia_activa_resto_kwh=187506.0,
-        energia_activa_valle_kwh=59994.0,
-        potencia_contratada_punta_kw=800.0,
-        potencia_contratada_fuera_punta_kw=850.0,
-        potencia_adquirida_punta_kw=1049.0,
-        potencia_adquirida_fuera_punta_kw=1082.0,
-        importe_potencia_ars=7664856.62,
-        importe_energia_ars=638572.35,
+        energia_activa_punta_kwh=64170.0,
+        energia_activa_resto_kwh=200340.0,
+        energia_activa_valle_kwh=57744.0,
+        potencia_contratada_punta_kw=740.0,
+        potencia_contratada_fuera_punta_kw=790.0,
+        potencia_adquirida_punta_kw=1017.0,
+        potencia_adquirida_fuera_punta_kw=1058.0,
+        importe_potencia_ars=7420118.4,
+        importe_energia_ars=612430.5,
     )
     base.update(overrides)
     return FacturaDistribuidora(**base)
@@ -48,8 +48,8 @@ def test_es_frozen():
 
 def test_energia_facturada_kwh_suma_las_tres_franjas():
     factura = _factura()
-    assert factura.energia_facturada_kwh == pytest.approx(68310.0 + 187506.0 + 59994.0)
-    assert factura.energia_facturada_kwh == pytest.approx(315810.0)
+    assert factura.energia_facturada_kwh == pytest.approx(64170.0 + 200340.0 + 57744.0)
+    assert factura.energia_facturada_kwh == pytest.approx(322254.0)
 
 
 def test_energia_facturada_kwh_none_si_falta_alguna_franja():
@@ -59,8 +59,8 @@ def test_energia_facturada_kwh_none_si_falta_alguna_franja():
 
 def test_potencia_excedida_punta_y_fuera_punta():
     factura = _factura()
-    assert factura.potencia_excedida_punta_kw == pytest.approx(249.0)
-    assert factura.potencia_excedida_fuera_punta_kw == pytest.approx(232.0)
+    assert factura.potencia_excedida_punta_kw == pytest.approx(277.0)
+    assert factura.potencia_excedida_fuera_punta_kw == pytest.approx(268.0)
 
 
 def test_potencia_excedida_none_si_falta_dato_de_potencia():
@@ -69,13 +69,13 @@ def test_potencia_excedida_none_si_falta_dato_de_potencia():
 
 
 def test_potencia_excedida_no_negativa_cuando_adquirida_menor_a_contratada():
-    factura = _factura(potencia_adquirida_punta_kw=500.0, potencia_contratada_punta_kw=800.0)
+    factura = _factura(potencia_adquirida_punta_kw=500.0, potencia_contratada_punta_kw=740.0)
     assert factura.potencia_excedida_punta_kw == 0.0
 
 
 def test_valor_energia_ars_kwh_promedio():
     factura = _factura()
-    esperado = 638572.35 / 315810.0
+    esperado = 612430.5 / 322254.0
     assert factura.valor_energia_ars_kwh_promedio == pytest.approx(esperado)
 
 
@@ -101,14 +101,14 @@ def test_factura_solo_potencia_deja_campos_de_energia_en_none():
         periodo="2026-08",
         proveedor="EDELAP",
         tipo_dato="potencia",
-        numero_factura="0020-01988580",
-        importe_total_ars=7664856.62,
-        potencia_contratada_punta_kw=800.0,
-        potencia_adquirida_punta_kw=1049.0,
+        numero_factura="0020-00012411",
+        importe_total_ars=7420118.4,
+        potencia_contratada_punta_kw=740.0,
+        potencia_adquirida_punta_kw=1017.0,
     )
     assert factura.energia_facturada_kwh is None
     assert factura.valor_energia_ars_kwh_promedio is None
-    assert factura.potencia_excedida_punta_kw == pytest.approx(249.0)
+    assert factura.potencia_excedida_punta_kw == pytest.approx(277.0)
 
 
 @pytest.fixture
@@ -185,18 +185,18 @@ def test_obtener_facturas_planta_sin_archivo_devuelve_lista_vacia(tmp_path):
 
 
 _REGISTRADA_202411 = dict(
-    energia_registrada_punta_kwh=68310.0,
-    energia_registrada_resto_kwh=187506.0,
-    energia_registrada_valle_kwh=59994.0,
-    energia_registrada_total_kwh=315810.0,
-    energia_reactiva_punta_kvarh=29538.0,
-    energia_reactiva_resto_kvarh=83304.0,
-    energia_reactiva_valle_kvarh=23202.0,
+    energia_registrada_punta_kwh=64170.0,
+    energia_registrada_resto_kwh=200340.0,
+    energia_registrada_valle_kwh=57744.0,
+    energia_registrada_total_kwh=322254.0,
+    energia_reactiva_punta_kvarh=28368.0,
+    energia_reactiva_resto_kvarh=82746.0,
+    energia_reactiva_valle_kvarh=20052.0,
 )
 
 
 def _documento_potencia_con_registrada() -> FacturaDistribuidora:
-    """Documento EDELAP 2024-11 real: potencia + energía registrada por el medidor, sin energía
+    """Documento EDELAP: potencia + energía registrada por el medidor, sin energía
     facturada (esa la emite CAMMESA, decisión 2026-09-28 D1)."""
     return FacturaDistribuidora(
         id="planta-a-2024-11-potencia",
@@ -204,10 +204,10 @@ def _documento_potencia_con_registrada() -> FacturaDistribuidora:
         periodo="2024-11",
         proveedor="EDELAP",
         tipo_dato="potencia",
-        numero_factura="0020-01988580",
-        importe_total_ars=21031736.78,
-        potencia_contratada_punta_kw=800.0,
-        potencia_adquirida_punta_kw=1049.0,
+        numero_factura="0020-00012411",
+        importe_total_ars=20877663.46,
+        potencia_contratada_punta_kw=740.0,
+        potencia_adquirida_punta_kw=1017.0,
         **_REGISTRADA_202411,
     )
 
@@ -215,7 +215,7 @@ def _documento_potencia_con_registrada() -> FacturaDistribuidora:
 def test_energia_registrada_no_alimenta_la_energia_facturada():
     """D2: la registrada es la lectura del medidor de la distribuidora, no energía facturada."""
     factura = _documento_potencia_con_registrada()
-    assert factura.energia_registrada_total_kwh == pytest.approx(315810.0)
+    assert factura.energia_registrada_total_kwh == pytest.approx(322254.0)
     assert factura.energia_facturada_kwh is None
     assert factura.valor_energia_ars_kwh_promedio is None
 
@@ -226,8 +226,8 @@ def test_repositorio_lee_la_energia_registrada_del_yaml(tmp_path):
         "periodo": "2024-11",
         "proveedor": "EDELAP",
         "tipo_dato": "potencia",
-        "numero_factura": "0020-01988580",
-        "importe_total_ars": 21031736.78,
+        "numero_factura": "0020-00012411",
+        "importe_total_ars": 20877663.46,
         # enteros en el YAML, como los emite el importador
         **{k: int(v) for k, v in _REGISTRADA_202411.items()},
     }
@@ -241,30 +241,30 @@ def test_repositorio_lee_la_energia_registrada_del_yaml(tmp_path):
 
 def test_dto_expone_la_energia_registrada_en_camel_case_sin_energia_facturada():
     datos = factura_to_dto(_documento_potencia_con_registrada()).model_dump()
-    assert datos["energiaRegistradaPuntaKwh"] == 68310.0
-    assert datos["energiaRegistradaRestoKwh"] == 187506.0
-    assert datos["energiaRegistradaValleKwh"] == 59994.0
-    assert datos["energiaRegistradaTotalKwh"] == 315810.0
-    assert datos["energiaReactivaPuntaKvarh"] == 29538.0
-    assert datos["energiaReactivaRestoKvarh"] == 83304.0
-    assert datos["energiaReactivaValleKvarh"] == 23202.0
+    assert datos["energiaRegistradaPuntaKwh"] == 64170.0
+    assert datos["energiaRegistradaRestoKwh"] == 200340.0
+    assert datos["energiaRegistradaValleKwh"] == 57744.0
+    assert datos["energiaRegistradaTotalKwh"] == 322254.0
+    assert datos["energiaReactivaPuntaKvarh"] == 28368.0
+    assert datos["energiaReactivaRestoKvarh"] == 82746.0
+    assert datos["energiaReactivaValleKvarh"] == 20052.0
     assert datos["energiaFacturadaKwh"] is None
     assert datos["energiaActivaPuntaKwh"] is None
 
 
 def test_valor_potencia_ars_kw_promedio_con_y_sin_exceso():
-    # Factura con exceso: contratada 800+850=1650, adquirida 1049 (exc 249) y 1082 (exc 232) -> total 2131 kW
+    # Factura con exceso: contratada 740+790=1530, adquirida 1017 (exc 277) y 1058 (exc 268) -> total 2075 kW
     factura = _factura()
-    esperado = 7664856.62 / 2131.0
+    esperado = 7420118.4 / 2075.0
     assert factura.valor_potencia_ars_kw_promedio == pytest.approx(esperado)
 
-    # Factura sin exceso: contratada 800+850=1650, adquirida 500 y 600 -> total 1650 kW
+    # Factura sin exceso: contratada 740+790=1530, adquirida 500 y 600 -> total 1530 kW
     factura_sin_exceso = _factura(
         potencia_adquirida_punta_kw=500.0,
         potencia_adquirida_fuera_punta_kw=600.0,
         importe_potencia_ars=3300000.0,
     )
-    assert factura_sin_exceso.valor_potencia_ars_kw_promedio == pytest.approx(3300000.0 / 1650.0)
+    assert factura_sin_exceso.valor_potencia_ars_kw_promedio == pytest.approx(3300000.0 / 1530.0)
 
     # Factura sin importe de potencia
     factura_sin_importe = _factura(importe_potencia_ars=None)
@@ -284,32 +284,32 @@ def test_campos_desglose_cammesa_opcionales_por_defecto():
 
 
 def test_valor_energia_integral_ars_kwh_calculo_correcto():
-    # Caso real BETA 2024-10:
-    # 300.960 kWh demandados, neto $ 22.551.140,00 -> $ 74.93068846... / kWh
+    # Factura inventada de CAMMESA:
+    # 289.980 kWh demandados, neto $ 23.304.572,00 -> $ 80.36613560... / kWh
     factura = _factura(
-        energia_activa_total_kwh=300960.0,
-        importe_neto_ars=22551140.00,
-        potencia_adquirida_mem_kw=1089.0,
-        importe_potencia_mem_ars=3079473.0,
-        importe_adicionales_mem_ars=14419642.0,
-        importe_transporte_mem_ars=1785216.0,
-        importe_otros_cargos_mem_ars=149465.0,
-        importe_impuestos_ars=6981130.32,
-        importe_total_ars=29532270.32,
+        energia_activa_total_kwh=289980.0,
+        importe_neto_ars=23304572.00,
+        potencia_adquirida_mem_kw=1073.0,
+        importe_potencia_mem_ars=3462858.0,
+        importe_adicionales_mem_ars=15602298.0,
+        importe_transporte_mem_ars=1517830.0,
+        importe_otros_cargos_mem_ars=159397.0,
+        importe_impuestos_ars=7228279.2,
+        importe_total_ars=30532851.2,
     )
-    esperado = 22551140.0 / 300960.0
+    esperado = 23304572.0 / 289980.0
     assert factura.valor_energia_integral_ars_kwh == pytest.approx(esperado)
-    assert factura.potencia_adquirida_mem_kw == 1089.0
-    assert factura.importe_potencia_mem_ars == 3079473.0
-    assert factura.importe_adicionales_mem_ars == 14419642.0
-    assert factura.importe_transporte_mem_ars == 1785216.0
-    assert factura.importe_otros_cargos_mem_ars == 149465.0
-    assert factura.importe_neto_ars == 22551140.00
-    assert factura.importe_impuestos_ars == 6981130.32
+    assert factura.potencia_adquirida_mem_kw == 1073.0
+    assert factura.importe_potencia_mem_ars == 3462858.0
+    assert factura.importe_adicionales_mem_ars == 15602298.0
+    assert factura.importe_transporte_mem_ars == 1517830.0
+    assert factura.importe_otros_cargos_mem_ars == 159397.0
+    assert factura.importe_neto_ars == 23304572.00
+    assert factura.importe_impuestos_ars == 7228279.2
 
 
 def test_valor_energia_integral_ars_kwh_none_si_falta_energia_o_neto():
-    factura_sin_neto = _factura(energia_activa_total_kwh=300960.0, importe_neto_ars=None)
+    factura_sin_neto = _factura(energia_activa_total_kwh=289980.0, importe_neto_ars=None)
     assert factura_sin_neto.valor_energia_integral_ars_kwh is None
 
     factura_sin_energia = _factura(
@@ -317,45 +317,45 @@ def test_valor_energia_integral_ars_kwh_none_si_falta_energia_o_neto():
         energia_activa_resto_kwh=None,
         energia_activa_valle_kwh=None,
         energia_activa_total_kwh=None,
-        importe_neto_ars=22551140.0,
+        importe_neto_ars=23304572.0,
     )
     assert factura_sin_energia.valor_energia_integral_ars_kwh is None
 
-    factura_energia_cero = _factura(energia_activa_total_kwh=0.0, importe_neto_ars=22551140.0)
+    factura_energia_cero = _factura(energia_activa_total_kwh=0.0, importe_neto_ars=23304572.0)
     assert factura_energia_cero.valor_energia_integral_ars_kwh is None
 
 
 def test_coexistencia_valor_monomico_e_integral():
-    # Coexistencia de precio spot monómico ($ 10,358/kWh) y precio integral ($ 74,93/kWh)
+    # Coexistencia de precio spot monómico ($ 8,836/kWh) y precio integral ($ 80,37/kWh)
     factura = _factura(
-        energia_activa_total_kwh=300960.0,
-        importe_energia_ars=3117344.0,
-        importe_neto_ars=22551140.0,
+        energia_activa_total_kwh=289980.0,
+        importe_energia_ars=2562189.0,
+        importe_neto_ars=23304572.0,
     )
-    assert factura.valor_energia_ars_kwh_promedio == pytest.approx(3117344.0 / 300960.0)
-    assert factura.valor_energia_integral_ars_kwh == pytest.approx(22551140.0 / 300960.0)
+    assert factura.valor_energia_ars_kwh_promedio == pytest.approx(2562189.0 / 289980.0)
+    assert factura.valor_energia_integral_ars_kwh == pytest.approx(23304572.0 / 289980.0)
 
 
 def test_dto_expone_desglose_cammesa_en_camel_case():
     factura = _factura(
-        energia_activa_total_kwh=300960.0,
-        importe_neto_ars=22551140.0,
-        potencia_adquirida_mem_kw=1089.0,
-        importe_potencia_mem_ars=3079473.0,
-        importe_adicionales_mem_ars=14419642.0,
-        importe_transporte_mem_ars=1785216.0,
-        importe_otros_cargos_mem_ars=149465.0,
-        importe_impuestos_ars=6981130.32,
-        importe_total_ars=29532270.32,
+        energia_activa_total_kwh=289980.0,
+        importe_neto_ars=23304572.0,
+        potencia_adquirida_mem_kw=1073.0,
+        importe_potencia_mem_ars=3462858.0,
+        importe_adicionales_mem_ars=15602298.0,
+        importe_transporte_mem_ars=1517830.0,
+        importe_otros_cargos_mem_ars=159397.0,
+        importe_impuestos_ars=7228279.2,
+        importe_total_ars=30532851.2,
     )
     dto = factura_to_dto(factura)
     datos = dto.model_dump(by_alias=True)
 
-    assert datos["potenciaAdquiridaMemKw"] == 1089.0
-    assert datos["importePotenciaMemArs"] == 3079473.0
-    assert datos["importeAdicionalesMemArs"] == 14419642.0
-    assert datos["importeTransporteMemArs"] == 1785216.0
-    assert datos["importeOtrosCargosMemArs"] == 149465.0
-    assert datos["importeNetoArs"] == 22551140.0
-    assert datos["importeImpuestosArs"] == 6981130.32
-    assert datos["valorEnergiaIntegralArsKwh"] == pytest.approx(22551140.0 / 300960.0)
+    assert datos["potenciaAdquiridaMemKw"] == 1073.0
+    assert datos["importePotenciaMemArs"] == 3462858.0
+    assert datos["importeAdicionalesMemArs"] == 15602298.0
+    assert datos["importeTransporteMemArs"] == 1517830.0
+    assert datos["importeOtrosCargosMemArs"] == 159397.0
+    assert datos["importeNetoArs"] == 23304572.0
+    assert datos["importeImpuestosArs"] == 7228279.2
+    assert datos["valorEnergiaIntegralArsKwh"] == pytest.approx(23304572.0 / 289980.0)

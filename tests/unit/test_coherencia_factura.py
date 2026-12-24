@@ -1,7 +1,7 @@
 """tests/unit/test_coherencia_factura.py — advertencias internas de coherencia de una factura EDELAP (Step 6.2).
 
 Reglas R1 (total contra subtotales), R4 (demanda contra lectura x constante) y R5 (consumo contra lecturas). Los casos
-parten de los tres fixtures `LINEAS_EDELAP_*` (texto literal de facturas reales de los períodos 2023-12, 2024-02 y
+parten de los tres fixtures `LINEAS_EDELAP_*` (formato de EDELAP con datos inventados, períodos 2023-12, 2024-02 y
 2024-11) y cambian un solo token. Las incoherencias solo se registran: no rechazan la extracción ni la alteran.
 """
 
@@ -24,13 +24,13 @@ from tests.helpers.facturas import (
     _variante,
 )
 
-TOTAL_202411 = 21031736.78
+TOTAL_202411 = 20877663.46
 FACTURAS = pytest.mark.parametrize(
     ("lineas", "total"),
     [
         pytest.param(LINEAS_EDELAP_202411, TOTAL_202411, id="2024-11"),
-        pytest.param(LINEAS_EDELAP_202312, 5208335.26, id="2023-12"),
-        pytest.param(LINEAS_EDELAP_202402, 4325173.17, id="2024-02-con-filas-duplicadas"),
+        pytest.param(LINEAS_EDELAP_202312, 5157115.11, id="2023-12"),
+        pytest.param(LINEAS_EDELAP_202402, 4111742.22, id="2024-02-con-filas-duplicadas"),
     ],
 )
 
@@ -43,7 +43,7 @@ def _de(incoherencias: list[Incoherencia], regla: str) -> list[Incoherencia]:
     return [i for i in incoherencias if i.regla == regla]
 
 
-# --- Las facturas reales cierran con las tres reglas ------------------------------------------------------------
+# --- Las facturas de los fixtures cierran con las tres reglas ------------------------------------------------------------
 
 
 @FACTURAS
@@ -77,14 +77,14 @@ def test_r1_sin_alguna_de_las_tres_lineas_no_se_aplica(linea_ausente):
 
 
 def test_r1_con_un_subtotal_mal_formado_no_se_aplica_y_no_lanza():
-    lineas = _variante(LINEAS_EDELAP_202411, "SUBTOTAL IMPUESTOS 5.551.166,94", "SUBTOTAL IMPUESTOS 5.55.166,94")
+    lineas = _variante(LINEAS_EDELAP_202411, "SUBTOTAL IMPUESTOS 5.511.094,06", "SUBTOTAL IMPUESTOS 5.51.094,06")
 
     assert _de(detectar_incoherencias(_texto(lineas), TOTAL_202411 + 5000.0), "R1") == []
 
 
 def test_r1_con_un_subtotal_leido_con_un_digito_distinto_advierte():
     """Un dígito mal leído en un subtotal también rompe la suma, aunque el total esté bien."""
-    lineas = _variante(LINEAS_EDELAP_202411, "SUBTOTAL IMPUESTOS 5.551.166,94", "SUBTOTAL IMPUESTOS 5.551.176,94")
+    lineas = _variante(LINEAS_EDELAP_202411, "SUBTOTAL IMPUESTOS 5.511.094,06", "SUBTOTAL IMPUESTOS 5.511.104,06")
 
     assert detectar_incoherencias(_texto(lineas), TOTAL_202411) == [Incoherencia("R1", "total_a_pagar")]
 
@@ -93,7 +93,7 @@ def test_r1_con_un_subtotal_leido_con_un_digito_distinto_advierte():
 
 
 def test_r4_con_la_demanda_cambiada_advierte_en_la_franja_correspondiente():
-    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
+    lineas = _variante(LINEAS_EDELAP_202411, "596 565 1.800 1017 R", "596 565 1.800 1027 R")
 
     assert detectar_incoherencias(_texto(lineas), TOTAL_202411) == [Incoherencia("R4", "potencia_registrada_punta")]
 
@@ -103,7 +103,7 @@ def test_r4_con_la_demanda_cambiada_advierte_en_la_franja_correspondiente():
     [(5, False), (6, False), (4, True), (7, True)],  # 5 x 1,100 = 5,5: tanto 5 como 6 son el redondeo del 5,5
 )
 def test_r4_acepta_el_redondeo_al_entero_mas_cercano_y_nada_mas(demanda, advierte):
-    texto = f"241609298 Potencia punta 0 5 1.100 {demanda} R"
+    texto = f"100000001 Potencia punta 0 5 1.100 {demanda} R"
 
     assert bool(_de(detectar_incoherencias(texto, 0.0), "R4")) is advierte
 
@@ -118,7 +118,7 @@ def test_r4_acepta_el_redondeo_al_entero_mas_cercano_y_nada_mas(demanda, adviert
     ],
 )
 def test_r4_una_diferencia_de_0_6_supera_la_tolerancia_de_0_5(lectura, demanda, advierte):
-    texto = f"241609298 Potencia punta 0 {lectura} 1.100 {demanda} R"
+    texto = f"100000001 Potencia punta 0 {lectura} 1.100 {demanda} R"
 
     assert detectar_incoherencias(texto, 0.0) == ([Incoherencia("R4", "potencia_registrada_punta")] if advierte else [])
 
@@ -126,11 +126,11 @@ def test_r4_una_diferencia_de_0_6_supera_la_tolerancia_de_0_5(lectura, demanda, 
 @pytest.mark.parametrize(
     "fila",
     [
-        "241609298 Potencia punta 605 583 1.800 1059 E",  # marca distinta de R: no es una lectura real
-        "241609298 Potencia punta 605 583 1059 R",  # falta la constante
-        "241609298 Potencia punta 605 1059 R",  # faltan lecturas y constante
-        "241609298 Potencia punta 605 583 1.8.0 1059 R",  # constante mal formada
-        "241609298 Potencia punta 605 583 . 1059 R",
+        "100000001 Potencia punta 596 565 1.800 1027 E",  # marca distinta de R: no es una lectura real
+        "100000001 Potencia punta 596 565 1027 R",  # falta la constante
+        "100000001 Potencia punta 596 1027 R",  # faltan lecturas y constante
+        "100000001 Potencia punta 596 565 1.8.0 1027 R",  # constante mal formada
+        "100000001 Potencia punta 596 565 . 1027 R",
         "Potencia punta ver detalle R",
     ],
 )
@@ -140,13 +140,13 @@ def test_r4_con_una_fila_incompleta_o_mal_formada_no_se_aplica(fila):
 
 def test_r4_con_filas_duplicadas_por_cambio_de_medidor_verifica_cada_una():
     """2024-02: cada franja trae dos filas (el medidor nuevo y el viejo, con demanda 0); ambas cierran."""
-    assert detectar_incoherencias(_texto(LINEAS_EDELAP_202402), 4325173.17) == []
+    assert detectar_incoherencias(_texto(LINEAS_EDELAP_202402), 4111742.22) == []
 
 
 def test_r4_con_una_sola_fila_duplicada_incorrecta_cuenta_solo_esa_fila():
-    lineas = _variante(LINEAS_EDELAP_202402, "581 0 1.800 0 R", "581 0 1.800 9 R")
+    lineas = _variante(LINEAS_EDELAP_202402, "560 0 1.800 0 R", "560 0 1.800 9 R")
 
-    assert detectar_incoherencias(_texto(lineas), 4325173.17) == [Incoherencia("R4", "potencia_registrada_punta", 1)]
+    assert detectar_incoherencias(_texto(lineas), 4111742.22) == [Incoherencia("R4", "potencia_registrada_punta", 1)]
 
 
 def test_r4_cuenta_las_filas_que_no_cierran_de_una_misma_franja():
@@ -159,30 +159,30 @@ def test_r4_cuenta_las_filas_que_no_cierran_de_una_misma_franja():
 
 
 def test_r5_con_el_consumo_activo_cambiado_advierte():
-    lineas = _variante(LINEAS_EDELAP_202411, "132120 18.000 68310 R", "132120 18.000 68311 R")
+    lineas = _variante(LINEAS_EDELAP_202411, "89418 18.000 64170 R", "89418 18.000 64171 R")
 
     assert detectar_incoherencias(_texto(lineas), TOTAL_202411) == [Incoherencia("R5", "energia_activa_punta")]
 
 
 def test_r5_con_el_consumo_reactivo_cambiado_advierte():
-    lineas = _variante(LINEAS_EDELAP_202411, "138486 18.000 83304 R", "138486 18.000 83305 R")
+    lineas = _variante(LINEAS_EDELAP_202411, "122027 18.000 82746 R", "122027 18.000 82747 R")
 
     assert detectar_incoherencias(_texto(lineas), TOTAL_202411) == [Incoherencia("R5", "energia_reactiva_resto")]
 
 
 def test_r5_con_una_lectura_cambiada_advierte():
-    lineas = _variante(LINEAS_EDELAP_202312, "87106 91379 18.000 76914 R", "87106 91389 18.000 76914 R")
+    lineas = _variante(LINEAS_EDELAP_202312, "68515 72614 18.000 73782 R", "68515 72624 18.000 73782 R")
 
-    assert detectar_incoherencias(_texto(lineas), 5208335.26) == [Incoherencia("R5", "energia_activa_punta")]
+    assert detectar_incoherencias(_texto(lineas), 5157115.11) == [Incoherencia("R5", "energia_activa_punta")]
 
 
 def test_r5_verifica_la_energia_reactiva_de_las_tres_franjas():
     """La reactiva no tiene otro cruce en el extractor: R5 es lo único que revisa sus consumos."""
     lineas = LINEAS_EDELAP_202411
     for viejo, nuevo in [
-        ("18.000 29538 R", "18.000 29539 R"),
-        ("18.000 83304 R", "18.000 83305 R"),
-        ("18.000 23202 R", "18.000 23203 R"),
+        ("18.000 28368 R", "18.000 28369 R"),
+        ("18.000 82746 R", "18.000 82747 R"),
+        ("18.000 20052 R", "18.000 20053 R"),
     ]:
         lineas = _variante(lineas, viejo, nuevo)
 
@@ -194,19 +194,19 @@ def test_r5_verifica_la_energia_reactiva_de_las_tres_franjas():
 
 
 def test_r5_con_una_fila_duplicada_incorrecta_cuenta_solo_esa_fila():
-    lineas = _variante(LINEAS_EDELAP_202402, "95852 95852 18.000 0 R", "95852 95852 18.000 5 R")
+    lineas = _variante(LINEAS_EDELAP_202402, "61119 61119 18.000 0 R", "61119 61119 18.000 5 R")
 
-    assert detectar_incoherencias(_texto(lineas), 4325173.17) == [Incoherencia("R5", "energia_activa_punta", 1)]
+    assert detectar_incoherencias(_texto(lineas), 4111742.22) == [Incoherencia("R5", "energia_activa_punta", 1)]
 
 
 @pytest.mark.parametrize(
     "fila",
     [
-        "241609298 Energia activa punta 128325 132120 18.000 68311 E",  # marca distinta de R
-        "241609298 Energia activa punta 128325 132120 68311 R",  # falta la constante
-        "241609298 Energia activa punta 132120 18.000 68311 R",  # falta una lectura
-        "241609298 Energia activa punta 128325 132120 1.8.0 68311 R",  # constante mal formada
-        "Energia activa punta 128325 132120 18.000 68311 R",  # sin número de medidor: no es una fila de lecturas
+        "100000001 Energia activa punta 85853 89418 18.000 64171 E",  # marca distinta de R
+        "100000001 Energia activa punta 85853 89418 64171 R",  # falta la constante
+        "100000001 Energia activa punta 89418 18.000 64171 R",  # falta una lectura
+        "100000001 Energia activa punta 85853 89418 1.8.0 64171 R",  # constante mal formada
+        "Energia activa punta 85853 89418 18.000 64171 R",  # sin número de medidor: no es una fila de lecturas
     ],
 )
 def test_r5_con_una_fila_incompleta_o_mal_formada_no_se_aplica(fila):
@@ -215,13 +215,13 @@ def test_r5_con_una_fila_incompleta_o_mal_formada_no_se_aplica(fila):
 
 def test_r5_con_la_lectura_actual_menor_que_la_anterior_no_se_aplica():
     """Puede ser que el contador diera la vuelta: no hay evidencia para decidir si es un error."""
-    fila = "241609298 Energia activa punta 999990 10 18.000 360 R"
+    fila = "100000001 Energia activa punta 999990 10 18.000 360 R"
 
     assert detectar_incoherencias(fila, 0.0) == []
 
 
 def test_r5_con_el_consumo_cero_y_lecturas_iguales_cierra():
-    fila = "241609298 Energia activa punta 95852 95852 18.000 0 R"
+    fila = "100000001 Energia activa punta 61119 61119 18.000 0 R"
 
     assert detectar_incoherencias(fila, 0.0) == []
 
@@ -237,7 +237,7 @@ def test_r5_con_el_consumo_cero_y_lecturas_iguales_cierra():
     ],
 )
 def test_r5_una_diferencia_de_0_6_supera_la_tolerancia_de_0_5(tipo, actual, consumo, advierte):
-    fila = f"241609298 Energia {tipo} resto 0 {actual} 1.100 {consumo} R"
+    fila = f"100000001 Energia {tipo} resto 0 {actual} 1.100 {consumo} R"
 
     assert detectar_incoherencias(fila, 0.0) == ([Incoherencia("R5", f"energia_{tipo}_resto")] if advierte else [])
 
@@ -250,8 +250,8 @@ def _mensajes(caplog) -> list[str]:
 
 
 def _texto_con_las_tres_incoherencias() -> str:
-    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
-    lineas = _variante(lineas, "132120 18.000 68310 R", "132120 18.000 68311 R")
+    lineas = _variante(LINEAS_EDELAP_202411, "596 565 1.800 1017 R", "596 565 1.800 1027 R")
+    lineas = _variante(lineas, "89418 18.000 64170 R", "89418 18.000 64171 R")
     return _texto(lineas)
 
 
@@ -277,7 +277,7 @@ def test_los_mensajes_no_contienen_valores_de_la_factura(caplog):
     for mensaje in mensajes:
         sin_conteos = re.sub(r"regla=R\d|filas=\d+", "", mensaje)
         assert not re.search(r"\d", sin_conteos), mensaje
-    for valor in ("21031786", "21.031.736", "1059", "1049", "68311", "68310", "0020-01988580", "800.000", "315810"):
+    for valor in ("20877713", "20.877.663", "1027", "1017", "64171", "64170", "0020-00012411", "740.000", "322254"):
         assert all(valor not in m for m in mensajes)
 
 
@@ -290,7 +290,7 @@ def test_una_factura_coherente_no_registra_nada(caplog):
 
 def test_un_fallo_interno_no_se_propaga_ni_filtra_texto_de_la_factura(monkeypatch, caplog):
     def falla(texto, total):
-        raise ValueError("texto secreto 0020-01988580")
+        raise ValueError("texto secreto 0020-00012411")
 
     monkeypatch.setattr(modulo, "detectar_incoherencias", falla)
 
@@ -323,7 +323,7 @@ def test_un_fallo_dentro_del_verificador_registra_tipo_y_ubicacion_sin_el_mensaj
 
 def test_la_ubicacion_del_fallo_es_solo_el_nombre_del_archivo_la_funcion_y_la_linea():
     try:
-        raise KeyError("clave secreta 0020-01988580")
+        raise KeyError("clave secreta 0020-00012411")
     except KeyError as e:
         ubicacion = modulo._ubicacion_del_fallo(e)
 
@@ -359,43 +359,43 @@ def test_una_factura_coherente_se_extrae_sin_advertencias(monkeypatch, caplog):
         resultado = _extraer(monkeypatch, _texto(LINEAS_EDELAP_202411))
 
     assert resultado.total_a_pagar_ars == TOTAL_202411
-    assert resultado.potencia_registrada_punta_kw == 1049.0
+    assert resultado.potencia_registrada_punta_kw == 1017.0
     assert _mensajes(caplog) == []
 
 
 def test_un_total_incoherente_se_extrae_tal_cual_y_se_registra_r1(monkeypatch, caplog):
-    lineas = _reemplazar_todo(LINEAS_EDELAP_202411, "21.031.736,78", "21.031.836,78")  # 100 pesos de más
+    lineas = _reemplazar_todo(LINEAS_EDELAP_202411, "20.877.663,46", "20.877.763,46")  # 100 pesos de más
 
     with caplog.at_level(logging.WARNING, logger=modulo.__name__):
         resultado = _extraer(monkeypatch, _texto(lineas))
 
-    assert resultado.total_a_pagar_ars == 21031836.78  # no se corrige
+    assert resultado.total_a_pagar_ars == 20877763.46  # no se corrige
     assert _mensajes(caplog) == ["Incoherencia en la factura: regla=R1 campo=total_a_pagar filas=1"]
 
 
 def test_una_demanda_incoherente_se_extrae_tal_cual_y_se_registra_r4(monkeypatch, caplog):
-    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
+    lineas = _variante(LINEAS_EDELAP_202411, "596 565 1.800 1017 R", "596 565 1.800 1027 R")
 
     with caplog.at_level(logging.WARNING, logger=modulo.__name__):
         resultado = _extraer(monkeypatch, _texto(lineas))
 
-    assert resultado.potencia_registrada_punta_kw == 1059.0
+    assert resultado.potencia_registrada_punta_kw == 1027.0
     assert _mensajes(caplog) == ["Incoherencia en la factura: regla=R4 campo=potencia_registrada_punta filas=1"]
 
 
 def test_un_consumo_reactivo_incoherente_se_extrae_tal_cual_y_se_registra_r5(monkeypatch, caplog):
-    lineas = _variante(LINEAS_EDELAP_202411, "138486 18.000 83304 R", "138486 18.000 83305 R")
+    lineas = _variante(LINEAS_EDELAP_202411, "122027 18.000 82746 R", "122027 18.000 82747 R")
 
     with caplog.at_level(logging.WARNING, logger=modulo.__name__):
         resultado = _extraer(monkeypatch, _texto(lineas))
 
-    assert resultado.energia_registrada_reactiva_resto_kvarh == 83305.0
+    assert resultado.energia_registrada_reactiva_resto_kvarh == 82747.0
     assert _mensajes(caplog) == ["Incoherencia en la factura: regla=R5 campo=energia_reactiva_resto filas=1"]
 
 
 def test_las_advertencias_no_cambian_el_resultado_de_la_extraccion(monkeypatch):
-    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
-    texto = _texto(_reemplazar_todo(lineas, "21.031.736,78", "21.031.836,78"))
+    lineas = _variante(LINEAS_EDELAP_202411, "596 565 1.800 1017 R", "596 565 1.800 1027 R")
+    texto = _texto(_reemplazar_todo(lineas, "20.877.663,46", "20.877.763,46"))
 
     con_advertencias = _extraer(monkeypatch, texto)
     monkeypatch.setattr(extractor, "advertir_incoherencias", lambda texto, total: None)
@@ -433,7 +433,7 @@ def test_las_advertencias_se_registran_despues_de_construir_el_dto(monkeypatch):
 
 def test_si_falla_la_construccion_del_dto_no_se_registra_ninguna_advertencia(monkeypatch, caplog):
     """La extracción que no se completa no deja advertencias: se registran solo para una extracción ya construida."""
-    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")  # R4 advertiría
+    lineas = _variante(LINEAS_EDELAP_202411, "596 565 1.800 1017 R", "596 565 1.800 1027 R")  # R4 advertiría
 
     def dto_roto(**campos):
         raise RuntimeError("DTO roto")
@@ -447,9 +447,9 @@ def test_si_falla_la_construccion_del_dto_no_se_registra_ninguna_advertencia(mon
 
 
 def test_las_facturas_incoherentes_no_se_rechazan_aunque_las_tres_reglas_fallen(monkeypatch, caplog):
-    lineas = _variante(LINEAS_EDELAP_202411, "605 583 1.800 1049 R", "605 583 1.800 1059 R")
-    lineas = _variante(lineas, "138486 18.000 83304 R", "138486 18.000 83305 R")
-    lineas = _reemplazar_todo(lineas, "21.031.736,78", "21.031.836,78")
+    lineas = _variante(LINEAS_EDELAP_202411, "596 565 1.800 1017 R", "596 565 1.800 1027 R")
+    lineas = _variante(lineas, "122027 18.000 82746 R", "122027 18.000 82747 R")
+    lineas = _reemplazar_todo(lineas, "20.877.663,46", "20.877.763,46")
 
     with caplog.at_level(logging.WARNING, logger=modulo.__name__):
         resultado = _extraer(monkeypatch, _texto(lineas))

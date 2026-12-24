@@ -16,12 +16,12 @@ from src.domain.telemetria.exceptions import FacturaDistribuidoraIlegibleError
 
 # Formatos numéricos aceptados (se comparan con `fullmatch`, solo con dígitos ASCII). Una entrada que no los cumple no
 # se "adivina": se rechaza con `FacturaDistribuidoraIlegibleError`, el error que ya usa el parser para lo que no entiende.
-_RE_IMPORTE_AR = re.compile(r"(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?")  # 1.234,56 · 1.332.048 · 1234,56
-_RE_NUMERO_COMA = re.compile(r"[0-9]+(?:,[0-9]+)?")  # 353,610 (sin separador de miles)
+_RE_IMPORTE_AR = re.compile(r"(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?")  # 1.234,56 · 1.356.376 · 1234,56
+_RE_NUMERO_COMA = re.compile(r"[0-9]+(?:,[0-9]+)?")  # 329,580 (sin separador de miles)
 _RE_NUMERO_KW = re.compile(r"[0-9]+(?:\.[0-9]+)?")  # 800.000 (el punto es decimal, no de miles)
 _RE_ENTERO = re.compile(r"[0-9]+")
 _RE_MES = re.compile(r"0[1-9]|1[0-2]")  # dos dígitos, de 01 a 12
-_RE_NUMERO_FACTURA = re.compile(r"[0-9]+(?:-[0-9]+)*")  # 0020-01988580 · 123456-1: grupos de dígitos unidos por guiones
+_RE_NUMERO_FACTURA = re.compile(r"[0-9]+(?:-[0-9]+)*")  # 0020-00012411 · 123456-1: grupos de dígitos unidos por guiones
 
 
 def _no_se_entiende(que: str, ejemplo: str) -> FacturaDistribuidoraIlegibleError:
@@ -40,9 +40,9 @@ def _como_float(texto_normalizado: str, que: str, ejemplo: str) -> float:
 
 
 def _numero_ar(texto: str, campo: str = "Importe") -> float:
-    """Convierte un importe en $ con formato AR ('21.031.736,78', '.' miles ',' decimal) a float.
+    """Convierte un importe en $ con formato AR ('20.877.663,46', '.' miles ',' decimal) a float.
 
-    También sirve para números sin decimales pero con separador de miles ('1.332.048'). Los miles deben ir agrupados
+    También sirve para números sin decimales pero con separador de miles ('1.356.376'). Los miles deben ir agrupados
     de a tres ('1.23.456,78' y '12.34' se rechazan, porque quitar los puntos a ciegas daría otro valor)."""
     limpio = texto.strip()
     if _RE_IMPORTE_AR.fullmatch(limpio) is None:
@@ -51,11 +51,11 @@ def _numero_ar(texto: str, campo: str = "Importe") -> float:
 
 
 def _numero_coma(texto: str, campo: str = "Cantidad") -> float:
-    """Convierte un número con coma decimal simple, sin separador de miles ('353,610' -> 353.61)."""
+    """Convierte un número con coma decimal simple, sin separador de miles ('329,580' -> 329.58)."""
     limpio = texto.strip()
     if _RE_NUMERO_COMA.fullmatch(limpio) is None:
-        raise _no_se_entiende(campo, "353,610")
-    return _como_float(limpio.replace(",", "."), campo, "353,610")
+        raise _no_se_entiende(campo, "329,580")
+    return _como_float(limpio.replace(",", "."), campo, "329,580")
 
 
 def _numero_kw(texto: str, campo: str = "Magnitud") -> float:
@@ -99,8 +99,8 @@ def _dias_facturados(texto: str) -> int:
 
 
 def _numero_factura(texto: str) -> str:
-    """Número de factura: grupos de dígitos unidos por guiones ('0020-01988580', '123456-1'). Sin dígitos no vale."""
+    """Número de factura: grupos de dígitos unidos por guiones ('0020-00012411', '123456-1'). Sin dígitos no vale."""
     limpio = texto.strip()
     if _RE_NUMERO_FACTURA.fullmatch(limpio) is None:
-        raise _no_se_entiende("Número de factura", "0020-01988580")
+        raise _no_se_entiende("Número de factura", "0020-00012411")
     return limpio

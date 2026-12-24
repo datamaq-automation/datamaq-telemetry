@@ -39,7 +39,7 @@ def test_parsear_pdf_exito(client, metodo):
     mock_use_case.ejecutar.return_value = FacturaParseadaDTO(
         distribuidora="EDELAP",
         periodo="2024-11",
-        total_a_pagar_ars=21031736.78,
+        total_a_pagar_ars=20877663.46,
         metodo_extraccion=metodo,
     )
 
@@ -52,7 +52,7 @@ def test_parsear_pdf_exito(client, metodo):
 
     assert response.status_code == 200
     assert response.json()["distribuidora"] == "EDELAP"
-    assert response.json()["totalAPagarArs"] == 21031736.78
+    assert response.json()["totalAPagarArs"] == 20877663.46
     assert response.json()["metodoExtraccion"] == metodo
     mock_use_case.ejecutar.assert_called_once_with(b"contenido PDF")
 
@@ -190,19 +190,19 @@ def test_generar_informe_exitoso(client):
 # --- Valores malformados del extractor real (Step 6.1) ---------------------------------------------------------------
 
 # DATOS SINTÉTICOS: no es una factura real. Las filas de potencia son coherentes entre sí (demanda = lectura x constante):
-# la fila punta conserva la fila real de 2024-11 (583 x 1,800 = 1049,4, que se imprime 1049) y las de resto y valle usan
+# la fila punta repite la fila del fixture 2024-11 (565 x 1,800 = 1017,0, que se imprime 1017) y las de resto y valle usan
 # la constante 1,000 para que sus demandas de prueba (800 y 750) sigan cerrando con la lectura.
 TEXTO_EDELAP_CON_TRANSPORTE = """EMPRESA DISTRIBUIDORA LA PLATA
     Período:
     202411 Nº de factura
     Transporte Punta: {punta} Transporte Fuera Punta: 450.000
-    Potencia punta 605 583 1.800 1049 R
+    Potencia punta 596 565 1.800 1017 R
     Potencia resto 605 800 1.000 800 R
     Potencia valle 605 750 1.000 750 R
     Nº de factura: 123456-1
     Días: 30
     Vencimientos Recargo
-    1º 10/12/2024 21.031.736,78
+    1º 10/12/2024 20.877.663,46
     """
 
 
@@ -239,20 +239,20 @@ def test_parsear_pdf_con_un_formato_valido_sigue_respondiendo_200(client, monkey
     cuerpo = respuesta.json()
     assert cuerpo["periodo"] == "2024-11"
     assert cuerpo["potenciaContratadaPuntaKw"] == 500.0
-    assert cuerpo["totalAPagarArs"] == 21031736.78
+    assert cuerpo["totalAPagarArs"] == 20877663.46
 
 
 def test_parsear_pdf_con_una_incoherencia_responde_200_con_el_valor_leido_y_solo_la_registra(
     client, monkeypatch, caplog
 ):
     """Step 6.2: una demanda que no cierra con su lectura x constante se registra, pero no bloquea ni se corrige."""
-    texto = TEXTO_EDELAP_CON_TRANSPORTE.format(punta="500.000").replace("1.800 1049 R", "1.800 1059 R")
+    texto = TEXTO_EDELAP_CON_TRANSPORTE.format(punta="500.000").replace("1.800 1017 R", "1.800 1027 R")
 
     with caplog.at_level(logging.WARNING, logger="src.infrastructure.pdfplumber.coherencia_factura"):
         respuesta = _post_con_extractor_real(client, monkeypatch, texto)
 
     assert respuesta.status_code == 200
-    assert respuesta.json()["potenciaRegistradaPuntaKw"] == 1059.0
+    assert respuesta.json()["potenciaRegistradaPuntaKw"] == 1027.0
     mensajes = [r.getMessage() for r in caplog.records]
     assert "Incoherencia en la factura: regla=R4 campo=potencia_registrada_punta filas=1" in mensajes
-    assert all("1059" not in m for m in mensajes)
+    assert all("1027" not in m for m in mensajes)

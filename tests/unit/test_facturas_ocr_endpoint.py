@@ -145,7 +145,7 @@ def test_un_pdf_escaneado_pasa_por_el_ocr_y_su_texto_llega_al_parser(monkeypatch
     assert response.status_code == 200
     assert response.json()["distribuidora"] == "EDELAP"
     assert response.json()["periodo"] == "2024-11"
-    assert response.json()["totalAPagarArs"] == 21031736.78
+    assert response.json()["totalAPagarArs"] == 20877663.46
     assert response.json()["confianzaMediaOcr"] is None
     assert ocr.llamadas == [pdf]
 
