@@ -151,10 +151,17 @@ class GestionarDispositivosUseCase:
             raise DispositivoNoEncontradoError(f"Dispositivo '{id_o_uid}' no encontrado.")
         return dispositivo
 
-    def registrar_dispositivo(self, dto: DispositivoCreateDTO) -> DispositivoResponseDTO:
+    def registrar_dispositivo(self, dto: DispositivoCreateDTO, puede_calibrar: bool = False) -> DispositivoResponseDTO:
+        nuevo_id = str(uuid.uuid4())
+        if not puede_calibrar:
+            # Se compara con un alta sin calibración: mandar el valor inicial no es calibrar (#328).
+            sin_calibrar = DispositivoMapper.create_dto_to_entity(
+                DispositivoCreateDTO(device_uid=dto.device_uid), nuevo_id
+            )
+            exigir_permiso_de_calibracion(campos_que_cambian(sin_calibrar, dto.model_dump()), puede_calibrar)
         if dto.planta_id:
             self._validar_cupo_dispositivos(dto.planta_id)
-        entity = DispositivoMapper.create_dto_to_entity(dto, str(uuid.uuid4()))
+        entity = DispositivoMapper.create_dto_to_entity(dto, nuevo_id)
         saved = self.repo_dispositivos.guardar(entity)
         return self._enriquecer_dispositivo(saved)
 
