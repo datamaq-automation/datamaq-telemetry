@@ -11,34 +11,17 @@ on:
     branches: [develop, main]
   workflow_call:
 concurrency:
-  # Un push nuevo a la rama del PR cancela el run anterior: el runner corre de a un job.
+  # Un push nuevo a la rama del PR cancela el run anterior: gana el último commit.
   group: ci-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
-  gauntlet:
-    name: Gauntlet (integridad, ruff, pyright, unit, cobertura, integración)
+  controles:
+    name: Controles (política, secretos, estilo, tipos, arquitectura)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root_ci_password
-          MYSQL_DATABASE: datamaq_ci
-          MYSQL_USER: datamaq_ci
-          MYSQL_PASSWORD: datamaq_ci_password
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost -u root -proot_ci_password"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
+    timeout-minutes: 10
     env:
       APP_ENV: test
-      MYSQL_TEST_URL: mysql+pymysql://datamaq_ci:datamaq_ci_password@127.0.0.1:3306/datamaq_ci
-      MYSQL_TEST_OBLIGATORIO: ${{ vars.MYSQL_TEST_OBLIGATORIO || '0' }}
     steps:
       - name: Checkout
         # actions/checkout v7.0.1
@@ -55,9 +38,6 @@ jobs:
           mkdir -p reports
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
           python3 scripts/verificar_politica_pr.py --base "origin/${{ github.base_ref }}" --head HEAD --cuerpo-archivo "$RUNNER_TEMP/pr_body.md" --salida-json reports/politica-pr.json
-
-      - name: "Guard: sin .env reales trackeados (D-2)"
-        run: bash scripts/guard_secrets.sh
 
       - name: "Guard: Developer Certificate of Origin (DCO)"
         if: github.event_name == 'pull_request'
@@ -82,7 +62,8 @@ jobs:
 
           # Modo documentación (#379): SOLO si todos los cambios son docs/specs/.md
           ES_SOLO_CONFIG=false
-          if [ -n "$CHANGED_FILES" ]; then
+          # Fuera de un PR (deploy sin corrida previa) siempre va la suite completa.
+          if [ -n "$CHANGED_FILES" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
             if echo "$CHANGED_FILES" | python3 scripts/es_solo_documentacion.py; then
               ES_SOLO_CONFIG=true
             fi
@@ -140,9 +121,14 @@ jobs:
             python -m pip install -r requirements-dev.lock
           fi
 
-      # ---- GAUNTLET UNIFICADO (#378) ----
-      - name: Gauntlet unificado (scripts/gauntlet.sh)
-        run: bash scripts/gauntlet.sh
+      # ---- GAUNTLET UNIFICADO (#378): las etapas se definen solo en scripts/gauntlet.sh ----
+      - name: Gauntlet, modo documentación
+        if: steps.changes.outputs.is_config_only == 'true'
+        run: bash scripts/gauntlet.sh --fast
+
+      - name: Gauntlet, etapas 0, 1, 2, 3 y 6
+        if: steps.changes.outputs.is_config_only != 'true'
+        run: bash scripts/gauntlet.sh --etapas=0,1,2,3,6
 
       # ---- STEP SUMMARY EN GITHUB ACTIONS (#396) ----
       - name: Publicar resumen del Gauntlet en Step Summary
@@ -151,3 +137,224 @@ jobs:
           if [ -f "reports/gauntlet-resumen.json" ]; then
             python3 scripts/publicar_step_summary.py
           fi
+
+  # Los tests no esperan a `controles`, salvo para saber si el PR es solo de documentación.
+  alcance:
+    name: Alcance del cambio
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      solo_docs: ${{ steps.changes.outputs.is_config_only }}
+    steps:
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detectar cambios de configuración (GitOps) vs código de producto
+        id: changes
+        run: |
+          CHANGED_FILES=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CHANGED_FILES=$(git diff --name-only origin/${{ github.base_ref }}...HEAD 2>/dev/null || echo "")
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            CHANGED_FILES=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} 2>/dev/null || echo "")
+          fi
+
+          if [ -z "$CHANGED_FILES" ]; then
+            CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
+          fi
+
+          echo "Archivos modificados detectados:"
+          echo "$CHANGED_FILES"
+
+          # Modo documentación (#379): SOLO si todos los cambios son docs/specs/.md
+          ES_SOLO_CONFIG=false
+          # Fuera de un PR (deploy sin corrida previa) siempre va la suite completa.
+          if [ -n "$CHANGED_FILES" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
+            if echo "$CHANGED_FILES" | python3 scripts/es_solo_documentacion.py; then
+              ES_SOLO_CONFIG=true
+            fi
+          fi
+
+          echo "Archivos encontrados:"
+          if [ -n "$CHANGED_FILES" ]; then
+            echo "$CHANGED_FILES" | head -20
+            if echo "$CHANGED_FILES" | grep -qE "\.py$|\.sh$"; then
+              echo "→ Cambios en código productivo detectados"
+            fi
+          fi
+
+          echo "is_config_only=$ES_SOLO_CONFIG" >> "$GITHUB_OUTPUT"
+          # Para el guard D3 y #384: verificar sincronización de locks de prod y dev
+          echo "txt_cambio=$(echo "$CHANGED_FILES" | grep -qx 'requirements.txt' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "lock_cambio=$(echo "$CHANGED_FILES" | grep -qx 'requirements.lock' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "dev_txt_cambio=$(echo "$CHANGED_FILES" | grep -qx 'requirements-dev.txt' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "dev_lock_cambio=$(echo "$CHANGED_FILES" | grep -qx 'requirements-dev.lock' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ "$ES_SOLO_CONFIG" = "true" ]; then
+            echo "✓ Modo GitOps: Solo cambios de configuración/docs"
+          else
+            echo "→ Modo Gauntlet Completo: Cambios en código de producto"
+          fi
+
+
+  unitarios:
+    name: Tests unitarios (parte ${{ matrix.parte }} de 4)
+    needs: alcance
+    if: needs.alcance.outputs.solo_docs == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Con una parte en rojo, las demás terminan: se ven todas las fallas de una vez.
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    env:
+      APP_ENV: test
+    steps:
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        # actions/setup-python v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.lock
+            requirements-dev.lock
+
+      - name: Instalar dependencias determinísticas desde lockfiles (#384)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock
+          if [ -f "requirements-dev.lock" ]; then
+            python -m pip install -r requirements-dev.lock
+          fi
+
+      - name: Gauntlet, etapa 4 (parte ${{ matrix.parte }} de 4)
+        run: bash scripts/gauntlet.sh --parte=${{ matrix.parte }}/4
+
+      # Único artefacto permitido: rutas y líneas cubiertas, sin junit ni logs. El repo es público y cualquiera lo descarga.
+      - name: Guardar la cobertura de esta parte
+        # actions/upload-artifact v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cobertura-${{ matrix.parte }}
+          path: reports/cobertura.${{ matrix.parte }}
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  integracion:
+    name: Tests de integración (MySQL)
+    needs: alcance
+    if: needs.alcance.outputs.solo_docs == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_ci_password
+          MYSQL_DATABASE: datamaq_ci
+          MYSQL_USER: datamaq_ci
+          MYSQL_PASSWORD: datamaq_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -proot_ci_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: test
+      MYSQL_TEST_URL: mysql+pymysql://datamaq_ci:datamaq_ci_password@127.0.0.1:3306/datamaq_ci
+      MYSQL_TEST_OBLIGATORIO: ${{ vars.MYSQL_TEST_OBLIGATORIO || '0' }}
+    steps:
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        # actions/setup-python v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.lock
+            requirements-dev.lock
+
+      - name: Instalar dependencias determinísticas desde lockfiles (#384)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock
+          if [ -f "requirements-dev.lock" ]; then
+            python -m pip install -r requirements-dev.lock
+          fi
+
+      - name: Gauntlet, etapa 5
+        run: bash scripts/gauntlet.sh --etapas=5
+
+  # Check que exige la protección de develop: no cambiar el nombre. Corre siempre y da rojo si alguna parte falla, se
+  # cancela o se saltea sin que el PR sea solo de documentación, o si falta la cobertura de una parte.
+  gauntlet:
+    name: Gauntlet (integridad, ruff, pyright, unit, cobertura, integración)
+    needs: [controles, alcance, unitarios, integracion]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_ENV: test
+    steps:
+      - name: Verificar el resultado de todas las partes
+        env:
+          CONTROLES: ${{ needs.controles.result }}
+          ALCANCE: ${{ needs.alcance.result }}
+          UNITARIOS: ${{ needs.unitarios.result }}
+          INTEGRACION: ${{ needs.integracion.result }}
+          SOLO_DOCS: ${{ needs.alcance.outputs.solo_docs }}
+        run: |
+          echo "controles=$CONTROLES alcance=$ALCANCE unitarios=$UNITARIOS integracion=$INTEGRACION solo_docs=$SOLO_DOCS"
+          esperado=success
+          [ "$SOLO_DOCS" = "true" ] && esperado=skipped
+          [ "$CONTROLES" = "success" ] && [ "$ALCANCE" = "success" ] &&
+            [ "$UNITARIOS" = "$esperado" ] && [ "$INTEGRACION" = "$esperado" ]
+
+      - name: Checkout
+        if: needs.alcance.outputs.solo_docs == 'false'
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        if: needs.alcance.outputs.solo_docs == 'false'
+        # actions/setup-python v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Descargar la cobertura de las partes
+        if: needs.alcance.outputs.solo_docs == 'false'
+        # actions/download-artifact v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: cobertura-*
+          path: reports
+          merge-multiple: true
+
+      - name: Unir la cobertura y aplicar los umbrales
+        if: needs.alcance.outputs.solo_docs == 'false'
+        run: |
+          python -m pip install -r <(grep -E '^coverage(\[.*\])?==' requirements-dev.lock)
+          bash scripts/gauntlet.sh --unir-cobertura=4
