@@ -6,7 +6,7 @@ Esta guía explica cómo configurar los medidores de energía **Powermeter** que
 > **La configuración del broker cambió el 2026-08-18** (TLS obligatorio + autenticación). Las
 > instrucciones previas de esta guía (`puerto 1883`, `NO-SECURITY`, usuario vacío) **ya no
 > funcionan** y dejan al medidor sin poder conectar nunca. Ver
-> `docs/troubleshooting-conectividad-dispositivos.md` (documentación operativa en repo privado).
+> `troubleshooting-conectividad-dispositivos.md` (documentación operativa en repo privado).
 
 ---
 

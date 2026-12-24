@@ -1,10 +1,9 @@
 # Guía Canónica de Integración Frontend: Datamaq Telemetry Platform
 
-> **Documento:** `docs/frontend-integration-guide.md`  
 > **Destino:** Equipo de Desarrollo Web y Frontend (`app-datamaq` — Vue 3 / Pinia / Tailwind)  
 > **Origen:** Equipo Backend & IoT (`datamaq-telemetry`)  
-> **Estado:** Vigente / Fuente Canónica de Verdad  
-> **Última Actualización:** 2026-08-23
+> La forma exacta de cada respuesta está en `/openapi.json` (en producción, solo desde la red interna). Acá está lo que el
+> esquema no dice.
 
 ---
 
@@ -20,8 +19,8 @@ Por directiva de arquitectura del ecosistema DataMaq:
 ## 2. Autenticación, Sesión y Control de Acceso
 
 ### 2.1 Mecanismo de Sesión por Cookie HttpOnly
-* **Transporte Seguro:** La autenticación principal se basa en una cookie `HttpOnly` (`datamaq_token`) emitida por el backend en `/api/v1/auth/login` o `/api/v1/auth/guest`. La SPA **no almacena tokens en `localStorage` ni firma tokens**.
-* **Configuración de Cookie:** `HttpOnly=True`, `Path=/`, `Max-Age=AUTH_TOKEN_EXPIRA_MINUTOS * 60` (por defecto 120 min / configurable), `SameSite=Strict` en producción (configurable a `SameSite=Lax` en desarrollo local para soporte cross-port `localhost:5173` ↔ `localhost:8000`).
+* **Transporte Seguro:** La autenticación principal se basa en una cookie `HttpOnly` (`datamaq_token`) emitida por el backend en `/api/v1/auth/login`. La SPA **no almacena tokens en `localStorage` ni firma tokens**.
+* **Configuración de Cookie:** `HttpOnly=True`, `Path=/`, `Max-Age=AUTH_TOKEN_EXPIRA_MINUTOS * 60` (por defecto 120 min / configurable), `SameSite=Strict` por defecto (configurable a `SameSite=Lax` en desarrollo local para soporte cross-port `localhost:5173` ↔ `localhost:8000`).
 * **Fallback:** El backend acepta alternativamente el header `Authorization: Bearer <token>` para clientes sin soporte de cookies.
 
 ### 2.2 Endpoints de Autenticación
@@ -29,10 +28,9 @@ Por directiva de arquitectura del ecosistema DataMaq:
 | Endpoint | Método | Acceso | Descripción |
 | :--- | :---: | :---: | :--- |
 | `/api/v1/auth/login` | `POST` | Público | Autenticación con `{"usuario": "...", "contrasena": "..."}`. Emite cookie y JWT. |
-| `/api/v1/auth/guest` | `POST` | Público | **Acceso Invitado Stateless:** Emite cookie y JWT con rol `invitado` sin consultar la base de datos (con rate limiting por IP). |
 | `/api/v1/auth/logout` | `POST` | Público | Cierre de sesión. Borra la cookie `datamaq_token`. |
 | `/api/v1/auth/me` | `GET` | Autenticado | Devuelve la identidad, rol activo y plantas accesibles (ver 2.2.1). |
-| `/api/v1/usuarios/{usuario_id}/plantas` | `GET` / `PUT` | `admin` (misma org) / `superadmin` | Consulta y reemplaza el conjunto de plantas asignadas a un usuario y su permiso de cambio. |
+| `/api/v1/usuarios/{usuario_id}/plantas` | `GET` / `PUT` | `superadmin` | Consulta y reemplaza el conjunto de plantas asignadas a un usuario y su permiso de cambio. |
 
 #### 2.2.1 Plantas accesibles en `GET /api/v1/auth/me`
 
@@ -52,13 +50,26 @@ Por directiva de arquitectura del ecosistema DataMaq:
 
 * `plantas` es la lista exacta que debe ofrecer el selector de Planta; `planta_activa_id` es la primera de esa lista (o `null` si está vacía).
 * `puede_cambiar: false` en la planta activa = selector bloqueado para ese usuario.
-* Reglas (backend, `PoliticaAccesoPlantasService`): `superadmin` e `invitado_global` ven todas las plantas de todas las organizaciones, siempre con `puede_cambiar: true`. Un usuario **con** asignaciones explícitas ve solo esas plantas, en el orden en que fueron asignadas. Un usuario **sin** asignaciones ve todas las plantas de su organización con `puede_cambiar: true` (comportamiento histórico, no requiere migrar datos).
-* `PUT /api/v1/usuarios/{id}/plantas` recibe `{"plantas": [{"planta_id": "...", "puede_cambiar": false}]}` y **reemplaza** el conjunto completo; `{"plantas": []}` vuelve al comportamiento por defecto. Una `planta_id` que no pertenezca a la organización del usuario responde `404`.
+* Reglas (backend, `PoliticaAccesoPlantasService`): `superadmin` ve todas las plantas, siempre con `puede_cambiar: true`.
+  `admin` y `operador` ven solo las plantas que tienen asignadas; sin asignaciones, ninguna.
+* `PUT /api/v1/usuarios/{id}/plantas` recibe `{"plantas": [{"planta_id": "...", "puede_cambiar": false}]}` y **reemplaza** el conjunto completo; `{"plantas": []}` lo deja sin plantas. Una `planta_id` que no pertenezca a la organización del usuario responde `404`.
 
-### 2.3 Matriz de Permisos por Rol
+### 2.3 Segundo factor (2FA) y contraseñas
 
-| Módulo / Rutas | `invitado` (Demo) | `operador` | `admin` |
-| :--- | :---: | :---: | :---: |
+* Con 2FA activo, `POST /auth/login` responde `require_2fa: true` con `mfa_token` y sin sesión. Se completa con
+  `POST /auth/2fa/verificar` (`{"mfa_token": "…", "codigo": "…", "recordar_dispositivo": false}`). El código puede ser de
+  la aplicación o de respaldo.
+* Alta: `POST /auth/2fa/setup` devuelve secreto, QR y códigos de respaldo; `POST /auth/2fa/activar` la confirma.
+* `POST /auth/recuperar-contrasena` responde siempre igual, exista o no la cuenta. El enlace vale 15 minutos.
+* Cambio de contraseña con código, y el resto de las reglas: [`acceso-y-sesiones.md`](acceso-y-sesiones.md).
+
+### 2.4 Roles
+
+Tres roles: `superadmin`, `admin` y `operador`. Qué puede cada uno, y qué importes llegan en `null`:
+[`roles-y-permisos.md`](roles-y-permisos.md). La estructura de planta no se modifica por API: se declara en los datos
+maestros.
+
+--- | :---: | :---: | :---: |
 | Consultas de Telemetría (`/api/v1/telemetria/*`, `/ws/live`) | ✅ Lectura | ✅ Lectura | ✅ Lectura |
 | Consulta de Dispositivos, Plantas, Organizaciones y Planes (`GET`) | ✅ Lectura | ✅ Lectura | ✅ Lectura |
 | Alta y Edición de Dispositivos y Metrología (`POST`, `PUT`, `PATCH`) | ❌ 403 Forbidden | ✅ Escritura | ✅ Escritura |
@@ -89,34 +100,23 @@ Por directiva de arquitectura del ecosistema DataMaq:
 
 ### 3.1 Canal en Tiempo Real (`WS /ws/live`)
 * **Handshake Autenticado:** Requiere cookie `datamaq_token` o header `Authorization: Bearer`.
-* **Alcance Global del Stream:** El stream WebSocket `/ws/live` es global para cualquier usuario autenticado, retransmitiendo en vivo los eventos MQTT (`m/wifi/{mac}/inst`, `m/wifi/{mac}/acc`, `m/wifi/{mac}/alertas`) sin filtrado por organización en esta iteración.
+* **Alcance:** cada cliente recibe solo los eventos de las plantas que puede ver.
+* **Suscripción, ráfaga y códigos de cierre:** [`tiempo-real.md`](tiempo-real.md). Sin mandar `subscribe`, el medidor
+  sigue publicando cada 5 minutos.
 * **Formato del Mensaje:**
-```json
-{
-  "topic": "m/wifi/D48C49005301/inst",
-  "data": {
-    "t": 1787447872,
-    "f": [
-      {"n": "R", "v": 224.5, "i": 150.2, "p": 33200, "q": 22500},
-      {"n": "S", "v": 220.1, "i": 153.0, "p": 33100, "q": 22400},
-      {"n": "T", "v": 222.8, "i": 148.5, "p": 33300, "q": 22600}
-    ]
-  },
-  "received_at": "2026-08-23T19:40:00.123456Z"
-}
-```
+`{"topic": "m/wifi/<UID>/inst", "data": …, "received_at": "…Z"}`. En `inst`, `data` es un `LecturaInstantaneaDTO` (§4.1).
 
 ---
 
 ## 4. Analítica de Calidad de Energía y Compensación de Reactiva
 
-El backend expone en cada lectura el bloque precalculado [`AnaliticaCalidadEnergiaDTO`](file:///home/agustin/proyectos_software/datamaq-telemetry/src/application/dtos/telemetria_dto.py#L18-L27).
+El backend expone en cada lectura el bloque precalculado `AnaliticaCalidadEnergiaDTO`.
 
 ### 4.1 Contratos TypeScript para la SPA
 
 ```typescript
-export type EstadoFactorPotencia = 'OPTIMO' | 'ADVERTENCIA' | 'PENALIZADO';
-export type EstadoTension = 'NORMAL' | 'SUBTENSION' | 'SOBRETENSION';
+export type EstadoFactorPotencia = 'OPTIMO' | 'ADVERTENCIA' | 'PENALIZADO' | 'SIN_DATOS';
+export type EstadoTension = 'NORMAL' | 'SUBTENSION' | 'SOBRETENSION' | 'SIN_DATOS';
 
 export interface AnaliticaCalidadEnergiaDTO {
   // Compensación de Reactiva
@@ -159,6 +159,7 @@ export interface MedicionFaseDTO {
   power_factor: number | null;
   thd_v_pct?: number | null;
   thd_i_pct?: number | null;
+  thd_i_fiable?: boolean | null; // null: no se puede determinar
 }
 
 export interface LecturaInstantaneaDTO {
@@ -192,6 +193,15 @@ export interface TelemetriaLatestResponseDTO {
   analitica?: AnaliticaCalidadEnergiaDTO | null;
 }
 ```
+
+**Cuándo el backend no opina.** `null` es «sin dato», nunca cero.
+
+* `SIN_DATOS`: no hubo medición. Mostrarlo neutro, ni verde ni rojo.
+* `desbalance_corriente_porcentaje` es `null` con menos de 5 A de promedio.
+* La reactiva a compensar, el banco sugerido y la penalización son `null` con menos de 500 W.
+* La potencia aparente es `V · I`, no `√(P² + Q²)`: incluye la distorsión.
+* Los enums pueden crecer: validarlos con `safeParse`, no con `parse`.
+* Las fechas llevan zona horaria. No corregirlas en la app.
 
 ### 4.2 Endpoint `GET /api/v1/telemetria/latest/{device_id}`
 * `{device_id}` acepta polimórficamente UUID (`725dfb4c-...`) o dirección MAC (`D48C49005301` / `d4:8c:49:00:53:01`).

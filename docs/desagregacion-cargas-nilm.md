@@ -1,7 +1,7 @@
 # Desagregación de Cargas (NILM) sobre un Medidor Agregado
 
 > **Estado:** Implementado (fases 0-3). Contexto `src/domain/cargas/`.
-> **Origen:** Extensión del paso 4 del roadmap de [`docs/disponibilidad-maquina-diseno-conceptual.md`](file:///home/agustin/proyectos_software/datamaq-telemetry/docs/disponibilidad-maquina-diseno-conceptual.md) §8, que dejó fuera de alcance el modelo de datos de la desagregación.
+> **Origen:** Extensión del paso 4 del roadmap de [`docs/disponibilidad-maquina-diseno-conceptual.md`](disponibilidad-maquina-diseno-conceptual.md) §8, que dejó fuera de alcance el modelo de datos de la desagregación.
 > **Banco de pruebas:** medidor domiciliario monofásico (1P2W) midiendo la casa entera. El modelo es genérico (`Carga`) para aplicarse igual a un tablero industrial.
 
 ---
@@ -148,8 +148,6 @@ El total del período sale del **contador acumulado** (`telemetry_energy`), que 
 
 ## 8. API — `/api/v1/cargas`
 
-Recurso nuevo y aditivo. **No modifica ningún DTO de telemetría existente.**
-
 | Método | Ruta | Qué hace |
 |---|---|---|
 | `GET`/`POST` | `/` | Catálogo de cargas |
@@ -166,6 +164,17 @@ Recurso nuevo y aditivo. **No modifica ningún DTO de telemetría existente.**
 | `PATCH` | `/intervalos/{id}/corregir` | Corrección humana (feedback loop) |
 
 Las rutas fijas (`/perfil`, `/atribucion`, `/analisis`, `/intervalos/...`, `/campanas/...`) se declaran **antes** que `/{carga_id}`, si no FastAPI las leería como ids de carga.
+
+### Tres cosas que la pantalla tiene que respetar
+
+**1. `advertencia_cadencia` no es decorativa.** A 300 s de cadencia hay aparatos que el medidor nunca midió: una pava de 3 minutos tiene ~60% de chance de dejar *una sola* muestra. Si el perfil no los muestra no es porque no se usaron. Mostrar el texto tal cual viene, para que el usuario distinga **"no hubo"** de **"no se pudo ver"**.
+
+**2. `delta_diurno_W` no es iluminación.** Es la diferencia entre la línea de base diurna y la nocturna: todo lo que se suma de día y no se puede separar en escalones. Etiquetarlo "iluminación" en la UI sería inventar precisión que el dato no tiene.
+
+**3. El item con `carga_id: null` ("No atribuido") es un resultado, no un error.** Hay exactamente una fila así como máximo, y agrupa tanto los episodios detectados sin imputar como el residual del balance contra el contador. Los porcentajes se calculan todos contra el consumo real. **Cuando `residual_kwh` es negativo**, lo atribuido supera al total medido: hay cargas contándose dos veces por anidamiento, `calidad_suficiente` viene en `false` y `advertencia` lo explica. En ese caso los porcentajes suman más de 100 — es correcto y hay que mostrarlo así, no normalizarlo.
+
+Una carga duplicada en el mismo medidor, o una campaña ya en curso o cerrada, responde 422. Los enums de categoría y de
+motivo de descarte pueden crecer: la app los valida con `safeParse`.
 
 ---
 

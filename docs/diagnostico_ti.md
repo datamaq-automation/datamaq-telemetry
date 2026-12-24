@@ -294,7 +294,7 @@ Sin restricciones en períodos > 30 días.
 
 ## Referencias
 
-- [YAML de configuración de dispositivos](../data/organizaciones.yml)
+- YAML de configuración de dispositivos: `data/organizaciones.yml` (repo privado `datamaq-data`)
 - [Entidad Dispositivo](../src/domain/telemetria/entities.py#L220)
-- [Script de auditoría de instalación](./diagnosticar_instalacion_ti.py)
+- [Script de auditoría de instalación](../scripts/diagnosticar_instalacion_ti.py)
 - [Servicio de análisis de calidad](../src/domain/telemetria/services.py)

@@ -35,6 +35,7 @@ El prefijo estándar es `m/wifi/{UID}/`:
 | `m/wifi/{UID}/inst` | Dispositivo ➔ Servidor | Mediciones instantáneas (V, I, P, Q, S, FP) | JSON Fase R, S, T y Total |
 | `m/wifi/{UID}/acc` | Dispositivo ➔ Servidor | Energía activa y reactiva acumulada | JSON con kWh y kVARh |
 | `m/wifi/{UID}/energyio` | Dispositivo ➔ Servidor | Energía neta, importada y exportada | JSON bidireccional |
+| `m/wifi/{UID}/harmonics` | Dispositivo ➔ Servidor | THD por fase, si está habilitado en el equipo | JSON por número de fase (0→R, 1→S, 2→T) |
 | `m/wifi/{UID}/status` | Dispositivo ➔ Servidor | Calidad Wi-Fi, RSSI, IP y uptime | JSON de estado |
 | `m/wifi/{UID}/event` | Dispositivo ➔ Servidor | Alarmas de límites superados | JSON de evento |
 | `m/wifi/{UID}/add` | Dispositivo ➔ Servidor | Auto-registro en primer encendido | JSON con info del equipo |
@@ -153,7 +154,7 @@ El backend procesa de forma transparente dos estructuras de payload:
 El equipo dispone de dos perfiles según el entorno:
 
 1. **Perfil Oficial Powermeter:** Apunta a `mqtt.powermeter.com.ar:8884` con TLS y certificado CA oficial.
-2. **Perfil Datamaq Telemetry:** Apunta a tu servidor VPS (`broker_host`, puerto `1883` o `8883`) gestionado por tu plataforma.
+2. **Perfil Datamaq Telemetry:** Apunta a tu servidor VPS (puerto `8883`, TLS y usuario). Ver [`provisioning_guide.md`](provisioning_guide.md).
 
 ---
 
@@ -162,8 +163,7 @@ El equipo dispone de dos perfiles según el entorno:
 Para optimizar el uso de la base de datos MySQL manteniendo alta fidelidad visual en los tableros de control:
 
 1. **Live Stream WebSocket (Tiempo Real):**
-   * Cada mensaje MQTT recibido en `m/wifi/{UID}/...` se retransmite de inmediato a los clientes conectados a `ws://localhost:8000/ws/live`.
-   * Cero latencia para visualización en vivo de tensión, corriente y potencia.
+   * Cada mensaje se retransmite a los clientes de `/ws/live` que pueden ver esa planta. Ver [`tiempo-real.md`](tiempo-real.md).
 
 2. **Downsampling a 5 Minutos (Base de Datos):**
    * Las mediciones instantáneas (`/inst`) se persisten en la tabla `telemetry_instantaneous` cada 300 segundos por dispositivo.
@@ -198,7 +198,7 @@ El **Powermeter Automate 24V-4M** (PLC industrial con procesador dual-core ESP32
 
 > **fw V1.4.1 difiere de esta tabla** (#540): publica además `auto24v4m/{id}/data/up/v1` (lista de
 > `{id, t, v}`, con `id` de variable del diagrama) y manda `inst/io` como `{used, free}` (`rt/io`, según #540). Qué procesa
-> el servidor y qué falta confirmar: `specs/integracion-automate-plc.md`, sección 5.
+> el servidor y qué falta confirmar: [`integracion-automate-plc.md`](integracion-automate-plc.md), sección 5.
 
 ### B. Esquema de Payload `inst/io/v1` (Entradas / Salidas)
 
@@ -213,3 +213,23 @@ El **Powermeter Automate 24V-4M** (PLC industrial con procesador dual-core ESP32
 * `t`: Timestamp en formato ISO/string.
 * `v`: Valor leído (0 o 1 en digitales; flotante 0-10V / 4-20mA en analógicos).
 
+---
+
+## 7. Powermeter Pro15 (varios medidores en un equipo)
+
+Publica en `pro15/{MAC}/{sub}/v1`, con `sub` en `inst`, `acc`, `energyio`, `thd`, `onoff` y `status`
+(`src/domain/telemetria/servicios/pro15_payload.py`).
+
+- Cada mensaje trae una lista con un bloque por medidor interno. Las fases van **por posición** (0→R, 1→S, 2→T).
+- Cada medidor es un dispositivo propio: la identidad es `(device_uid, medidor_id)`. Las rutas que reciben solo la MAC
+  resuelven el medidor 0; los demás se piden por su `id` interno o como `MAC#n`.
+- **No está en la suscripción por defecto** (`MQTT_TOPIC_PREFIX` vale `m/wifi/#,auto24v4m/#`). Para usarlo hay que agregar
+  `pro15/#` y dar permiso de lectura en el broker.
+
+## 8. Cómo se protege la ingesta
+
+- Sesión persistente (`MQTT_CLEAN_SESSION=false`) y reconexión con espera de 1 a 60 s.
+- Un mensaje idéntico dentro de 120 s se descarta (`MQTT_DEDUP_VENTANA_SEGUNDOS`): QoS 1 puede entregarlo dos veces.
+- La base se escribe fuera del hilo de red (`MQTT_WORKER_MAX_THREADS`, 2). Se descarta todo mensaje de más de 64 KiB o
+  que no sea un objeto JSON.
+- `MQTT_TOPIC_PREFIX` sin comodín se rechaza al arrancar.
