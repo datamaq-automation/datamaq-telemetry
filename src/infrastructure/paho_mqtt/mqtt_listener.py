@@ -71,6 +71,13 @@ def _configurar_notificador_alertas(
     configurar_notificador_offline(settings, notificadores_factory=factory)
 
 
+def _configurar_umbral_potencia_negativa(settings) -> None:
+    """Aparte del notificador: el umbral rige también con los correos apagados."""
+    from src.application.use_cases.ingesta.procesador_alertas_ingesta import ProcesadorAlertasIngesta
+
+    ProcesadorAlertasIngesta.fraccion_minima_s = settings.ALERTA_POTENCIA_NEGATIVA_MIN_PCT_S / 100
+
+
 def _configurar_energia_desde_potencia(session_factory) -> None:
     """Opt-in de #93: ancla de energía desde la base (una sesión corta por consulta) y medidores declarados en el YAML.
 
@@ -257,6 +264,7 @@ class MQTTListener:
 
         if self.settings.ALERTAS_EMAIL_HABILITADAS:
             _configurar_notificador_alertas(self.settings)
+        _configurar_umbral_potencia_negativa(self.settings)
         _configurar_energia_desde_potencia(self.session_factory)
         _configurar_cache_calibracion(self.session_factory)
 

@@ -9,6 +9,10 @@ from src.domain.telemetria.servicios.analizador_calidad_metrologica import (
 from src.domain.telemetria.servicios.evaluador_anomalias_fases import (
     EvaluadorAnomaliasFasesService,
 )
+from src.domain.telemetria.servicios.evaluador_potencia_negativa import (
+    FRACCION_MINIMA_DE_S,
+    es_despreciable_frente_a_s,
+)
 from src.domain.telemetria.textos_alerta import AVISO_TABLERO
 from src.domain.telemetria.value_objects import SeveridadAlerta
 
@@ -196,6 +200,7 @@ class EvaluadorAlertasCalidadService(EvaluadorAnomaliasFasesService):
         fases_con_ti: list[str] | set[str] | None = None,
         umbral_corriente_minima: float = 5.0,
         umbral_potencia_negativa: float = -500.0,
+        fraccion_minima_s: float = FRACCION_MINIMA_DE_S,
     ) -> list[AlertaDispositivo]:
         """Evalúa si algún TI está invertido físicamente en una instalación de consumo puro."""
         if tipo_instalacion != "CONSUMO":
@@ -220,6 +225,8 @@ class EvaluadorAlertasCalidadService(EvaluadorAnomaliasFasesService):
             i_val = med.corriente.amperios if med.corriente else 0.0
             p_val = med.potencia_activa.vatios if med.potencia_activa else 0.0
 
+            if es_despreciable_frente_a_s(p_val, med.potencia_aparente, fraccion_minima_s):
+                continue
             if i_val >= umbral_corriente_minima and p_val <= umbral_potencia_negativa:
                 alertas.append(
                     AlertaDispositivo(
