@@ -39,3 +39,11 @@ class TransicionPdcaInvalidaError(DominioSgeException):
 
 class PlanAccionInvalidoError(DominioSgeException):
     """Los datos del plan de acción energético son inválidos."""
+
+
+class LineaBaseEnergeticaInvalidaError(DominioSgeException):
+    """La línea de base no cumple los requisitos mínimos (fuente, período o valores)."""
+
+
+class LineaBaseEnergeticaEnConflictoError(DominioSgeException):
+    """El nodo ya tiene una línea de base vigente, o la que se quiere reemplazar no lo es."""

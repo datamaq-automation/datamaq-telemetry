@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 
 from src.domain.sge.entities import ArticuloSge, FacturaDistribuidora, RegistroCapacitacionSge
+from src.domain.sge.linea_base import LineaBaseEnergetica
 from src.domain.sge.plan_accion import PlanAccionEnergetico
 
 
@@ -80,4 +81,21 @@ class RepositorioPlanesAccionSgePort(ABC):
     @abstractmethod
     def listar_por_planta(self, planta_id: str, estado: str | None = None) -> list[PlanAccionEnergetico]:
         """Lista los planes de acción de una planta, filtrando opcionalmente por estado PDCA."""
+        ...
+
+
+class RepositorioLineasBaseSgePort(ABC):
+    """Puerto de líneas de base energéticas. Solo agrega y reemplaza: una línea congelada no se edita."""
+
+    @abstractmethod
+    def registrar(self, linea: LineaBaseEnergetica) -> None:
+        """Guarda la línea como vigente. Si trae `reemplaza_a_id`, esa deja de serlo en la misma transacción.
+
+        Lanza LineaBaseEnergeticaEnConflictoError si el nodo ya tiene otra vigente.
+        """
+        ...
+
+    @abstractmethod
+    def listar_por_planta(self, planta_id: str) -> list[LineaBaseEnergetica]:
+        """Todas las líneas de la planta: primero las vigentes y, dentro de cada grupo, la más reciente."""
         ...
