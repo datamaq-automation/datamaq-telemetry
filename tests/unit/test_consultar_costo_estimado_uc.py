@@ -141,12 +141,12 @@ def test_energia_registrada_de_la_distribuidora_no_alimenta_el_costo():
         periodo="2024-11",
         proveedor="EDELAP",
         tipo_dato="potencia",
-        numero_factura="0020-01988580",
-        importe_total_ars=21031736.78,
-        energia_registrada_punta_kwh=68310.0,
-        energia_registrada_resto_kwh=187506.0,
-        energia_registrada_valle_kwh=59994.0,
-        energia_registrada_total_kwh=315810.0,
+        numero_factura="0020-00012411",
+        importe_total_ars=20877663.46,
+        energia_registrada_punta_kwh=64170.0,
+        energia_registrada_resto_kwh=200340.0,
+        energia_registrada_valle_kwh=57744.0,
+        energia_registrada_total_kwh=322254.0,
     )
     use_case = _use_case([potencia_con_registrada], [_nodo_tgbt()])
 

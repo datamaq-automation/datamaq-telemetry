@@ -20,7 +20,7 @@ facturas:
     tarifa: "T5M12"
     numero_factura: "0020-01980003"
     potencia_contratada_punta_kw: 600.0
-    potencia_adquirida_punta_kw: 508.0
+    potencia_adquirida_punta_kw: 493.0
     importe_total_ars: 15200000.0
   - planta_id: "44444444-4444-4444-8444-444444444441"
     periodo: "2024-03"
@@ -83,12 +83,12 @@ facturas:
     tipo_dato: "potencia"
     proveedor: "EDELAP"
     tarifa: "T5M12"
-    numero_factura: "0020-01988580"
+    numero_factura: "0020-00012411"
     potencia_contratada_punta_kw: 600.0
-    potencia_adquirida_punta_kw: 849.0
+    potencia_adquirida_punta_kw: 877.0
     potencia_contratada_fuera_punta_kw: 600.0
-    potencia_adquirida_fuera_punta_kw: 832.0
-    importe_total_ars: 21031736.78
+    potencia_adquirida_fuera_punta_kw: 868.0
+    importe_total_ars: 20877663.46
 
   - planta_id: "44444444-4444-4444-8444-444444444441"
     periodo: "2023-11"
@@ -160,14 +160,14 @@ facturas:
     periodo: "2024-10"
     tipo_dato: "energia"
     proveedor: "CAMMESA"
-    numero_factura: "0057-00323139"
-    energia_activa_total_kwh: 300960.0
-    importe_energia_ars: 3117344.0
-    potencia_adquirida_mem_kw: 1089.0
-    importe_potencia_mem_ars: 3079473.0
-    importe_adicionales_mem_ars: 14419642.0
-    importe_transporte_mem_ars: 1785216.0
-    importe_otros_cargos_mem_ars: 149465.0
-    importe_neto_ars: 22551140.0
-    importe_impuestos_ars: 6981130.32
-    importe_total_ars: 29532270.32
+    numero_factura: "0057-00012410"
+    energia_activa_total_kwh: 289980.0
+    importe_energia_ars: 2562189.0
+    potencia_adquirida_mem_kw: 1073.0
+    importe_potencia_mem_ars: 3462858.0
+    importe_adicionales_mem_ars: 15602298.0
+    importe_transporte_mem_ars: 1517830.0
+    importe_otros_cargos_mem_ars: 159397.0
+    importe_neto_ars: 23304572.0
+    importe_impuestos_ars: 7228279.2
+    importe_total_ars: 30532851.2

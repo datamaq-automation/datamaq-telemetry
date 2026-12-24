@@ -165,14 +165,14 @@ def test_endpoint_facturas_distribuidora_gitops(client):
     assert potencia["tipoDato"] == "potencia"
     assert potencia["proveedor"] == "EDELAP"
     assert potencia["tarifa"] == "T5M12"
-    assert potencia["numeroFactura"] == "0020-01988580"
-    assert potencia["potenciaExcedidaPuntaKw"] == pytest.approx(249.0)
-    assert potencia["potenciaExcedidaFueraPuntaKw"] == pytest.approx(232.0)
-    assert potencia["importeTotalArs"] == pytest.approx(21031736.78)
+    assert potencia["numeroFactura"] == "0020-00012411"
+    assert potencia["potenciaExcedidaPuntaKw"] == pytest.approx(277.0)
+    assert potencia["potenciaExcedidaFueraPuntaKw"] == pytest.approx(268.0)
+    assert potencia["importeTotalArs"] == pytest.approx(20877663.46)
 
     # EDELAP 2024-02: mes sin exceso de potencia (demanda registrada por debajo de la contratada).
     sin_exceso = next(f for f in data if f["periodo"] == "2024-02" and f["tipoDato"] == "potencia")
-    assert sin_exceso["potenciaAdquiridaPuntaKw"] == pytest.approx(508.0)
+    assert sin_exceso["potenciaAdquiridaPuntaKw"] == pytest.approx(493.0)
     assert sin_exceso["potenciaExcedidaPuntaKw"] == pytest.approx(0.0)
 
     # CAMMESA energía: 12 facturas (2023-11 a 2024-10)
@@ -198,17 +198,17 @@ def test_endpoint_facturas_distribuidora_gitops(client):
     # CAMMESA 2024-10 (última factura): validar desglose regulatorio MEM
     cammesa_oct = next(f for f in data if f["periodo"] == "2024-10" and f["proveedor"] == "CAMMESA")
     assert cammesa_oct["tipoDato"] == "energia"
-    assert cammesa_oct["numeroFactura"] == "0057-00323139"
-    assert cammesa_oct["energiaActivaTotalKwh"] == pytest.approx(300960.0)
-    assert cammesa_oct["importeEnergiaArs"] == pytest.approx(3117344.0)
-    assert cammesa_oct["potenciaAdquiridaMemKw"] == pytest.approx(1089.0)
-    assert cammesa_oct["importePotenciaMemArs"] == pytest.approx(3079473.0)
-    assert cammesa_oct["importeAdicionalesMemArs"] == pytest.approx(14419642.0)
-    assert cammesa_oct["importeTransporteMemArs"] == pytest.approx(1785216.0)
-    assert cammesa_oct["importeOtrosCargosMemArs"] == pytest.approx(149465.0)
-    assert cammesa_oct["importeNetoArs"] == pytest.approx(22551140.0)
-    assert cammesa_oct["importeImpuestosArs"] == pytest.approx(6981130.32)
-    assert cammesa_oct["importeTotalArs"] == pytest.approx(29532270.32)
+    assert cammesa_oct["numeroFactura"] == "0057-00012410"
+    assert cammesa_oct["energiaActivaTotalKwh"] == pytest.approx(289980.0)
+    assert cammesa_oct["importeEnergiaArs"] == pytest.approx(2562189.0)
+    assert cammesa_oct["potenciaAdquiridaMemKw"] == pytest.approx(1073.0)
+    assert cammesa_oct["importePotenciaMemArs"] == pytest.approx(3462858.0)
+    assert cammesa_oct["importeAdicionalesMemArs"] == pytest.approx(15602298.0)
+    assert cammesa_oct["importeTransporteMemArs"] == pytest.approx(1517830.0)
+    assert cammesa_oct["importeOtrosCargosMemArs"] == pytest.approx(159397.0)
+    assert cammesa_oct["importeNetoArs"] == pytest.approx(23304572.0)
+    assert cammesa_oct["importeImpuestosArs"] == pytest.approx(7228279.2)
+    assert cammesa_oct["importeTotalArs"] == pytest.approx(30532851.2)
 
 
 def test_endpoint_facturas_distribuidora_planta_inexistente_404(client):

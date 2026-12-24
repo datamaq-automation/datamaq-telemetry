@@ -6,13 +6,13 @@ esas redundancias, algún dígito pudo leerse mal. Este módulo comprueba tres d
 rechaza la factura, no corrige ni infiere ningún valor y no cambia lo que se extrajo. Es independiente de las
 validaciones técnicas del Step 6.1 (`formatos_factura`), que sí rechazan lo mal formado.
 
-Reglas (solo EDELAP; la evidencia son los 3 fixtures del repo, que reproducen texto de facturas reales):
+Reglas (solo EDELAP; comprobadas con facturas reales; los 3 fixtures del repo copian su formato con datos inventados):
 
 - R1: el total a pagar es la suma de `SUBTOTAL POR SERVICIO ELECTRICO`, `SUBTOTAL IMPUESTOS` y
   `SUBTOTAL CARGOS VARIOS EXENTOS`. Tolerancia de $1, la misma del proyecto (`FacturaDesbalanceadaError` y los tests
   con facturas reales). Si falta alguna de las tres líneas o no se puede convertir, la regla no se aplica.
 - R4: la demanda registrada de una fila `Potencia punta|resto|valle L1 L2 CONSTANTE DEMANDA R` es `L2 x CONSTANTE`
-  redondeada al entero más cercano (por ejemplo 583 x 1,800 = 1049,4 es 1049).
+  redondeada al entero más cercano (por ejemplo 563 x 1,800 = 1013,4 es 1013).
 - R5: el consumo de una fila `Energia activa|reactiva franja ANTERIOR ACTUAL CONSTANTE CONSUMO R` es
   `(ACTUAL - ANTERIOR) x CONSTANTE`.
 

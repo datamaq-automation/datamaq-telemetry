@@ -28,7 +28,7 @@ Si el criterio de aceptación no se cumple, el fallback **permanece apagado**.
 ## Archivo de referencia (privado)
 
 Un JSON por factura, con los valores correctos leídos a mano de la factura impresa, usando los nombres de campo del
-extractor. Los importes en pesos y las magnitudes van como números (por ejemplo `21031736.78`), el período como
+extractor. Los importes en pesos y las magnitudes van como números (por ejemplo `20877663.46`), el período como
 `AAAA-MM`:
 
 ```json

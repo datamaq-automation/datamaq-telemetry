@@ -85,7 +85,7 @@ def client(app_con_auth: FastAPI) -> TestClient:
 def _usar_caso_de_uso_simulado(app: FastAPI) -> MagicMock:
     mock = MagicMock()
     mock.ejecutar.return_value = FacturaParseadaDTO(
-        distribuidora="EDELAP", periodo="2024-11", total_a_pagar_ars=21031736.78
+        distribuidora="EDELAP", periodo="2024-11", total_a_pagar_ars=20877663.46
     )
     app.dependency_overrides[get_parsear_factura_pdf_use_case] = lambda: mock
     return mock

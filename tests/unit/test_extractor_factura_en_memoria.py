@@ -18,25 +18,25 @@ TEXTO_EDENOR = "FACTURA EDENOR " * 4
 TEXTO_EDELAP_SIN_CAMPOS = "FACTURA EDELAP " * 4
 
 # DATOS SINTÉTICOS: no es una factura real. Las filas de potencia son coherentes entre sí (demanda = lectura x constante):
-# la fila punta conserva la fila real de 2024-11 (583 x 1,800 = 1049,4, que se imprime 1049) y las de resto y valle usan
+# la fila punta repite la fila del fixture 2024-11 (565 x 1,800 = 1017,0, que se imprime 1017) y las de resto y valle usan
 # la constante 1,000 para que sus demandas de prueba (800 y 750) sigan cerrando con la lectura.
 TEXTO_FACTURA_EDELAP = """
     Período:
     202411 Nº de factura
     Transporte Punta: 500.000 Transporte Fuera Punta: 450.000
-    Potencia punta 605 583 1.800 1049 R
+    Potencia punta 596 565 1.800 1017 R
     Potencia resto 605 800 1.000 800 R
     Potencia valle 605 750 1.000 750 R
     Nº de factura: 123456-1
     Tipo de tarifa: T3
     Días: 30
     Vencimientos Recargo
-    1º 10/12/2024 21.031.736,78
+    1º 10/12/2024 20.877.663,46
     """
 
 ENERGIA_SIMULADA = SimpleNamespace(
     total_kwh=150000.0,
-    reactiva_punta_kvarh=12000.0,
+    reactiva_punta_kvarh=11000.0,
     reactiva_resto_kvarh=8000.0,
     reactiva_valle_kvarh=5000.0,
 )
@@ -77,11 +77,11 @@ def _verificar_factura_edelap(resultado) -> None:
 
     assert resultado.potencia_contratada_punta_kw == 500.0
     assert resultado.potencia_contratada_fuera_punta_kw == 450.0
-    assert resultado.potencia_registrada_punta_kw == 1049.0
+    assert resultado.potencia_registrada_punta_kw == 1017.0
     assert resultado.potencia_registrada_fuera_punta_kw == 800.0
 
     assert resultado.energia_registrada_activa_kwh == 150000.0
-    assert resultado.energia_registrada_reactiva_punta_kvarh == 12000.0
+    assert resultado.energia_registrada_reactiva_punta_kvarh == 11000.0
     assert resultado.energia_registrada_reactiva_resto_kvarh == 8000.0
     assert resultado.energia_registrada_reactiva_valle_kvarh == 5000.0
 
@@ -90,7 +90,7 @@ def _verificar_factura_edelap(resultado) -> None:
     assert resultado.energia_reactiva_inductiva_kvarh is None
     assert resultado.energia_reactiva_capacitiva_kvarh is None
 
-    assert resultado.total_a_pagar_ars == 21031736.78
+    assert resultado.total_a_pagar_ars == 20877663.46
 
 
 def test_rechaza_pdf_vacio():
@@ -138,13 +138,13 @@ def test_extrae_identificadores_importes_exceso_y_factor_de_potencia_del_fixture
     resultado = modulo.ExtractorFacturaEnMemoria().extraer(b"PDF real simulado por fixture")
 
     assert resultado.titular_suministro == "COOP CLIENTE BETA LIMITADA"
-    assert resultado.numero_suministro == "0-3512065-01"
-    assert resultado.numero_cesp == "35489005515808"
-    assert resultado.importe_potencia_ars == pytest.approx(13666250.37)
-    assert resultado.importe_neto_ars == pytest.approx(15419479.84)
-    assert resultado.importe_impuestos_ars == pytest.approx(5612256.94)
-    assert resultado.recargo_exceso_potencia_ars == pytest.approx(2405080.17 + 1774760.73)
-    assert resultado.cos_phi == pytest.approx(315810 / (315810**2 + (29538 + 83304 + 23202) ** 2) ** 0.5)
+    assert resultado.numero_suministro == "0-1234567-01"
+    assert resultado.numero_cesp == "35000000000011"
+    assert resultado.importe_potencia_ars == pytest.approx(13519737.66)
+    assert resultado.importe_neto_ars == pytest.approx(15308169.4)
+    assert resultado.importe_impuestos_ars == pytest.approx(5569494.06)
+    assert resultado.recargo_exceso_potencia_ars == pytest.approx(2675530.81 + 2050154.71)
+    assert resultado.cos_phi == pytest.approx(322254 / (322254**2 + (28368 + 82746 + 20052) ** 2) ** 0.5)
 
 
 # --- Fallback OCR -----------------------------------------------------------------------------------------------
@@ -360,17 +360,17 @@ def test_una_potencia_contratada_fuera_de_punta_malformada_lanza_el_error_de_dom
 @pytest.mark.parametrize("total", ["1.23.456,78", "12.34,56", "1.2345,67"])
 def test_un_total_a_pagar_con_miles_mal_agrupados_lanza_el_error_de_dominio(monkeypatch, total):
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="Total a pagar"):
-        _extraer_variante(monkeypatch, "21.031.736,78", total)
+        _extraer_variante(monkeypatch, "20.877.663,46", total)
 
 
 @pytest.mark.parametrize(("total", "esperado"), [("0,50", 0.5), ("999,99", 999.99), ("1.000,00", 1000.0)])
 def test_acepta_totales_validos_en_los_limites_del_formato(monkeypatch, total, esperado):
-    assert _extraer_variante(monkeypatch, "21.031.736,78", total).total_a_pagar_ars == pytest.approx(esperado)
+    assert _extraer_variante(monkeypatch, "20.877.663,46", total).total_a_pagar_ars == pytest.approx(esperado)
 
 
 def test_una_potencia_registrada_que_no_cabe_en_un_float_lanza_el_error_de_dominio(monkeypatch):
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="Potencia registrada"):
-        _extraer_variante(monkeypatch, "1.800 1049 R", f"1.800 {'9' * 400} R")
+        _extraer_variante(monkeypatch, "1.800 1017 R", f"1.800 {'9' * 400} R")
 
 
 def test_una_potencia_registrada_en_cero_es_valida(monkeypatch):
@@ -396,7 +396,7 @@ def test_un_numero_de_factura_sin_el_formato_esperado_lanza_el_error_de_dominio(
         _extraer_variante(monkeypatch, "Nº de factura: 123456-1", f"Nº de factura: {numero}")
 
 
-@pytest.mark.parametrize("numero", ["0020-01988580", "123456-1", "123456"])
+@pytest.mark.parametrize("numero", ["0020-00012411", "123456-1", "123456"])
 def test_acepta_los_formatos_de_numero_de_factura_de_los_fixtures(monkeypatch, numero):
     resultado = _extraer_variante(monkeypatch, "Nº de factura: 123456-1", f"Nº de factura: {numero}")
 

@@ -16,9 +16,9 @@ def _palabra(texto: str, x0: float, top: float) -> dict[str, str | float]:
 
 
 def test_convierte_formatos_numericos_argentinos():
-    assert _numero_ar("21.031.736,78") == pytest.approx(21031736.78)
-    assert _numero_ar("1.332.048") == pytest.approx(1332048)
-    assert _numero_coma("353,610") == pytest.approx(353.61)
+    assert _numero_ar("20.877.663,46") == pytest.approx(20877663.46)
+    assert _numero_ar("1.356.376") == pytest.approx(1356376)
+    assert _numero_coma("329,580") == pytest.approx(329.58)
 
 
 def test_extrae_datos_principales_cammesa():

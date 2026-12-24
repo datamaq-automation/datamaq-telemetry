@@ -24,15 +24,15 @@ from src.infrastructure.pdfplumber.formatos_factura import (
 @pytest.mark.parametrize(
     ("texto", "esperado"),
     [
-        ("21.031.736,78", 21031736.78),  # el total del fixture de la factura 2024-11
-        ("5.208.335,26", 5208335.26),
+        ("20.877.663,46", 20877663.46),  # el total del fixture de la factura 2024-11
+        ("5.157.115,11", 5157115.11),
         ("1.500.000,50", 1500000.50),
-        ("1.332.048", 1332048.0),  # entero con separador de miles, sin decimales
+        ("1.356.376", 1356376.0),  # entero con separador de miles, sin decimales
         ("1.000", 1000.0),  # el límite del grupo de miles: tres dígitos exactos
         ("999,99", 999.99),
         ("0,50", 0.5),
         ("0", 0.0),
-        ("5,84", 5.84),
+        ("4,20", 4.2),
         ("1234,56", 1234.56),  # sin separador de miles
         ("  1.234,56  ", 1234.56),  # los blancos de los bordes no cuentan
     ],
@@ -77,7 +77,7 @@ def test_numero_ar_rechaza_los_formatos_malformados_con_el_error_de_dominio(text
 
 
 @pytest.mark.parametrize(
-    ("texto", "esperado"), [("353,610", 353.61), ("0,5", 0.5), ("12", 12.0), ("1,089", 1.089), (" 0,72 ", 0.72)]
+    ("texto", "esperado"), [("329,580", 329.58), ("0,5", 0.5), ("12", 12.0), ("1,073", 1.073), (" 0,72 ", 0.72)]
 )
 def test_numero_coma_acepta_los_formatos_validos(texto, esperado):
     assert _numero_coma(texto) == pytest.approx(esperado)
@@ -109,7 +109,7 @@ def test_numero_kw_rechaza_los_formatos_malformados_con_el_error_de_dominio(text
 # --- _numero_entero: demanda registrada y lecturas de energía ---------------------------------------------------
 
 
-@pytest.mark.parametrize(("texto", "esperado"), [("0", 0.0), ("1049", 1049.0), ("315810", 315810.0), (" 750 ", 750.0)])
+@pytest.mark.parametrize(("texto", "esperado"), [("0", 0.0), ("1017", 1017.0), ("322254", 322254.0), (" 750 ", 750.0)])
 def test_numero_entero_acepta_los_enteros_sin_signo(texto, esperado):
     assert _numero_entero(texto) == esperado
 
@@ -168,13 +168,13 @@ def test_dias_facturados_con_miles_de_digitos_no_lanza_un_value_error_sin_traduc
 # --- _numero_factura --------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("texto", ["0020-01988580", "0020-01719216", "123456-1", "123456", "1-2-3", " 123456-1 "])
+@pytest.mark.parametrize("texto", ["0020-00012411", "0020-00012312", "123456-1", "123456", "1-2-3", " 123456-1 "])
 def test_numero_factura_acepta_grupos_de_digitos_unidos_por_guiones(texto):
     assert _numero_factura(texto) == texto.strip()
 
 
 @pytest.mark.parametrize(
-    "texto", ["", "-", "--", "0020-", "-0020", "0020--01988580", "ABC-123", "12 34", "0020_01988580"]
+    "texto", ["", "-", "--", "0020-", "-0020", "0020--00012411", "ABC-123", "12 34", "0020_00012411"]
 )
 def test_numero_factura_rechaza_lo_que_no_son_grupos_de_digitos_con_guiones(texto):
     with pytest.raises(FacturaDistribuidoraIlegibleError, match="formato inválido"):
