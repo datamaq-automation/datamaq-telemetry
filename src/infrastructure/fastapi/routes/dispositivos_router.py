@@ -96,7 +96,7 @@ def register_dispositivo(
     if dto.planta_id is not None and not _es_superadmin_o_sin_auth(claims):
         resolver_planta_permitida(claims=claims, acceso_plantas=acceso_plantas, planta_id=dto.planta_id)
     try:
-        return use_case.registrar_dispositivo(dto)
+        return use_case.registrar_dispositivo(dto, puede_calibrar=_es_superadmin_o_sin_auth(claims))
     except Exception as e:
         manejar_error_http(e)
 
