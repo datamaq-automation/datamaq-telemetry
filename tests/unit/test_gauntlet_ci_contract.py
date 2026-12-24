@@ -4,7 +4,7 @@ Verifica:
 1. `ci.yml` delega la ejecución de pruebas y linters en `scripts/gauntlet.sh`.
 2. No existen comandos de test/lint inline en `ci.yml` fuera del script único.
 3. `scripts/gauntlet.sh` existe, es ejecutable y tiene las 7 etapas nombradas.
-4. `scripts/ci.sh`, `scripts/pre-push.sh` y `.githooks/pre-push` delegan en `scripts/gauntlet.sh`.
+4. `scripts/ci.sh` y `scripts/pre-push.sh` delegan en `scripts/gauntlet.sh`; el hook, en `scripts/controles_rapidos.sh`.
 5. No quedan archivos `test_*.py` en `tools/` (todos los tests viven bajo `tests/`).
 """
 
@@ -64,6 +64,7 @@ def test_scripts_gauntlet_y_wrappers_existen_y_son_ejecutables():
         raiz / "scripts" / "gauntlet.sh",
         raiz / "scripts" / "ci.sh",
         raiz / "scripts" / "pre-push.sh",
+        raiz / "scripts" / "controles_rapidos.sh",
         raiz / ".githooks" / "pre-push",
     ]
 
@@ -73,13 +74,14 @@ def test_scripts_gauntlet_y_wrappers_existen_y_son_ejecutables():
 
 
 def test_wrappers_delegan_en_gauntlet():
-    """ci.sh, pre-push.sh y .githooks/pre-push deben delegar en gauntlet.sh."""
+    """ci.sh y pre-push.sh corren el gauntlet completo; el hook usa los controles rápidos, que toman de ahí sus etapas."""
     raiz = _obtener_raiz_repo()
     wrappers = [
         raiz / "scripts" / "ci.sh",
         raiz / "scripts" / "pre-push.sh",
-        raiz / ".githooks" / "pre-push",
+        raiz / "scripts" / "controles_rapidos.sh",
     ]
+    assert "controles_rapidos.sh" in (raiz / ".githooks" / "pre-push").read_text(encoding="utf-8")
 
     for wrapper in wrappers:
         contenido = wrapper.read_text(encoding="utf-8")

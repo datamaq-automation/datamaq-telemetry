@@ -17,6 +17,7 @@ unset $(git rev-parse --local-env-vars)
 FORCE_FAST=false
 FORCE_FULL=false
 NO_COLOR_FLAG=false
+ETAPAS=""  # --etapas=0,1,2 corre solo esas; vacío, todas.
 REPORTS_DIR="$ROOT_DIR/reports"
 REPORT_JSON="$REPORTS_DIR/gauntlet-resumen.json"
 
@@ -30,6 +31,10 @@ for arg in "$@"; do
             ;;
         --no-color)
             NO_COLOR_FLAG=true
+            ;;
+        --etapas=*)
+            ETAPAS="${arg#--etapas=}"
+            [[ "$ETAPAS" =~ ^[0-6](,[0-6])*$ ]] || { echo "ERROR: --etapas espera números de 0 a 6 separados por comas."; exit 2; }
             ;;
         --json)
             shift
@@ -120,7 +125,7 @@ ES_MODO_DOCS=false
 
 if [ "$FORCE_FAST" = true ]; then
     ES_MODO_DOCS=true
-elif [ "$FORCE_FULL" = false ]; then
+elif [ "$FORCE_FULL" = false ] && [ -z "$ETAPAS" ]; then
     if [ -n "$GITHUB_BASE_REF" ]; then
         UPSTREAM="origin/$GITHUB_BASE_REF"
     else
@@ -146,7 +151,8 @@ elif [ "$FORCE_FULL" = false ]; then
 fi
 
 # Registro de etapas
-STAGE_RESULTS_JSON="$REPORTS_DIR/.stages.json"
+# Con --etapas pueden correr varias a la vez: cada una lleva su propio archivo.
+STAGE_RESULTS_JSON="$REPORTS_DIR/.stages${ETAPAS:+-$ETAPAS}.json"
 echo "[]" > "$STAGE_RESULTS_JSON"
 
 _record_stage() {
@@ -181,6 +187,8 @@ _finalize_report() {
     local overall_status="$1"
     local final_exit_code="$2"
     local mode="$3"
+    # Una corrida parcial no escribe el resumen: diría que pasó el gauntlet completo.
+    [ -z "$ETAPAS" ] || return 0
     local end_all=$(_time_now)
     local end_iso=$(_time_iso)
     local dur_sec=$(python3 -c "print(f'{$end_all-$START_ALL:.2f}')")
@@ -255,6 +263,7 @@ run_stage() {
     local name="$2"
     local title="$3"
     local cmd="$4"
+    [ -z "$ETAPAS" ] || [[ ",$ETAPAS," == *",$num,"* ]] || return 0
     local expected_fail_code=$((EXIT_BASE + num))
     local load_etapa=$(_get_load_avg)
 
@@ -359,6 +368,6 @@ TOTAL_DUR_HUMAN=$(_calc_duration "$START_ALL" "$END_ALL")
 _finalize_report "pass" 0 "full"
 
 echo -e "\n${BOLD}${GREEN}======================================================================${RESET}"
-echo -e "${BOLD}${GREEN}  ✓ GAUNTLET SUPERADO — Tiempo total: ${TOTAL_DUR_HUMAN}  ${RESET}"
+echo -e "${BOLD}${GREEN}  ✓ GAUNTLET SUPERADO${ETAPAS:+ (solo etapas $ETAPAS)} — Tiempo total: ${TOTAL_DUR_HUMAN}  ${RESET}"
 echo -e "${BOLD}${GREEN}======================================================================${RESET}\n"
 exit 0

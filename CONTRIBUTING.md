@@ -4,10 +4,10 @@
 
 1. Crear una rama temática desde `develop`: `feat/...`, `fix/...`, `chore/...`, `docs/...`.
 2. Commits atómicos por capa, en Conventional Commits y en español. El cuerpo explica el porqué.
-3. Antes de pushear, correr el gauntlet local en verde:
-   - `APP_ENV=test ./scripts/pre-push.sh` (etapas 1-4: integridad, ruff, pyright, unit + cobertura).
-   - `./scripts/ci.sh` para el gauntlet completo (agrega integración).
-4. Abrir el PR hacia `develop` con el resumen del gauntlet local en el cuerpo. Se mergea solo con el CI en verde
+3. El hook de pre-push corre `scripts/controles_rapidos.sh`: secretos, integridad, ruff, pyright, arquitectura, política de
+   PR, DCO y los tests de los archivos tocados. La suite completa, con cobertura e integración, corre en el CI del PR. Para
+   correrla en la máquina: `APP_ENV=test ./scripts/gauntlet.sh`.
+4. Abrir el PR hacia `develop`. Se mergea solo con el CI en verde
    (`gh pr checks`) y con la rama al día (ver abajo).
    La plantilla de PR es la del repo padre (`datamaq-automation/datamaq`, `.github/PULL_REQUEST_TEMPLATE.md`). Este repo no tiene una propia.
 5. Release: crear `release/AAAA-MM-DD` desde `develop` y abrir el PR `release/AAAA-MM-DD` → `main`; **nunca** desde
@@ -33,7 +33,8 @@ ese commit queda como no verificado: no se puede desplegar sin `--emergencia`.
 | `deploy-staging.yml` | `workflow_dispatch` | Deploy a staging (api-dev, 8886) desde `develop` |
 | `ci-nightly.yml` | `workflow_dispatch` / `schedule` semanal | Gauntlet en `ubuntu-latest` con dependencias frescas, antes de actualizar dependencias |
 
-- Correr el gauntlet local antes de cada push; el CI del PR corre en runners estándar de GitHub (`ubuntu-latest`).
+- El CI del PR corre en runners estándar de GitHub (`ubuntu-latest`). Es el único lugar donde la suite completa es
+  obligatoria (decisión `2026-12-24_suite-completa-en-github.md`, repo padre).
 - Staging y el nightly son manuales: staging una vez por tanda de cambios; el nightly antes de actualizar
   dependencias.
 - No se mergea un PR con el CI en rojo o sin terminar.
