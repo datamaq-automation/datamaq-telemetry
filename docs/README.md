@@ -54,6 +54,5 @@ en `decisions/` del repo orquestador y lo pendiente en Issues. Las reglas están
 | ¿Cómo se opera el proceso NILM en la VPS? | [`runbook-nilm-vps.md`](runbook-nilm-vps.md) |
 | ¿Cómo se respalda la base? | [`seguridad/respaldos.md`](seguridad/respaldos.md) |
 | ¿Cómo se evita que `src/` quede sin lectura? | [`ops/src-permisos-drop-in.md`](ops/src-permisos-drop-in.md) |
-| ¿Qué se pidió para proteger el perímetro? | [`informe-delegacion-devops-ciberdefensa.md`](informe-delegacion-devops-ciberdefensa.md) (falta confirmar qué se aplicó) |
 
 Los documentos con datos de clientes o de la infraestructura (entornos, conectividad, topología) están en el repo privado.

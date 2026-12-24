@@ -44,3 +44,9 @@ pueden revocar. Valen con el rol vigente de su dueño, y algunas rutas los recha
 
 Toda respuesta lleva `X-Request-ID`; el mismo valor está en el log. Los 5xx se registran como `error_interno`, los de
 negocio como `error_negocio` y las rutas inexistentes como `ruta_no_encontrada`. Las claves se tapan en el log.
+
+## Límites delante de la API
+
+Además de los límites de la aplicación, nginx acepta por IP hasta 10 intentos de entrada por minuto y 3 pedidos de
+recuperación de contraseña, y responde 429 al resto. fail2ban (`nginx-429`) bloquea por una hora a la IP que insiste. Se
+configura en la VPS, no en este repo (`0-datamaq-orquestador#196` y `#228`).
