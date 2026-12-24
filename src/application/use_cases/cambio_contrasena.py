@@ -147,13 +147,10 @@ class ConfirmarCambioContrasenaUseCase:
 
         self._validar_contrasena_nueva(usuario, password_nueva)
 
-        self.repo.registrar_auditoria(usuario_id, "codigo_validado", ip, user_agent, ahora)
-        self.repo.consumir(validacion.id, ahora)
-        usuario.hash_contrasena = self.hash_service.generar_hash(password_nueva)
-        usuario.sesiones_revocadas_antes_de = ahora
-        usuario.actualizado_en = ahora
-        self.usuarios.guardar(usuario)
-        self.repo.registrar_auditoria(usuario_id, "cambio_exitoso", ip, user_agent, ahora)
+        hash_nuevo = self.hash_service.generar_hash(password_nueva)
+        if not self.repo.aplicar_cambio(validacion.id, usuario_id, hash_nuevo, ip, user_agent, ahora):
+            # Otro pedido simultáneo usó el mismo código primero.
+            raise CodigoCambioInvalidoError("Código inválido o expirado")
 
         # El cambio ya ocurrió: un fallo al notificar no lo revierte.
         self.email.notificar_cambio_contrasena(usuario.usuario, ahora, ip)

@@ -177,6 +177,21 @@ class RepositorioCambioContrasenaPort(ABC):
         pass
 
     @abstractmethod
+    def aplicar_cambio(
+        self,
+        validacion_id: int,
+        usuario_id: str,
+        hash_contrasena: str,
+        ip: str | None,
+        user_agent: str | None,
+        ahora: datetime,
+    ) -> bool:
+        """Usa el código, guarda la contraseña, cierra las sesiones y audita: todo o nada.
+
+        Devuelve False, sin cambiar nada, si el código ya se había usado.
+        """
+
+    @abstractmethod
     def registrar_auditoria(
         self, usuario_id: str, estado: str, ip: str | None, user_agent: str | None, ahora: datetime
     ) -> None:

@@ -37,6 +37,7 @@ class RepoValidacionesFake:
     validaciones: list[ValidacionCambioContrasena] = field(default_factory=list)
     auditoria: list[tuple[str, str | None]] = field(default_factory=list)
     auditoria_detalle: list[tuple[str, str, datetime]] = field(default_factory=list)
+    usuarios: "UsuariosFake | None" = None
     _seq: int = 0
 
     def crear_validacion(self, usuario_id, codigo_hash, ttl_expira, ahora):
@@ -70,6 +71,17 @@ class RepoValidacionesFake:
 
     def consumir(self, validacion_id, ahora):
         next(v for v in self.validaciones if v.id == validacion_id).consumido_en = ahora
+
+    def aplicar_cambio(self, validacion_id, usuario_id, hash_contrasena, ip, user_agent, ahora):
+        validacion = next(v for v in self.validaciones if v.id == validacion_id)
+        if validacion.consumido_en is not None:
+            return False
+        validacion.consumido_en = ahora
+        self.usuarios.usuario.hash_contrasena = hash_contrasena
+        self.usuarios.usuario.sesiones_revocadas_antes_de = ahora
+        for estado in ("codigo_validado", "cambio_exitoso"):
+            self.registrar_auditoria(usuario_id, estado, ip, user_agent, ahora)
+        return True
 
     def registrar_auditoria(self, usuario_id, estado, ip, user_agent, ahora):
         self.auditoria.append((estado, ip))
@@ -157,8 +169,8 @@ def _confirmar(repo, usuarios, email, ahora=AHORA):
 
 @pytest.fixture()
 def escenario():
-    usuario = _usuario()
-    return RepoValidacionesFake(), UsuariosFake(usuario), EmailFake()
+    usuarios = UsuariosFake(_usuario())
+    return RepoValidacionesFake(usuarios=usuarios), usuarios, EmailFake()
 
 
 # --- Solicitar código ---
@@ -249,6 +261,15 @@ def test_codigo_no_se_reutiliza_tras_el_cambio(escenario):
     _confirmar(repo, usuarios, email).ejecutar("u-1", "4273", PASSWORD_NUEVA, None, None)
     with pytest.raises(CodigoCambioInvalidoError):
         _confirmar(repo, usuarios, email).ejecutar("u-1", "4273", "OtraPass33", None, None)
+
+
+def test_si_otro_pedido_uso_el_codigo_antes_da_400_y_no_notifica(escenario):
+    repo, usuarios, email = escenario
+    _solicitar_codigo(repo, usuarios, email)
+    repo.aplicar_cambio = lambda *args, **kwargs: False
+    with pytest.raises(CodigoCambioInvalidoError):
+        _confirmar(repo, usuarios, email).ejecutar("u-1", "4273", PASSWORD_NUEVA, None, None)
+    assert email.confirmaciones == []
 
 
 def test_codigo_expirado_da_400(escenario):

@@ -9,7 +9,11 @@ from sqlalchemy.orm import Session
 
 from src.domain.auth.entities import ValidacionCambioContrasena
 from src.domain.auth.ports import RepositorioCambioContrasenaPort
-from src.infrastructure.sqlalchemy.models import AuditoriaChangeContraseniaModel, CambioContraseniaValidacionModel
+from src.infrastructure.sqlalchemy.models import (
+    AuditoriaChangeContraseniaModel,
+    CambioContraseniaValidacionModel,
+    UserModel,
+)
 
 
 def _a_entidad(model: CambioContraseniaValidacionModel) -> ValidacionCambioContrasena:
@@ -122,7 +126,54 @@ class MySQLCambioContrasenaRepository(RepositorioCambioContrasenaPort):
             raise ValueError(f"Validación de cambio de contraseña inexistente: {validacion_id}")
         self.db.commit()
 
+    def aplicar_cambio(
+        self,
+        validacion_id: int,
+        usuario_id: str,
+        hash_contrasena: str,
+        ip: str | None,
+        user_agent: str | None,
+        ahora: datetime,
+    ) -> bool:
+        try:
+            # El filtro por `consumido_en` decide quién gana si llegan dos pedidos con el mismo código.
+            consumidas = (
+                self.db.query(CambioContraseniaValidacionModel)
+                .filter(
+                    CambioContraseniaValidacionModel.id == validacion_id,
+                    CambioContraseniaValidacionModel.usuario_id == usuario_id,
+                    CambioContraseniaValidacionModel.consumido_en.is_(None),
+                )
+                .update({"consumido_en": ahora}, synchronize_session=False)
+            )
+            if consumidas == 0:
+                self.db.rollback()
+                return False
+            usuarios = (
+                self.db.query(UserModel)
+                .filter(UserModel.id == usuario_id)
+                .update(
+                    {"password_hash": hash_contrasena, "sesiones_revocadas_antes_de": ahora, "updated_at": ahora},
+                    synchronize_session=False,
+                )
+            )
+            if usuarios == 0:
+                raise ValueError(f"Usuario inexistente: {usuario_id}")
+            for estado in ("codigo_validado", "cambio_exitoso"):
+                self._agregar_auditoria(usuario_id, estado, ip, user_agent, ahora)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return True
+
     def registrar_auditoria(
+        self, usuario_id: str, estado: str, ip: str | None, user_agent: str | None, ahora: datetime
+    ) -> None:
+        self._agregar_auditoria(usuario_id, estado, ip, user_agent, ahora)
+        self.db.commit()
+
+    def _agregar_auditoria(
         self, usuario_id: str, estado: str, ip: str | None, user_agent: str | None, ahora: datetime
     ) -> None:
         self.db.add(
@@ -134,4 +185,3 @@ class MySQLCambioContrasenaRepository(RepositorioCambioContrasenaPort):
                 creado_en=ahora,
             )
         )
-        self.db.commit()
