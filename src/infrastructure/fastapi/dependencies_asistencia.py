@@ -134,7 +134,7 @@ def crear_sincronizador(
     )
 
 
-def _correo(settings: Settings) -> SmtpEmailService:
+def crear_correo(settings: Settings) -> SmtpEmailService:
     return SmtpEmailService(
         host=settings.SMTP_HOST,
         port=settings.SMTP_PORT,
@@ -154,7 +154,7 @@ def crear_avisar_respuestas(db: Session, settings: Settings, logger: LoggerPort)
         MySQLCorreoAsistenciaRepository(db),
         usuarios,
         get_acceso_plantas_use_case(get_accesos_planta_repository(db), usuarios),
-        CorreoAlCliente(_correo(settings), app_url),
+        CorreoAlCliente(crear_correo(settings), app_url),
         PoliticaCorreoCliente(
             settings.ASISTENCIA_CORREO_CLIENTE.strip().lower(), settings.asistencia_internos, app_url
         ),
@@ -164,7 +164,7 @@ def crear_avisar_respuestas(db: Session, settings: Settings, logger: LoggerPort)
 
 def get_avisar_caso(settings: Config) -> Callable[[str, str, MotivoAsistencia], None]:
     """Función que corre después de responder. Abre su propia sesión: la del pedido ya puede estar cerrada."""
-    aviso = AvisoCasoPorCorreo(_correo(settings), settings.asistencia_internos, settings.FRONTEND_URL)
+    aviso = AvisoCasoPorCorreo(crear_correo(settings), settings.asistencia_internos, settings.FRONTEND_URL)
 
     def avisar(caso_id: str, planta_nombre: str, motivo: MotivoAsistencia) -> None:
         with get_session_factory()() as db:

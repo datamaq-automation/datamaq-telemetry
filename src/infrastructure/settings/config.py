@@ -164,6 +164,8 @@ class Settings(AjustesAsistencia, AjustesAutomate, BaseSettings):
     """
     ALERTAS_OFFLINE_DESTINATARIOS: str = ""
     """Destinatarios internos (separados por coma) para avisos de corte/recuperación de comunicación (#19)."""
+    ALERTAS_TI_DESTINATARIOS: str = ""
+    """Destinatarios internos (separados por coma) del aviso de alarmas de TI por equipo (#327). Vacía: no sale nada."""
     ALERTAS_EMAIL_COOLDOWN_MINUTOS: int = 30
 
     # Logging
