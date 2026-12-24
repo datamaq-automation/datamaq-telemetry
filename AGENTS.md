@@ -214,7 +214,7 @@ SendMessage(to="agustin", ...) (envío directo al dueño, saltándose padre)
 - **Dueño:** Clarificación de negocio, detalles técnicos de este repo que padre no puede responder
   - Padre te indicará explícitamente si traspasar pregunta al dueño
 
-Ver `memory/clarificar-destinatario-preguntas.md` para tabla de criterios.
+La tabla de criterios está en la memoria de la sesión (`clarificar-destinatario-preguntas.md`), fuera del repo.
 
 ## Optimización de Tokens y Hardware Local (CPU, RAM, iGPU)
 
