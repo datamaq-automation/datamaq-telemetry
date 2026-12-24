@@ -31,8 +31,10 @@ Qué puede hacer cada rol: [`roles-y-permisos.md`](roles-y-permisos.md). Las rut
 - Necesita `OTP_HMAC_KEY` en el entorno (16 caracteres o más, distinta de `API_SECRET_KEY`). Sin ella la API arranca,
   pero esas rutas responden 503.
 
-Límites conocidos: la recuperación por correo (`/auth/restablecer-contrasena`) pide solo 8 caracteres, y consumir el
-código, guardar la contraseña y cerrar las sesiones no ocurre en una única transacción.
+Usar el código, guardar la contraseña, cerrar las sesiones y auditar ocurre en una única transacción: si algo falla, la
+contraseña no cambia y el código sigue sirviendo. Si llegan dos pedidos con el mismo código, solo vale el primero.
+
+Límite conocido: la recuperación por correo (`/auth/restablecer-contrasena`) pide solo 8 caracteres.
 
 ## Tokens para integraciones (MCP)
 
